@@ -61,7 +61,8 @@ export const launchEmbeddedSignup = (onSuccess: (data: any) => void) => {
       override_default_response_type: true,
       extras: {
         setup: { solutionID: '1660427402252843' },
-        sessionInfoVersion: 3
+        sessionInfoVersion: 3,
+        version: "v3"
       }
     }
   );

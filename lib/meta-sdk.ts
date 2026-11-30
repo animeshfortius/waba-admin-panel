@@ -63,5 +63,6 @@ export const launchEmbeddedSignup = (onSuccess: (data: any) => void) => {
         setup: { solutionID: '1660427402252843' },
         sessionInfoVersion: 3
       }
+    }
   );
 };

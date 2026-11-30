@@ -595,7 +595,7 @@ function ConfigContent() {
         alert("User cancelled login or did not fully authorize.");
       }
     }, {
-      config_id: '1060129973764269',
+      config_id: '2958185997887009',
       response_type: 'code',
       override_default_response_type: true,
       extras: {

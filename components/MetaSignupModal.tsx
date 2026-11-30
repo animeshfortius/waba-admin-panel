@@ -95,7 +95,7 @@ export default function MetaSignupModal({
         alert("User cancelled login or did not fully authorize.");
       }
     }, {
-      config_id: '2958185997887009',
+      config_id: '29289016107403485',
       response_type: 'code',
       override_default_response_type: true,
       extras: {

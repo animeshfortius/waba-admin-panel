@@ -56,7 +56,7 @@ export const launchEmbeddedSignup = (onSuccess: (data: any) => void) => {
       }
     },
     {
-      config_id: process.env.NEXT_PUBLIC_META_CONFIG_ID || "1119496684172826",
+      config_id: process.env.NEXT_PUBLIC_META_CONFIG_ID || "1060129973764269",
       response_type: "code",
       override_default_response_type: true,
       extras: {

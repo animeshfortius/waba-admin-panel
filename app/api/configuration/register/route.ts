@@ -40,6 +40,12 @@ export async function POST(request: Request) {
     const smartpingAuthKey = String(
       process.env.SMARTPING_AUTH_KEY || ""
     ).trim();
+    const extendedCreditId = String(
+      process.env.META_EXTENDED_CREDIT_ID || ""
+    ).trim();
+    const systemUserToken = String(
+      process.env.META_SYSTEM_USER_TOKEN || ""
+    ).trim();
 
     // 1. Token Exchange & Auto Fetch IDs
     if (code && appId && appSecret) {
@@ -128,7 +134,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Prevent non-admin from claiming/overwriting a WABA owned by another tenant
     const existingWaba = await prisma.wabaAccount.findUnique({
       where: { wabaId: cleanWabaId },
     });
@@ -144,7 +149,9 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. AUTOMATED APIS: Phone Registration, Webhook Auto-Subscribe & Smartping Credit Line Attach
+    // 2. AUTOMATED APIS: Phone Registration, Webhook Auto-Subscribe, Credit Line Attach & Smartping Attach
+    let creditLineStatus: any = null;
+
     if (cleanPhoneId && accessToken) {
       try {
         const registerUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${cleanPhoneId}/register`;
@@ -171,6 +178,24 @@ export async function POST(request: Request) {
         const subData = await subRes.json();
         console.log("Auto-Subscribe Webhook Response:", subData);
 
+        // Optional Direct Meta Extended Credit Sharing & Attach
+        const creditToken = systemUserToken || accessToken;
+        if (extendedCreditId && creditToken) {
+          const creditParams = new URLSearchParams({
+            waba_id: cleanWabaId,
+            waba_currency: "INR",
+          });
+          const creditUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${extendedCreditId}/whatsapp_credit_sharing_and_attach?${creditParams.toString()}`;
+          const creditRes = await fetch(creditUrl, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${creditToken}`,
+            },
+          });
+          creditLineStatus = await creditRes.json();
+          console.log("Credit Line Attach Response:", creditLineStatus);
+        }
+
         if (smartpingAuthKey) {
           const cleanPhone = displayPhone
             ? String(displayPhone).replace(/[^0-9]/g, "")
@@ -181,13 +206,15 @@ export async function POST(request: Request) {
           });
           const smartpingUrl = `https://wabalens.smartping.io/MetaAPI/metapp/api/v1/wabas/attach?${smartpingParams.toString()}`;
 
-          await fetch(smartpingUrl, {
+          const smartpingRes = await fetch(smartpingUrl, {
             method: "POST",
             headers: {
               Authorization: `Bearer ${smartpingAuthKey}`,
               "Content-Type": "application/json",
             },
           });
+          const smartpingText = await smartpingRes.text();
+          console.log("Smartping Attach Response:", smartpingRes.status, smartpingText);
         }
       } catch (apiErr) {
         console.error("Automated API execution error:", apiErr);
@@ -231,7 +258,6 @@ export async function POST(request: Request) {
     const finalOwnerId = existingWaba?.userId || targetOwnerId;
     const tokenToStore = String(accessToken || code || "").trim();
 
-    // 3. Save to Database via Upsert bound strictly to scoped owner
     const newAccount = await prisma.wabaAccount.upsert({
       where: { wabaId: cleanWabaId },
       update: {
@@ -263,6 +289,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
+      creditLineStatus,
       data: {
         ...safeAccount,
         hasAccessToken: Boolean(newAccount.accessToken),

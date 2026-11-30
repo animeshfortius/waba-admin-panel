@@ -1,4 +1,4 @@
-export const loadFacebookSDK = () => {
+﻿export const loadFacebookSDK = () => {
   return new Promise<void>((resolve) => {
     if (typeof window === "undefined") return;
     if (window.FB) {
@@ -41,10 +41,12 @@ export const launchEmbeddedSignup = (onSuccess: (data: any) => void) => {
     },
     {
       config_id: process.env.NEXT_PUBLIC_META_CONFIG_ID || "29289016107403485",
+      response_type: "code",
+      override_default_response_type: true,
       extras: {
         setup: { solutionID: '1660427402252843' },
         sessionInfoVersion: 3
-      }
+      },
       response_type: "code",
       override_default_response_type: true,
       extras: { setup: {} },

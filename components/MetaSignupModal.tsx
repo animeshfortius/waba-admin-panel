@@ -102,7 +102,6 @@ export default function MetaSignupModal({
         setup: {
           solutionID: '1660427402252843'
         },
-        featureType: 'whatsapp_business_app_onboarding',
         sessionInfoVersion: 3
       }
     });

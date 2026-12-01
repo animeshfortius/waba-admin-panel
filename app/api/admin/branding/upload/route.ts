@@ -1,9 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
-import path from "path";
-import fs from "fs/promises";
-import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 
 const JWT_SECRET =
@@ -112,8 +109,8 @@ function getWebpDimensions(buf: Buffer): { width: number; height: number } | nul
   }
   if (chunkType === "VP8X" && buf.length >= 30) {
     return {
-      width: (buf.readUIntLE(24, 3) + 1),
-      height: (buf.readUIntLE(27, 3) + 1),
+      width: buf.readUIntLE(24, 3) + 1,
+      height: buf.readUIntLE(27, 3) + 1,
     };
   }
   return null;
@@ -128,7 +125,9 @@ function getSvgDimensions(svgText: string): { width: number; height: number } | 
       height: Number(heightMatch[1]),
     };
   }
-  const viewBoxMatch = svgText.match(/\bviewBox=["']?\s*[-\d.]+\s+[-\d.]+\s+([\d.]+)\s+([\d.]+)/i);
+  const viewBoxMatch = svgText.match(
+    /\bviewBox=["']?\s*[-\d.]+\s+[-\d.]+\s+([\d.]+)\s+([\d.]+)/i
+  );
   if (viewBoxMatch) {
     return {
       width: Number(viewBoxMatch[1]),
@@ -161,7 +160,7 @@ export async function POST(req: Request) {
     const ext = ALLOWED_MIME_TO_EXT[file.type];
     if (!ext) {
       return NextResponse.json(
-        { success: false, error: "Sirf PNG, JPG, WEBP ya SVG file allow hai." },
+        { success: false, error: "Only PNG, JPG, WEBP, or SVG files are allowed." },
         { status: 400 }
       );
     }
@@ -169,7 +168,10 @@ export async function POST(req: Request) {
     if (file.size > MAX_FILE_BYTES) {
       const kb = (file.size / 1024).toFixed(1);
       return NextResponse.json(
-        { success: false, error: `Logo size ${kb} KB hai. Maximum 50 KB allowed hai.` },
+        {
+          success: false,
+          error: `Logo size is ${kb} KB. Maximum allowed size is 50 KB.`,
+        },
         { status: 400 }
       );
     }
@@ -187,25 +189,19 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: `Logo dimensions ${dims.width}x${dims.height}px hain. Maximum Width ${MAX_WIDTH}px aur Height ${MAX_HEIGHT}px allowed hai.`,
+          error: `Logo dimensions are ${dims.width}x${dims.height}px. Maximum allowed is ${MAX_WIDTH}px width and ${MAX_HEIGHT}px height.`,
         },
         { status: 400 }
       );
     }
 
-    const uploadDir = path.join(process.cwd(), "public", "uploads", "branding");
-    await fs.mkdir(uploadDir, { recursive: true });
-
-    const randomName = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`;
-    const fullPath = path.join(uploadDir, randomName);
-    await fs.writeFile(fullPath, buffer);
-
-    const publicUrl = `/uploads/branding/${randomName}`;
+    const mimeForDataUrl = file.type || (ext === "svg" ? "image/svg+xml" : `image/${ext}`);
+    const dataUrl = `data:${mimeForDataUrl};base64,${buffer.toString("base64")}`;
 
     return NextResponse.json({
       success: true,
-      url: publicUrl,
-      logoUrl: publicUrl,
+      url: dataUrl,
+      logoUrl: dataUrl,
       width: dims?.width ?? null,
       height: dims?.height ?? null,
       sizeBytes: file.size,
@@ -213,7 +209,10 @@ export async function POST(req: Request) {
   } catch (error: any) {
     console.error("Branding logo upload error:", error);
     return NextResponse.json(
-      { success: false, error: error.message || "Failed to upload logo to server" },
+      {
+        success: false,
+        error: error.message || "Failed to process logo",
+      },
       { status: 500 }
     );
   }

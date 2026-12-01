@@ -23,6 +23,10 @@ interface NotificationSettingsState {
   defaultValidityMonths: string;
 }
 
+const MAX_LOGO_BYTES = 50 * 1024; // 50 KB
+const MAX_LOGO_WIDTH = 180;
+const MAX_LOGO_HEIGHT = 50;
+
 const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettingsState = {
   notifyCustomerViaEmail: false,
   notifyCustomerViaSms: false,
@@ -93,6 +97,7 @@ export default function SiteBrandingPage() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [logoError, setLogoError] = useState("");
   const [activeSection, setActiveSection] = useState<
     "domain" | "branding" | "notification" | "smtp"
   >("domain");
@@ -133,6 +138,7 @@ export default function SiteBrandingPage() {
       cfg?.brandName || fallbackUser?.name || fallbackUser?.username || ""
     );
     setLogoUrl(cfg?.logoUrl || "");
+    setLogoError("");
     setFaviconUrl(cfg?.faviconUrl || "");
     setPrimaryColor(cfg?.primaryColor || "#059669");
     setDomain(cfg?.domain || "");
@@ -263,12 +269,78 @@ export default function SiteBrandingPage() {
       .catch(() => {});
   }, [currentUser, canUseBranding, isSuperAdmin, loadBrandingByUserId]);
 
+  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setLogoError("");
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const allowedTypes = [
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "image/svg+xml",
+    ];
+    if (!allowedTypes.includes(file.type)) {
+      setLogoError("Sirf PNG, JPG, WEBP ya SVG file allow hai.");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_LOGO_BYTES) {
+      const kb = (file.size / 1024).toFixed(1);
+      setLogoError(`Logo size ${kb} KB hai. Maximum 50 KB allowed hai.`);
+      e.target.value = "";
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      const img = new Image();
+
+      img.onload = () => {
+        if (
+          img.naturalWidth > MAX_LOGO_WIDTH ||
+          img.naturalHeight > MAX_LOGO_HEIGHT
+        ) {
+          setLogoError(
+            `Logo dimensions ${img.naturalWidth}x${img.naturalHeight}px hain. Maximum Width ${MAX_LOGO_WIDTH}px aur Height ${MAX_LOGO_HEIGHT}px allowed hai.`
+          );
+          e.target.value = "";
+          return;
+        }
+
+        setLogoError("");
+        setLogoUrl(dataUrl);
+      };
+
+      img.onerror = () => {
+        setLogoError("Invalid image file. Kripya dobara try karein.");
+        e.target.value = "";
+      };
+
+      img.src = dataUrl;
+    };
+
+    reader.onerror = () => {
+      setLogoError("File read karne mein error aaya.");
+      e.target.value = "";
+    };
+
+    reader.readAsDataURL(file);
+  };
+
   const handleSaveBranding = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canUseBranding) return;
 
     if (!brandName.trim()) {
       alert("Please enter a Brand Name.");
+      return;
+    }
+
+    if (logoError) {
+      alert(logoError);
       return;
     }
 
@@ -515,17 +587,43 @@ export default function SiteBrandingPage() {
 
         {activeSection === "branding" && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <label className="block font-semibold text-slate-700">
-                Logo URL
+                Upload Brand Logo (Max 50 KB • 180px × 50px)
               </label>
               <input
-                type="text"
-                value={logoUrl}
-                onChange={(e) => setLogoUrl(e.target.value)}
-                placeholder="https://example.com/logo.png"
-                className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500"
+                type="file"
+                accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"
+                onChange={handleLogoFileChange}
+                className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 focus:bg-white text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer"
               />
+              <p className="text-[11px] text-slate-500">
+                Allowed: Max <span className="font-semibold">50 KB</span> |
+                Width up to <span className="font-semibold">180px</span> &
+                Height up to <span className="font-semibold">50px</span>
+              </p>
+              {logoError && (
+                <div className="text-[11px] text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 font-medium">
+                  {logoError}
+                </div>
+              )}
+              {logoUrl && !logoError && (
+                <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl p-2.5 mt-1">
+                  <img
+                    src={logoUrl}
+                    alt="Brand Logo Preview"
+                    style={{ maxWidth: "180px", maxHeight: "50px" }}
+                    className="object-contain"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setLogoUrl("")}
+                    className="text-[11px] text-rose-600 font-semibold hover:underline cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="space-y-1">

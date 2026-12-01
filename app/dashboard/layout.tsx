@@ -18,6 +18,13 @@ interface AuthUser {
   walletBalance?: number;
 }
 
+interface DomainBrandingInfo {
+  hostname: string;
+  ip: string;
+  brandName: string;
+  logoUrl: string;
+}
+
 function formatINR(amount: number) {
   return `₹${Number(amount || 0).toLocaleString("en-IN", {
     minimumFractionDigits: 2,
@@ -31,6 +38,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [agentData, setAgentData] = useState<any>(null);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [profilePic, setProfilePic] = useState("");
+  const [domainInfo, setDomainInfo] = useState<DomainBrandingInfo>({
+    hostname: "",
+    ip: "",
+    brandName: "",
+    logoUrl: "",
+  });
   const router = useRouter();
   const pathname = usePathname();
 
@@ -58,6 +71,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         }
       })
       .catch((err) => console.error("Error fetching header profile:", err));
+
+    fetch("/api/system/domain-info", {
+      cache: "no-store",
+      credentials: "include",
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success) {
+          setDomainInfo({
+            hostname: data.hostname || "",
+            ip: data.ip || "",
+            brandName: data.brandName || "",
+            logoUrl: data.logoUrl || "",
+          });
+        }
+      })
+      .catch((err) => console.error("Error fetching domain info:", err));
 
     const agentStr = localStorage.getItem("currentAgent");
     if (agentStr) {
@@ -115,14 +145,33 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     ? "Reseller Panel"
     : "User Panel";
 
+  const brandingCompanyName = domainInfo.brandName || displayName;
+
   return (
     <div className="flex min-h-screen bg-gray-50 text-xs font-sans">
-      <Sidebar />
+      <Sidebar domainIp={domainInfo.ip} isReseller={isReseller} />
 
       <div className="flex-1 flex flex-col min-w-0">
         <header className="bg-white border-b px-6 py-3 flex justify-between items-center shadow-xs relative">
-          <div className="text-gray-500 bg-gray-100 px-3 py-1.5 rounded-lg font-mono">
-            IP: 171.50.181.171
+          <div className="flex items-center gap-3">
+            {brandingCompanyName && (
+              <div className="flex items-center gap-2.5 bg-gray-50 border px-3 py-1.5 rounded-lg">
+                {domainInfo.logoUrl ? (
+                  <img
+                    src={domainInfo.logoUrl}
+                    alt={brandingCompanyName}
+                    className="w-6 h-6 rounded object-contain shrink-0"
+                  />
+                ) : (
+                  <div className="w-6 h-6 rounded bg-emerald-600 text-white font-bold flex items-center justify-center text-[10px] shrink-0">
+                    {brandingCompanyName.substring(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <span className="font-bold text-gray-800 text-xs">
+                  {brandingCompanyName}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-4">

@@ -4,20 +4,21 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+interface SidebarProps {
+  domainIp?: string;
+  isReseller?: boolean;
+}
+
 interface SidebarBranding {
   brandName: string;
   logoUrl?: string | null;
   primaryColor?: string;
 }
 
-interface WhiteLabelConfigInfo {
-  isActive?: boolean;
-  brandName?: string | null;
-  logoUrl?: string | null;
-  primaryColor?: string | null;
-}
-
-export default function Sidebar() {
+export default function Sidebar({
+  domainIp = "",
+  isReseller = false,
+}: SidebarProps) {
   const pathname = usePathname();
   const [isAgentMode, setIsAgentMode] = useState(false);
   const [agentData, setAgentData] = useState<any>(null);
@@ -49,8 +50,7 @@ export default function Sidebar() {
 
     async function loadRoleAndBranding() {
       let role = "";
-      let ownWL: WhiteLabelConfigInfo | null = null;
-      let parentWL: WhiteLabelConfigInfo | null = null;
+      let userId = "";
       let userFallbackName = "WABA Cloud";
 
       try {
@@ -61,12 +61,8 @@ export default function Sidebar() {
         if (meRes.ok) {
           const meData = await meRes.json();
           if (meData?.user) {
+            userId = String(meData.user.id || "");
             role = String(meData.user.role || "USER").trim().toUpperCase();
-            ownWL = meData.user.whiteLabelConfig || null;
-            parentWL =
-              meData.user.createdBy?.whiteLabelConfig ||
-              meData.user.parentWhiteLabelConfig ||
-              null;
             userFallbackName =
               meData.user.name || meData.user.username || "WABA Cloud";
           }
@@ -75,30 +71,26 @@ export default function Sidebar() {
         // ignore
       }
 
-      // Check domain-specific branding if on custom domain
-      let domainWL: WhiteLabelConfigInfo | null = null;
-      if (typeof window !== "undefined") {
-        const host = window.location.hostname;
-        const isPlatformHost =
-          !host ||
-          host === "localhost" ||
-          host === "127.0.0.1" ||
-          host.endsWith(".onrender.com") ||
-          host.endsWith(".vercel.app");
+      let ownWL: {
+        brandName?: string | null;
+        logoUrl?: string | null;
+        primaryColor?: string | null;
+      } | null = null;
 
-        if (!isPlatformHost) {
-          try {
-            const domRes = await fetch(
-              `/api/admin/branding?domain=${encodeURIComponent(host)}`,
-              { cache: "no-store" }
-            );
-            const domData = await domRes.json();
-            if (domData?.success && domData?.config?.isActive) {
-              domainWL = domData.config;
+      if (userId) {
+        try {
+          const brRes = await fetch(
+            `/api/admin/branding?userId=${encodeURIComponent(userId)}`,
+            { cache: "no-store", credentials: "include" }
+          );
+          if (brRes.ok) {
+            const brData = await brRes.json();
+            if (brData?.success && brData?.config) {
+              ownWL = brData.config;
             }
-          } catch {
-            // ignore
           }
+        } catch {
+          // ignore
         }
       }
 
@@ -106,16 +98,11 @@ export default function Sidebar() {
 
       setUserRole(role);
 
-      const activeWL =
-        (ownWL?.isActive ? ownWL : null) ||
-        (parentWL?.isActive ? parentWL : null) ||
-        (domainWL?.isActive ? domainWL : null);
-
-      if (activeWL?.brandName) {
+      if (ownWL?.brandName) {
         setBranding({
-          brandName: activeWL.brandName,
-          logoUrl: activeWL.logoUrl || null,
-          primaryColor: activeWL.primaryColor || "#059669",
+          brandName: ownWL.brandName,
+          logoUrl: ownWL.logoUrl || null,
+          primaryColor: ownWL.primaryColor || "#059669",
         });
       } else if (role === "SUPER_ADMIN") {
         setBranding({
@@ -123,15 +110,9 @@ export default function Sidebar() {
           logoUrl: null,
           primaryColor: "#059669",
         });
-      } else if (role === "WHITE_LABEL_RESELLER" || role === "RESELLER") {
-        setBranding({
-          brandName: userFallbackName,
-          logoUrl: null,
-          primaryColor: "#059669",
-        });
       } else {
         setBranding({
-          brandName: "WABA Cloud",
+          brandName: userFallbackName,
           logoUrl: null,
           primaryColor: "#059669",
         });
@@ -143,6 +124,11 @@ export default function Sidebar() {
       cancelled = true;
     };
   }, [pathname]);
+
+  const roleIsReseller =
+    isReseller ||
+    userRole === "RESELLER" ||
+    userRole === "WHITE_LABEL_RESELLER";
 
   const hasAdminAccess =
     userRole === "SUPER_ADMIN" ||
@@ -156,24 +142,52 @@ export default function Sidebar() {
   return (
     <aside className="w-64 bg-slate-900 text-slate-300 flex flex-col justify-between border-r border-slate-800 font-sans min-h-screen">
       <div className="space-y-1">
-        <div className="p-5 font-bold text-lg text-white flex items-center space-x-2.5 border-b border-slate-800">
-          {branding.logoUrl && !isAgentMode ? (
-            <img
-              src={branding.logoUrl}
-              alt={headerTitle}
-              className="w-8 h-8 rounded-lg object-cover border border-slate-700 shrink-0"
-            />
+        <div className="p-5 font-bold text-white flex items-center space-x-2.5 border-b border-slate-800">
+          {roleIsReseller && !isAgentMode ? (
+            <>
+              <span className="bg-emerald-600 text-white px-2.5 py-1 rounded text-xs font-extrabold shrink-0 tracking-wide">
+                WABA
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-white truncate">
+                  WhatsApp Business API
+                </div>
+                {domainIp && (
+                  <div className="text-[11px] font-mono text-emerald-400 truncate">
+                    IP: {domainIp}
+                  </div>
+                )}
+              </div>
+            </>
           ) : (
-            <span className="bg-emerald-600 text-white px-2 py-1 rounded text-xs font-extrabold shrink-0">
-              WA
-            </span>
+            <>
+              {branding.logoUrl && !isAgentMode ? (
+                <img
+                  src={branding.logoUrl}
+                  alt={headerTitle}
+                  className="w-8 h-8 rounded-lg object-cover border border-slate-700 shrink-0"
+                />
+              ) : (
+                <span className="bg-emerald-600 text-white px-2 py-1 rounded text-xs font-extrabold shrink-0">
+                  WABA
+                </span>
+              )}
+              <div className="min-w-0">
+                <div className="text-base font-bold text-white truncate">
+                  {headerTitle}
+                </div>
+                {domainIp && !isAgentMode && (
+                  <div className="text-[11px] font-mono text-slate-400 truncate">
+                    IP: {domainIp}
+                  </div>
+                )}
+              </div>
+            </>
           )}
-          <span className="truncate">{headerTitle}</span>
         </div>
 
         <nav className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto text-sm font-medium">
           {isAgentMode ? (
-            /* AGENT VIEW: Live Chat + Strictly Ticked Permissions Only */
             <>
               <Link
                 href="/dashboard/chat"
@@ -227,7 +241,6 @@ export default function Sidebar() {
               </button>
             </>
           ) : (
-            /* ROLE-BASED VIEW: SUPER_ADMIN / RESELLER / USER */
             <>
               {hasAdminAccess && (
                 <>

@@ -137,59 +137,91 @@ export default function AdminDashboardPage() {
   const canAccessResellerBranding =
     isSuperAdmin || isWhiteLabelReseller || isNormalReseller;
 
-  const populateFromUser = useCallback((u: ResellerUser) => {
-    const cfg = u.whiteLabelConfig;
-    setDomainInput(cfg?.domain || "");
-    setBrandNameInput(cfg?.brandName || u.name || u.username || "");
-    setLogoUrlInput(cfg?.logoUrl || "");
-    setLogoError("");
-    setPrimaryColorInput(cfg?.primaryColor || "#059669");
-    setSupportEmailInput(cfg?.supportEmail || u.email || "");
-    setSupportPhoneInput(cfg?.supportPhone || "");
-    setServerIpInput(cfg?.serverIp || "171.50.181.171");
-    setSslStatusInput(cfg?.sslStatus || "PENDING");
-    setIsActiveBranding(cfg?.isActive ?? true);
+  const applyConfigToForm = useCallback(
+    (cfg: any, fallbackUser?: Partial<ResellerUser> | null) => {
+      const isTargetSuperAdmin =
+        String(fallbackUser?.role || "").toUpperCase() === "SUPER_ADMIN";
+      setDomainInput(cfg?.domain || "");
+      setBrandNameInput(
+        cfg?.brandName ||
+          (isTargetSuperAdmin
+            ? "Fortius Infocom"
+            : fallbackUser?.name || fallbackUser?.username || "")
+      );
+      setLogoUrlInput(cfg?.logoUrl || "");
+      setLogoError("");
+      setPrimaryColorInput(cfg?.primaryColor || "#059669");
+      setSupportEmailInput(cfg?.supportEmail || fallbackUser?.email || "");
+      setSupportPhoneInput(cfg?.supportPhone || "");
+      setServerIpInput(cfg?.serverIp || "171.50.181.171");
+      setSslStatusInput(cfg?.sslStatus || "PENDING");
+      setIsActiveBranding(cfg?.isActive ?? true);
 
-    const nCfg = cfg?.notificationConfig || {};
-    setNotifState({
-      notifyCustomerViaEmail: Boolean(
-        nCfg.notifyCustomerViaEmail ?? nCfg.notifyCustomerEmail ?? false
-      ),
-      notifyCustomerViaSms: Boolean(
-        nCfg.notifyCustomerViaSms ?? nCfg.notifyCustomerSms ?? false
-      ),
-      notifyMeViaEmail: Boolean(
-        nCfg.notifyMeViaEmail ?? nCfg.notifyAdminEmail ?? false
-      ),
-      sendPasswordViaSms: Boolean(
-        nCfg.sendPasswordViaSms ?? nCfg.sendPasswordSms ?? false
-      ),
-      lowBalanceAlertNotification: Boolean(
-        nCfg.lowBalanceAlertNotification ?? nCfg.lowBalanceAlert ?? true
-      ),
-      defaultWalletBalance:
-        cfg?.defaultWalletBalance !== undefined &&
-        cfg?.defaultWalletBalance !== null &&
-        Number(cfg.defaultWalletBalance) > 0
-          ? String(cfg.defaultWalletBalance)
-          : nCfg.defaultWalletBalance !== undefined &&
-            nCfg.defaultWalletBalance !== null &&
-            String(nCfg.defaultWalletBalance) !== "" &&
-            Number(nCfg.defaultWalletBalance) !== 0
-          ? String(nCfg.defaultWalletBalance)
-          : "",
-      defaultValidityMonths:
-        cfg?.defaultValidityMonths !== undefined &&
-        cfg?.defaultValidityMonths !== null &&
-        Number(cfg.defaultValidityMonths) > 0
-          ? String(cfg.defaultValidityMonths)
-          : nCfg.defaultValidityMonths !== undefined &&
-            nCfg.defaultValidityMonths !== null &&
-            String(nCfg.defaultValidityMonths) !== ""
-          ? String(nCfg.defaultValidityMonths)
-          : "",
-    });
-  }, []);
+      const nCfg = cfg?.notificationConfig || {};
+      setNotifState({
+        notifyCustomerViaEmail: Boolean(
+          nCfg.notifyCustomerViaEmail ?? nCfg.notifyCustomerEmail ?? false
+        ),
+        notifyCustomerViaSms: Boolean(
+          nCfg.notifyCustomerViaSms ?? nCfg.notifyCustomerSms ?? false
+        ),
+        notifyMeViaEmail: Boolean(
+          nCfg.notifyMeViaEmail ?? nCfg.notifyAdminEmail ?? false
+        ),
+        sendPasswordViaSms: Boolean(
+          nCfg.sendPasswordViaSms ?? nCfg.sendPasswordSms ?? false
+        ),
+        lowBalanceAlertNotification: Boolean(
+          nCfg.lowBalanceAlertNotification ?? nCfg.lowBalanceAlert ?? true
+        ),
+        defaultWalletBalance:
+          cfg?.defaultWalletBalance !== undefined &&
+          cfg?.defaultWalletBalance !== null &&
+          Number(cfg.defaultWalletBalance) > 0
+            ? String(cfg.defaultWalletBalance)
+            : nCfg.defaultWalletBalance !== undefined &&
+              nCfg.defaultWalletBalance !== null &&
+              String(nCfg.defaultWalletBalance) !== "" &&
+              Number(nCfg.defaultWalletBalance) !== 0
+            ? String(nCfg.defaultWalletBalance)
+            : "",
+        defaultValidityMonths:
+          cfg?.defaultValidityMonths !== undefined &&
+          cfg?.defaultValidityMonths !== null &&
+          Number(cfg.defaultValidityMonths) > 0
+            ? String(cfg.defaultValidityMonths)
+            : nCfg.defaultValidityMonths !== undefined &&
+              nCfg.defaultValidityMonths !== null &&
+              String(nCfg.defaultValidityMonths) !== ""
+            ? String(nCfg.defaultValidityMonths)
+            : "",
+      });
+    },
+    []
+  );
+
+  const fetchAndApplyUserBranding = useCallback(
+    async (userId: string, fallbackUser?: Partial<ResellerUser> | null) => {
+      if (fallbackUser) {
+        applyConfigToForm(fallbackUser.whiteLabelConfig, fallbackUser);
+      }
+      if (!userId) return;
+
+      try {
+        const res = await fetch(
+          `/api/admin/branding?userId=${encodeURIComponent(userId)}`,
+          { cache: "no-store", credentials: "include" }
+        );
+        const data = await res.json();
+        if (data?.success) {
+          applyConfigToForm(data.config || null, fallbackUser);
+        }
+      } catch (err) {
+        console.error("Failed to fetch branding config:", err);
+      }
+    },
+    [applyConfigToForm]
+  );
 
   useEffect(() => {
     fetch("/api/auth/me", { cache: "no-store", credentials: "include" })
@@ -210,31 +242,55 @@ export default function AdminDashboardPage() {
           credentials: "include",
         });
         const data = await res.json();
-        if (data?.success && Array.isArray(data.users)) {
-          const eligible = data.users.filter((u: ResellerUser) => {
-            const uRole = String(u.role || "").toUpperCase();
-            if (uRole === "SUPER_ADMIN") return false;
-            if ((isWhiteLabelReseller || isNormalReseller) && currentUser?.id) {
-              return (
-                u.id === currentUser.id || u.createdById === currentUser.id
-              );
-            }
-            return ["WHITE_LABEL_RESELLER", "RESELLER"].includes(uRole);
-          });
-          setResellers(eligible);
+        const rawUsers: ResellerUser[] =
+          data?.success && Array.isArray(data.users) ? data.users : [];
 
-          if (eligible.length > 0) {
-            const target =
-              eligible.find(
-                (item: ResellerUser) =>
-                  item.id === (preferredId || selectedResellerId)
-              ) || eligible[0];
-            setSelectedResellerId(target.id);
-            populateFromUser(target);
-          } else if ((isWhiteLabelReseller || isNormalReseller) && currentUser) {
-            setSelectedResellerId(currentUser.id);
-            populateFromUser(currentUser);
+        const eligible: ResellerUser[] = [];
+
+        if (isSuperAdmin && currentUser?.id) {
+          const selfFromList = rawUsers.find(
+            (u) => u.id === currentUser.id
+          );
+          eligible.push({
+            id: currentUser.id,
+            name:
+              selfFromList?.name ||
+              currentUser.name ||
+              currentUser.username ||
+              "Super Admin",
+            username: selfFromList?.username || currentUser.username,
+            email: selfFromList?.email || currentUser.email || "",
+            role: "SUPER_ADMIN",
+            whiteLabelConfig:
+              selfFromList?.whiteLabelConfig || currentUser.whiteLabelConfig,
+          });
+        }
+
+        for (const u of rawUsers) {
+          const uRole = String(u.role || "").toUpperCase();
+          if (uRole === "SUPER_ADMIN") continue;
+          if ((isWhiteLabelReseller || isNormalReseller) && currentUser?.id) {
+            if (u.id === currentUser.id || u.createdById === currentUser.id) {
+              eligible.push(u);
+            }
+          } else if (["WHITE_LABEL_RESELLER", "RESELLER"].includes(uRole)) {
+            eligible.push(u);
           }
+        }
+
+        setResellers(eligible);
+
+        if (eligible.length > 0) {
+          const target =
+            eligible.find(
+              (item: ResellerUser) =>
+                item.id === (preferredId || selectedResellerId)
+            ) || eligible[0];
+          setSelectedResellerId(target.id);
+          await fetchAndApplyUserBranding(target.id, target);
+        } else if (currentUser?.id) {
+          setSelectedResellerId(currentUser.id);
+          await fetchAndApplyUserBranding(currentUser.id, currentUser);
         }
       } catch (err) {
         console.error("Error loading resellers:", err);
@@ -242,9 +298,10 @@ export default function AdminDashboardPage() {
     },
     [
       currentUser,
+      isSuperAdmin,
       isWhiteLabelReseller,
       isNormalReseller,
-      populateFromUser,
+      fetchAndApplyUserBranding,
       selectedResellerId,
     ]
   );
@@ -269,73 +326,8 @@ export default function AdminDashboardPage() {
 
   const handleResellerChange = async (userId: string) => {
     setSelectedResellerId(userId);
-    const localMatch = resellers.find((r) => r.id === userId);
-    if (localMatch) {
-      populateFromUser(localMatch);
-    }
-
-    try {
-      const res = await fetch(
-        `/api/admin/branding?userId=${encodeURIComponent(userId)}`,
-        { cache: "no-store", credentials: "include" }
-      );
-      const data = await res.json();
-      if (data?.success && data?.config) {
-        const cfg = data.config;
-        setDomainInput(cfg.domain || "");
-        setBrandNameInput(cfg.brandName || localMatch?.name || "");
-        setLogoUrlInput(cfg.logoUrl || "");
-        setLogoError("");
-        setPrimaryColorInput(cfg.primaryColor || "#059669");
-        setSupportEmailInput(cfg.supportEmail || "");
-        setSupportPhoneInput(cfg.supportPhone || "");
-        setServerIpInput(cfg.serverIp || "171.50.181.171");
-        setSslStatusInput(cfg.sslStatus || "PENDING");
-        setIsActiveBranding(cfg.isActive ?? true);
-
-        const nCfg = cfg.notificationConfig || {};
-        setNotifState({
-          notifyCustomerViaEmail: Boolean(
-            nCfg.notifyCustomerViaEmail ?? nCfg.notifyCustomerEmail ?? false
-          ),
-          notifyCustomerViaSms: Boolean(
-            nCfg.notifyCustomerViaSms ?? nCfg.notifyCustomerSms ?? false
-          ),
-          notifyMeViaEmail: Boolean(
-            nCfg.notifyMeViaEmail ?? nCfg.notifyAdminEmail ?? false
-          ),
-          sendPasswordViaSms: Boolean(
-            nCfg.sendPasswordViaSms ?? nCfg.sendPasswordSms ?? false
-          ),
-          lowBalanceAlertNotification: Boolean(
-            nCfg.lowBalanceAlertNotification ?? nCfg.lowBalanceAlert ?? true
-          ),
-          defaultWalletBalance:
-            cfg.defaultWalletBalance !== undefined &&
-            cfg.defaultWalletBalance !== null &&
-            Number(cfg.defaultWalletBalance) > 0
-              ? String(cfg.defaultWalletBalance)
-              : nCfg.defaultWalletBalance !== undefined &&
-                nCfg.defaultWalletBalance !== null &&
-                String(nCfg.defaultWalletBalance) !== "" &&
-                Number(nCfg.defaultWalletBalance) !== 0
-              ? String(nCfg.defaultWalletBalance)
-              : "",
-          defaultValidityMonths:
-            cfg.defaultValidityMonths !== undefined &&
-            cfg.defaultValidityMonths !== null &&
-            Number(cfg.defaultValidityMonths) > 0
-              ? String(cfg.defaultValidityMonths)
-              : nCfg.defaultValidityMonths !== undefined &&
-                nCfg.defaultValidityMonths !== null &&
-                String(nCfg.defaultValidityMonths) !== ""
-              ? String(nCfg.defaultValidityMonths)
-              : "",
-        });
-      }
-    } catch (err) {
-      console.error("Failed to fetch branding config:", err);
-    }
+    const localMatch = resellers.find((r) => r.id === userId) || null;
+    await fetchAndApplyUserBranding(userId, localMatch);
   };
 
   const handleLogoFileChange = async (
@@ -421,7 +413,11 @@ export default function AdminDashboardPage() {
 
   const handleSaveWhiteLabelBranding = async () => {
     if (!canAccessSiteBranding) return;
-    if (canAccessDomainAndSsl && !domainInput.trim()) {
+    if (
+      canAccessDomainAndSsl &&
+      activeBrandingTab === "domain" &&
+      !domainInput.trim()
+    ) {
       alert("Please enter a custom domain (e.g., waba.clientbrand.com)");
       return;
     }
@@ -489,7 +485,7 @@ export default function AdminDashboardPage() {
       const data = await res.json();
       if (res.ok && data.success) {
         alert("Site branding settings saved successfully!");
-        await loadResellers(selectedResellerId);
+        await loadResellers(targetUserId);
       } else {
         alert(data.error || "Failed to save branding");
       }
@@ -688,10 +684,10 @@ export default function AdminDashboardPage() {
               <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <div className="font-bold text-slate-800">
-                    Select White-Label / Reseller Account
+                    Select Account (Super Admin / White-Label / Reseller)
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    Point reseller&apos;s DNS A-Record to{" "}
+                    Point custom DNS A-Record to{" "}
                     <span className="font-mono font-bold text-slate-800">
                       {serverIpInput}
                     </span>
@@ -700,14 +696,16 @@ export default function AdminDashboardPage() {
                 <select
                   value={selectedResellerId}
                   onChange={(e) => handleResellerChange(e.target.value)}
-                  className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-semibold text-slate-800 min-w-[240px]"
+                  className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-semibold text-slate-800 min-w-[260px]"
                 >
                   {resellers.length === 0 ? (
-                    <option value="">No Reseller Account Found</option>
+                    <option value="">No Account Found</option>
                   ) : (
                     resellers.map((r) => (
                       <option key={r.id} value={r.id}>
-                        {r.name || r.username} ({r.role})
+                        {r.role === "SUPER_ADMIN"
+                          ? `${r.name || r.username} (SUPER_ADMIN - Own Branding)`
+                          : `${r.name || r.username} (${r.role})`}
                       </option>
                     ))
                   )}

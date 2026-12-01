@@ -79,12 +79,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
-          setDomainInfo({
-            hostname: data.hostname || "",
-            ip: data.ip || "",
-            brandName: data.brandName || "",
-            logoUrl: data.logoUrl || "",
-          });
+          setDomainInfo((prev) => ({
+            hostname: data.hostname || prev.hostname || "",
+            ip: data.ip || prev.ip || "",
+            brandName: data.brandName || prev.brandName || "",
+            logoUrl: data.logoUrl || prev.logoUrl || "",
+          }));
         }
       })
       .catch((err) => console.error("Error fetching domain info:", err));
@@ -135,6 +135,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             ...prev,
             brandName: data.config.brandName || prev.brandName,
             logoUrl: data.config.logoUrl || prev.logoUrl,
+            ip: data.config.serverIp || prev.ip,
           }));
         }
       })

@@ -248,9 +248,7 @@ export default function AdminDashboardPage() {
         const eligible: ResellerUser[] = [];
 
         if (isSuperAdmin && currentUser?.id) {
-          const selfFromList = rawUsers.find(
-            (u) => u.id === currentUser.id
-          );
+          const selfFromList = rawUsers.find((u) => u.id === currentUser.id);
           eligible.push({
             id: currentUser.id,
             name:

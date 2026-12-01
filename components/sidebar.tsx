@@ -15,6 +15,7 @@ interface SidebarBranding {
   brandName: string;
   logoUrl?: string | null;
   primaryColor?: string;
+  serverIp?: string | null;
 }
 
 export default function Sidebar({
@@ -33,6 +34,7 @@ export default function Sidebar({
     brandName: "Fortius Infocom",
     logoUrl: null,
     primaryColor: "#059669",
+    serverIp: null,
   });
 
   useEffect(() => {
@@ -60,6 +62,7 @@ export default function Sidebar({
       let userFallbackName = "Fortius Infocom";
       let domainBrandName = "";
       let domainLogo = "";
+      let domainResolvedIp = "";
 
       try {
         const infoRes = await fetch("/api/system/domain-info", {
@@ -69,7 +72,7 @@ export default function Sidebar({
         if (infoRes.ok) {
           const infoData = await infoRes.json();
           if (!cancelled) {
-            if (infoData?.ip) setFetchedIp(String(infoData.ip).trim());
+            if (infoData?.ip) domainResolvedIp = String(infoData.ip).trim();
             if (infoData?.brandName) {
               domainBrandName = String(infoData.brandName).trim();
             }
@@ -104,6 +107,7 @@ export default function Sidebar({
         brandName?: string | null;
         logoUrl?: string | null;
         primaryColor?: string | null;
+        serverIp?: string | null;
       } | null = null;
 
       if (userId) {
@@ -128,6 +132,12 @@ export default function Sidebar({
       setUserRole(role);
       setLogoLoadFailed(false);
 
+      const resolvedIp =
+        domainResolvedIp || (ownWL?.serverIp ? String(ownWL.serverIp).trim() : "");
+      if (resolvedIp) {
+        setFetchedIp(resolvedIp);
+      }
+
       const resolvedBrandName =
         ownWL?.brandName ||
         domainBrandName ||
@@ -139,6 +149,7 @@ export default function Sidebar({
         brandName: resolvedBrandName,
         logoUrl: resolvedLogoUrl,
         primaryColor: ownWL?.primaryColor || "#059669",
+        serverIp: ownWL?.serverIp || null,
       });
     }
 
@@ -171,7 +182,11 @@ export default function Sidebar({
     ? "WhatsApp Business API"
     : effectiveBrandName;
 
-  const activeIp = (domainIp || fetchedIp || "").trim();
+  const activeIp = (
+    domainIp ||
+    fetchedIp ||
+    (branding.serverIp ? String(branding.serverIp).trim() : "")
+  ).trim();
 
   return (
     <aside className="w-64 bg-slate-900 text-slate-300 flex flex-col justify-between border-r border-slate-800 font-sans min-h-screen">

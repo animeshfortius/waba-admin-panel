@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 
 interface ResellerUser {
@@ -23,6 +23,10 @@ interface NotificationTabState {
   defaultWalletBalance: string;
   defaultValidityMonths: string;
 }
+
+const MAX_LOGO_BYTES = 50 * 1024; // 50 KB
+const MAX_LOGO_WIDTH = 180;
+const MAX_LOGO_HEIGHT = 50;
 
 const DEFAULT_NOTIFICATION_TAB: NotificationTabState = {
   notifyCustomerViaEmail: false,
@@ -102,6 +106,8 @@ export default function AdminDashboardPage() {
   const [domainInput, setDomainInput] = useState("");
   const [brandNameInput, setBrandNameInput] = useState("");
   const [logoUrlInput, setLogoUrlInput] = useState("");
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [logoError, setLogoError] = useState("");
   const [primaryColorInput, setPrimaryColorInput] = useState("#059669");
   const [supportEmailInput, setSupportEmailInput] = useState("");
   const [supportPhoneInput, setSupportPhoneInput] = useState("");
@@ -136,6 +142,7 @@ export default function AdminDashboardPage() {
     setDomainInput(cfg?.domain || "");
     setBrandNameInput(cfg?.brandName || u.name || u.username || "");
     setLogoUrlInput(cfg?.logoUrl || "");
+    setLogoError("");
     setPrimaryColorInput(cfg?.primaryColor || "#059669");
     setSupportEmailInput(cfg?.supportEmail || u.email || "");
     setSupportPhoneInput(cfg?.supportPhone || "");
@@ -278,6 +285,7 @@ export default function AdminDashboardPage() {
         setDomainInput(cfg.domain || "");
         setBrandNameInput(cfg.brandName || localMatch?.name || "");
         setLogoUrlInput(cfg.logoUrl || "");
+        setLogoError("");
         setPrimaryColorInput(cfg.primaryColor || "#059669");
         setSupportEmailInput(cfg.supportEmail || "");
         setSupportPhoneInput(cfg.supportPhone || "");
@@ -330,10 +338,101 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleLogoFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    setLogoError("");
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const allowedTypes = [
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "image/svg+xml",
+    ];
+    if (!allowedTypes.includes(file.type)) {
+      setLogoError("Sirf PNG, JPG, WEBP ya SVG file allow hai.");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_LOGO_BYTES) {
+      const kb = (file.size / 1024).toFixed(1);
+      setLogoError(`Logo size ${kb} KB hai. Maximum 50 KB allowed hai.`);
+      e.target.value = "";
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(file);
+    const img = new Image();
+
+    const dimensionsValid = await new Promise<boolean>((resolve) => {
+      img.onload = () => {
+        const ok =
+          img.naturalWidth <= MAX_LOGO_WIDTH &&
+          img.naturalHeight <= MAX_LOGO_HEIGHT;
+        URL.revokeObjectURL(previewUrl);
+        if (!ok) {
+          setLogoError(
+            `Logo dimensions ${img.naturalWidth}x${img.naturalHeight}px hain. Maximum Width ${MAX_LOGO_WIDTH}px aur Height ${MAX_LOGO_HEIGHT}px allowed hai.`
+          );
+        }
+        resolve(ok);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(previewUrl);
+        setLogoError("Invalid image file. Kripya dobara try karein.");
+        resolve(false);
+      };
+      img.src = previewUrl;
+    });
+
+    if (!dimensionsValid) {
+      e.target.value = "";
+      return;
+    }
+
+    setUploadingLogo(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const res = await fetch("/api/admin/branding/upload", {
+        method: "POST",
+        credentials: "include",
+        body: formData,
+      });
+      const data = await res.json();
+
+      if (res.ok && data?.success && data?.url) {
+        setLogoUrlInput(data.url);
+        setLogoError("");
+      } else {
+        setLogoError(data?.error || "Server par logo upload nahi ho saka.");
+      }
+    } catch {
+      setLogoError("Server par logo upload karte waqt network error aaya.");
+    } finally {
+      setUploadingLogo(false);
+      e.target.value = "";
+    }
+  };
+
   const handleSaveWhiteLabelBranding = async () => {
     if (!canAccessSiteBranding) return;
     if (canAccessDomainAndSsl && !domainInput.trim()) {
       alert("Please enter a custom domain (e.g., waba.clientbrand.com)");
+      return;
+    }
+
+    if (uploadingLogo) {
+      alert("Logo server par upload ho raha hai, kripya thoda ruk jaayein.");
+      return;
+    }
+
+    if (logoError) {
+      alert(logoError);
       return;
     }
 
@@ -352,6 +451,10 @@ export default function AdminDashboardPage() {
         ? null
         : Number(notifState.defaultValidityMonths);
 
+    const targetUserId = isSuperAdmin
+      ? selectedResellerId || currentUser?.id
+      : currentUser?.id;
+
     setSavingBranding(true);
     try {
       const res = await fetch("/api/admin/branding", {
@@ -359,7 +462,7 @@ export default function AdminDashboardPage() {
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          userId: selectedResellerId || currentUser?.id,
+          userId: targetUserId,
           domain: domainInput.trim() || null,
           brandName: brandNameInput.trim(),
           logoUrl: logoUrlInput.trim() || null,
@@ -734,23 +837,60 @@ export default function AdminDashboardPage() {
                   />
                 </div>
 
-                <div className="space-y-1 sm:col-span-2">
+                <div className="space-y-1.5 sm:col-span-2">
                   <label className="block font-semibold text-slate-700">
-                    Brand Logo URL
+                    Upload Brand Logo to Server (Max 50 KB • 180px × 50px)
                   </label>
                   <input
-                    type="text"
-                    value={logoUrlInput}
-                    onChange={(e) => setLogoUrlInput(e.target.value)}
-                    placeholder="https://.../logo.png"
-                    className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white"
+                    type="file"
+                    disabled={uploadingLogo}
+                    accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"
+                    onChange={handleLogoFileChange}
+                    className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 focus:bg-white text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer disabled:opacity-60"
                   />
+                  <p className="text-[11px] text-slate-500">
+                    Allowed: Max <span className="font-semibold">50 KB</span> |
+                    Width up to <span className="font-semibold">180px</span> &
+                    Height up to <span className="font-semibold">50px</span>
+                  </p>
+                  {uploadingLogo && (
+                    <div className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 font-medium">
+                      Server par logo upload ho raha hai...
+                    </div>
+                  )}
+                  {logoError && (
+                    <div className="text-[11px] text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 font-medium">
+                      {logoError}
+                    </div>
+                  )}
+                  {logoUrlInput && !logoError && (
+                    <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl p-2.5 mt-1">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={logoUrlInput}
+                          alt="Brand Logo Preview"
+                          style={{ maxWidth: "180px", maxHeight: "50px" }}
+                          className="object-contain"
+                        />
+                        <span className="text-[10px] font-mono text-slate-500 truncate">
+                          {logoUrlInput}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setLogoUrlInput("")}
+                        className="text-[11px] text-rose-600 font-semibold hover:underline cursor-pointer shrink-0 ml-2"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
               <button
                 type="button"
-                disabled={savingBranding}
+                disabled={savingBranding || uploadingLogo}
                 onClick={handleSaveWhiteLabelBranding}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl cursor-pointer shadow-2xs disabled:opacity-50"
               >

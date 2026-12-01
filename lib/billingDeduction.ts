@@ -34,6 +34,7 @@ export async function deductMessageBalance(params: {
   referenceId?: string;
 }) {
   const units = Math.max(1, Number(params.units ?? 1));
+  const categoryLabel = String(params.category || "MARKETING").toUpperCase();
 
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({
@@ -42,6 +43,7 @@ export async function deductMessageBalance(params: {
         id: true,
         role: true,
         username: true,
+        createdById: true,
         actualBalance: true,
         virtualBalance: true,
         walletBalance: true,
@@ -56,13 +58,7 @@ export async function deductMessageBalance(params: {
       throw new Error("User not found for balance deduction");
     }
 
-    const rate = resolveCategoryRate(user, params.category);
-    const totalCost =
-      typeof params.customCost === "number" && !Number.isNaN(params.customCost)
-        ? Number(params.customCost.toFixed(4))
-        : Number((rate * units).toFixed(4));
-
-    if (totalCost <= 0 || isSuperAdminRole(user.role)) {
+    if (isSuperAdminRole(user.role)) {
       return {
         success: true,
         cost: 0,
@@ -72,114 +68,181 @@ export async function deductMessageBalance(params: {
       };
     }
 
-    const virtualBal = Number(user.virtualBalance ?? 0);
+    const userRate = resolveCategoryRate(user, categoryLabel);
+    const totalCost =
+      typeof params.customCost === "number" && !Number.isNaN(params.customCost)
+        ? Number(params.customCost.toFixed(4))
+        : Number((userRate * units).toFixed(4));
+
     const actualBal = Number(user.actualBalance ?? 0);
+    const virtualBal = Number(user.virtualBalance ?? 0);
     const walletBal = Number(user.walletBalance ?? 0);
 
-    // Reseller / White-Label Reseller / Sub-Reseller: Actual aur Virtual dono se same amount deduct
+    // Case 1: Reseller / White-Label Reseller khud campaign bheje -> Sirf Reseller ke ACTUAL se katega
     if (isResellerRole(user.role)) {
-      if (actualBal < totalCost || virtualBal < totalCost) {
-        throw new Error("Insufficient balance to send WhatsApp message");
+      if (totalCost > 0 && actualBal < totalCost) {
+        throw new Error("Insufficient ACTUAL balance for reseller");
       }
 
       const nextActual = Number((actualBal - totalCost).toFixed(4));
-      const nextVirtual = Number((virtualBal - totalCost).toFixed(4));
       const nextWallet = Number(Math.max(0, walletBal - totalCost).toFixed(4));
 
       const updatedUser = await tx.user.update({
         where: { id: user.id },
         data: {
           actualBalance: nextActual,
-          virtualBalance: nextVirtual,
           walletBalance: nextWallet,
         },
       });
 
-      const transaction = await tx.walletTransaction.create({
-        data: {
-          userId: user.id,
-          amount: -totalCost,
-          type: "Unified Debit",
-          balanceType: "BOTH",
-          referenceId: params.referenceId || null,
-          description:
-            params.description ||
-            `WhatsApp ${String(
-              params.category || "MARKETING"
-            ).toUpperCase()} Delivered (${units} unit • Actual & Virtual)`,
-        },
-      });
+      const transaction =
+        totalCost > 0
+          ? await tx.walletTransaction.create({
+              data: {
+                userId: user.id,
+                amount: -totalCost,
+                type: "Actual Debit",
+                balanceType: "ACTUAL",
+                referenceId: params.referenceId || null,
+                description:
+                  params.description ||
+                  `WhatsApp ${categoryLabel} Campaign (${units} unit • Reseller Actual)`,
+              },
+            })
+          : null;
 
       return {
         success: true,
         cost: totalCost,
-        deductedFrom: "BOTH" as const,
+        deductedFrom: "ACTUAL" as const,
         user: updatedUser,
         transaction,
       };
     }
 
-    // Regular USER: purana logic
-    let nextVirtual = virtualBal;
-    let nextActual = actualBal;
-    let nextWallet = walletBal;
-    let deductedFrom: "VIRTUAL" | "ACTUAL" = "ACTUAL";
-
-    if (virtualBal >= totalCost) {
-      nextVirtual = Number((virtualBal - totalCost).toFixed(4));
-      deductedFrom = "VIRTUAL";
-    } else if (actualBal >= totalCost) {
-      nextActual = Number((actualBal - totalCost).toFixed(4));
-      nextWallet = Number(Math.max(0, walletBal - totalCost).toFixed(4));
-      deductedFrom = "ACTUAL";
-    } else {
-      throw new Error("Insufficient balance to send WhatsApp message");
+    // Case 2: Regular USER -> Apne VIRTUAL se katega + Agar Reseller ke under hai to Reseller ke ACTUAL se bhi katega
+    if (totalCost > 0 && virtualBal < totalCost) {
+      throw new Error("Insufficient VIRTUAL balance for user");
     }
+
+    let parentReseller: {
+      id: string;
+      role: any;
+      actualBalance: number;
+      walletBalance: number;
+      perMsgRate: number;
+      utilityRate: number;
+      serviceRate: number;
+      authRate: number;
+    } | null = null;
+
+    let resellerCost = 0;
+
+    if (user.createdById) {
+      const parent = await tx.user.findUnique({
+        where: { id: user.createdById },
+        select: {
+          id: true,
+          role: true,
+          actualBalance: true,
+          walletBalance: true,
+          perMsgRate: true,
+          utilityRate: true,
+          serviceRate: true,
+          authRate: true,
+        },
+      });
+
+      if (parent && isResellerRole(parent.role)) {
+        parentReseller = parent;
+        const resellerRate = resolveCategoryRate(parent, categoryLabel);
+        resellerCost = Number((resellerRate * units).toFixed(4));
+
+        if (resellerCost > 0 && Number(parent.actualBalance ?? 0) < resellerCost) {
+          throw new Error("Insufficient ACTUAL balance for parent reseller");
+        }
+      }
+    }
+
+    const nextVirtual = Number((virtualBal - totalCost).toFixed(4));
 
     const updatedUser = await tx.user.update({
       where: { id: user.id },
       data: {
         virtualBalance: nextVirtual,
-        actualBalance: nextActual,
-        walletBalance: nextWallet,
       },
     });
 
-    const transaction = await tx.walletTransaction.create({
-      data: {
-        userId: user.id,
-        amount: -totalCost,
-        type: deductedFrom === "VIRTUAL" ? "Virtual Debit" : "Actual Debit",
-        balanceType: deductedFrom,
-        referenceId: params.referenceId || null,
-        description:
-          params.description ||
-          `WhatsApp ${String(
-            params.category || "MARKETING"
-          ).toUpperCase()} Delivered (${units} unit)`,
-      },
-    });
+    const userTransaction =
+      totalCost > 0
+        ? await tx.walletTransaction.create({
+            data: {
+              userId: user.id,
+              amount: -totalCost,
+              type: "Virtual Debit",
+              balanceType: "VIRTUAL",
+              referenceId: params.referenceId || null,
+              description:
+                params.description ||
+                `WhatsApp ${categoryLabel} Campaign (${units} unit • User Virtual)`,
+            },
+          })
+        : null;
+
+    if (parentReseller && resellerCost > 0) {
+      const nextResellerActual = Number(
+        (Number(parentReseller.actualBalance ?? 0) - resellerCost).toFixed(4)
+      );
+      const nextResellerWallet = Number(
+        Math.max(0, Number(parentReseller.walletBalance ?? 0) - resellerCost).toFixed(4)
+      );
+
+      await tx.user.update({
+        where: { id: parentReseller.id },
+        data: {
+          actualBalance: nextResellerActual,
+          walletBalance: nextResellerWallet,
+        },
+      });
+
+      await tx.walletTransaction.create({
+        data: {
+          userId: parentReseller.id,
+          amount: -resellerCost,
+          type: "Actual Debit",
+          balanceType: "ACTUAL",
+          referenceId: params.referenceId || null,
+          description:
+            params.description ||
+            `WhatsApp ${categoryLabel} Sub-User (${user.username || user.id}) • Reseller Actual`,
+        },
+      });
+    }
 
     return {
       success: true,
       cost: totalCost,
-      deductedFrom,
+      resellerCost,
+      deductedFrom: "VIRTUAL" as const,
       user: updatedUser,
-      transaction,
+      transaction: userTransaction,
     };
   });
 }
 
-// Failed / Undelivered case mein utna hi amount wallet mein wapas refund karne ke liye
+// Failed / Undelivered case mein wallet mein wapas refund karne ke liye
 export async function refundMessageBalance(params: {
   userId: string;
   amount: number;
+  resellerAmount?: number;
   balanceType?: "VIRTUAL" | "ACTUAL" | "BOTH" | string | null;
   description?: string;
   referenceId?: string;
 }) {
   const refundAmount = Number(Number(params.amount || 0).toFixed(4));
-  if (refundAmount <= 0) {
+  const resellerRefund = Number(Number(params.resellerAmount || 0).toFixed(4));
+
+  if (refundAmount <= 0 && resellerRefund <= 0) {
     return { success: true, refunded: 0, user: null, transaction: null };
   }
 
@@ -189,6 +252,7 @@ export async function refundMessageBalance(params: {
       select: {
         id: true,
         role: true,
+        createdById: true,
         actualBalance: true,
         virtualBalance: true,
         walletBalance: true,
@@ -203,83 +267,103 @@ export async function refundMessageBalance(params: {
       return { success: true, refunded: 0, user, transaction: null };
     }
 
-    const bType = String(params.balanceType || "").toUpperCase();
+    let updatedUser = user;
+    let transaction: any = null;
 
-    if (isResellerRole(user.role) || bType === "BOTH") {
-      const nextActual = Number(
-        (Number(user.actualBalance ?? 0) + refundAmount).toFixed(4)
-      );
-      const nextVirtual = Number(
-        (Number(user.virtualBalance ?? 0) + refundAmount).toFixed(4)
-      );
-      const nextWallet = Number(
-        (Number(user.walletBalance ?? 0) + refundAmount).toFixed(4)
-      );
+    if (refundAmount > 0) {
+      if (isResellerRole(user.role)) {
+        const nextActual = Number(
+          (Number(user.actualBalance ?? 0) + refundAmount).toFixed(4)
+        );
+        const nextWallet = Number(
+          (Number(user.walletBalance ?? 0) + refundAmount).toFixed(4)
+        );
 
-      const updatedUser = await tx.user.update({
-        where: { id: user.id },
-        data: {
-          actualBalance: nextActual,
-          virtualBalance: nextVirtual,
-          walletBalance: nextWallet,
-        },
-      });
+        updatedUser = await tx.user.update({
+          where: { id: user.id },
+          data: {
+            actualBalance: nextActual,
+            walletBalance: nextWallet,
+          },
+        });
 
-      const transaction = await tx.walletTransaction.create({
-        data: {
-          userId: user.id,
-          amount: refundAmount,
-          type: "Unified Refund",
-          balanceType: "BOTH",
-          referenceId: params.referenceId || null,
-          description:
-            params.description ||
-            "Refund for failed/undelivered WhatsApp message (Actual & Virtual)",
-        },
-      });
+        transaction = await tx.walletTransaction.create({
+          data: {
+            userId: user.id,
+            amount: refundAmount,
+            type: "Actual Refund",
+            balanceType: "ACTUAL",
+            referenceId: params.referenceId || null,
+            description:
+              params.description ||
+              "Refund for failed/undelivered WhatsApp message (Reseller Actual)",
+          },
+        });
+      } else {
+        const nextVirtual = Number(
+          (Number(user.virtualBalance ?? 0) + refundAmount).toFixed(4)
+        );
 
-      return {
-        success: true,
-        refunded: refundAmount,
-        user: updatedUser,
-        transaction,
-      };
+        updatedUser = await tx.user.update({
+          where: { id: user.id },
+          data: {
+            virtualBalance: nextVirtual,
+          },
+        });
+
+        transaction = await tx.walletTransaction.create({
+          data: {
+            userId: user.id,
+            amount: refundAmount,
+            type: "Virtual Refund",
+            balanceType: "VIRTUAL",
+            referenceId: params.referenceId || null,
+            description:
+              params.description ||
+              "Refund for failed/undelivered WhatsApp message (User Virtual)",
+          },
+        });
+      }
     }
 
-    const useVirtual = bType === "VIRTUAL";
+    if (resellerRefund > 0 && user.createdById) {
+      const parent = await tx.user.findUnique({
+        where: { id: user.createdById },
+        select: {
+          id: true,
+          role: true,
+          actualBalance: true,
+          walletBalance: true,
+        },
+      });
 
-    const nextVirtual = useVirtual
-      ? Number((Number(user.virtualBalance ?? 0) + refundAmount).toFixed(4))
-      : Number(user.virtualBalance ?? 0);
+      if (parent && isResellerRole(parent.role)) {
+        await tx.user.update({
+          where: { id: parent.id },
+          data: {
+            actualBalance: Number(
+              (Number(parent.actualBalance ?? 0) + resellerRefund).toFixed(4)
+            ),
+            walletBalance: Number(
+              (Number(parent.walletBalance ?? 0) + resellerRefund).toFixed(4)
+            ),
+          },
+        });
 
-    const nextActual = !useVirtual
-      ? Number((Number(user.actualBalance ?? 0) + refundAmount).toFixed(4))
-      : Number(user.actualBalance ?? 0);
-
-    const nextWallet = !useVirtual
-      ? Number((Number(user.walletBalance ?? 0) + refundAmount).toFixed(4))
-      : Number(user.walletBalance ?? 0);
-
-    const updatedUser = await tx.user.update({
-      where: { id: user.id },
-      data: {
-        virtualBalance: nextVirtual,
-        actualBalance: nextActual,
-        walletBalance: nextWallet,
-      },
-    });
-
-    const transaction = await tx.walletTransaction.create({
-      data: {
-        userId: user.id,
-        amount: refundAmount,
-        type: useVirtual ? "Virtual Refund" : "Actual Refund",
-        balanceType: useVirtual ? "VIRTUAL" : "ACTUAL",
-        referenceId: params.referenceId || null,
-        description:
-          params.description || "Refund for failed/undelivered WhatsApp message",
-      },
-    });
+        await tx.walletTransaction.create({
+          data: {
+            userId: parent.id,
+            amount: resellerRefund,
+            type: "Actual Refund",
+            balanceType: "ACTUAL",
+            referenceId: params.referenceId || null,
+            description:
+              params.description ||
+              "Refund for failed/undelivered sub-user WhatsApp message (Reseller Actual)",
+          },
+        });
+      }
+    }
 
     return {
       success: true,

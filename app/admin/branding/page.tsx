@@ -97,6 +97,7 @@ export default function SiteBrandingPage() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [logoError, setLogoError] = useState("");
   const [activeSection, setActiveSection] = useState<
     "domain" | "branding" | "notification" | "smtp"
@@ -269,7 +270,9 @@ export default function SiteBrandingPage() {
       .catch(() => {});
   }, [currentUser, canUseBranding, isSuperAdmin, loadBrandingByUserId]);
 
-  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLogoFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     setLogoError("");
     const file = e.target.files?.[0];
     if (!file) return;
@@ -293,41 +296,59 @@ export default function SiteBrandingPage() {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || "");
-      const img = new Image();
+    const previewUrl = URL.createObjectURL(file);
+    const img = new Image();
 
+    const dimensionsValid = await new Promise<boolean>((resolve) => {
       img.onload = () => {
-        if (
-          img.naturalWidth > MAX_LOGO_WIDTH ||
-          img.naturalHeight > MAX_LOGO_HEIGHT
-        ) {
+        const ok =
+          img.naturalWidth <= MAX_LOGO_WIDTH &&
+          img.naturalHeight <= MAX_LOGO_HEIGHT;
+        URL.revokeObjectURL(previewUrl);
+        if (!ok) {
           setLogoError(
             `Logo dimensions ${img.naturalWidth}x${img.naturalHeight}px hain. Maximum Width ${MAX_LOGO_WIDTH}px aur Height ${MAX_LOGO_HEIGHT}px allowed hai.`
           );
-          e.target.value = "";
-          return;
         }
-
-        setLogoError("");
-        setLogoUrl(dataUrl);
+        resolve(ok);
       };
-
       img.onerror = () => {
+        URL.revokeObjectURL(previewUrl);
         setLogoError("Invalid image file. Kripya dobara try karein.");
-        e.target.value = "";
+        resolve(false);
       };
+      img.src = previewUrl;
+    });
 
-      img.src = dataUrl;
-    };
-
-    reader.onerror = () => {
-      setLogoError("File read karne mein error aaya.");
+    if (!dimensionsValid) {
       e.target.value = "";
-    };
+      return;
+    }
 
-    reader.readAsDataURL(file);
+    setUploadingLogo(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const res = await fetch("/api/admin/branding/upload", {
+        method: "POST",
+        credentials: "include",
+        body: formData,
+      });
+      const data = await res.json();
+
+      if (res.ok && data?.success && data?.url) {
+        setLogoUrl(data.url);
+        setLogoError("");
+      } else {
+        setLogoError(data?.error || "Server par logo upload nahi ho saka.");
+      }
+    } catch {
+      setLogoError("Server par logo upload karte waqt network error aaya.");
+    } finally {
+      setUploadingLogo(false);
+      e.target.value = "";
+    }
   };
 
   const handleSaveBranding = async (e: React.FormEvent) => {
@@ -336,6 +357,11 @@ export default function SiteBrandingPage() {
 
     if (!brandName.trim()) {
       alert("Please enter a Brand Name.");
+      return;
+    }
+
+    if (uploadingLogo) {
+      alert("Logo server par upload ho raha hai, kripya thoda ruk jaayein.");
       return;
     }
 
@@ -589,19 +615,25 @@ export default function SiteBrandingPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className="block font-semibold text-slate-700">
-                Upload Brand Logo (Max 50 KB • 180px × 50px)
+                Upload Brand Logo to Server (Max 50 KB • 180px × 50px)
               </label>
               <input
                 type="file"
+                disabled={uploadingLogo}
                 accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"
                 onChange={handleLogoFileChange}
-                className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 focus:bg-white text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer"
+                className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 focus:bg-white text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer disabled:opacity-60"
               />
               <p className="text-[11px] text-slate-500">
                 Allowed: Max <span className="font-semibold">50 KB</span> |
                 Width up to <span className="font-semibold">180px</span> &
                 Height up to <span className="font-semibold">50px</span>
               </p>
+              {uploadingLogo && (
+                <div className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 font-medium">
+                  Server par logo upload ho raha hai...
+                </div>
+              )}
               {logoError && (
                 <div className="text-[11px] text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 font-medium">
                   {logoError}
@@ -609,16 +641,21 @@ export default function SiteBrandingPage() {
               )}
               {logoUrl && !logoError && (
                 <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl p-2.5 mt-1">
-                  <img
-                    src={logoUrl}
-                    alt="Brand Logo Preview"
-                    style={{ maxWidth: "180px", maxHeight: "50px" }}
-                    className="object-contain"
-                  />
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={logoUrl}
+                      alt="Brand Logo Preview"
+                      style={{ maxWidth: "180px", maxHeight: "50px" }}
+                      className="object-contain"
+                    />
+                    <span className="text-[10px] font-mono text-slate-500 truncate">
+                      {logoUrl}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setLogoUrl("")}
-                    className="text-[11px] text-rose-600 font-semibold hover:underline cursor-pointer"
+                    className="text-[11px] text-rose-600 font-semibold hover:underline cursor-pointer shrink-0 ml-2"
                   >
                     Remove
                   </button>
@@ -889,7 +926,7 @@ export default function SiteBrandingPage() {
         <div className="flex justify-end pt-3 border-t border-slate-100">
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || uploadingLogo}
             className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl cursor-pointer disabled:opacity-50"
           >
             {saving ? "Saving..." : "Save Branding"}

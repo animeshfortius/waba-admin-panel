@@ -1,11 +1,21 @@
 import { prisma } from "@/lib/prisma";
-import { isResellerRole, isSuperAdminRole } from "@/lib/unifiedBalance";
 
 export type MessageCategory =
   | "MARKETING"
   | "UTILITY"
   | "SERVICE"
   | "AUTHENTICATION";
+
+const RESELLER_ROLES = new Set(["RESELLER", "WHITE_LABEL_RESELLER"]);
+const SUPER_ADMIN_ROLES = new Set(["SUPER_ADMIN"]);
+
+function isReseller(role?: string | null): boolean {
+  return RESELLER_ROLES.has(String(role || "").toUpperCase());
+}
+
+function isSuperAdmin(role?: string | null): boolean {
+  return SUPER_ADMIN_ROLES.has(String(role || "").toUpperCase());
+}
 
 export function resolveCategoryRate(
   user: {
@@ -24,6 +34,20 @@ export function resolveCategoryRate(
   return Number(user.perMsgRate ?? 0.8046);
 }
 
+type ActorUser = {
+  id: string;
+  role: string;
+  username: string | null;
+  createdById: string | null;
+  actualBalance: number;
+  virtualBalance: number;
+  walletBalance: number;
+  perMsgRate: number;
+  utilityRate: number;
+  serviceRate: number;
+  authRate: number;
+};
+
 // Delivered / Billable report aane par balance deduct karne ke liye
 export async function deductMessageBalance(params: {
   userId: string;
@@ -37,7 +61,7 @@ export async function deductMessageBalance(params: {
   const categoryLabel = String(params.category || "MARKETING").toUpperCase();
 
   return prisma.$transaction(async (tx) => {
-    const user = await tx.user.findUnique({
+    const actor = (await tx.user.findUnique({
       where: { id: params.userId },
       select: {
         id: true,
@@ -52,180 +76,190 @@ export async function deductMessageBalance(params: {
         serviceRate: true,
         authRate: true,
       },
-    });
+    })) as ActorUser | null;
 
-    if (!user) {
+    if (!actor) {
       throw new Error("User not found for balance deduction");
     }
 
-    if (isSuperAdminRole(user.role)) {
+    if (isSuperAdmin(actor.role)) {
       return {
         success: true,
         cost: 0,
+        resellerCost: 0,
         deductedFrom: "NONE" as const,
-        user,
+        user: actor,
         transaction: null,
       };
     }
 
-    const userRate = resolveCategoryRate(user, categoryLabel);
-    const totalCost =
+    const actorRate = resolveCategoryRate(actor, categoryLabel);
+    const actorCost =
       typeof params.customCost === "number" && !Number.isNaN(params.customCost)
         ? Number(params.customCost.toFixed(4))
-        : Number((userRate * units).toFixed(4));
+        : Number((actorRate * units).toFixed(4));
 
-    const actualBal = Number(user.actualBalance ?? 0);
-    const virtualBal = Number(user.virtualBalance ?? 0);
-    const walletBal = Number(user.walletBalance ?? 0);
+    const actorIsReseller = isReseller(actor.role);
 
-    // Case 1: Reseller / White-Label Reseller khud campaign bheje -> Sirf Reseller ke ACTUAL se katega
-    if (isResellerRole(user.role)) {
-      if (totalCost > 0 && actualBal < totalCost) {
-        throw new Error("Insufficient ACTUAL balance for reseller");
-      }
+    // Parent chain collect karein (e.g. B -> A, ya C -> A)
+    const resellerAncestors: { user: ActorUser; cost: number }[] = [];
+    let nextParentId = actor.createdById;
+    const visited = new Set<string>([actor.id]);
 
-      const nextActual = Number((actualBal - totalCost).toFixed(4));
-      const nextWallet = Number(Math.max(0, walletBal - totalCost).toFixed(4));
-
-      const updatedUser = await tx.user.update({
-        where: { id: user.id },
-        data: {
-          actualBalance: nextActual,
-          walletBalance: nextWallet,
-        },
-      });
-
-      const transaction =
-        totalCost > 0
-          ? await tx.walletTransaction.create({
-              data: {
-                userId: user.id,
-                amount: -totalCost,
-                type: "Actual Debit",
-                balanceType: "ACTUAL",
-                referenceId: params.referenceId || null,
-                description:
-                  params.description ||
-                  `WhatsApp ${categoryLabel} Campaign (${units} unit • Reseller Actual)`,
-              },
-            })
-          : null;
-
-      return {
-        success: true,
-        cost: totalCost,
-        deductedFrom: "ACTUAL" as const,
-        user: updatedUser,
-        transaction,
-      };
-    }
-
-    // Case 2: Regular USER -> Apne VIRTUAL se katega + Agar Reseller ke under hai to Reseller ke ACTUAL se bhi katega
-    if (totalCost > 0 && virtualBal < totalCost) {
-      throw new Error("Insufficient VIRTUAL balance for user");
-    }
-
-    let parentReseller: {
-      id: string;
-      role: any;
-      actualBalance: number;
-      walletBalance: number;
-      perMsgRate: number;
-      utilityRate: number;
-      serviceRate: number;
-      authRate: number;
-    } | null = null;
-
-    let resellerCost = 0;
-
-    if (user.createdById) {
-      const parent = await tx.user.findUnique({
-        where: { id: user.createdById },
+    while (nextParentId && !visited.has(nextParentId)) {
+      visited.add(nextParentId);
+      const parent = (await tx.user.findUnique({
+        where: { id: nextParentId },
         select: {
           id: true,
           role: true,
+          username: true,
+          createdById: true,
           actualBalance: true,
+          virtualBalance: true,
           walletBalance: true,
           perMsgRate: true,
           utilityRate: true,
           serviceRate: true,
           authRate: true,
         },
-      });
+      })) as ActorUser | null;
 
-      if (parent && isResellerRole(parent.role)) {
-        parentReseller = parent;
-        const resellerRate = resolveCategoryRate(parent, categoryLabel);
-        resellerCost = Number((resellerRate * units).toFixed(4));
+      if (!parent) break;
 
-        if (resellerCost > 0 && Number(parent.actualBalance ?? 0) < resellerCost) {
-          throw new Error("Insufficient ACTUAL balance for parent reseller");
-        }
+      if (isReseller(parent.role)) {
+        const pRate = resolveCategoryRate(parent, categoryLabel);
+        const pCost = Number((pRate * units).toFixed(4));
+        resellerAncestors.push({ user: parent, cost: pCost });
+      }
+
+      nextParentId = parent.createdById;
+    }
+
+    // Balance validation pehle hi check karein
+    if (actorIsReseller) {
+      if (actorCost > 0 && Number(actor.actualBalance ?? 0) < actorCost) {
+        throw new Error("Insufficient ACTUAL balance for reseller");
+      }
+    } else {
+      if (actorCost > 0 && Number(actor.virtualBalance ?? 0) < actorCost) {
+        throw new Error("Insufficient VIRTUAL balance for user");
       }
     }
 
-    const nextVirtual = Number((virtualBal - totalCost).toFixed(4));
+    for (const anc of resellerAncestors) {
+      if (anc.cost > 0 && Number(anc.user.actualBalance ?? 0) < anc.cost) {
+        throw new Error(
+          `Insufficient ACTUAL balance for parent reseller ${anc.user.username || anc.user.id}`
+        );
+      }
+    }
 
-    const updatedUser = await tx.user.update({
-      where: { id: user.id },
-      data: {
-        virtualBalance: nextVirtual,
-      },
-    });
+    let updatedActor = actor;
+    let actorTransaction: any = null;
 
-    const userTransaction =
-      totalCost > 0
-        ? await tx.walletTransaction.create({
-            data: {
-              userId: user.id,
-              amount: -totalCost,
-              type: "Virtual Debit",
-              balanceType: "VIRTUAL",
-              referenceId: params.referenceId || null,
-              description:
-                params.description ||
-                `WhatsApp ${categoryLabel} Campaign (${units} unit • User Virtual)`,
-            },
-          })
-        : null;
-
-    if (parentReseller && resellerCost > 0) {
-      const nextResellerActual = Number(
-        (Number(parentReseller.actualBalance ?? 0) - resellerCost).toFixed(4)
+    if (actorIsReseller) {
+      // Reseller / Sub-Reseller khud campaign kare: ONLY ACTUAL balance deduct
+      const nextActual = Number(
+        (Number(actor.actualBalance ?? 0) - actorCost).toFixed(4)
       );
-      const nextResellerWallet = Number(
-        Math.max(0, Number(parentReseller.walletBalance ?? 0) - resellerCost).toFixed(4)
+      const nextWallet = Number(
+        Math.max(0, Number(actor.walletBalance ?? 0) - actorCost).toFixed(4)
       );
 
-      await tx.user.update({
-        where: { id: parentReseller.id },
+      updatedActor = await tx.user.update({
+        where: { id: actor.id },
         data: {
-          actualBalance: nextResellerActual,
-          walletBalance: nextResellerWallet,
+          actualBalance: nextActual,
+          walletBalance: nextWallet,
         },
       });
 
-      await tx.walletTransaction.create({
+      if (actorCost > 0) {
+        actorTransaction = await tx.walletTransaction.create({
+          data: {
+            userId: actor.id,
+            amount: -actorCost,
+            type: "Actual Debit",
+            balanceType: "ACTUAL",
+            referenceId: params.referenceId || null,
+            description:
+              params.description ||
+              `WhatsApp ${categoryLabel} Campaign (${units} unit • Reseller Actual)`,
+          },
+        });
+      }
+    } else {
+      // Regular USER: VIRTUAL balance se deduct
+      const nextVirtual = Number(
+        (Number(actor.virtualBalance ?? 0) - actorCost).toFixed(4)
+      );
+
+      updatedActor = await tx.user.update({
+        where: { id: actor.id },
         data: {
-          userId: parentReseller.id,
-          amount: -resellerCost,
-          type: "Actual Debit",
-          balanceType: "ACTUAL",
-          referenceId: params.referenceId || null,
-          description:
-            params.description ||
-            `WhatsApp ${categoryLabel} Sub-User (${user.username || user.id}) • Reseller Actual`,
+          virtualBalance: nextVirtual,
         },
       });
+
+      if (actorCost > 0) {
+        actorTransaction = await tx.walletTransaction.create({
+          data: {
+            userId: actor.id,
+            amount: -actorCost,
+            type: "Virtual Debit",
+            balanceType: "VIRTUAL",
+            referenceId: params.referenceId || null,
+            description:
+              params.description ||
+              `WhatsApp ${categoryLabel} Campaign (${units} unit • User Virtual)`,
+          },
+        });
+      }
+    }
+
+    // Same time par parent reseller(s) ke ACTUAL balance se deduct
+    let totalResellerCost = 0;
+    for (const anc of resellerAncestors) {
+      if (anc.cost > 0) {
+        totalResellerCost = Number((totalResellerCost + anc.cost).toFixed(4));
+        const nextParentActual = Number(
+          (Number(anc.user.actualBalance ?? 0) - anc.cost).toFixed(4)
+        );
+        const nextParentWallet = Number(
+          Math.max(0, Number(anc.user.walletBalance ?? 0) - anc.cost).toFixed(4)
+        );
+
+        await tx.user.update({
+          where: { id: anc.user.id },
+          data: {
+            actualBalance: nextParentActual,
+            walletBalance: nextParentWallet,
+          },
+        });
+
+        await tx.walletTransaction.create({
+          data: {
+            userId: anc.user.id,
+            amount: -anc.cost,
+            type: "Actual Debit",
+            balanceType: "ACTUAL",
+            referenceId: params.referenceId || null,
+            description:
+              params.description ||
+              `WhatsApp ${categoryLabel} via ${actor.username || actor.id} (${units} unit • Reseller Actual)`,
+          },
+        });
+      }
     }
 
     return {
       success: true,
-      cost: totalCost,
-      resellerCost,
-      deductedFrom: "VIRTUAL" as const,
-      user: updatedUser,
-      transaction: userTransaction,
+      cost: actorCost,
+      resellerCost: totalResellerCost,
+      deductedFrom: actorIsReseller ? ("ACTUAL" as const) : ("VIRTUAL" as const),
+      user: updatedActor,
+      transaction: actorTransaction,
     };
   });
 }
@@ -247,40 +281,41 @@ export async function refundMessageBalance(params: {
   }
 
   return prisma.$transaction(async (tx) => {
-    const user = await tx.user.findUnique({
+    const actor = (await tx.user.findUnique({
       where: { id: params.userId },
       select: {
         id: true,
         role: true,
+        username: true,
         createdById: true,
         actualBalance: true,
         virtualBalance: true,
         walletBalance: true,
       },
-    });
+    })) as ActorUser | null;
 
-    if (!user) {
+    if (!actor) {
       throw new Error("User not found for balance refund");
     }
 
-    if (isSuperAdminRole(user.role)) {
-      return { success: true, refunded: 0, user, transaction: null };
+    if (isSuperAdmin(actor.role)) {
+      return { success: true, refunded: 0, user: actor, transaction: null };
     }
 
-    let updatedUser = user;
+    let updatedActor = actor;
     let transaction: any = null;
 
     if (refundAmount > 0) {
-      if (isResellerRole(user.role)) {
+      if (isReseller(actor.role)) {
         const nextActual = Number(
-          (Number(user.actualBalance ?? 0) + refundAmount).toFixed(4)
+          (Number(actor.actualBalance ?? 0) + refundAmount).toFixed(4)
         );
         const nextWallet = Number(
-          (Number(user.walletBalance ?? 0) + refundAmount).toFixed(4)
+          (Number(actor.walletBalance ?? 0) + refundAmount).toFixed(4)
         );
 
-        updatedUser = await tx.user.update({
-          where: { id: user.id },
+        updatedActor = await tx.user.update({
+          where: { id: actor.id },
           data: {
             actualBalance: nextActual,
             walletBalance: nextWallet,
@@ -289,7 +324,7 @@ export async function refundMessageBalance(params: {
 
         transaction = await tx.walletTransaction.create({
           data: {
-            userId: user.id,
+            userId: actor.id,
             amount: refundAmount,
             type: "Actual Refund",
             balanceType: "ACTUAL",
@@ -301,11 +336,11 @@ export async function refundMessageBalance(params: {
         });
       } else {
         const nextVirtual = Number(
-          (Number(user.virtualBalance ?? 0) + refundAmount).toFixed(4)
+          (Number(actor.virtualBalance ?? 0) + refundAmount).toFixed(4)
         );
 
-        updatedUser = await tx.user.update({
-          where: { id: user.id },
+        updatedActor = await tx.user.update({
+          where: { id: actor.id },
           data: {
             virtualBalance: nextVirtual,
           },
@@ -313,7 +348,7 @@ export async function refundMessageBalance(params: {
 
         transaction = await tx.walletTransaction.create({
           data: {
-            userId: user.id,
+            userId: actor.id,
             amount: refundAmount,
             type: "Virtual Refund",
             balanceType: "VIRTUAL",
@@ -326,18 +361,21 @@ export async function refundMessageBalance(params: {
       }
     }
 
-    if (resellerRefund > 0 && user.createdById) {
-      const parent = await tx.user.findUnique({
-        where: { id: user.createdById },
+    if (resellerRefund > 0 && actor.createdById) {
+      const parent = (await tx.user.findUnique({
+        where: { id: actor.createdById },
         select: {
           id: true,
           role: true,
+          username: true,
+          createdById: true,
           actualBalance: true,
+          virtualBalance: true,
           walletBalance: true,
         },
-      });
+      })) as ActorUser | null;
 
-      if (parent && isResellerRole(parent.role)) {
+      if (parent && isReseller(parent.role)) {
         await tx.user.update({
           where: { id: parent.id },
           data: {
@@ -368,7 +406,7 @@ export async function refundMessageBalance(params: {
     return {
       success: true,
       refunded: refundAmount,
-      user: updatedUser,
+      user: updatedActor,
       transaction,
     };
   });

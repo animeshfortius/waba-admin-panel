@@ -352,14 +352,14 @@ export default function AdminDashboardPage() {
       "image/svg+xml",
     ];
     if (!allowedTypes.includes(file.type)) {
-      setLogoError("Sirf PNG, JPG, WEBP ya SVG file allow hai.");
+      setLogoError("Only PNG, JPG, WEBP, or SVG files are allowed.");
       e.target.value = "";
       return;
     }
 
     if (file.size > MAX_LOGO_BYTES) {
       const kb = (file.size / 1024).toFixed(1);
-      setLogoError(`Logo size ${kb} KB hai. Maximum 50 KB allowed hai.`);
+      setLogoError(`Logo size is ${kb} KB. Maximum allowed size is 50 KB.`);
       e.target.value = "";
       return;
     }
@@ -375,14 +375,14 @@ export default function AdminDashboardPage() {
         URL.revokeObjectURL(previewUrl);
         if (!ok) {
           setLogoError(
-            `Logo dimensions ${img.naturalWidth}x${img.naturalHeight}px hain. Maximum Width ${MAX_LOGO_WIDTH}px aur Height ${MAX_LOGO_HEIGHT}px allowed hai.`
+            `Logo dimensions are ${img.naturalWidth}x${img.naturalHeight}px. Maximum allowed is ${MAX_LOGO_WIDTH}px width and ${MAX_LOGO_HEIGHT}px height.`
           );
         }
         resolve(ok);
       };
       img.onerror = () => {
         URL.revokeObjectURL(previewUrl);
-        setLogoError("Invalid image file. Kripya dobara try karein.");
+        setLogoError("Invalid image file. Please try again.");
         resolve(false);
       };
       img.src = previewUrl;
@@ -409,10 +409,10 @@ export default function AdminDashboardPage() {
         setLogoUrlInput(data.url);
         setLogoError("");
       } else {
-        setLogoError(data?.error || "Server par logo upload nahi ho saka.");
+        setLogoError(data?.error || "Failed to upload logo to server.");
       }
     } catch {
-      setLogoError("Server par logo upload karte waqt network error aaya.");
+      setLogoError("Network error while uploading logo to server.");
     } finally {
       setUploadingLogo(false);
       e.target.value = "";
@@ -427,7 +427,7 @@ export default function AdminDashboardPage() {
     }
 
     if (uploadingLogo) {
-      alert("Logo server par upload ho raha hai, kripya thoda ruk jaayein.");
+      alert("Logo is uploading to server, please wait.");
       return;
     }
 
@@ -855,7 +855,7 @@ export default function AdminDashboardPage() {
                   </p>
                   {uploadingLogo && (
                     <div className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 font-medium">
-                      Server par logo upload ho raha hai...
+                      Uploading logo to server...
                     </div>
                   )}
                   {logoError && (

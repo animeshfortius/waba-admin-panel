@@ -16,11 +16,14 @@ interface BrandingInfo {
 interface WhiteLabelConfigInfo {
   isActive?: boolean;
   brandName?: string | null;
+  logoUrl?: string | null;
+  serverIp?: string | null;
   domain?: string | null;
   customDomain?: string | null;
 }
 
 interface CurrentUserInfo {
+  id?: string;
   username?: string;
   name?: string;
   role?: string;
@@ -56,7 +59,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
     isWhiteLabel: false,
     brandName: "Fortius Infocom",
     logoUrl: null,
-    serverIp: "171.50.181.171",
+    serverIp: "",
   });
   const [currentUser, setCurrentUser] = useState<CurrentUserInfo | null>(null);
   const [sessionLoaded, setSessionLoaded] = useState(false);
@@ -76,26 +79,51 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
   }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const host = window.location.hostname;
-    if (!host || host === "localhost" || host === "127.0.0.1") return;
+    let active = true;
 
-    fetch(`/api/admin/branding?domain=${encodeURIComponent(host)}`, {
+    fetch("/api/system/domain-info", {
       cache: "no-store",
       credentials: "include",
     })
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data?.success && data?.config?.isActive) {
-          setBranding({
-            isWhiteLabel: true,
-            brandName: data.config.brandName || "Partner Portal",
-            logoUrl: data.config.logoUrl || null,
-            serverIp: data.config.serverIp || "171.50.181.171",
-          });
-        }
+        if (!active || !data?.success) return;
+        setBranding((prev) => ({
+          ...prev,
+          serverIp: data.ip || prev.serverIp || "",
+          brandName: data.brandName || prev.brandName,
+          logoUrl: data.logoUrl || prev.logoUrl,
+        }));
       })
       .catch(() => {});
+
+    if (typeof window !== "undefined") {
+      const host = window.location.hostname;
+      if (host && host !== "localhost" && host !== "127.0.0.1") {
+        fetch(`/api/admin/branding?domain=${encodeURIComponent(host)}`, {
+          cache: "no-store",
+          credentials: "include",
+        })
+          .then((res) => res.json())
+          .then((data) => {
+            if (!active) return;
+            if (data?.success && data?.config?.isActive) {
+              setBranding((prev) => ({
+                isWhiteLabel: true,
+                brandName:
+                  data.config.brandName || prev.brandName || "Partner Portal",
+                logoUrl: data.config.logoUrl ?? prev.logoUrl ?? null,
+                serverIp: data.config.serverIp || prev.serverIp || "",
+              }));
+            }
+          })
+          .catch(() => {});
+      }
+    }
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -121,6 +149,34 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
       active = false;
     };
   }, [pathname]);
+
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    let active = true;
+
+    fetch(`/api/admin/branding?userId=${encodeURIComponent(currentUser.id)}`, {
+      cache: "no-store",
+      credentials: "include",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.success || !data?.config) return;
+        setBranding((prev) => ({
+          ...prev,
+          brandName: data.config.brandName || prev.brandName,
+          logoUrl:
+            data.config.logoUrl !== undefined && data.config.logoUrl !== null
+              ? data.config.logoUrl
+              : prev.logoUrl,
+          serverIp: data.config.serverIp || prev.serverIp || "",
+        }));
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.id, pathname]);
 
   const role = String(currentUser?.role || "USER").toUpperCase();
   const isSuperAdmin = role === "SUPER_ADMIN";
@@ -184,25 +240,42 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
     currentUser?.name || currentUser?.username || branding.brandName || "Account";
   const initials = getUserInitials(currentUser?.name, currentUser?.username);
 
+  const headerCompanyName =
+    branding.brandName || (isSuperAdmin ? "Fortius Infocom" : displayName);
+  const headerLogoUrl = branding.logoUrl || wl?.logoUrl || "";
+  const sidebarIp = branding.serverIp || wl?.serverIp || "";
+
   const actualDisplay = formatINR(currentUser?.actualBalance);
   const virtualDisplay = formatINR(currentUser?.virtualBalance);
 
   return (
     <div className="flex min-h-screen bg-slate-50/90 text-xs font-sans text-slate-800">
-      <Sidebar />
+      <Sidebar
+        domainIp={sidebarIp}
+        isReseller={isReseller}
+        brandLogoUrl={headerLogoUrl}
+        brandName={headerCompanyName}
+      />
 
       <div className="flex-1 flex flex-col min-w-0">
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 px-6 py-3 flex justify-between items-center shadow-2xs">
           <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 text-slate-600 bg-slate-100 border border-slate-200/70 px-3 py-1.5 rounded-lg font-mono text-[11px]">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              IP: {branding.serverIp || "171.50.181.171"}
-            </span>
-            {branding.isWhiteLabel && (
-              <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                White-Label Active
+            <div className="flex items-center gap-2.5 bg-slate-50 border border-slate-200/80 px-3 py-1.5 rounded-lg">
+              {headerLogoUrl ? (
+                <img
+                  src={headerLogoUrl}
+                  alt={headerCompanyName}
+                  className="h-5 w-auto max-w-[120px] object-contain shrink-0"
+                />
+              ) : (
+                <div className="w-5 h-5 rounded bg-emerald-600 text-white font-bold flex items-center justify-center text-[10px] shrink-0">
+                  {headerCompanyName.slice(0, 2).toUpperCase()}
+                </div>
+              )}
+              <span className="font-bold text-slate-800 text-xs">
+                {headerCompanyName}
               </span>
-            )}
+            </div>
           </div>
 
           <div className="flex items-center gap-3 sm:gap-4">

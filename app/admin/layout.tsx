@@ -260,22 +260,9 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
       <div className="flex-1 flex flex-col min-w-0">
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 px-6 py-3 flex justify-between items-center shadow-2xs">
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2.5 bg-slate-50 border border-slate-200/80 px-3 py-1.5 rounded-lg">
-              {headerLogoUrl ? (
-                <img
-                  src={headerLogoUrl}
-                  alt={headerCompanyName}
-                  className="h-5 w-auto max-w-[120px] object-contain shrink-0"
-                />
-              ) : (
-                <div className="w-5 h-5 rounded bg-emerald-600 text-white font-bold flex items-center justify-center text-[10px] shrink-0">
-                  {headerCompanyName.slice(0, 2).toUpperCase()}
-                </div>
-              )}
-              <span className="font-bold text-slate-800 text-xs">
-                {headerCompanyName}
-              </span>
-            </div>
+            <span className="font-bold text-slate-900 text-sm">
+              {headerCompanyName}
+            </span>
           </div>
 
           <div className="flex items-center gap-3 sm:gap-4">

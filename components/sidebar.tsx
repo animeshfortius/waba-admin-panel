@@ -7,6 +7,8 @@ import { usePathname } from "next/navigation";
 interface SidebarProps {
   domainIp?: string;
   isReseller?: boolean;
+  brandLogoUrl?: string;
+  brandName?: string;
 }
 
 interface SidebarBranding {
@@ -18,13 +20,17 @@ interface SidebarBranding {
 export default function Sidebar({
   domainIp = "",
   isReseller = false,
+  brandLogoUrl = "",
+  brandName = "",
 }: SidebarProps) {
   const pathname = usePathname();
   const [isAgentMode, setIsAgentMode] = useState(false);
   const [agentData, setAgentData] = useState<any>(null);
   const [userRole, setUserRole] = useState<string>("");
+  const [fetchedIp, setFetchedIp] = useState<string>("");
+  const [logoLoadFailed, setLogoLoadFailed] = useState(false);
   const [branding, setBranding] = useState<SidebarBranding>({
-    brandName: "WABA Cloud",
+    brandName: "Fortius Infocom",
     logoUrl: null,
     primaryColor: "#059669",
   });
@@ -51,7 +57,30 @@ export default function Sidebar({
     async function loadRoleAndBranding() {
       let role = "";
       let userId = "";
-      let userFallbackName = "WABA Cloud";
+      let userFallbackName = "Fortius Infocom";
+      let domainBrandName = "";
+      let domainLogo = "";
+
+      try {
+        const infoRes = await fetch("/api/system/domain-info", {
+          cache: "no-store",
+          credentials: "include",
+        });
+        if (infoRes.ok) {
+          const infoData = await infoRes.json();
+          if (!cancelled) {
+            if (infoData?.ip) setFetchedIp(String(infoData.ip).trim());
+            if (infoData?.brandName) {
+              domainBrandName = String(infoData.brandName).trim();
+            }
+            if (infoData?.logoUrl) {
+              domainLogo = String(infoData.logoUrl).trim();
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
 
       try {
         const meRes = await fetch("/api/auth/me", {
@@ -64,7 +93,7 @@ export default function Sidebar({
             userId = String(meData.user.id || "");
             role = String(meData.user.role || "USER").trim().toUpperCase();
             userFallbackName =
-              meData.user.name || meData.user.username || "WABA Cloud";
+              meData.user.name || meData.user.username || "Fortius Infocom";
           }
         }
       } catch {
@@ -97,26 +126,20 @@ export default function Sidebar({
       if (cancelled) return;
 
       setUserRole(role);
+      setLogoLoadFailed(false);
 
-      if (ownWL?.brandName) {
-        setBranding({
-          brandName: ownWL.brandName,
-          logoUrl: ownWL.logoUrl || null,
-          primaryColor: ownWL.primaryColor || "#059669",
-        });
-      } else if (role === "SUPER_ADMIN") {
-        setBranding({
-          brandName: "Fortius Infocom",
-          logoUrl: null,
-          primaryColor: "#059669",
-        });
-      } else {
-        setBranding({
-          brandName: userFallbackName,
-          logoUrl: null,
-          primaryColor: "#059669",
-        });
-      }
+      const resolvedBrandName =
+        ownWL?.brandName ||
+        domainBrandName ||
+        (role === "SUPER_ADMIN" ? "Fortius Infocom" : userFallbackName);
+
+      const resolvedLogoUrl = ownWL?.logoUrl || domainLogo || null;
+
+      setBranding({
+        brandName: resolvedBrandName,
+        logoUrl: resolvedLogoUrl,
+        primaryColor: ownWL?.primaryColor || "#059669",
+      });
     }
 
     loadRoleAndBranding();
@@ -135,55 +158,49 @@ export default function Sidebar({
     userRole === "WHITE_LABEL_RESELLER" ||
     userRole === "RESELLER";
 
+  const effectiveLogoUrl = (brandLogoUrl || branding.logoUrl || "").trim();
+  const effectiveBrandName = (
+    brandName ||
+    branding.brandName ||
+    "Fortius Infocom"
+  ).trim();
+
   const headerTitle = isAgentMode
     ? "Agent Portal"
-    : branding.brandName || "WABA Cloud";
+    : roleIsReseller
+    ? "WhatsApp Business API"
+    : effectiveBrandName;
+
+  const activeIp = (domainIp || fetchedIp || "").trim();
 
   return (
     <aside className="w-64 bg-slate-900 text-slate-300 flex flex-col justify-between border-r border-slate-800 font-sans min-h-screen">
       <div className="space-y-1">
         <div className="p-5 font-bold text-white flex items-center space-x-2.5 border-b border-slate-800">
-          {roleIsReseller && !isAgentMode ? (
-            <>
-              <span className="bg-emerald-600 text-white px-2.5 py-1 rounded text-xs font-extrabold shrink-0 tracking-wide">
-                WABA
-              </span>
-              <div className="min-w-0">
-                <div className="text-sm font-bold text-white truncate">
-                  WhatsApp Business API
-                </div>
-                {domainIp && (
-                  <div className="text-[11px] font-mono text-emerald-400 truncate">
-                    IP: {domainIp}
-                  </div>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              {branding.logoUrl && !isAgentMode ? (
-                <img
-                  src={branding.logoUrl}
-                  alt={headerTitle}
-                  className="w-8 h-8 rounded-lg object-cover border border-slate-700 shrink-0"
-                />
-              ) : (
-                <span className="bg-emerald-600 text-white px-2 py-1 rounded text-xs font-extrabold shrink-0">
-                  WABA
-                </span>
-              )}
-              <div className="min-w-0">
-                <div className="text-base font-bold text-white truncate">
-                  {headerTitle}
-                </div>
-                {domainIp && !isAgentMode && (
-                  <div className="text-[11px] font-mono text-slate-400 truncate">
-                    IP: {domainIp}
-                  </div>
-                )}
-              </div>
-            </>
+          <span className="bg-emerald-600 text-white px-2.5 py-1 rounded text-xs font-extrabold shrink-0 tracking-wide">
+            WABA
+          </span>
+
+          {effectiveLogoUrl && !isAgentMode && !logoLoadFailed && (
+            <img
+              src={effectiveLogoUrl}
+              alt={effectiveBrandName}
+              onError={() => setLogoLoadFailed(true)}
+              style={{ maxWidth: "180px", maxHeight: "50px" }}
+              className="h-8 w-auto max-w-[90px] object-contain rounded bg-white/95 px-1.5 py-0.5 shrink-0"
+            />
           )}
+
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-white truncate">
+              {headerTitle}
+            </div>
+            {activeIp && !isAgentMode && (
+              <div className="text-[11px] font-mono text-emerald-400 truncate">
+                IP: {activeIp}
+              </div>
+            )}
+          </div>
         </div>
 
         <nav className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto text-sm font-medium">

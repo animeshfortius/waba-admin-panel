@@ -122,6 +122,25 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [pathname, router]);
 
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    fetch(`/api/admin/branding?userId=${encodeURIComponent(currentUser.id)}`, {
+      cache: "no-store",
+      credentials: "include",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.success && data?.config) {
+          setDomainInfo((prev) => ({
+            ...prev,
+            brandName: data.config.brandName || prev.brandName,
+            logoUrl: data.config.logoUrl || prev.logoUrl,
+          }));
+        }
+      })
+      .catch(() => {});
+  }, [currentUser?.id, pathname]);
+
   const role = String(currentUser?.role || "USER").trim().toUpperCase();
   const isSuperAdmin = role === "SUPER_ADMIN";
   const isReseller =
@@ -145,11 +164,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     ? "Reseller Panel"
     : "User Panel";
 
-  const brandingCompanyName = domainInfo.brandName || displayName;
+  const brandingCompanyName =
+    domainInfo.brandName || (isSuperAdmin ? "Fortius Infocom" : displayName);
 
   return (
     <div className="flex min-h-screen bg-gray-50 text-xs font-sans">
-      <Sidebar domainIp={domainInfo.ip} isReseller={isReseller} />
+      <Sidebar
+        domainIp={domainInfo.ip}
+        isReseller={isReseller}
+        brandLogoUrl={domainInfo.logoUrl}
+        brandName={brandingCompanyName}
+      />
 
       <div className="flex-1 flex flex-col min-w-0">
         <header className="bg-white border-b px-6 py-3 flex justify-between items-center shadow-xs relative">
@@ -182,7 +207,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     href="/admin"
                     className="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 shadow-xs transition"
                   >
-                    <span>⚙️</span> Admin
+                    <span>⚙️</span>
+                    <span>{brandingCompanyName}</span>
                   </Link>
                 )}
 

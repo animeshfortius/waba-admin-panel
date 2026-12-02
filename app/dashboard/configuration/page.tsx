@@ -549,16 +549,26 @@ function ConfigContent() {
         body: JSON.stringify({
           id: selectedProfileChannel.id,
           ...profileForm,
-          profilePicture: finalLogoUrl
+          profilePicture: finalLogoUrl,
         }),
       });
 
-      if (res.ok) {
-        alert("✅ Business Profile updated successfully on Meta Cloud API!");
+      const data = await res.json();
+      if (res.ok && data.success) {
+        if (data.metaSynced) {
+          alert("✅ Business Profile & Category synced on Meta WhatsApp Business Profile!");
+        } else {
+          const reason =
+            data.metaError?.error?.message ||
+            data.metaError?.detail?.error?.message ||
+            data.metaError?.message ||
+            "Meta sync did not complete.";
+          alert(`⚠️ Saved in panel, but Meta sync failed: ${reason}`);
+        }
         setSelectedProfileChannel(null);
         fetchAllData();
       } else {
-        alert("❌ Failed to update profile on Meta");
+        alert("❌ Failed to update profile: " + (data.error || "Unknown error"));
       }
     } catch {
       alert("❌ Error saving business profile.");
@@ -1839,6 +1849,13 @@ function ConfigContent() {
                   </div>
                   <div className="space-y-2 text-[11px] text-slate-600">
                     <p className="italic">{profileForm.description || "Description..."}</p>
+                    <div>
+                      🏷️{" "}
+                      {metaCategories.find((c) => c.value === profileForm.category)
+                        ?.label ||
+                        profileForm.category ||
+                        "Category"}
+                    </div>
                     <div>📍 {profileForm.address || "Address"}</div>
                     <div>✉️ {profileForm.email || "Email"}</div>
                     <div>🌐 {profileForm.website || "Website"}</div>

@@ -779,5 +779,159 @@ export async function PUT(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  return NextResponse.json({ success: true });
+  try {
+    const tenant = await getTenantContext();
+    if (!tenant) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized session" },
+        { status: 401 }
+      );
+    }
+
+    const ownerWhere = getOwnerWhere(tenant);
+    const { searchParams } = new URL(req.url);
+    let body: any = {};
+    try {
+      body = await req.json();
+    } catch {
+      body = {};
+    }
+
+    const templateId = String(
+      searchParams.get("templateId") || body?.templateId || ""
+    ).trim();
+    const rawWabaId = String(
+      searchParams.get("wabaId") || body?.wabaId || ""
+    ).trim();
+    let templateName = String(
+      searchParams.get("name") || body?.name || ""
+    ).trim();
+    let metaTemplateId = String(
+      searchParams.get("metaTemplateId") || body?.metaTemplateId || ""
+    ).trim();
+    const deleteFromMeta =
+      (searchParams.get("deleteFromMeta") ?? String(body?.deleteFromMeta ?? "true")) !==
+      "false";
+
+    if (!templateId && !templateName && !metaTemplateId) {
+      return NextResponse.json(
+        { success: false, error: "Template identifier is required" },
+        { status: 400 }
+      );
+    }
+
+    const existingTpl = await prisma.whatsAppTemplate.findFirst({
+      where: {
+        ...ownerWhere,
+        ...(templateId
+          ? { id: templateId }
+          : metaTemplateId
+          ? { metaTemplateId }
+          : { name: templateName }),
+      },
+    });
+
+    if (!templateName && existingTpl?.name) {
+      templateName = existingTpl.name;
+    }
+    if (!metaTemplateId && existingTpl?.metaTemplateId) {
+      metaTemplateId = existingTpl.metaTemplateId;
+    }
+
+    const effectiveWabaId = rawWabaId || existingTpl?.wabaId || "";
+    const scopedAccounts = await prisma.wabaAccount.findMany({
+      where: ownerWhere,
+      orderBy: { createdAt: "asc" },
+    });
+
+    const wabaAccount = effectiveWabaId
+      ? scopedAccounts.find(
+          (acc) => acc.wabaId === effectiveWabaId || acc.id === effectiveWabaId
+        )
+      : scopedAccounts.find((acc) => acc.isDefault) || scopedAccounts[0];
+
+    let deletedFromMeta = false;
+    let metaWarning = "";
+
+    if (deleteFromMeta && wabaAccount) {
+      const token = String(wabaAccount.accessToken || "").trim();
+      const cleanWabaId = String(wabaAccount.wabaId || "")
+        .replace(/^WABA_/i, "")
+        .trim();
+
+      if (token && !token.startsWith("mock_token") && cleanWabaId) {
+        if (templateName) {
+          const metaByNameRes = await fetch(
+            `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(
+              cleanWabaId
+            )}/message_templates?name=${encodeURIComponent(templateName)}`,
+            {
+              method: "DELETE",
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            }
+          );
+          const metaByNameData = await metaByNameRes.json().catch(() => ({}));
+          if (metaByNameRes.ok && metaByNameData?.success) {
+            deletedFromMeta = true;
+          } else if (metaByNameData?.error) {
+            metaWarning =
+              metaByNameData.error.error_user_msg ||
+              metaByNameData.error.message ||
+              "";
+          }
+        }
+
+        if (!deletedFromMeta && metaTemplateId && templateName) {
+          const metaByIdNameRes = await fetch(
+            `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(
+              cleanWabaId
+            )}/message_templates?hsm_id=${encodeURIComponent(
+              metaTemplateId
+            )}&name=${encodeURIComponent(templateName)}`,
+            {
+              method: "DELETE",
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            }
+          );
+          const metaByIdNameData = await metaByIdNameRes.json().catch(() => ({}));
+          if (metaByIdNameRes.ok && metaByIdNameData?.success) {
+            deletedFromMeta = true;
+            metaWarning = "";
+          }
+        }
+      }
+    }
+
+    if (existingTpl) {
+      await prisma.whatsAppTemplate.delete({
+        where: { id: existingTpl.id },
+      });
+    } else if (templateId) {
+      await prisma.whatsAppTemplate.deleteMany({
+        where: { id: templateId, ...ownerWhere },
+      });
+    }
+
+    const displayName = templateName || templateId;
+    const message = deletedFromMeta
+      ? `Template "${displayName}" deleted permanently from panel and Meta.`
+      : metaWarning
+      ? `Template "${displayName}" removed from panel (Meta note: ${metaWarning}).`
+      : `Template "${displayName}" deleted from panel.`;
+
+    return NextResponse.json({
+      success: true,
+      deletedFromMeta,
+      message,
+    });
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, error: error.message || "Failed to delete template" },
+      { status: 500 }
+    );
+  }
 }

@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import {
   getCreatorBrandingDefaults,
   computeExpiryDateFromMonths,
@@ -18,6 +19,10 @@ const ALLOWED_ROLES = [
   "RESELLER",
   "USER",
 ] as const;
+
+function generateLiveApiKey() {
+  return "ft_live_" + crypto.randomBytes(24).toString("hex");
+}
 
 function normalizeRole(
   rawRole?: string | null
@@ -139,6 +144,7 @@ export async function GET(req: Request) {
         username: true,
         email: true,
         phone: true,
+        apiKey: true,
         role: true,
         isWhiteLabel: true,
         expiryDate: true,
@@ -164,15 +170,27 @@ export async function GET(req: Request) {
       },
     });
 
-    const safeUsers = isSuperAdmin
+    const filteredUsers = isSuperAdmin
       ? users
       : users.filter(
           (u: any) =>
             String(u?.role || "").trim().toUpperCase() !== "SUPER_ADMIN"
         );
 
+    const hydratedUsers = await Promise.all(
+      filteredUsers.map(async (u: any) => {
+        if (u.apiKey) return u;
+        const generatedKey = generateLiveApiKey();
+        await prisma.user.update({
+          where: { id: u.id },
+          data: { apiKey: generatedKey },
+        });
+        return { ...u, apiKey: generatedKey };
+      })
+    );
+
     return NextResponse.json(
-      { success: true, users: safeUsers },
+      { success: true, users: hydratedUsers },
       { status: 200 }
     );
   } catch (error: any) {
@@ -278,6 +296,7 @@ export async function POST(req: Request) {
     }
 
     const hashedPassword = await bcrypt.hash(String(password), 10);
+    const apiKey = generateLiveApiKey();
     const isWhiteLabel = assignedRole === "WHITE_LABEL_RESELLER";
 
     let parentId: string | null = null;
@@ -328,6 +347,7 @@ export async function POST(req: Request) {
           name: String(name || finalUsername).trim(),
           email: cleanEmail,
           password: hashedPassword,
+          apiKey,
           role: assignedRole as Role,
           isWhiteLabel,
           phone: phone ? String(phone).trim() : "",
@@ -376,6 +396,7 @@ export async function POST(req: Request) {
         username: newUser.username,
         name: newUser.name,
         email: newUser.email,
+        apiKey: newUser.apiKey,
         role: newUser.role,
         isWhiteLabel: newUser.isWhiteLabel,
         walletBalance: newUser.walletBalance,

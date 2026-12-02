@@ -232,7 +232,6 @@ const AUTH_BLUEPRINTS: Array<{
 function buildMetaLibraryCatalog(): LibraryTemplateEntry[] {
   const items: LibraryTemplateEntry[] = [];
 
-  // 160 Utility Templates
   for (let i = 0; i < 160; i++) {
     const bp = UTILITY_BLUEPRINTS[i % UTILITY_BLUEPRINTS.length];
     const indexNum = i + 1;
@@ -252,7 +251,6 @@ function buildMetaLibraryCatalog(): LibraryTemplateEntry[] {
     });
   }
 
-  // 20 Authentication Templates
   for (let j = 0; j < 20; j++) {
     const bp = AUTH_BLUEPRINTS[j % AUTH_BLUEPRINTS.length];
     const indexNum = j + 1;
@@ -289,12 +287,24 @@ export default function ManageTemplatesPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
 
-  // Template Library Modal States (160 Utility + 20 Authentication)
+  // Template Library Modal States
   const [showLibraryModal, setShowLibraryModal] = useState(false);
   const [librarySearch, setLibrarySearch] = useState("");
   const [libraryCategory, setLibraryCategory] = useState<"ALL" | "UTILITY" | "AUTHENTICATION">("ALL");
   const [selectedWabaForLibrary, setSelectedWabaForLibrary] = useState("");
   const [creatingFromLibraryId, setCreatingFromLibraryId] = useState<string | null>(null);
+
+  // Customize Library Template Modal States
+  const [customizingTemplate, setCustomizingTemplate] = useState<LibraryTemplateEntry | null>(null);
+  const [customName, setCustomName] = useState("");
+  const [customLanguage, setCustomLanguage] = useState("en_US");
+  const [customWabaId, setCustomWabaId] = useState("");
+  const [customHeaderText, setCustomHeaderText] = useState("");
+  const [customBodyText, setCustomBodyText] = useState("");
+  const [customFooterText, setCustomFooterText] = useState("");
+  const [customSamplesText, setCustomSamplesText] = useState("");
+  const [customButtonText, setCustomButtonText] = useState("");
+  const [savingCustomized, setSavingCustomized] = useState(false);
 
   // Modals
   const [previewTemplate, setPreviewTemplate] = useState<any>(null);
@@ -340,6 +350,7 @@ export default function ManageTemplatesPage() {
         setWabaAccounts(permittedAccounts);
         if (permittedAccounts.length > 0) {
           setSelectedWabaForLibrary((prev) => prev || permittedAccounts[0].wabaId);
+          setCustomWabaId((prev) => prev || permittedAccounts[0].wabaId);
         }
       }
     } catch (err) {
@@ -349,8 +360,87 @@ export default function ManageTemplatesPage() {
     }
   };
 
-  // Select Library Template & Create in Panel with Live Status
-  const handleSelectLibraryTemplate = async (libTpl: LibraryTemplateEntry) => {
+  // Open Customize Modal before creating in panel
+  const handleOpenCustomizeModal = (libTpl: LibraryTemplateEntry) => {
+    setCustomizingTemplate(libTpl);
+    setCustomName(`${libTpl.name}_custom`);
+    setCustomLanguage(libTpl.language || "en_US");
+    setCustomWabaId(selectedWabaForLibrary || wabaAccounts[0]?.wabaId || "");
+    setCustomHeaderText(libTpl.headerText || "");
+    setCustomBodyText(libTpl.bodyText || "");
+    setCustomFooterText(libTpl.footerText || "");
+    setCustomSamplesText((libTpl.variableSamples || []).join(", "));
+    setCustomButtonText(libTpl.buttons?.[0]?.text || "");
+  };
+
+  // Save Customized Library Template into Panel + Show in Manage Table with Live Status
+  const handleSaveCustomizedLibraryTemplate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customizingTemplate) return;
+    const chosenWaba = customWabaId || selectedWabaForLibrary || wabaAccounts[0]?.wabaId || "";
+    if (!chosenWaba) {
+      alert("❌ Please select an onboarded WABA account first.");
+      return;
+    }
+
+    const parsedSamples = customSamplesText
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const updatedButtons =
+      customizingTemplate.buttons && customizingTemplate.buttons.length > 0
+        ? customizingTemplate.buttons.map((b: any, idx: number) =>
+            idx === 0 && customButtonText.trim()
+              ? { ...b, text: customButtonText.trim() }
+              : b
+          )
+        : customButtonText.trim()
+        ? [{ type: "QUICK_REPLY", text: customButtonText.trim() }]
+        : [];
+
+    setSavingCustomized(true);
+    try {
+      const res = await fetch("/api/templates/manage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "CREATE_FROM_LIBRARY",
+          userId,
+          wabaId: chosenWaba,
+          template: customizingTemplate,
+          customName: customName.trim(),
+          customLanguage: customLanguage.trim() || "en_US",
+          customHeaderType: customHeaderText.trim() ? "TEXT" : "NONE",
+          customHeaderText: customHeaderText.trim(),
+          customBodyText,
+          customFooterText: customFooterText.trim(),
+          customVariableSamples: parsedSamples,
+          customButtons: updatedButtons,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        alert(
+          `✅ "${data.template?.name || customName}" created in panel! Live Status: ${
+            data.template?.status || "PENDING"
+          }`
+        );
+        await loadData(userId, true);
+        setCustomizingTemplate(null);
+        setShowLibraryModal(false);
+      } else {
+        alert("❌ Error: " + (data.error || "Failed to create customized template"));
+      }
+    } catch {
+      alert("Network error creating customized template.");
+    } finally {
+      setSavingCustomized(false);
+    }
+  };
+
+  // Direct Quick Create without Customize
+  const handleQuickCreateLibraryTemplate = async (libTpl: LibraryTemplateEntry) => {
     const chosenWaba = selectedWabaForLibrary || wabaAccounts[0]?.wabaId || "";
     if (!chosenWaba) {
       alert("❌ Please select an onboarded WABA account first.");
@@ -724,7 +814,7 @@ export default function ManageTemplatesPage() {
                   📚 Template Library — Utility (160) &amp; Authentication (20)
                 </h3>
                 <p className="text-[11px] text-gray-400">
-                  Showing {filteredLibraryTemplates.length} templates. Select any to create in panel and view live status.
+                  Showing {filteredLibraryTemplates.length} templates. Click &ldquo;Customize &amp; Create&rdquo; to edit before creating in panel.
                 </p>
               </div>
               <button
@@ -847,14 +937,21 @@ export default function ManageTemplatesPage() {
                         )}
                       </div>
 
-                      <div className="flex justify-end pt-2 border-t">
+                      <div className="flex justify-end gap-2 pt-2 border-t">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenCustomizeModal(libTpl)}
+                          className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl cursor-pointer shadow-xs"
+                        >
+                          ✏️ Customize &amp; Create
+                        </button>
                         <button
                           type="button"
                           disabled={isCreating}
-                          onClick={() => handleSelectLibraryTemplate(libTpl)}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer shadow-xs disabled:opacity-50"
+                          onClick={() => handleQuickCreateLibraryTemplate(libTpl)}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2 rounded-xl cursor-pointer shadow-xs disabled:opacity-50"
                         >
-                          {isCreating ? "Creating..." : "✓ Select & Create in Panel"}
+                          {isCreating ? "Creating..." : "⚡ Quick Create"}
                         </button>
                       </div>
                     </div>
@@ -863,6 +960,148 @@ export default function ManageTemplatesPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* CUSTOMIZE LIBRARY TEMPLATE MODAL */}
+      {customizingTemplate && (
+        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center z-[60] p-4 font-sans text-xs">
+          <form
+            onSubmit={handleSaveCustomizedLibraryTemplate}
+            className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex justify-between items-center border-b pb-3">
+              <div>
+                <h3 className="font-bold text-gray-900 text-sm">
+                  ✏️ Customize Library Template ({customizingTemplate.category})
+                </h3>
+                <p className="text-[11px] text-gray-400">
+                  Edit details before creating in panel and showing in Manage Template with live status.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCustomizingTemplate(null)}
+                className="text-gray-400 hover:text-gray-700 font-bold text-sm px-2 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label className="block font-bold text-gray-600 mb-1">TEMPLATE NAME *</label>
+                <input
+                  type="text"
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"))}
+                  className="w-full border rounded-xl p-2.5 bg-gray-50 font-mono"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-gray-600 mb-1">LANGUAGE *</label>
+                <input
+                  type="text"
+                  value={customLanguage}
+                  onChange={(e) => setCustomLanguage(e.target.value)}
+                  className="w-full border rounded-xl p-2.5 bg-gray-50 font-mono"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-gray-600 mb-1">WABA ACCOUNT *</label>
+                <select
+                  value={customWabaId}
+                  onChange={(e) => setCustomWabaId(e.target.value)}
+                  className="w-full border rounded-xl p-2.5 bg-gray-50 font-mono font-semibold"
+                >
+                  {wabaAccounts.map((acc) => (
+                    <option key={acc.id} value={acc.wabaId}>
+                      {acc.displayPhone} ({acc.displayName || "WABA"})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {customizingTemplate.category !== "AUTHENTICATION" && (
+              <div>
+                <label className="block font-bold text-gray-600 mb-1">HEADER TEXT (OPTIONAL)</label>
+                <input
+                  type="text"
+                  value={customHeaderText}
+                  onChange={(e) => setCustomHeaderText(e.target.value)}
+                  placeholder="Optional header text..."
+                  className="w-full border rounded-xl p-2.5 bg-gray-50"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="block font-bold text-gray-600 mb-1">BODY TEXT *</label>
+              <textarea
+                rows={4}
+                value={customBodyText}
+                onChange={(e) => setCustomBodyText(e.target.value)}
+                className="w-full border rounded-xl p-3 bg-gray-50"
+                required
+              />
+            </div>
+
+            {customizingTemplate.category !== "AUTHENTICATION" && (
+              <div>
+                <label className="block font-bold text-gray-600 mb-1">
+                  VARIABLE SAMPLES (COMMA SEPARATED)
+                </label>
+                <input
+                  type="text"
+                  value={customSamplesText}
+                  onChange={(e) => setCustomSamplesText(e.target.value)}
+                  placeholder="e.g. Rahul, ORD-102, ₹999"
+                  className="w-full border rounded-xl p-2.5 bg-gray-50"
+                />
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-gray-600 mb-1">FOOTER TEXT (OPTIONAL)</label>
+                <input
+                  type="text"
+                  value={customFooterText}
+                  onChange={(e) => setCustomFooterText(e.target.value)}
+                  className="w-full border rounded-xl p-2.5 bg-gray-50"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-gray-600 mb-1">BUTTON LABEL (OPTIONAL)</label>
+                <input
+                  type="text"
+                  value={customButtonText}
+                  onChange={(e) => setCustomButtonText(e.target.value)}
+                  className="w-full border rounded-xl p-2.5 bg-gray-50"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t">
+              <button
+                type="button"
+                onClick={() => setCustomizingTemplate(null)}
+                className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingCustomized}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2.5 rounded-xl cursor-pointer shadow-sm disabled:opacity-50"
+              >
+                {savingCustomized ? "Creating in Panel..." : "✓ Save & Create in Panel"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

@@ -76,7 +76,7 @@ export async function POST(req: Request) {
     }
 
     // =========================================================================
-    // CREATE SELECTED PRE-APPROVED LIBRARY TEMPLATE INTO PANEL + LIVE STATUS
+    // CREATE SELECTED / CUSTOMIZED LIBRARY TEMPLATE INTO PANEL + LIVE STATUS
     // =========================================================================
     if (action === "CREATE_FROM_LIBRARY") {
       const libraryTpl = body?.template;
@@ -107,64 +107,92 @@ export async function POST(req: Request) {
       }
 
       const tplCategory = String(
-        libraryTpl.category || "UTILITY"
+        body?.customCategory || libraryTpl.category || "UTILITY"
       ).toUpperCase();
-      const tplLang = String(libraryTpl.language || "en_US").trim();
-      const baseSlug = String(libraryTpl.name)
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9_]/g, "_");
-      const finalTplName =
+      const tplLang = String(
+        body?.customLanguage || libraryTpl.language || "en_US"
+      ).trim();
+
+      const rawNameSource =
         body?.customName && String(body.customName).trim()
-          ? String(body.customName)
-              .toLowerCase()
-              .trim()
-              .replace(/[^a-z0-9_]/g, "_")
-          : `${baseSlug}_${Date.now().toString().slice(-4)}`;
+          ? String(body.customName).trim()
+          : `${String(libraryTpl.name).trim()}_${Date.now()
+              .toString()
+              .slice(-4)}`;
+
+      const finalTplName = rawNameSource
+        .toLowerCase()
+        .replace(/[^a-z0-9_]/g, "_");
+
+      const hType = String(
+        body?.customHeaderType ?? libraryTpl.headerType ?? "NONE"
+      ).toUpperCase();
+      const hText =
+        body?.customHeaderText !== undefined
+          ? String(body.customHeaderText || "").trim()
+          : String(libraryTpl.headerText || "").trim();
+
+      const libBodyText =
+        body?.customBodyText !== undefined
+          ? String(body.customBodyText || "")
+          : libraryTpl.bodyText ||
+            (tplCategory === "AUTHENTICATION"
+              ? "{{1}} is your verification code."
+              : "Update notification for {{1}}.");
+
+      if (!libBodyText.trim()) {
+        return NextResponse.json(
+          { success: false, error: "Template body text cannot be empty" },
+          { status: 400 }
+        );
+      }
+
+      const libFooterText =
+        body?.customFooterText !== undefined
+          ? String(body.customFooterText || "").trim()
+          : String(libraryTpl.footerText || "").trim();
+
+      const samplesList: string[] = Array.isArray(body?.customVariableSamples)
+        ? body.customVariableSamples
+        : Array.isArray(libraryTpl.variableSamples)
+        ? libraryTpl.variableSamples
+        : [];
+
+      const rawButtons: any[] = Array.isArray(body?.customButtons)
+        ? body.customButtons
+        : Array.isArray(libraryTpl.buttons)
+        ? libraryTpl.buttons
+        : [];
 
       const builtComponents: any[] = [];
-      const hType = String(libraryTpl.headerType || "NONE").toUpperCase();
-      if (hType === "TEXT" && libraryTpl.headerText) {
+      if (hType === "TEXT" && hText) {
         builtComponents.push({
           type: "HEADER",
           format: "TEXT",
-          text: String(libraryTpl.headerText),
+          text: hText,
         });
       }
-
-      const libBodyText =
-        libraryTpl.bodyText ||
-        (tplCategory === "AUTHENTICATION"
-          ? "{{1}} is your verification code."
-          : "Update notification for {{1}}.");
 
       const bodyComp: any = {
         type: "BODY",
         text: libBodyText,
       };
-      if (
-        Array.isArray(libraryTpl.variableSamples) &&
-        libraryTpl.variableSamples.length > 0 &&
-        tplCategory !== "AUTHENTICATION"
-      ) {
-        bodyComp.example = { body_text: [libraryTpl.variableSamples] };
+      if (samplesList.length > 0 && tplCategory !== "AUTHENTICATION") {
+        bodyComp.example = { body_text: [samplesList] };
       }
       builtComponents.push(bodyComp);
 
-      if (libraryTpl.footerText) {
+      if (libFooterText) {
         builtComponents.push({
           type: "FOOTER",
-          text: String(libraryTpl.footerText),
+          text: libFooterText,
         });
       }
 
-      const libButtons = Array.isArray(libraryTpl.buttons)
-        ? libraryTpl.buttons
-        : [];
-      if (libButtons.length > 0) {
+      if (rawButtons.length > 0) {
         builtComponents.push({
           type: "BUTTONS",
-          buttons: libButtons.map((b: any) => {
+          buttons: rawButtons.map((b: any) => {
             const bType = String(b.type || "QUICK_REPLY").toUpperCase();
             if (bType === "URL") {
               return {
@@ -272,11 +300,11 @@ export async function POST(req: Request) {
           language: tplLang,
           category: tplCategory,
           status: liveStatus,
-          headerType: hType,
-          headerText: hType === "TEXT" ? libraryTpl.headerText || null : null,
+          headerType: hType === "TEXT" && hText ? "TEXT" : "NONE",
+          headerText: hType === "TEXT" && hText ? hText : null,
           bodyText: libBodyText,
-          footerText: libraryTpl.footerText || null,
-          buttons: libButtons,
+          footerText: libFooterText || null,
+          buttons: rawButtons,
           components: builtComponents,
         },
       });

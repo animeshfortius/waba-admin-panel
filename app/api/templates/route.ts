@@ -4,23 +4,6 @@ import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
 
 const META_GRAPH_VERSION = "v21.0";
 
-function extractTemplateParts(tpl: any) {
-  const components = Array.isArray(tpl?.components) ? tpl.components : [];
-  const headerComp = components.find((c: any) => c.type === "HEADER");
-  const bodyComp = components.find((c: any) => c.type === "BODY");
-  const footerComp = components.find((c: any) => c.type === "FOOTER");
-  const buttonsComp = components.find((c: any) => c.type === "BUTTONS");
-
-  return {
-    headerType: headerComp?.format || "NONE",
-    headerText: headerComp?.text || null,
-    bodyText: bodyComp?.text || "",
-    footerText: footerComp?.text || null,
-    buttons: buttonsComp?.buttons || [],
-    components,
-  };
-}
-
 export async function GET(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -34,10 +17,10 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const requestedUserId = searchParams.get("userId")?.trim() || "";
     const action = searchParams.get("action")?.trim() || "";
-    const requestedWabaId = searchParams.get("wabaId")?.trim() || "";
 
     const ownerWhere = getOwnerWhere(tenant);
 
+    // Scope WABA accounts strictly to tenant hierarchy
     let accounts = await prisma.wabaAccount.findMany({
       where: ownerWhere,
       orderBy: { createdAt: "asc" },
@@ -64,70 +47,6 @@ export async function GET(req: Request) {
       } else if (tenant.allowedUserIds?.includes(requestedUserId)) {
         accounts = accounts.filter((acc) => acc.userId === requestedUserId);
       }
-    }
-
-    if (requestedWabaId && requestedWabaId !== "ALL") {
-      const cleanReqWaba = requestedWabaId.replace(/^WABA_/i, "").trim();
-      accounts = accounts.filter(
-        (acc) =>
-          acc.wabaId === requestedWabaId ||
-          String(acc.wabaId || "").replace(/^WABA_/i, "").trim() === cleanReqWaba
-      );
-    }
-
-    if (action === "FETCH_LIBRARY") {
-      const libraryTemplates: any[] = [];
-      const errors: string[] = [];
-
-      for (const acc of accounts) {
-        const token = String(acc.accessToken || "").trim();
-        if (!token || token.startsWith("mock_token")) continue;
-        const cleanWabaId = String(acc.wabaId || "")
-          .replace(/^WABA_/i, "")
-          .trim();
-        if (!cleanWabaId) continue;
-
-        try {
-          const metaRes = await fetch(
-            `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(
-              cleanWabaId
-            )}/message_templates?limit=250`,
-            {
-              headers: { Authorization: `Bearer ${token}` },
-              cache: "no-store",
-            }
-          );
-          const metaData = await metaRes.json().catch(() => ({}));
-
-          if (metaRes.ok && Array.isArray(metaData.data)) {
-            for (const tpl of metaData.data) {
-              const parts = extractTemplateParts(tpl);
-              libraryTemplates.push({
-                metaTemplateId: String(tpl.id || ""),
-                wabaId: acc.wabaId,
-                wabaNumber: acc.displayPhone || "N/A",
-                wabaName: acc.displayName || "WABA Account",
-                name: tpl.name,
-                language: tpl.language || "en_US",
-                category: tpl.category || "MARKETING",
-                status: tpl.status || "PENDING",
-                qualityScore: tpl.quality_score?.score || null,
-                ...parts,
-              });
-            }
-          } else if (metaData?.error?.message) {
-            errors.push(`${acc.displayPhone || cleanWabaId}: ${metaData.error.message}`);
-          }
-        } catch (err: any) {
-          errors.push(`${acc.displayPhone || cleanWabaId}: ${err?.message || "Fetch error"}`);
-        }
-      }
-
-      return NextResponse.json({
-        success: true,
-        libraryTemplates,
-        errors,
-      });
     }
 
     if (action === "GET_RECLASSIFIED") {
@@ -316,79 +235,48 @@ export async function POST(req: Request) {
       }
 
       const metaTemplateId = String(targetTemplate.metaTemplateId || "").trim();
-      let liveTpl: any = null;
-
-      if (metaTemplateId) {
-        const metaRes = await fetch(
-          `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(
-            metaTemplateId
-          )}`,
-          {
-            headers: { Authorization: `Bearer ${token}` },
-            cache: "no-store",
-          }
-        );
-        const metaData = await metaRes.json().catch(() => ({}));
-        if (metaRes.ok && !metaData.error) {
-          liveTpl = metaData;
-        }
-      }
-
-      if (!liveTpl) {
-        const cleanWabaId = String(wabaAccount.wabaId || "")
-          .replace(/^WABA_/i, "")
-          .trim();
-        const listRes = await fetch(
-          `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(
-            cleanWabaId
-          )}/message_templates?name=${encodeURIComponent(
-            targetTemplate.name
-          )}&limit=50`,
-          {
-            headers: { Authorization: `Bearer ${token}` },
-            cache: "no-store",
-          }
-        );
-        const listData = await listRes.json().catch(() => ({}));
-        if (listRes.ok && Array.isArray(listData.data)) {
-          liveTpl =
-            listData.data.find(
-              (item: any) =>
-                item.name === targetTemplate.name &&
-                (!targetTemplate.language || item.language === targetTemplate.language)
-            ) || listData.data[0];
-        }
-      }
-
-      if (!liveTpl) {
+      if (!metaTemplateId) {
         return NextResponse.json(
           {
             success: false,
-            error: "Template not found on Meta for live status sync",
+            error: "Meta Template ID not found; run full template sync instead",
           },
-          { status: 404 }
+          { status: 400 }
         );
       }
 
-      const parts = extractTemplateParts(liveTpl);
+      const metaRes = await fetch(
+        `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(
+          metaTemplateId
+        )}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        }
+      );
+      const metaData = await metaRes.json().catch(() => ({}));
+
+      if (!metaRes.ok || metaData.error) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: metaData?.error?.message || "Failed to sync template from Meta",
+          },
+          { status: 400 }
+        );
+      }
+
       const updatedTemplate = await prisma.whatsAppTemplate.update({
         where: { id: targetTemplate.id },
         data: {
-          metaTemplateId: liveTpl.id || targetTemplate.metaTemplateId,
-          status: liveTpl.status || targetTemplate.status,
-          category: liveTpl.category || targetTemplate.category,
-          headerType: parts.headerType,
-          headerText: parts.headerText,
-          bodyText: parts.bodyText || targetTemplate.bodyText,
-          footerText: parts.footerText,
-          buttons: parts.buttons,
-          components: parts.components,
+          status: metaData.status || targetTemplate.status,
+          category: metaData.category || targetTemplate.category,
         },
       });
 
       return NextResponse.json({
         success: true,
-        message: "Live template status synced!",
+        message: "Template synced successfully!",
         template: updatedTemplate,
       });
     }
@@ -421,7 +309,16 @@ export async function POST(req: Request) {
 
         if (metaRes.ok && Array.isArray(metaData.data)) {
           for (const tpl of metaData.data) {
-            const parts = extractTemplateParts(tpl);
+            const headerComp = tpl.components?.find(
+              (c: any) => c.type === "HEADER"
+            );
+            const bodyComp = tpl.components?.find((c: any) => c.type === "BODY");
+            const footerComp = tpl.components?.find(
+              (c: any) => c.type === "FOOTER"
+            );
+            const buttonsComp = tpl.components?.find(
+              (c: any) => c.type === "BUTTONS"
+            );
 
             const existing = await prisma.whatsAppTemplate.findFirst({
               where: {
@@ -442,12 +339,12 @@ export async function POST(req: Request) {
               language: tpl.language,
               category: tpl.category,
               status: tpl.status,
-              headerType: parts.headerType,
-              headerText: parts.headerText,
-              bodyText: parts.bodyText,
-              footerText: parts.footerText,
-              buttons: parts.buttons,
-              components: parts.components,
+              headerType: headerComp?.format || "NONE",
+              headerText: headerComp?.text || null,
+              bodyText: bodyComp?.text || "",
+              footerText: footerComp?.text || null,
+              buttons: buttonsComp?.buttons || [],
+              components: tpl.components || [],
             };
 
             if (existing) {

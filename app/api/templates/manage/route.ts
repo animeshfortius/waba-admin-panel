@@ -76,23 +76,23 @@ export async function POST(req: Request) {
     }
 
     // =========================================================================
-    // CREATE / ADD SELECTED LIBRARY TEMPLATE INTO PANEL WITH LIVE STATUS
+    // CREATE SELECTED PRE-APPROVED LIBRARY TEMPLATE INTO PANEL + LIVE STATUS
     // =========================================================================
     if (action === "CREATE_FROM_LIBRARY") {
       const libraryTpl = body?.template;
       if (!libraryTpl || !libraryTpl.name) {
         return NextResponse.json(
-          { success: false, error: "Selected library template is invalid" },
+          { success: false, error: "Invalid library template selected" },
           { status: 400 }
         );
       }
 
-      const targetWabaId = String(wabaId || libraryTpl.wabaId || "").trim();
       const scopedAccounts = await prisma.wabaAccount.findMany({
         where: ownerWhere,
         orderBy: { createdAt: "asc" },
       });
 
+      const targetWabaId = String(wabaId || "").trim();
       const wabaAccount = targetWabaId
         ? scopedAccounts.find(
             (acc) => acc.wabaId === targetWabaId || acc.id === targetWabaId
@@ -106,18 +106,93 @@ export async function POST(req: Request) {
         );
       }
 
-      let liveStatus = String(libraryTpl.status || "PENDING").toUpperCase();
-      let liveCategory = String(libraryTpl.category || "MARKETING").toUpperCase();
-      let liveComponents = Array.isArray(libraryTpl.components)
-        ? libraryTpl.components
-        : [];
-      let liveHeaderType = libraryTpl.headerType || "NONE";
-      let liveHeaderText = libraryTpl.headerText || null;
-      let liveBodyText = libraryTpl.bodyText || "";
-      let liveFooterText = libraryTpl.footerText || null;
-      let liveButtons = Array.isArray(libraryTpl.buttons)
+      const tplCategory = String(
+        libraryTpl.category || "UTILITY"
+      ).toUpperCase();
+      const tplLang = String(libraryTpl.language || "en_US").trim();
+      const baseSlug = String(libraryTpl.name)
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9_]/g, "_");
+      const finalTplName =
+        body?.customName && String(body.customName).trim()
+          ? String(body.customName)
+              .toLowerCase()
+              .trim()
+              .replace(/[^a-z0-9_]/g, "_")
+          : `${baseSlug}_${Date.now().toString().slice(-4)}`;
+
+      const builtComponents: any[] = [];
+      const hType = String(libraryTpl.headerType || "NONE").toUpperCase();
+      if (hType === "TEXT" && libraryTpl.headerText) {
+        builtComponents.push({
+          type: "HEADER",
+          format: "TEXT",
+          text: String(libraryTpl.headerText),
+        });
+      }
+
+      const libBodyText =
+        libraryTpl.bodyText ||
+        (tplCategory === "AUTHENTICATION"
+          ? "{{1}} is your verification code."
+          : "Update notification for {{1}}.");
+
+      const bodyComp: any = {
+        type: "BODY",
+        text: libBodyText,
+      };
+      if (
+        Array.isArray(libraryTpl.variableSamples) &&
+        libraryTpl.variableSamples.length > 0 &&
+        tplCategory !== "AUTHENTICATION"
+      ) {
+        bodyComp.example = { body_text: [libraryTpl.variableSamples] };
+      }
+      builtComponents.push(bodyComp);
+
+      if (libraryTpl.footerText) {
+        builtComponents.push({
+          type: "FOOTER",
+          text: String(libraryTpl.footerText),
+        });
+      }
+
+      const libButtons = Array.isArray(libraryTpl.buttons)
         ? libraryTpl.buttons
         : [];
+      if (libButtons.length > 0) {
+        builtComponents.push({
+          type: "BUTTONS",
+          buttons: libButtons.map((b: any) => {
+            const bType = String(b.type || "QUICK_REPLY").toUpperCase();
+            if (bType === "URL") {
+              return {
+                type: "URL",
+                text: b.text || "View",
+                url: b.value || "https://example.com",
+              };
+            }
+            if (bType === "PHONE_NUMBER") {
+              return {
+                type: "PHONE_NUMBER",
+                text: b.text || "Call",
+                phone_number: b.value || "+919876543210",
+              };
+            }
+            if (bType === "COPY_CODE") {
+              return {
+                type: "COPY_CODE",
+                example: b.value || "123456",
+              };
+            }
+            return { type: "QUICK_REPLY", text: b.text || "OK" };
+          }),
+        });
+      }
+
+      let createdMetaId: string | null = null;
+      let liveStatus = "PENDING";
 
       const token = String(wabaAccount.accessToken || "").trim();
       const cleanWabaId = String(wabaAccount.wabaId || "")
@@ -125,96 +200,91 @@ export async function POST(req: Request) {
         .trim();
 
       if (token && !token.startsWith("mock_token") && cleanWabaId) {
-        try {
-          const metaRes = await fetch(
-            `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(
-              cleanWabaId
-            )}/message_templates?name=${encodeURIComponent(
-              libraryTpl.name
-            )}&limit=50`,
-            {
-              headers: { Authorization: `Bearer ${token}` },
-              cache: "no-store",
-            }
-          );
-          const metaData = await metaRes.json().catch(() => ({}));
-          if (metaRes.ok && Array.isArray(metaData.data)) {
-            const matched =
-              metaData.data.find(
-                (item: any) =>
-                  item.name === libraryTpl.name &&
-                  (!libraryTpl.language || item.language === libraryTpl.language)
-              ) || metaData.data[0];
+        const metaPayload: Record<string, any> = {
+          name: finalTplName,
+          language: tplLang,
+          category: tplCategory,
+          components: builtComponents,
+        };
+        if (tplCategory === "AUTHENTICATION") {
+          metaPayload.add_security_recommendation = true;
+        }
 
-            if (matched) {
-              liveStatus = matched.status || liveStatus;
-              liveCategory = matched.category || liveCategory;
-              liveComponents = Array.isArray(matched.components)
-                ? matched.components
-                : liveComponents;
-              const hComp = liveComponents.find((c: any) => c.type === "HEADER");
-              const bComp = liveComponents.find((c: any) => c.type === "BODY");
-              const fComp = liveComponents.find((c: any) => c.type === "FOOTER");
-              const btnComp = liveComponents.find((c: any) => c.type === "BUTTONS");
-              liveHeaderType = hComp?.format || liveHeaderType;
-              liveHeaderText = hComp?.text ?? liveHeaderText;
-              liveBodyText = bComp?.text ?? liveBodyText;
-              liveFooterText = fComp?.text ?? liveFooterText;
-              liveButtons = btnComp?.buttons ?? liveButtons;
-            }
+        const metaCreateRes = await fetch(
+          `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(
+            cleanWabaId
+          )}/message_templates`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(metaPayload),
           }
-        } catch {
-          // Fallback to library payload if live check fails
+        );
+        const metaCreateData = await metaCreateRes.json().catch(() => ({}));
+
+        if (metaCreateData?.error) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                metaCreateData.error.error_user_msg ||
+                metaCreateData.error.message ||
+                "Failed to create library template on Meta",
+            },
+            { status: 400 }
+          );
+        }
+
+        createdMetaId = metaCreateData?.id ? String(metaCreateData.id) : null;
+        liveStatus = metaCreateData?.status || "PENDING";
+
+        if (createdMetaId) {
+          try {
+            const statusRes = await fetch(
+              `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(
+                createdMetaId
+              )}`,
+              {
+                headers: { Authorization: `Bearer ${token}` },
+                cache: "no-store",
+              }
+            );
+            const statusData = await statusRes.json().catch(() => ({}));
+            if (statusRes.ok && statusData?.status) {
+              liveStatus = String(statusData.status);
+            }
+          } catch {
+            // Keep create response status
+          }
         }
       }
 
-      const tplName = String(libraryTpl.name).trim();
-      const tplLang = String(libraryTpl.language || "en_US").trim();
-
-      const existing = await prisma.whatsAppTemplate.findFirst({
-        where: {
+      const savedTemplate = await prisma.whatsAppTemplate.create({
+        data: {
+          userId: wabaAccount.userId || tenant.userId,
           wabaId: wabaAccount.wabaId,
-          OR: [
-            ...(libraryTpl.metaTemplateId
-              ? [{ metaTemplateId: String(libraryTpl.metaTemplateId) }]
-              : []),
-            { name: tplName, language: tplLang },
-          ],
+          wabaNumber: wabaAccount.displayPhone,
+          metaTemplateId: createdMetaId,
+          name: finalTplName,
+          language: tplLang,
+          category: tplCategory,
+          status: liveStatus,
+          headerType: hType,
+          headerText: hType === "TEXT" ? libraryTpl.headerText || null : null,
+          bodyText: libBodyText,
+          footerText: libraryTpl.footerText || null,
+          buttons: libButtons,
+          components: builtComponents,
         },
       });
 
-      const payload = {
-        userId: wabaAccount.userId || tenant.userId,
-        wabaId: wabaAccount.wabaId,
-        wabaNumber: wabaAccount.displayPhone,
-        metaTemplateId: libraryTpl.metaTemplateId
-          ? String(libraryTpl.metaTemplateId)
-          : existing?.metaTemplateId || null,
-        name: tplName,
-        language: tplLang,
-        category: liveCategory,
-        status: liveStatus,
-        headerType: liveHeaderType,
-        headerText: liveHeaderText,
-        bodyText: liveBodyText,
-        footerText: liveFooterText,
-        buttons: liveButtons,
-        components: liveComponents,
-      };
-
-      const saved = existing
-        ? await prisma.whatsAppTemplate.update({
-            where: { id: existing.id },
-            data: payload,
-          })
-        : await prisma.whatsAppTemplate.create({
-            data: payload,
-          });
-
       return NextResponse.json({
         success: true,
-        message: `Template "${tplName}" created in panel with live status: ${liveStatus}`,
-        template: saved,
+        message: `Template "${finalTplName}" created! Live Status: ${liveStatus}`,
+        template: savedTemplate,
       });
     }
 

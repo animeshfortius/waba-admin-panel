@@ -47,7 +47,7 @@ export default function ClientListPage() {
     const fallbackRole =
       localStorage.getItem("userRole") ||
       localStorage.getItem("adminRole") ||
-      "SUPER_ADMIN";
+      "";
     const fallbackId =
       localStorage.getItem("userId") || localStorage.getItem("adminId") || "";
 
@@ -94,8 +94,9 @@ export default function ClientListPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const normalizedRole = String(currentUserRole || "").toUpperCase();
+  const normalizedRole = String(currentUserRole || "").trim().toUpperCase();
   const isSuperAdminViewer = normalizedRole === "SUPER_ADMIN";
+  const canDelete = isSuperAdminViewer;
 
   const visibleClients = useMemo(() => {
     return clients.filter((c) => {
@@ -125,9 +126,21 @@ export default function ClientListPage() {
 
       return true;
     });
-  }, [clients, normalizedRole, isSuperAdminViewer, currentUserId, roleFilter, searchTerm]);
+  }, [
+    clients,
+    normalizedRole,
+    isSuperAdminViewer,
+    currentUserId,
+    roleFilter,
+    searchTerm,
+  ]);
 
   const handleDeleteUser = async (userId: string) => {
+    if (!canDelete) {
+      alert("Only Super Admin has permission to delete this account.");
+      return;
+    }
+
     if (
       !confirm(
         "Are you sure you want to permanently delete this user account?"
@@ -162,9 +175,6 @@ export default function ClientListPage() {
       alert("Unable to connect to server.");
     }
   };
-
-  const canDelete =
-    currentUserRole === "SUPER_ADMIN" || currentUserRole === "ADMIN";
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto p-4 text-xs font-sans">
@@ -229,19 +239,25 @@ export default function ClientListPage() {
                 <th className="p-3.5">IS ACTIVE</th>
                 <th className="p-3.5">REGISTRATION DATE</th>
                 <th className="p-3.5">EXPIRY DATE</th>
-                <th className="p-3.5 text-center">ACTION</th>
+                {canDelete && <th className="p-3.5 text-center">ACTION</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-slate-400">
+                  <td
+                    colSpan={canDelete ? 9 : 8}
+                    className="p-8 text-center text-slate-400"
+                  >
                     Loading clients...
                   </td>
                 </tr>
               ) : visibleClients.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-slate-400">
+                  <td
+                    colSpan={canDelete ? 9 : 8}
+                    className="p-8 text-center text-slate-400"
+                  >
                     No matching clients found.
                   </td>
                 </tr>
@@ -294,19 +310,21 @@ export default function ClientListPage() {
                     <td className="p-3.5 font-mono text-slate-500">
                       {formatDateDisplay(c.expiryDate)}
                     </td>
-                    <td className="p-3.5 text-center">
-                      {canDelete ? (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteUser(c.id)}
-                          className="bg-rose-500 hover:bg-rose-600 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold transition shadow-2xs cursor-pointer"
-                        >
-                          Delete
-                        </button>
-                      ) : (
-                        <span className="text-[10px] text-slate-400">—</span>
-                      )}
-                    </td>
+                    {canDelete && (
+                      <td className="p-3.5 text-center">
+                        {c.role !== "SUPER_ADMIN" ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(c.id)}
+                            className="bg-rose-500 hover:bg-rose-600 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold transition shadow-2xs cursor-pointer"
+                          >
+                            Delete
+                          </button>
+                        ) : (
+                          <span className="text-[10px] text-slate-400">—</span>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))
               )}

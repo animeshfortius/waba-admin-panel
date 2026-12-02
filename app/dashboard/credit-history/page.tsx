@@ -40,7 +40,9 @@ export default function CreditHistoryPage() {
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [transactions, setTransactions] = useState<CreditItem[]>([]);
   const [filterQuery, setFilterQuery] = useState("");
-  const [directionFilter, setDirectionFilter] = useState<"ALL" | "CREDIT" | "DEBIT">("ALL");
+  const [directionFilter, setDirectionFilter] = useState<
+    "ALL" | "CREDIT" | "DEBIT"
+  >("ALL");
 
   useEffect(() => {
     let cancelled = false;
@@ -85,10 +87,6 @@ export default function CreditHistoryPage() {
 
   const role = String(account?.role || "USER").toUpperCase();
   const isNormalUser = role === "USER";
-  const isAdminOrReseller =
-    role === "SUPER_ADMIN" ||
-    role === "RESELLER" ||
-    role === "WHITE_LABEL_RESELLER";
 
   const filteredTransactions = transactions.filter((tx) => {
     const isDebit = tx.direction === "DEBIT" || Number(tx.amount || 0) < 0;
@@ -98,7 +96,6 @@ export default function CreditHistoryPage() {
     const q = filterQuery.trim().toLowerCase();
     if (!q) return true;
     return (
-      tx.userName?.toLowerCase().includes(q) ||
       tx.fromUser?.toLowerCase().includes(q) ||
       tx.type?.toLowerCase().includes(q) ||
       tx.description?.toLowerCase().includes(q)
@@ -113,11 +110,8 @@ export default function CreditHistoryPage() {
             Dashboard › Credit History
           </div>
           <h1 className="text-xl font-bold text-slate-900 mt-0.5">
-            {role === "SUPER_ADMIN"
-              ? "All Users Wallet Credit & Debit History"
-              : isAdminOrReseller
-              ? "Team & Account Wallet Credit / Debit History"
-              : `Wallet Credit & Debit History (${account?.name || account?.username || "User"})`}
+            My Wallet Credit & Debit History (
+            {account?.name || account?.username || "Account"})
           </h1>
         </div>
 
@@ -140,10 +134,10 @@ export default function CreditHistoryPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
           <div>
             <h2 className="font-bold text-slate-800 text-sm">
-              Wallet Credit & Debit Entries ({filteredTransactions.length})
+              My Wallet Credit & Debit Entries ({filteredTransactions.length})
             </h2>
             <span className="text-[11px] text-slate-400">
-              Showing only wallet credit and debit entries (message delivery charges excluded)
+              Showing wallet credit & debit entries for your logged-in account only
             </span>
           </div>
 
@@ -160,35 +154,35 @@ export default function CreditHistoryPage() {
               <option value="DEBIT">Only Debit (-)</option>
             </select>
 
-            {isAdminOrReseller && (
-              <input
-                type="text"
-                placeholder="Filter by username, type or remarks..."
-                value={filterQuery}
-                onChange={(e) => setFilterQuery(e.target.value)}
-                className="border border-slate-300 rounded-xl px-3.5 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 w-64"
-              />
-            )}
+            <input
+              type="text"
+              placeholder="Search by source, type or remarks..."
+              value={filterQuery}
+              onChange={(e) => setFilterQuery(e.target.value)}
+              className="border border-slate-300 rounded-xl px-3.5 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 w-60"
+            />
           </div>
         </div>
 
         {loading ? (
           <div className="p-10 text-center text-slate-400">
-            Loading wallet credit & debit history...
+            Loading your wallet credit & debit history...
           </div>
         ) : error ? (
-          <div className="p-8 text-center text-rose-600 font-semibold">{error}</div>
+          <div className="p-8 text-center text-rose-600 font-semibold">
+            {error}
+          </div>
         ) : filteredTransactions.length === 0 ? (
           <div className="p-10 text-center text-slate-400">
-            No wallet credit or debit entries found.
+            No wallet credit or debit entries found for your account.
           </div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-slate-200/80">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 text-slate-500 uppercase border-b font-bold text-[10px]">
-                  <th className="p-3">USER</th>
-                  <th className="p-3">FROM USER</th>
+                  <th className="p-3">ACCOUNT</th>
+                  <th className="p-3">FROM / TO</th>
                   <th className="p-3">AMOUNT</th>
                   <th className="p-3">ENTRY TYPE</th>
                   <th className="p-3">DATE</th>
@@ -200,8 +194,13 @@ export default function CreditHistoryPage() {
                   const amt = Number(tx.amount || 0);
                   const isDebit = tx.direction === "DEBIT" || amt < 0;
                   return (
-                    <tr key={tx.id} className="hover:bg-slate-50 text-slate-700 font-medium">
-                      <td className="p-3 font-bold text-slate-800">{tx.userName}</td>
+                    <tr
+                      key={tx.id}
+                      className="hover:bg-slate-50 text-slate-700 font-medium"
+                    >
+                      <td className="p-3 font-bold text-slate-800">
+                        {tx.userName}
+                      </td>
                       <td className="p-3">{tx.fromUser}</td>
                       <td
                         className={`p-3 font-bold ${
@@ -220,7 +219,9 @@ export default function CreditHistoryPage() {
                               : "bg-emerald-50 text-emerald-700 border-emerald-200"
                           }`}
                         >
-                          {isDebit ? `DEBIT · ${tx.type}` : `CREDIT · ${tx.type}`}
+                          {isDebit
+                            ? `DEBIT · ${tx.type}`
+                            : `CREDIT · ${tx.type}`}
                         </span>
                       </td>
                       <td className="p-3 font-mono text-[11px] text-slate-500">

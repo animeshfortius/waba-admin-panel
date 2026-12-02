@@ -9,13 +9,15 @@ const JWT_SECRET =
 async function getLoggedInUser() {
   const cookieStore = await cookies();
   const token =
-    cookieStore.get("token")?.value || cookieStore.get("auth_token")?.value;
+    cookieStore.get("token")?.value ||
+    cookieStore.get("waba_token")?.value ||
+    cookieStore.get("auth_token")?.value;
 
   if (!token) return null;
 
   try {
     const decoded: any = jwt.verify(token, JWT_SECRET);
-    const userId = decoded?.userId || decoded?.id;
+    const userId = decoded?.userId || decoded?.id || decoded?.sub;
     if (!userId) return null;
 
     if (userId === "emergency-admin-id") {
@@ -62,7 +64,6 @@ function isMessageDeliveryEntry(tx: any): boolean {
 
   if (!text.trim()) return false;
 
-  // Exclude campaign/message delivery billing entries
   if (
     text.includes("delivered") ||
     text.includes("delivery") ||
@@ -108,10 +109,6 @@ export async function GET() {
     }
 
     const role = String(actor.role || "USER").toUpperCase();
-    const isSuperAdmin = role === "SUPER_ADMIN";
-    const isReseller =
-      role === "RESELLER" || role === "WHITE_LABEL_RESELLER";
-
     const baseWallet = Number(actor.walletBalance ?? actor.actualBalance ?? 0);
     const virtualBal = Number(actor.virtualBalance ?? 0);
     const effectiveWalletBalance =
@@ -119,37 +116,12 @@ export async function GET() {
         ? Number((baseWallet + virtualBal).toFixed(2))
         : Number(baseWallet.toFixed(2));
 
-    const allUsers = await prisma.user.findMany({
-      select: {
-        id: true,
-        username: true,
-        name: true,
-        email: true,
-        role: true,
-        createdById: true,
-      },
-    });
-
-    const userMap = new Map<string, any>(allUsers.map((u) => [u.id, u]));
-
-    let scopedUserIds: string[] | null = null;
-    if (!isSuperAdmin) {
-      if (isReseller) {
-        const childIds = allUsers
-          .filter((u) => u.createdById === actor.id)
-          .map((u) => u.id);
-        scopedUserIds = [actor.id, ...childIds];
-      } else {
-        scopedUserIds = [actor.id];
-      }
-    }
-
     let walletTxRows: any[] = [];
     let creditTxRows: any[] = [];
 
     try {
       walletTxRows = await prisma.walletTransaction.findMany({
-        ...(scopedUserIds ? { where: { userId: { in: scopedUserIds } } } : {}),
+        where: { userId: actor.id },
         orderBy: { createdAt: "desc" },
       });
     } catch (walletErr) {
@@ -159,7 +131,7 @@ export async function GET() {
 
     try {
       creditTxRows = await (prisma as any).transaction.findMany({
-        ...(scopedUserIds ? { where: { userId: { in: scopedUserIds } } } : {}),
+        where: { userId: actor.id },
         orderBy: { createdAt: "desc" },
       });
     } catch (creditErr) {
@@ -170,6 +142,7 @@ export async function GET() {
     const combinedMap = new Map<string, any>();
     for (const row of [...creditTxRows, ...walletTxRows]) {
       if (!row?.id || combinedMap.has(row.id)) continue;
+      if (String(row.userId || "") !== String(actor.id)) continue;
       if (isMessageDeliveryEntry(row)) continue;
       combinedMap.set(row.id, row);
     }
@@ -181,7 +154,6 @@ export async function GET() {
     );
 
     const formattedTransactions = mergedRows.map((tx: any) => {
-      const targetUser = userMap.get(tx.userId || tx.toUserId || "");
       const rawAmount = Number(tx.amount ?? tx.credits ?? 0);
       const direction = normalizeWalletDirection(tx, rawAmount);
       const signedAmount =
@@ -191,15 +163,9 @@ export async function GET() {
 
       return {
         id: tx.id,
-        userId: tx.userId || tx.toUserId || "",
-        userName:
-          targetUser?.name ||
-          targetUser?.username ||
-          tx.userName ||
-          actor.name ||
-          actor.username ||
-          "User",
-        userRole: targetUser?.role || "USER",
+        userId: actor.id,
+        userName: actor.name || actor.username || "User",
+        userRole: role,
         fromUser:
           tx.fromUser ||
           tx.source ||

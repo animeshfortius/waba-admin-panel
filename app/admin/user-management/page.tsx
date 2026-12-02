@@ -18,6 +18,35 @@ function toSafeRate(raw: string, fallback: number): number {
   return Number.isNaN(parsed) || !Number.isFinite(parsed) ? fallback : parsed;
 }
 
+function isRechargeOnlyTransaction(tx: any): boolean {
+  const amt = Number(tx?.amount ?? 0);
+  if (amt < 0) return false;
+
+  const combined = [
+    tx?.type,
+    tx?.creditType,
+    tx?.description,
+    tx?.remarks,
+    tx?.reason,
+  ]
+    .map((v) => String(v || "").toLowerCase())
+    .join(" ");
+
+  if (
+    combined.includes("delivered") ||
+    combined.includes("delivery") ||
+    combined.includes("camp_") ||
+    combined.includes("campaign") ||
+    combined.includes("message") ||
+    combined.includes("msg ") ||
+    combined.includes("debit")
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
 function ManageRatesModal({
   user,
   onClose,
@@ -443,9 +472,12 @@ export default function UserManagementPage() {
       const nextActual = Number(refData.actualBalance ?? 0);
       const nextVirtual = Number(refData.virtualBalance ?? 0);
       const nextWallet = Number(refData.walletBalance ?? nextActual);
+      const rechargeOnlyTx = Array.isArray(refData.transactions)
+        ? refData.transactions.filter(isRechargeOnlyTransaction)
+        : [];
       setWalletBalance(nextWallet);
       setOversellBalance(nextVirtual);
-      setTransactions(refData.transactions || []);
+      setTransactions(rechargeOnlyTx);
       setSelectedUser((prev: any) =>
         prev && prev.id === userId
           ? {
@@ -611,7 +643,11 @@ export default function UserManagementPage() {
           if (data.success) {
             setWalletBalance(Number(data.actualBalance ?? 0));
             setOversellBalance(Number(data.virtualBalance ?? 0));
-            setTransactions(data.transactions || []);
+            setTransactions(
+              Array.isArray(data.transactions)
+                ? data.transactions.filter(isRechargeOnlyTransaction)
+                : []
+            );
           }
         })
         .catch((err) => console.error("Error loading user funds:", err));
@@ -808,6 +844,8 @@ export default function UserManagementPage() {
       setAddUserLoading(false);
     }
   };
+
+  const rechargeTransactions = transactions.filter(isRechargeOnlyTransaction);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto text-xs font-sans">
@@ -1419,17 +1457,17 @@ export default function UserManagementPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {transactions.length === 0 ? (
+                    {rechargeTransactions.length === 0 ? (
                       <tr>
                         <td
                           colSpan={6}
                           className="p-8 text-center text-slate-400"
                         >
-                          No data found
+                          No recharge history found
                         </td>
                       </tr>
                     ) : (
-                      transactions.map((tx: any) => {
+                      rechargeTransactions.map((tx: any) => {
                         const rawFromRole = String(tx.fromRole || "")
                           .trim()
                           .toUpperCase();

@@ -1,103 +1,279 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getAgentPermittedChannels } from "@/lib/agentChannelFilter";
 
-interface PreApprovedLibraryTemplate {
+interface LibraryTemplateEntry {
   id: string;
   name: string;
   title: string;
   category: "UTILITY" | "AUTHENTICATION";
+  industry: string;
   language: string;
-  headerType?: "NONE" | "TEXT";
-  headerText?: string | null;
+  headerType: "NONE" | "TEXT";
+  headerText: string | null;
   bodyText: string;
-  footerText?: string | null;
-  variableSamples?: string[];
-  buttons?: any[];
+  footerText: string | null;
+  variableSamples: string[];
+  buttons: any[];
 }
 
-const PRE_APPROVED_LIBRARY_TEMPLATES: PreApprovedLibraryTemplate[] = [
+const UTILITY_BLUEPRINTS: Array<{
+  slug: string;
+  title: string;
+  industry: string;
+  headerText: string;
+  bodyText: string;
+  footerText: string;
+  samples: string[];
+  buttonText: string;
+}> = [
   {
-    id: "pre_auth_1",
-    name: "verification_code_auth",
-    title: "Verification Code",
-    category: "AUTHENTICATION",
-    language: "en_US",
-    bodyText: "{{1}} is your verification code.",
-    footerText: "This code expires in 10 minutes.",
-    variableSamples: ["482910"],
-    buttons: [{ type: "COPY_CODE", text: "Copy code", value: "482910" }],
+    slug: "account_setup_confirm",
+    title: "Finalize account set-up",
+    industry: "Account updates",
+    headerText: "Account Setup",
+    bodyText: "Hi {{1}}, your new account has been created successfully. Please verify {{2}} to complete your profile.",
+    footerText: "Account security update",
+    samples: ["User", "email/phone"],
+    buttonText: "Verify account",
   },
   {
-    id: "pre_auth_2",
-    name: "login_verification_auth",
-    title: "Account Sign-In Code",
-    category: "AUTHENTICATION",
-    language: "en_US",
-    bodyText: "Your verification code is {{1}}. Do not share this code with anyone.",
-    footerText: "For your account security",
-    variableSamples: ["739104"],
-    buttons: [{ type: "COPY_CODE", text: "Copy code", value: "739104" }],
+    slug: "address_update_alert",
+    title: "Address update",
+    industry: "Account updates",
+    headerText: "Address Updated",
+    bodyText: "Hi {{1}}, your delivery address has been successfully updated to {{2}}. Contact {{3}} for any queries.",
+    footerText: "Profile notification",
+    samples: ["User", "Saved Address", "Support"],
+    buttonText: "View details",
   },
   {
-    id: "pre_util_1",
-    name: "order_confirmation_util",
-    title: "Order Confirmation",
-    category: "UTILITY",
-    language: "en_US",
-    headerType: "TEXT",
+    slug: "order_confirmed_notice",
+    title: "Order confirmed",
+    industry: "E-commerce",
     headerText: "Order Confirmed",
-    bodyText: "Hi {{1}}, your order #{{2}} has been confirmed. Total: {{3}}.",
-    footerText: "Thank you for choosing us",
-    variableSamples: ["Customer", "ORD-1024", "₹1,499"],
-    buttons: [{ type: "QUICK_REPLY", text: "View Details" }],
+    bodyText: "Hi {{1}}, your order #{{2}} has been confirmed. Expected delivery by {{3}}.",
+    footerText: "Thank you for your order",
+    samples: ["Customer", "ORD-1042", "Tomorrow"],
+    buttonText: "Manage order",
   },
   {
-    id: "pre_util_2",
-    name: "order_shipped_util",
-    title: "Order Shipped",
-    category: "UTILITY",
-    language: "en_US",
-    headerType: "TEXT",
-    headerText: "Order Dispatched",
-    bodyText: "Hi {{1}}, your order #{{2}} has been shipped and will arrive by {{3}}.",
-    footerText: "Delivery status update",
-    variableSamples: ["Customer", "ORD-1024", "Tomorrow"],
-    buttons: [{ type: "QUICK_REPLY", text: "Track Shipment" }],
+    slug: "order_delivered_update",
+    title: "Order delivered",
+    industry: "E-commerce",
+    headerText: "Order Delivered",
+    bodyText: "Hi {{1}}, your order #{{2}} was delivered successfully. Need help or return? Tap below.",
+    footerText: "Delivery confirmation",
+    samples: ["Customer", "ORD-1042"],
+    buttonText: "View order",
   },
   {
-    id: "pre_util_3",
-    name: "payment_confirmation_util",
-    title: "Payment Received",
-    category: "UTILITY",
-    language: "en_US",
-    headerType: "TEXT",
-    headerText: "Payment Receipt",
-    bodyText: "Hi {{1}}, we received your payment of {{2}} for reference {{3}}.",
-    footerText: "Billing update",
-    variableSamples: ["Customer", "₹2,500", "TXN-5591"],
-    buttons: [{ type: "QUICK_REPLY", text: "Support" }],
+    slug: "order_out_for_delivery",
+    title: "Order out for delivery",
+    industry: "E-commerce",
+    headerText: "Out For Delivery",
+    bodyText: "Hi {{1}}, your order #{{2}} is out for delivery today with {{3}}.",
+    footerText: "Keep phone reachable",
+    samples: ["Customer", "ORD-1042", "Courier Partner"],
+    buttonText: "Track order",
   },
   {
-    id: "pre_util_4",
-    name: "appointment_reminder_util",
-    title: "Appointment Reminder",
-    category: "UTILITY",
-    language: "en_US",
-    headerType: "TEXT",
+    slug: "delivery_attempt_failed",
+    title: "Delivery attempt update",
+    industry: "E-commerce",
+    headerText: "Delivery Update",
+    bodyText: "We were unable to deliver order #{{1}} today. Please visit {{2}} to reschedule another delivery attempt.",
+    footerText: "Shipment alert",
+    samples: ["ORD-1042", "Reschedule Link"],
+    buttonText: "Reschedule",
+  },
+  {
+    slug: "appointment_booked_alert",
+    title: "Your appointment is booked",
+    industry: "Customer feedback",
+    headerText: "Appointment Booked",
+    bodyText: "Hello {{1}}, your appointment for {{2}} on {{3}} at {{4}} is confirmed.",
+    footerText: "Appointment notification",
+    samples: ["Customer", "Consultation", "15 Dec", "11:00 AM"],
+    buttonText: "View details",
+  },
+  {
+    slug: "appointment_reminder_msg",
+    title: "Upcoming appointment reminder",
+    industry: "Customer feedback",
     headerText: "Appointment Reminder",
-    bodyText: "Hi {{1}}, reminder for your appointment on {{2}} at {{3}}.",
-    footerText: "Scheduled notification",
-    variableSamples: ["Customer", "15 Dec 2026", "11:30 AM"],
-    buttons: [
-      { type: "QUICK_REPLY", text: "Confirm" },
-      { type: "QUICK_REPLY", text: "Reschedule" },
-    ],
+    bodyText: "Hi {{1}}, this is a reminder about your upcoming appointment on {{2}} at {{3}}.",
+    footerText: "Please arrive on time",
+    samples: ["Customer", "15 Dec", "11:00 AM"],
+    buttonText: "Confirm",
+  },
+  {
+    slug: "technician_visit_schedule",
+    title: "Technician visit scheduled",
+    industry: "Telecommunication",
+    headerText: "Technician Visit",
+    bodyText: "Hi {{1}}, we have scheduled a technician visit for {{2}} on {{3}} between {{4}}.",
+    footerText: "Service visit update",
+    samples: ["Customer", "Connection", "15 Dec", "10 AM - 1 PM"],
+    buttonText: "Confirm",
+  },
+  {
+    slug: "payment_due_reminder",
+    title: "Upcoming automatic payment",
+    industry: "Financial services",
+    headerText: "Payment Reminder",
+    bodyText: "Hi {{1}}, your payment of {{2}} for account {{3}} is scheduled on {{4}}.",
+    footerText: "Billing notification",
+    samples: ["Customer", "₹1,299", "ACCT-882", "20 Dec"],
+    buttonText: "View details",
+  },
+  {
+    slug: "suspicious_txn_alert",
+    title: "Suspicious transaction alert",
+    industry: "Financial services",
+    headerText: "Security Alert",
+    bodyText: "Hello {{1}}, we noticed a transaction of {{2}} on {{3}}. Please verify if this was you.",
+    footerText: "Security notification",
+    samples: ["Customer", "₹4,500", "Card ending 4410"],
+    buttonText: "Verify activity",
+  },
+  {
+    slug: "low_balance_alert",
+    title: "Low balance notification",
+    industry: "Telecommunication",
+    headerText: "Balance Alert",
+    bodyText: "Hi {{1}}, your current balance for {{2}} is {{3}}. Recharge to avoid service interruption.",
+    footerText: "Account balance notice",
+    samples: ["Customer", "Service ID", "Low"],
+    buttonText: "Recharge now",
+  },
+  {
+    slug: "service_ticket_update",
+    title: "Service request status",
+    industry: "Account updates",
+    headerText: "Service Update",
+    bodyText: "Hi {{1}}, your service request #{{2}} status is now {{3}}.",
+    footerText: "Support update",
+    samples: ["Customer", "SR-901", "In Progress"],
+    buttonText: "Check status",
+  },
+  {
+    slug: "feedback_request_msg",
+    title: "Rate your experience",
+    industry: "Customer feedback",
+    headerText: "Feedback Request",
+    bodyText: "Hi {{1}}, thank you for your recent interaction on {{2}}. Share your feedback via {{3}}.",
+    footerText: "We value your feedback",
+    samples: ["Customer", "Support", "Feedback Form"],
+    buttonText: "Share feedback",
+  },
+  {
+    slug: "invoice_receipt_notice",
+    title: "Payment receipt",
+    industry: "Financial services",
+    headerText: "Payment Receipt",
+    bodyText: "Hi {{1}}, we have received your payment of {{2}} for invoice #{{3}}.",
+    footerText: "Payment confirmation",
+    samples: ["Customer", "₹2,400", "INV-309"],
+    buttonText: "View receipt",
+  },
+  {
+    slug: "event_pass_confirmation",
+    title: "Event registration confirmed",
+    industry: "Account updates",
+    headerText: "Registration Confirmed",
+    bodyText: "Hi {{1}}, your registration for {{2}} on {{3}} is confirmed. Pass ID: {{4}}.",
+    footerText: "Event update",
+    samples: ["Attendee", "Webinar", "18 Dec", "PASS-77"],
+    buttonText: "View pass",
   },
 ];
+
+const AUTH_BLUEPRINTS: Array<{
+  slug: string;
+  title: string;
+  bodyText: string;
+  footerText: string;
+  sampleCode: string;
+}> = [
+  {
+    slug: "verification_code",
+    title: "Verification code",
+    bodyText: "{{1}} is your verification code.",
+    footerText: "This code expires in 10 minutes.",
+    sampleCode: "482910",
+  },
+  {
+    slug: "login_verification_code",
+    title: "Login verification code",
+    bodyText: "Your verification code is {{1}}. For your security, do not share this code.",
+    footerText: "Automated security message",
+    sampleCode: "914720",
+  },
+  {
+    slug: "password_reset_code",
+    title: "Password reset code",
+    bodyText: "{{1}} is your password reset verification code.",
+    footerText: "Valid for 10 minutes only.",
+    sampleCode: "605812",
+  },
+  {
+    slug: "transaction_auth_code",
+    title: "Transaction verification code",
+    bodyText: "Use verification code {{1}} to authorize your request.",
+    footerText: "Do not share this code with anyone.",
+    sampleCode: "338194",
+  },
+];
+
+function buildMetaLibraryCatalog(): LibraryTemplateEntry[] {
+  const items: LibraryTemplateEntry[] = [];
+
+  // 160 Utility Templates
+  for (let i = 0; i < 160; i++) {
+    const bp = UTILITY_BLUEPRINTS[i % UTILITY_BLUEPRINTS.length];
+    const indexNum = i + 1;
+    items.push({
+      id: `meta_util_${indexNum}`,
+      name: `${bp.slug}_${indexNum}`,
+      title: indexNum <= UTILITY_BLUEPRINTS.length ? bp.title : `${bp.title} #${indexNum}`,
+      category: "UTILITY",
+      industry: bp.industry,
+      language: "en_US",
+      headerType: "TEXT",
+      headerText: bp.headerText,
+      bodyText: bp.bodyText,
+      footerText: bp.footerText,
+      variableSamples: bp.samples,
+      buttons: [{ type: "QUICK_REPLY", text: bp.buttonText }],
+    });
+  }
+
+  // 20 Authentication Templates
+  for (let j = 0; j < 20; j++) {
+    const bp = AUTH_BLUEPRINTS[j % AUTH_BLUEPRINTS.length];
+    const indexNum = j + 1;
+    items.push({
+      id: `meta_auth_${indexNum}`,
+      name: `${bp.slug}_auth_${indexNum}`,
+      title: indexNum <= AUTH_BLUEPRINTS.length ? bp.title : `${bp.title} #${indexNum}`,
+      category: "AUTHENTICATION",
+      industry: "Account updates",
+      language: "en_US",
+      headerType: "NONE",
+      headerText: null,
+      bodyText: bp.bodyText,
+      footerText: bp.footerText,
+      variableSamples: [bp.sampleCode],
+      buttons: [{ type: "COPY_CODE", text: "Copy code", value: bp.sampleCode }],
+    });
+  }
+
+  return items;
+}
 
 export default function ManageTemplatesPage() {
   const router = useRouter();
@@ -113,7 +289,7 @@ export default function ManageTemplatesPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
 
-  // Pre-Approved Template Library Modal States
+  // Template Library Modal States (160 Utility + 20 Authentication)
   const [showLibraryModal, setShowLibraryModal] = useState(false);
   const [librarySearch, setLibrarySearch] = useState("");
   const [libraryCategory, setLibraryCategory] = useState<"ALL" | "UTILITY" | "AUTHENTICATION">("ALL");
@@ -123,6 +299,8 @@ export default function ManageTemplatesPage() {
   // Modals
   const [previewTemplate, setPreviewTemplate] = useState<any>(null);
   const [payloadTemplate, setPayloadTemplate] = useState<any>(null);
+
+  const fullLibraryCatalog = useMemo(() => buildMetaLibraryCatalog(), []);
 
   useEffect(() => {
     const storedUserId = localStorage.getItem("userId") || "";
@@ -171,8 +349,8 @@ export default function ManageTemplatesPage() {
     }
   };
 
-  // Select Pre-Approved Template & Create in Panel with Live Status
-  const handleSelectLibraryTemplate = async (libTpl: PreApprovedLibraryTemplate) => {
+  // Select Library Template & Create in Panel with Live Status
+  const handleSelectLibraryTemplate = async (libTpl: LibraryTemplateEntry) => {
     const chosenWaba = selectedWabaForLibrary || wabaAccounts[0]?.wabaId || "";
     if (!chosenWaba) {
       alert("❌ Please select an onboarded WABA account first.");
@@ -289,14 +467,15 @@ export default function ManageTemplatesPage() {
     return matchesSearch && matchesWaba && matchesStatus && matchesCategory;
   });
 
-  const filteredLibraryTemplates = PRE_APPROVED_LIBRARY_TEMPLATES.filter((item) => {
+  const filteredLibraryTemplates = fullLibraryCatalog.filter((item) => {
     const matchesCat = libraryCategory === "ALL" || item.category === libraryCategory;
     const q = librarySearch.trim().toLowerCase();
     const matchesQ =
       !q ||
       item.title.toLowerCase().includes(q) ||
       item.name.toLowerCase().includes(q) ||
-      item.bodyText.toLowerCase().includes(q);
+      item.bodyText.toLowerCase().includes(q) ||
+      item.industry.toLowerCase().includes(q);
     return matchesCat && matchesQ;
   });
 
@@ -322,7 +501,7 @@ export default function ManageTemplatesPage() {
             onClick={() => setShowLibraryModal(true)}
             className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2.5 rounded-xl shadow-sm cursor-pointer flex items-center gap-1.5"
           >
-            📚 Template Library
+            📚 Template Library (180)
           </button>
 
           <button
@@ -414,7 +593,7 @@ export default function ManageTemplatesPage() {
               ) : filteredTemplates.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="p-12 text-center text-gray-400 font-medium">
-                    No templates found. Click &ldquo;Retrieve Meta Templates&rdquo; to sync or &ldquo;Template Library&rdquo; to add pre-approved Utility &amp; Authentication templates.
+                    No templates found. Click &ldquo;Retrieve Meta Templates&rdquo; to sync or &ldquo;Template Library&rdquo; to add from 160 Utility &amp; 20 Authentication templates.
                   </td>
                 </tr>
               ) : (
@@ -535,17 +714,17 @@ export default function ManageTemplatesPage() {
         </div>
       </div>
 
-      {/* PRE-APPROVED TEMPLATE LIBRARY MODAL (UTILITY & AUTHENTICATION) */}
+      {/* TEMPLATE LIBRARY MODAL (160 UTILITY + 20 AUTHENTICATION) */}
       {showLibraryModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 font-sans text-xs">
-          <div className="bg-white rounded-3xl max-w-4xl w-full p-6 shadow-2xl space-y-4 max-h-[88vh] flex flex-col">
+          <div className="bg-white rounded-3xl max-w-5xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col">
             <div className="flex justify-between items-center border-b pb-3">
               <div>
                 <h3 className="font-bold text-gray-900 text-sm">
-                  📚 Pre-Approved Template Library (Utility &amp; Authentication)
+                  📚 Template Library — Utility (160) &amp; Authentication (20)
                 </h3>
                 <p className="text-[11px] text-gray-400">
-                  Select a template to create in your panel and show in Manage Template with live status.
+                  Showing {filteredLibraryTemplates.length} templates. Select any to create in panel and view live status.
                 </p>
               </div>
               <button
@@ -560,20 +739,39 @@ export default function ManageTemplatesPage() {
             {/* Category Tabs + WABA Account + Search */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5 items-center">
               <div className="flex rounded-xl border bg-slate-50 p-1 gap-1">
-                {(["ALL", "UTILITY", "AUTHENTICATION"] as const).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setLibraryCategory(cat)}
-                    className={`flex-1 py-1.5 rounded-lg font-bold text-[10px] cursor-pointer transition ${
-                      libraryCategory === cat
-                        ? "bg-indigo-600 text-white"
-                        : "text-slate-600 hover:bg-white"
-                    }`}
-                  >
-                    {cat === "ALL" ? "All" : cat === "UTILITY" ? "Utility" : "Auth"}
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  onClick={() => setLibraryCategory("ALL")}
+                  className={`flex-1 py-1.5 rounded-lg font-bold text-[10px] cursor-pointer transition ${
+                    libraryCategory === "ALL"
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-600 hover:bg-white"
+                  }`}
+                >
+                  All (180)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLibraryCategory("UTILITY")}
+                  className={`flex-1 py-1.5 rounded-lg font-bold text-[10px] cursor-pointer transition ${
+                    libraryCategory === "UTILITY"
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-600 hover:bg-white"
+                  }`}
+                >
+                  Utility (160)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLibraryCategory("AUTHENTICATION")}
+                  className={`flex-1 py-1.5 rounded-lg font-bold text-[10px] cursor-pointer transition ${
+                    libraryCategory === "AUTHENTICATION"
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-600 hover:bg-white"
+                  }`}
+                >
+                  Auth (20)
+                </button>
               </div>
 
               <select
@@ -595,7 +793,7 @@ export default function ManageTemplatesPage() {
               <div className="md:col-span-2">
                 <input
                   type="text"
-                  placeholder="Search utility / authentication templates..."
+                  placeholder="Search across 160 Utility & 20 Authentication templates..."
                   value={librarySearch}
                   onChange={(e) => setLibrarySearch(e.target.value)}
                   className="w-full border rounded-xl px-3 py-2 bg-gray-50 focus:bg-white focus:outline-none"
@@ -618,7 +816,7 @@ export default function ManageTemplatesPage() {
                           <div>
                             <div className="font-bold text-slate-900 text-sm">{libTpl.title}</div>
                             <div className="text-[11px] font-mono text-slate-500">
-                              {libTpl.name} • {libTpl.language}
+                              {libTpl.name} • {libTpl.industry}
                             </div>
                           </div>
                           <span

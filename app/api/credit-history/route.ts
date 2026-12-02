@@ -48,6 +48,55 @@ async function getLoggedInUser() {
   }
 }
 
+function isMessageDeliveryEntry(tx: any): boolean {
+  const text = [
+    tx?.description,
+    tx?.remarks,
+    tx?.reason,
+    tx?.type,
+    tx?.creditType,
+    tx?.category,
+  ]
+    .map((v) => String(v || "").toLowerCase())
+    .join(" ");
+
+  if (!text.trim()) return false;
+
+  // Exclude campaign/message delivery billing entries
+  if (
+    text.includes("delivered") ||
+    text.includes("delivery") ||
+    text.includes("camp_") ||
+    text.includes("campaign") ||
+    text.includes("message") ||
+    text.includes("msg ") ||
+    text.includes("whatsapp") ||
+    text.includes("waba") ||
+    text.includes("webhook")
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function normalizeWalletDirection(tx: any, rawAmount: number): "CREDIT" | "DEBIT" {
+  const combined = [tx?.type, tx?.creditType, tx?.direction, tx?.mode, tx?.status]
+    .map((v) => String(v || "").toUpperCase())
+    .join(" ");
+
+  if (
+    combined.includes("DEBIT") ||
+    combined.includes("DEDUCT") ||
+    combined.includes("WITHDRAW") ||
+    rawAmount < 0
+  ) {
+    return "DEBIT";
+  }
+
+  return "CREDIT";
+}
+
 export async function GET() {
   try {
     const actor = await getLoggedInUser();
@@ -120,9 +169,9 @@ export async function GET() {
 
     const combinedMap = new Map<string, any>();
     for (const row of [...creditTxRows, ...walletTxRows]) {
-      if (row?.id && !combinedMap.has(row.id)) {
-        combinedMap.set(row.id, row);
-      }
+      if (!row?.id || combinedMap.has(row.id)) continue;
+      if (isMessageDeliveryEntry(row)) continue;
+      combinedMap.set(row.id, row);
     }
 
     const mergedRows = Array.from(combinedMap.values()).sort(
@@ -133,6 +182,13 @@ export async function GET() {
 
     const formattedTransactions = mergedRows.map((tx: any) => {
       const targetUser = userMap.get(tx.userId || tx.toUserId || "");
+      const rawAmount = Number(tx.amount ?? tx.credits ?? 0);
+      const direction = normalizeWalletDirection(tx, rawAmount);
+      const signedAmount =
+        direction === "DEBIT"
+          ? -Math.abs(rawAmount)
+          : Math.abs(rawAmount);
+
       return {
         id: tx.id,
         userId: tx.userId || tx.toUserId || "",
@@ -148,11 +204,23 @@ export async function GET() {
           tx.fromUser ||
           tx.source ||
           tx.adminName ||
-          (tx.balanceType === "VIRTUAL" ? "Super Admin (Virtual)" : "Super Admin"),
-        amount: Number(tx.amount ?? tx.credits ?? 0),
-        type: tx.type || tx.balanceType || tx.creditType || "CREDIT",
+          (tx.balanceType === "VIRTUAL"
+            ? "Super Admin (Virtual)"
+            : "Super Admin"),
+        amount: signedAmount,
+        direction,
+        type:
+          tx.type ||
+          tx.creditType ||
+          tx.balanceType ||
+          (direction === "DEBIT" ? "WALLET_DEBIT" : "WALLET_CREDIT"),
         createdAt: tx.createdAt,
-        description: tx.description || tx.remarks || "Wallet recharge entry",
+        description:
+          tx.description ||
+          tx.remarks ||
+          (direction === "DEBIT"
+            ? "Wallet balance debited"
+            : "Wallet balance credited"),
       };
     });
 

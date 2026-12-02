@@ -27,6 +27,10 @@ interface CurrentUserInfo {
   username?: string;
   name?: string;
   role?: string;
+  image?: string | null;
+  avatarUrl?: string | null;
+  profileImage?: string | null;
+  photoUrl?: string | null;
   actualBalance?: number;
   virtualBalance?: number;
   walletBalance?: number;
@@ -62,6 +66,8 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
     serverIp: "",
   });
   const [currentUser, setCurrentUser] = useState<CurrentUserInfo | null>(null);
+  const [profilePic, setProfilePic] = useState("");
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const [sessionLoaded, setSessionLoaded] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -138,12 +144,39 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
             ...data.user,
             role: String(data.user.role || "USER").toUpperCase(),
           });
+          const directPic =
+            data.user.image ||
+            data.user.avatarUrl ||
+            data.user.profileImage ||
+            data.user.photoUrl ||
+            "";
+          if (directPic) {
+            setProfilePic(String(directPic));
+            setAvatarFailed(false);
+          }
         }
       })
       .catch(() => {})
       .finally(() => {
         if (active) setSessionLoaded(true);
       });
+
+    fetch("/api/client/profile", { cache: "no-store", credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active) return;
+        const img =
+          data?.user?.image ||
+          data?.user?.avatarUrl ||
+          data?.user?.profileImage ||
+          data?.user?.photoUrl ||
+          "";
+        if (data?.success && img) {
+          setProfilePic(String(img));
+          setAvatarFailed(false);
+        }
+      })
+      .catch(() => {});
 
     return () => {
       active = false;
@@ -239,6 +272,15 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
   const displayName =
     currentUser?.name || currentUser?.username || branding.brandName || "Account";
   const initials = getUserInitials(currentUser?.name, currentUser?.username);
+  const effectiveProfilePic = (
+    profilePic ||
+    currentUser?.image ||
+    currentUser?.avatarUrl ||
+    currentUser?.profileImage ||
+    currentUser?.photoUrl ||
+    ""
+  ).trim();
+  const showProfilePhoto = Boolean(effectiveProfilePic) && !avatarFailed;
 
   const headerCompanyName =
     branding.brandName || (isSuperAdmin ? "Fortius Infocom" : displayName);
@@ -283,9 +325,18 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
                 onClick={() => setDropdownOpen(!dropdownOpen)}
                 className="flex items-center gap-3 cursor-pointer hover:opacity-85 transition select-none"
               >
-                <div className="w-9 h-9 bg-slate-900 text-white font-extrabold rounded-full flex items-center justify-center text-xs shadow-2xs tracking-wider">
-                  {initials}
-                </div>
+                {showProfilePhoto ? (
+                  <img
+                    src={effectiveProfilePic}
+                    alt={displayName}
+                    onError={() => setAvatarFailed(true)}
+                    className="w-9 h-9 rounded-full object-cover border border-slate-200 shadow-2xs shrink-0"
+                  />
+                ) : (
+                  <div className="w-9 h-9 bg-slate-900 text-white font-extrabold rounded-full flex items-center justify-center text-xs shadow-2xs tracking-wider shrink-0">
+                    {initials}
+                  </div>
+                )}
 
                 <div className="text-right hidden sm:block">
                   <div className="font-bold text-slate-800 text-xs">

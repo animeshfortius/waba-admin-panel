@@ -17,6 +17,7 @@ export async function POST(req: Request) {
 
     const ownerWhere = getOwnerWhere(tenant);
     const contentType = req.headers.get("content-type") || "";
+    let body: any = {};
     let action,
       userId,
       wabaId,
@@ -54,7 +55,7 @@ export async function POST(req: Request) {
       const buttonsStr = formData.get("buttons")?.toString();
       buttons = buttonsStr ? JSON.parse(buttonsStr) : [];
     } else {
-      const body = await req.json();
+      body = await req.json();
       ({
         action,
         userId,
@@ -72,6 +73,149 @@ export async function POST(req: Request) {
         templateId,
         newCategory,
       } = body);
+    }
+
+    // =========================================================================
+    // CREATE / ADD SELECTED LIBRARY TEMPLATE INTO PANEL WITH LIVE STATUS
+    // =========================================================================
+    if (action === "CREATE_FROM_LIBRARY") {
+      const libraryTpl = body?.template;
+      if (!libraryTpl || !libraryTpl.name) {
+        return NextResponse.json(
+          { success: false, error: "Selected library template is invalid" },
+          { status: 400 }
+        );
+      }
+
+      const targetWabaId = String(wabaId || libraryTpl.wabaId || "").trim();
+      const scopedAccounts = await prisma.wabaAccount.findMany({
+        where: ownerWhere,
+        orderBy: { createdAt: "asc" },
+      });
+
+      const wabaAccount = targetWabaId
+        ? scopedAccounts.find(
+            (acc) => acc.wabaId === targetWabaId || acc.id === targetWabaId
+          )
+        : scopedAccounts.find((acc) => acc.isDefault) || scopedAccounts[0];
+
+      if (!wabaAccount) {
+        return NextResponse.json(
+          { success: false, error: "WABA Account not found in your scope" },
+          { status: 404 }
+        );
+      }
+
+      let liveStatus = String(libraryTpl.status || "PENDING").toUpperCase();
+      let liveCategory = String(libraryTpl.category || "MARKETING").toUpperCase();
+      let liveComponents = Array.isArray(libraryTpl.components)
+        ? libraryTpl.components
+        : [];
+      let liveHeaderType = libraryTpl.headerType || "NONE";
+      let liveHeaderText = libraryTpl.headerText || null;
+      let liveBodyText = libraryTpl.bodyText || "";
+      let liveFooterText = libraryTpl.footerText || null;
+      let liveButtons = Array.isArray(libraryTpl.buttons)
+        ? libraryTpl.buttons
+        : [];
+
+      const token = String(wabaAccount.accessToken || "").trim();
+      const cleanWabaId = String(wabaAccount.wabaId || "")
+        .replace(/^WABA_/i, "")
+        .trim();
+
+      if (token && !token.startsWith("mock_token") && cleanWabaId) {
+        try {
+          const metaRes = await fetch(
+            `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(
+              cleanWabaId
+            )}/message_templates?name=${encodeURIComponent(
+              libraryTpl.name
+            )}&limit=50`,
+            {
+              headers: { Authorization: `Bearer ${token}` },
+              cache: "no-store",
+            }
+          );
+          const metaData = await metaRes.json().catch(() => ({}));
+          if (metaRes.ok && Array.isArray(metaData.data)) {
+            const matched =
+              metaData.data.find(
+                (item: any) =>
+                  item.name === libraryTpl.name &&
+                  (!libraryTpl.language || item.language === libraryTpl.language)
+              ) || metaData.data[0];
+
+            if (matched) {
+              liveStatus = matched.status || liveStatus;
+              liveCategory = matched.category || liveCategory;
+              liveComponents = Array.isArray(matched.components)
+                ? matched.components
+                : liveComponents;
+              const hComp = liveComponents.find((c: any) => c.type === "HEADER");
+              const bComp = liveComponents.find((c: any) => c.type === "BODY");
+              const fComp = liveComponents.find((c: any) => c.type === "FOOTER");
+              const btnComp = liveComponents.find((c: any) => c.type === "BUTTONS");
+              liveHeaderType = hComp?.format || liveHeaderType;
+              liveHeaderText = hComp?.text ?? liveHeaderText;
+              liveBodyText = bComp?.text ?? liveBodyText;
+              liveFooterText = fComp?.text ?? liveFooterText;
+              liveButtons = btnComp?.buttons ?? liveButtons;
+            }
+          }
+        } catch {
+          // Fallback to library payload if live check fails
+        }
+      }
+
+      const tplName = String(libraryTpl.name).trim();
+      const tplLang = String(libraryTpl.language || "en_US").trim();
+
+      const existing = await prisma.whatsAppTemplate.findFirst({
+        where: {
+          wabaId: wabaAccount.wabaId,
+          OR: [
+            ...(libraryTpl.metaTemplateId
+              ? [{ metaTemplateId: String(libraryTpl.metaTemplateId) }]
+              : []),
+            { name: tplName, language: tplLang },
+          ],
+        },
+      });
+
+      const payload = {
+        userId: wabaAccount.userId || tenant.userId,
+        wabaId: wabaAccount.wabaId,
+        wabaNumber: wabaAccount.displayPhone,
+        metaTemplateId: libraryTpl.metaTemplateId
+          ? String(libraryTpl.metaTemplateId)
+          : existing?.metaTemplateId || null,
+        name: tplName,
+        language: tplLang,
+        category: liveCategory,
+        status: liveStatus,
+        headerType: liveHeaderType,
+        headerText: liveHeaderText,
+        bodyText: liveBodyText,
+        footerText: liveFooterText,
+        buttons: liveButtons,
+        components: liveComponents,
+      };
+
+      const saved = existing
+        ? await prisma.whatsAppTemplate.update({
+            where: { id: existing.id },
+            data: payload,
+          })
+        : await prisma.whatsAppTemplate.create({
+            data: payload,
+          });
+
+      return NextResponse.json({
+        success: true,
+        message: `Template "${tplName}" created in panel with live status: ${liveStatus}`,
+        template: saved,
+      });
     }
 
     // =========================================================================

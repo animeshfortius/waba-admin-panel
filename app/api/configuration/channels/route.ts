@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
+import { getTenantContext } from "@/lib/tenant-auth";
 
 function formatLimitClean(
   tier: string | undefined | null,
@@ -59,6 +59,12 @@ function formatQualityClean(rating: string | undefined | null): string {
   return ratingMap[cleanRating] || "N/A";
 }
 
+function getOwnUserIds(tenant: any): string[] {
+  return Array.from(
+    new Set([tenant?.userId, tenant?.id].map((v) => String(v || "").trim()).filter(Boolean))
+  );
+}
+
 export async function GET(request: Request) {
   try {
     const tenant = await getTenantContext();
@@ -71,9 +77,9 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const requestedUserId = searchParams.get("userId")?.trim();
+    const ownUserIds = getOwnUserIds(tenant);
 
-    const ownerWhere = getOwnerWhere(tenant);
-    const whereClause: any = { ...ownerWhere };
+    let targetUserIds = ownUserIds;
 
     if (
       requestedUserId &&
@@ -81,17 +87,21 @@ export async function GET(request: Request) {
       requestedUserId !== "undefined" &&
       requestedUserId !== "null"
     ) {
-      if (
-        !tenant.isSuperAdmin &&
-        !tenant.allowedUserIds?.includes(requestedUserId)
-      ) {
+      const canInspectRequested =
+        tenant.isSuperAdmin ||
+        ownUserIds.includes(requestedUserId) ||
+        Boolean(tenant.allowedUserIds?.includes(requestedUserId));
+
+      if (!canInspectRequested) {
         return NextResponse.json([]);
       }
-      whereClause.userId = requestedUserId;
+      targetUserIds = [requestedUserId];
     }
 
     const accounts = await prisma.wabaAccount.findMany({
-      where: whereClause,
+      where: {
+        userId: { in: targetUserIds },
+      },
       orderBy: { id: "desc" },
     });
 
@@ -233,6 +243,7 @@ export async function POST(request: Request) {
     const cleanPhoneId = String(body.phoneNumberId)
       .replace("PHONE_", "")
       .trim();
+    const ownUserIds = getOwnUserIds(tenant);
 
     const existingWaba = await prisma.wabaAccount.findUnique({
       where: { wabaId: cleanWabaId },
@@ -241,7 +252,7 @@ export async function POST(request: Request) {
     if (
       existingWaba &&
       !tenant.isSuperAdmin &&
-      !tenant.allowedUserIds?.includes(existingWaba.userId)
+      !ownUserIds.includes(existingWaba.userId)
     ) {
       return NextResponse.json(
         { error: "This WABA ID is already registered under another account" },
@@ -249,11 +260,14 @@ export async function POST(request: Request) {
       );
     }
 
+    const requestedOwner = String(body.userId || "").trim();
     const targetOwnerId =
-      body.userId &&
-      (tenant.isSuperAdmin || tenant.allowedUserIds?.includes(body.userId))
-        ? body.userId
-        : existingWaba?.userId || tenant.userId;
+      requestedOwner &&
+      (tenant.isSuperAdmin ||
+        ownUserIds.includes(requestedOwner) ||
+        Boolean(tenant.allowedUserIds?.includes(requestedOwner)))
+        ? requestedOwner
+        : existingWaba?.userId || ownUserIds[0] || tenant.userId;
 
     const newChannel = await prisma.wabaAccount.upsert({
       where: { wabaId: cleanWabaId },

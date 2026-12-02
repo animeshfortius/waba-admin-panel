@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
+import { getTenantContext } from "@/lib/tenant-auth";
 
 const META_GRAPH_VERSION = "v21.0";
+
+function getOwnUserIds(tenant: any): string[] {
+  return Array.from(
+    new Set([tenant?.userId, tenant?.id].map((v) => String(v || "").trim()).filter(Boolean))
+  );
+}
 
 export async function GET(req: Request) {
   try {
@@ -21,8 +27,8 @@ export async function GET(req: Request) {
     const channelId = searchParams.get("channelId")?.trim() || "";
     const requestedUserId = searchParams.get("userId")?.trim() || "";
 
-    const ownerWhere = getOwnerWhere(tenant);
-    const scopedWhere: any = { ...ownerWhere };
+    const ownUserIds = getOwnUserIds(tenant);
+    let targetUserIds = ownUserIds;
 
     if (
       requestedUserId &&
@@ -30,19 +36,25 @@ export async function GET(req: Request) {
       requestedUserId !== "undefined" &&
       requestedUserId !== "null"
     ) {
-      if (
-        !tenant.isSuperAdmin &&
-        !tenant.allowedUserIds?.includes(requestedUserId)
-      ) {
+      const canInspectRequested =
+        tenant.isSuperAdmin ||
+        ownUserIds.includes(requestedUserId) ||
+        Boolean(tenant.allowedUserIds?.includes(requestedUserId));
+
+      if (!canInspectRequested) {
         return NextResponse.json(
           { success: false, error: "Access denied for requested user" },
           { status: 403 }
         );
       }
-      scopedWhere.userId = requestedUserId;
+      targetUserIds = [requestedUserId];
     }
 
-    // 1. Fetch ONLY scoped WABA accounts for this user/reseller hierarchy
+    const scopedWhere: any = {
+      userId: { in: targetUserIds },
+    };
+
+    // 1. Fetch ONLY WABA accounts onboarded under this exact account
     const allAccounts = await prisma.wabaAccount.findMany({
       where: scopedWhere,
       orderBy: { createdAt: "asc" },
@@ -217,7 +229,7 @@ export async function GET(req: Request) {
     };
 
     const campaignLogs =
-      allAccounts.length === 0 && !tenant.isSuperAdmin
+      allAccounts.length === 0
         ? []
         : await prisma.campaignLog.findMany({
             where: campaignWhere,
@@ -232,7 +244,7 @@ export async function GET(req: Request) {
     };
 
     const chatMessages =
-      allAccounts.length === 0 && !tenant.isSuperAdmin
+      allAccounts.length === 0
         ? []
         : await prisma.chatMessage.findMany({
             where: {
@@ -471,7 +483,7 @@ export async function GET(req: Request) {
       }),
     }));
 
-    // Format ONLY scoped accounts (add "ALL" only if > 1 WABA)
+    // Format ONLY accounts belonging to this exact account (add "ALL" only if > 1 WABA)
     const formattedAccounts =
       allAccounts.length === 0
         ? []

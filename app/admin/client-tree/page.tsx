@@ -1,21 +1,36 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
 
-interface ClientRow {
+interface ClientNodeData {
   id: string;
   clientName: string;
+  username: string;
   phone: string;
   email: string;
   role: string;
   createdById?: string | null;
   customDomain?: string | null;
+  brandName?: string | null;
   actualBalance: number;
   virtualBalance: number;
   createdAt?: string | null;
   expiryDate?: string | null;
   status: string;
+}
+
+interface TreeNode extends ClientNodeData {
+  depth: number;
+  children: TreeNode[];
+  descendantCount: number;
+}
+
+function formatINR(amount: number): string {
+  return `₹${Number(amount || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
 function formatDateDisplay(val?: string | null, fallback = "N/A"): string {
@@ -34,13 +49,48 @@ function isResellerRole(role?: string): boolean {
   return r === "RESELLER" || r === "WHITE_LABEL_RESELLER";
 }
 
-export default function ClientListPage() {
-  const [clients, setClients] = useState<ClientRow[]>([]);
+function getRoleBadgeStyle(role?: string): {
+  label: string;
+  badgeClass: string;
+  cardBorderClass: string;
+} {
+  const r = String(role || "USER").toUpperCase();
+  if (r === "SUPER_ADMIN") {
+    return {
+      label: "SUPER ADMIN",
+      badgeClass: "bg-purple-100 text-purple-800 border-purple-200",
+      cardBorderClass: "border-purple-200/90 bg-purple-50/30",
+    };
+  }
+  if (r === "WHITE_LABEL_RESELLER") {
+    return {
+      label: "WHITE LABEL RESELLER",
+      badgeClass: "bg-indigo-100 text-indigo-800 border-indigo-200",
+      cardBorderClass: "border-indigo-200/90 bg-indigo-50/25",
+    };
+  }
+  if (r === "RESELLER") {
+    return {
+      label: "RESELLER",
+      badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-200",
+      cardBorderClass: "border-emerald-200/90 bg-emerald-50/20",
+    };
+  }
+  return {
+    label: "USER",
+    badgeClass: "bg-sky-100 text-sky-800 border-sky-200",
+    cardBorderClass: "border-slate-200/90 bg-white",
+  };
+}
+
+export default function ClientTreePage() {
+  const [clients, setClients] = useState<ClientNodeData[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [currentUserId, setCurrentUserId] = useState("");
   const [currentUserRole, setCurrentUserRole] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const fallbackRole =
@@ -69,14 +119,16 @@ export default function ClientListPage() {
       .then((data) => {
         const userList = data.users || (Array.isArray(data) ? data : []);
         if (Array.isArray(userList)) {
-          const formattedClients: ClientRow[] = userList.map((u: any) => ({
-            id: u.id,
+          const formattedClients: ClientNodeData[] = userList.map((u: any) => ({
+            id: String(u.id),
             clientName: u.name || u.username || "N/A",
+            username: u.username || u.name || "N/A",
             phone: u.phone || "N/A",
             email: u.email || "N/A",
             role: String(u.role || "USER").toUpperCase(),
-            createdById: u.createdById || null,
+            createdById: u.createdById ? String(u.createdById) : null,
             customDomain: u.whiteLabelConfig?.domain || null,
+            brandName: u.whiteLabelConfig?.brandName || null,
             actualBalance: Number(u.actualBalance ?? 0),
             virtualBalance: Number(u.virtualBalance ?? 0),
             createdAt: u.createdAt || null,
@@ -84,10 +136,18 @@ export default function ClientListPage() {
             status: u.status || "Active",
           }));
           setClients(formattedClients);
+
+          const initialExpanded: Record<string, boolean> = {};
+          formattedClients.forEach((c) => {
+            if (isResellerRole(c.role) || c.role === "SUPER_ADMIN") {
+              initialExpanded[c.id] = true;
+            }
+          });
+          setExpandedIds(initialExpanded);
         }
       })
       .catch((err) => {
-        console.error("Error fetching users for client list:", err);
+        console.error("Error fetching users for client tree:", err);
       })
       .finally(() => {
         setLoading(false);
@@ -97,42 +157,154 @@ export default function ClientListPage() {
   const normalizedRole = String(currentUserRole || "").toUpperCase();
   const isSuperAdminViewer = normalizedRole === "SUPER_ADMIN";
 
-  const visibleClients = useMemo(() => {
+  const scopedClients = useMemo(() => {
     return clients.filter((c) => {
       if (!isSuperAdminViewer && c.role === "SUPER_ADMIN") {
         return false;
       }
-
       if (isResellerRole(normalizedRole) && currentUserId) {
-        const isOwned =
-          c.createdById === currentUserId || c.id === currentUserId;
-        if (!isOwned) return false;
+        const isSelf = c.id === currentUserId;
+        const isDirectChild = c.createdById === currentUserId;
+        const isNestedChild = clients.some(
+          (parent) =>
+            parent.id === c.createdById && parent.createdById === currentUserId
+        );
+        if (!isSelf && !isDirectChild && !isNestedChild) {
+          return false;
+        }
       }
-
-      if (roleFilter !== "ALL" && c.role !== roleFilter) {
-        return false;
-      }
-
-      if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase().trim();
-        const match =
-          c.clientName.toLowerCase().includes(q) ||
-          c.email.toLowerCase().includes(q) ||
-          c.phone.toLowerCase().includes(q) ||
-          (c.customDomain && c.customDomain.toLowerCase().includes(q));
-        if (!match) return false;
-      }
-
       return true;
     });
-  }, [
-    clients,
-    normalizedRole,
-    isSuperAdminViewer,
-    currentUserId,
-    roleFilter,
-    searchTerm,
-  ]);
+  }, [clients, normalizedRole, isSuperAdminViewer, currentUserId]);
+
+  const { treeRoots, matchedIds, ancestorIdsToExpand } = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    const matched = new Set<string>();
+    const ancestorsToExpand = new Set<string>();
+
+    const byId = new Map<string, ClientNodeData>();
+    scopedClients.forEach((c) => byId.set(c.id, c));
+
+    const childrenMap = new Map<string, ClientNodeData[]>();
+    scopedClients.forEach((c) => {
+      const pid = c.createdById && byId.has(c.createdById) ? c.createdById : "__ROOT__";
+      const arr = childrenMap.get(pid) || [];
+      arr.push(c);
+      childrenMap.set(pid, arr);
+    });
+
+    const roleOrder: Record<string, number> = {
+      SUPER_ADMIN: 0,
+      WHITE_LABEL_RESELLER: 1,
+      RESELLER: 2,
+      USER: 3,
+    };
+
+    const sortNodes = (list: ClientNodeData[]) =>
+      [...list].sort((a, b) => {
+        const rDiff = (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9);
+        if (rDiff !== 0) return rDiff;
+        return a.clientName.localeCompare(b.clientName);
+      });
+
+    scopedClients.forEach((c) => {
+      const matchesSearch =
+        !q ||
+        c.clientName.toLowerCase().includes(q) ||
+        c.username.toLowerCase().includes(q) ||
+        c.email.toLowerCase().includes(q) ||
+        c.phone.toLowerCase().includes(q) ||
+        c.role.toLowerCase().includes(q) ||
+        String(c.customDomain || "").toLowerCase().includes(q) ||
+        String(c.brandName || "").toLowerCase().includes(q);
+
+      const matchesRole = roleFilter === "ALL" || c.role === roleFilter;
+
+      if (matchesSearch && matchesRole) {
+        matched.add(c.id);
+        let currParentId = c.createdById || null;
+        const visited = new Set<string>([c.id]);
+        while (currParentId && byId.has(currParentId) && !visited.has(currParentId)) {
+          visited.add(currParentId);
+          ancestorsToExpand.add(currParentId);
+          currParentId = byId.get(currParentId)?.createdById || null;
+        }
+      }
+    });
+
+    const hasActiveFilter = Boolean(q) || roleFilter !== "ALL";
+
+    const buildNode = (item: ClientNodeData, depth: number, visited: Set<string>): TreeNode | null => {
+      if (visited.has(item.id)) return null;
+      const nextVisited = new Set(visited);
+      nextVisited.add(item.id);
+
+      const rawChildren = sortNodes(childrenMap.get(item.id) || []);
+      const childTreeNodes: TreeNode[] = [];
+
+      for (const child of rawChildren) {
+        const builtChild = buildNode(child, depth + 1, nextVisited);
+        if (builtChild) {
+          childTreeNodes.push(builtChild);
+        }
+      }
+
+      const selfMatches = matched.has(item.id);
+      const hasMatchingDescendant = childTreeNodes.length > 0;
+
+      if (hasActiveFilter && !selfMatches && !hasMatchingDescendant) {
+        return null;
+      }
+
+      const totalDescendants = childTreeNodes.reduce(
+        (sum, ch) => sum + 1 + ch.descendantCount,
+        0
+      );
+
+      return {
+        ...item,
+        depth,
+        children: childTreeNodes,
+        descendantCount: totalDescendants,
+      };
+    };
+
+    const rootCandidates = sortNodes(childrenMap.get("__ROOT__") || []);
+    const roots: TreeNode[] = [];
+    for (const rc of rootCandidates) {
+      const built = buildNode(rc, 0, new Set());
+      if (built) roots.push(built);
+    }
+
+    return {
+      treeRoots: roots,
+      matchedIds: matched,
+      ancestorIdsToExpand: ancestorsToExpand,
+    };
+  }, [scopedClients, searchTerm, roleFilter]);
+
+  const toggleExpand = useCallback((id: string) => {
+    setExpandedIds((prev) => ({
+      ...prev,
+      [id]: !(prev[id] ?? true),
+    }));
+  }, []);
+
+  const expandAll = useCallback(() => {
+    const next: Record<string, boolean> = {};
+    scopedClients.forEach((c) => {
+      next[c.id] = true;
+    });
+    setExpandedIds(next);
+  }, [scopedClients]);
+
+  const collapseAll = useCallback(() => {
+    const next: Record<string, boolean> = {};
+    scopedClients.forEach((c) => {
+      next[c.id] = false;
+    });
+    setExpandedIds(next);
+  }, [scopedClients]);
 
   const handleDeleteUser = async (userId: string) => {
     if (
@@ -171,34 +343,176 @@ export default function ClientListPage() {
   };
 
   const canDelete =
-    currentUserRole === "SUPER_ADMIN" || currentUserRole === "ADMIN";
+    normalizedRole === "SUPER_ADMIN" || normalizedRole === "ADMIN";
+
+  const renderTreeNode = (node: TreeNode) => {
+    const hasChildren = node.children.length > 0;
+    const isExpanded =
+      ancestorIdsToExpand.has(node.id) || (expandedIds[node.id] ?? true);
+    const badge = getRoleBadgeStyle(node.role);
+    const isHighlighted =
+      (Boolean(searchTerm.trim()) || roleFilter !== "ALL") &&
+      matchedIds.has(node.id);
+
+    return (
+      <div key={node.id} className="relative">
+        <div
+          className={`rounded-xl border p-3.5 transition shadow-2xs ${
+            badge.cardBorderClass
+          } ${
+            isHighlighted ? "ring-2 ring-emerald-500 border-emerald-500" : ""
+          }`}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              {hasChildren ? (
+                <button
+                  type="button"
+                  onClick={() => toggleExpand(node.id)}
+                  className="mt-0.5 w-6 h-6 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center text-xs shrink-0 cursor-pointer"
+                  title={isExpanded ? "Collapse branch" : "Expand branch"}
+                >
+                  {isExpanded ? "−" : "+"}
+                </button>
+              ) : (
+                <span className="mt-2 w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0 ml-1.5 mr-1" />
+              )}
+
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-slate-900 text-sm">
+                    {node.clientName}
+                  </span>
+                  {node.username && node.username !== node.clientName && (
+                    <span className="text-[11px] font-mono text-slate-500">
+                      @{node.username}
+                    </span>
+                  )}
+                  <span
+                    className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.badgeClass}`}
+                  >
+                    {badge.label}
+                  </span>
+                  {hasChildren && (
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold">
+                      {node.children.length} direct · {node.descendantCount} total under
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600">
+                  {node.phone && node.phone !== "N/A" && (
+                    <span className="font-mono">
+                      +{node.phone.replace(/^\+/, "")}
+                    </span>
+                  )}
+                  {node.email && node.email !== "N/A" && (
+                    <span>{node.email}</span>
+                  )}
+                  {node.customDomain && (
+                    <span className="font-mono text-indigo-700 font-semibold">
+                      🌐 {node.customDomain}
+                    </span>
+                  )}
+                  {node.brandName && (
+                    <span className="text-slate-700 font-medium">
+                      Brand: {node.brandName}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 ml-auto">
+              <div className="text-right font-mono text-[11px] bg-white/90 px-3 py-1.5 rounded-lg border border-slate-200/80">
+                <div className="text-emerald-700 font-bold">
+                  Actual: {formatINR(node.actualBalance)}
+                </div>
+                <div className="text-sky-700 font-bold">
+                  Virtual: {formatINR(node.virtualBalance)}
+                </div>
+              </div>
+
+              <div className="text-right text-[10px] text-slate-500 hidden sm:block">
+                <div className="text-emerald-700 font-bold">
+                  ✔ {node.status}
+                </div>
+                <div>Exp: {formatDateDisplay(node.expiryDate)}</div>
+              </div>
+
+              {canDelete && node.role !== "SUPER_ADMIN" && (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteUser(node.id)}
+                  className="bg-rose-500 hover:bg-rose-600 text-white px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition shadow-2xs cursor-pointer"
+                >
+                  Delete
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {hasChildren && isExpanded && (
+          <div className="ml-4 sm:ml-6 pl-4 sm:pl-5 mt-2.5 border-l-2 border-slate-300/80 space-y-2.5">
+            {node.children.map((child) => renderTreeNode(child))}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto p-4 text-xs font-sans">
       <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-2xs flex flex-wrap justify-between items-center gap-3">
         <div>
           <div className="text-[11px] text-slate-400 font-medium">
-            Admin Home › Client List
+            Admin Home › Client Hierarchy Tree
           </div>
           <h1 className="text-xl font-bold text-slate-900 mt-0.5">
-            Client List Management
+            Account & Reseller Hierarchy Tree
           </h1>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            Visual hierarchy showing accounts under Admin, White-Label Resellers, Resellers, and nested sub-accounts.
+          </p>
         </div>
-        <Link
-          href="/admin"
-          className="border border-slate-200 px-3.5 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50 shadow-2xs bg-white transition"
-        >
-          ⬅ Back to Admin Hub
-        </Link>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/client-list"
+            className="border border-slate-200 px-3.5 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50 shadow-2xs bg-white transition"
+          >
+            📋 List View
+          </Link>
+          <Link
+            href="/admin"
+            className="border border-slate-200 px-3.5 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50 shadow-2xs bg-white transition"
+          >
+            ⬅ Back to Admin Hub
+          </Link>
+        </div>
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
         <div className="p-3.5 bg-slate-50 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
-          <div className="font-bold text-slate-700 flex items-center gap-2">
-            <span>🎛️ Filter Records</span>
-            <span className="text-slate-400 font-normal">
-              (Showing: {visibleClients.length} / Total: {clients.length})
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-slate-700">
+              🌲 Hierarchy Tree ({scopedClients.length} Accounts)
             </span>
+            <button
+              type="button"
+              onClick={expandAll}
+              className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
+            >
+              Expand All
+            </button>
+            <button
+              type="button"
+              onClick={collapseAll}
+              className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
+            >
+              Collapse All
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -206,8 +520,8 @@ export default function ClientListPage() {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search name, email, phone, domain..."
-              className="border border-slate-300 rounded-xl px-3 py-1.5 bg-white text-xs focus:outline-none focus:border-emerald-500 min-w-[220px]"
+              placeholder="Search account, role, email, phone, domain..."
+              className="border border-slate-300 rounded-xl px-3 py-1.5 bg-white text-xs focus:outline-none focus:border-emerald-500 min-w-[230px]"
             />
 
             <select
@@ -226,90 +540,21 @@ export default function ClientListPage() {
           </div>
         </div>
 
-        {loading ? (
-          <div className="p-8 text-center text-slate-400">
-            Database se records load ho rahe hain...
-          </div>
-        ) : visibleClients.length === 0 ? (
-          <div className="p-8 text-center text-slate-400">
-            Koi user record nahi mila.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 text-slate-500 uppercase border-b border-slate-200/80 font-bold text-[10px]">
-                  <th className="p-3.5">USER NAME</th>
-                  <th className="p-3.5">MOBILE NUMBER</th>
-                  <th className="p-3.5">EMAIL ID</th>
-                  <th className="p-3.5">ROLE / PLAN</th>
-                  <th className="p-3.5">BALANCES (ACTUAL / VIRTUAL)</th>
-                  <th className="p-3.5">STATUS</th>
-                  <th className="p-3.5">REGISTRATION DATE</th>
-                  <th className="p-3.5">EXPIRY DATE</th>
-                  {canDelete && <th className="p-3.5 text-center">ACTION</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visibleClients.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/80 transition">
-                    <td className="p-3.5">
-                      <div className="font-bold text-slate-900">
-                        {c.clientName}
-                      </div>
-                      {c.customDomain && (
-                        <div className="text-[10px] font-mono text-indigo-600">
-                          {c.customDomain}
-                        </div>
-                      )}
-                    </td>
-                    <td className="p-3.5 font-mono text-slate-700">
-                      {c.phone !== "N/A"
-                        ? `+${c.phone.replace(/^\+/, "")}`
-                        : "N/A"}
-                    </td>
-                    <td className="p-3.5 text-slate-600">{c.email}</td>
-                    <td className="p-3.5 font-semibold">
-                      <span className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded border border-blue-200 text-[10px]">
-                        {c.role}
-                      </span>
-                    </td>
-                    <td className="p-3.5 font-mono text-[11px] leading-relaxed">
-                      <div className="text-emerald-700 font-semibold">
-                        A: ₹{c.actualBalance.toFixed(2)}
-                      </div>
-                      <div className="text-sky-700 font-semibold">
-                        V: ₹{c.virtualBalance.toFixed(2)}
-                      </div>
-                    </td>
-                    <td className="p-3.5">
-                      <span className="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 text-[10px]">
-                        ✔ {c.status}
-                      </span>
-                    </td>
-                    <td className="p-3.5 font-mono text-slate-500">
-                      {formatDateDisplay(c.createdAt)}
-                    </td>
-                    <td className="p-3.5 font-mono text-slate-500">
-                      {formatDateDisplay(c.expiryDate)}
-                    </td>
-                    {canDelete && (
-                      <td className="p-3.5 text-center">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteUser(c.id)}
-                          className="bg-rose-500 hover:bg-rose-600 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold transition shadow-2xs cursor-pointer"
-                        >
-                          Delete
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <div className="p-4 sm:p-5">
+          {loading ? (
+            <div className="p-10 text-center text-slate-400">
+              Loading account hierarchy tree...
+            </div>
+          ) : treeRoots.length === 0 ? (
+            <div className="p-10 text-center text-slate-400">
+              No matching hierarchy accounts found.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {treeRoots.map((root) => renderTreeNode(root))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

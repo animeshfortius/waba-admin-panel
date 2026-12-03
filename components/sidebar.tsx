@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -222,7 +222,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>💬</span>
+                <span>ðŸ’¬</span>
                 <span>Live Chat</span>
               </Link>
 
@@ -235,7 +235,7 @@ export default function Sidebar({
                       : "hover:bg-slate-800 text-slate-300"
                   }`}
                 >
-                  <span>📄</span>
+                  <span>ðŸ“„</span>
                   <span>Manage Template</span>
                 </Link>
               )}
@@ -249,7 +249,7 @@ export default function Sidebar({
                       : "hover:bg-slate-800 text-slate-300"
                   }`}
                 >
-                  <span>📢</span>
+                  <span>ðŸ“¢</span>
                   <span>Campaigns & Broadcast</span>
                 </Link>
               )}
@@ -261,7 +261,7 @@ export default function Sidebar({
                 }}
                 className="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg hover:bg-red-500/20 text-red-400 font-bold transition mt-6 cursor-pointer"
               >
-                <span>🚪</span>
+                <span>ðŸšª</span>
                 <span>Agent Logout</span>
               </button>
             </>
@@ -277,7 +277,7 @@ export default function Sidebar({
                         : "hover:bg-slate-800 text-indigo-300"
                     }`}
                   >
-                    <span>🛡️</span>
+                    <span>ðŸ›¡ï¸</span>
                     <span>Admin Panel</span>
                   </Link>
 
@@ -289,7 +289,7 @@ export default function Sidebar({
                         : "hover:bg-slate-800 text-cyan-300"
                     }`}
                   >
-                    <span>📈</span>
+                    <span>ðŸ“ˆ</span>
                     <span>Meta User Reports</span>
                   </Link>
                 </>
@@ -303,7 +303,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>🏠</span>
+                <span>ðŸ </span>
                 <span>Dashboard</span>
               </Link>
 
@@ -315,7 +315,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>📜</span>
+                <span>ðŸ“œ</span>
                 <span>Credit History</span>
               </Link>
 
@@ -327,7 +327,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>📄</span>
+                <span>ðŸ“„</span>
                 <span>Manage Template</span>
               </Link>
 
@@ -339,7 +339,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>📢</span>
+                <span>ðŸ“¢</span>
                 <span>Campaigns & Broadcast</span>
               </Link>
 
@@ -351,7 +351,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>👥</span>
+                <span>ðŸ‘¥</span>
                 <span>Agents</span>
               </Link>
 
@@ -363,7 +363,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>⚡</span>
+                <span>âš¡</span>
                 <span>Automation & Chatbot</span>
               </Link>
 
@@ -375,7 +375,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>📊</span>
+                <span>ðŸ“Š</span>
                 <span>Reports</span>
               </Link>
 
@@ -387,7 +387,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>💬</span>
+                <span>ðŸ’¬</span>
                 <span>Live Chat</span>
               </Link>
 
@@ -399,7 +399,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>🔌</span>
+                <span>ðŸ”Œ</span>
                 <span>API Keys & Docs</span>
               </Link>
 
@@ -411,7 +411,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>⚙️</span>
+                <span>âš™ï¸</span>
                 <span>Configuration</span>
               </Link>
             </>

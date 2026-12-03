@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
 import { prisma } from "@/lib/prisma";
@@ -440,7 +440,7 @@ export async function POST(req: Request) {
           primaryColor: primaryColor || "#059669",
           supportEmail: supportEmail || targetUser.email || null,
           supportPhone: supportPhone || targetUser.phone || null,
-          serverIp: serverIp || "171.50.181.171",
+          serverIp: serverIp || "216.24.57.18",
           sslStatus: sslStatus || "PENDING",
           isActive: activeFlag,
         },

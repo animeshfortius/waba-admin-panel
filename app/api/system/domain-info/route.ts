@@ -7,6 +7,24 @@ import { prisma } from "@/lib/prisma";
 const JWT_SECRET =
   process.env.JWT_SECRET || "fortius-super-secret-waba-key-2026";
 
+async function resolveHostIpv4(host?: string | null): Promise<string> {
+  const clean = String(host || "")
+    .replace(/^https?:\/\//i, "")
+    .split("/")[0]
+    .split(":")[0]
+    .trim()
+    .toLowerCase();
+
+  if (!clean || clean === "localhost" || clean === "127.0.0.1") return "";
+
+  try {
+    const result = await dns.lookup(clean, { family: 4 });
+    return result?.address || "";
+  } catch {
+    return "";
+  }
+}
+
 async function getCurrentUserIdFromCookie(): Promise<string | null> {
   try {
     const cookieStore = await cookies();
@@ -31,20 +49,10 @@ export async function GET(req: Request) {
       "";
     const hostname = rawHost.split(":")[0].trim().toLowerCase();
 
-    let resolvedIp = "";
-
-    if (hostname && hostname !== "localhost" && hostname !== "127.0.0.1") {
-      try {
-        const result = await dns.lookup(hostname, { family: 4 });
-        resolvedIp = result?.address || "";
-      } catch {
-        resolvedIp = "";
-      }
-    }
-
     const userId = await getCurrentUserIdFromCookie();
 
     let wlConfig: {
+      domain: string | null;
       brandName: string | null;
       logoUrl: string | null;
       serverIp: string | null;
@@ -55,6 +63,7 @@ export async function GET(req: Request) {
       wlConfig = await prisma.whiteLabelConfig.findUnique({
         where: { userId },
         select: {
+          domain: true,
           brandName: true,
           logoUrl: true,
           serverIp: true,
@@ -70,6 +79,7 @@ export async function GET(req: Request) {
           isActive: true,
         },
         select: {
+          domain: true,
           brandName: true,
           logoUrl: true,
           serverIp: true,
@@ -78,7 +88,14 @@ export async function GET(req: Request) {
       });
     }
 
-    const finalIp = resolvedIp || wlConfig?.serverIp || "";
+    const customDomainIp = await resolveHostIpv4(wlConfig?.domain);
+    const currentHostIp = await resolveHostIpv4(hostname);
+    const dbIp =
+      wlConfig?.serverIp && wlConfig.serverIp !== "171.50.181.171"
+        ? wlConfig.serverIp.trim()
+        : "";
+
+    const finalIp = customDomainIp || currentHostIp || dbIp || "";
     const brandName =
       wlConfig?.brandName ||
       wlConfig?.user?.name ||

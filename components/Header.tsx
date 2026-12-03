@@ -17,6 +17,13 @@ interface AuthUser {
   walletBalance?: number;
 }
 
+interface DomainBrandingInfo {
+  hostname: string;
+  ip: string;
+  brandName: string;
+  logoUrl: string;
+}
+
 const SUPER_ADMIN_FIXED_BALANCE = 123456789;
 
 function formatINR(amount: number) {
@@ -32,6 +39,12 @@ export default function Header() {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [profilePic, setProfilePic] = useState("");
+  const [domainInfo, setDomainInfo] = useState<DomainBrandingInfo>({
+    hostname: "",
+    ip: "",
+    brandName: "",
+    logoUrl: "",
+  });
 
   const syncSessionAndBalances = useCallback(async () => {
     try {
@@ -113,7 +126,44 @@ export default function Header() {
         }
       })
       .catch((err) => console.error("Error fetching header profile:", err));
-  }, []);
+
+    fetch("/api/system/domain-info", {
+      cache: "no-store",
+      credentials: "include",
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success) {
+          setDomainInfo((prev) => ({
+            hostname: data.hostname || prev.hostname || "",
+            ip: data.ip || prev.ip || "",
+            brandName: data.brandName || prev.brandName || "",
+            logoUrl: data.logoUrl || prev.logoUrl || "",
+          }));
+        }
+      })
+      .catch((err) => console.error("Error fetching domain info:", err));
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    fetch(`/api/admin/branding?userId=${encodeURIComponent(currentUser.id)}`, {
+      cache: "no-store",
+      credentials: "include",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.success && data?.config) {
+          setDomainInfo((prev) => ({
+            ...prev,
+            brandName: data.config.brandName || prev.brandName,
+            logoUrl: data.config.logoUrl || prev.logoUrl,
+            ip: data.config.serverIp || prev.ip,
+          }));
+        }
+      })
+      .catch(() => {});
+  }, [currentUser?.id, pathname]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -156,10 +206,30 @@ export default function Header() {
     ? "Reseller Panel"
     : "User Panel";
 
+  const brandingCompanyName =
+    domainInfo.brandName || (isSuperAdmin ? "Fortius Infocom" : displayName);
+
   return (
     <header className="bg-white border-b px-6 py-3 flex justify-between items-center shadow-xs relative">
-      <div className="text-gray-500 bg-gray-100 px-3 py-1.5 rounded-lg font-mono">
-        IP: 171.50.181.171
+      <div className="flex items-center gap-3">
+        {brandingCompanyName && (
+          <div className="flex items-center gap-2.5 bg-gray-50 border px-3 py-1.5 rounded-lg">
+            {domainInfo.logoUrl ? (
+              <img
+                src={domainInfo.logoUrl}
+                alt={brandingCompanyName}
+                className="w-6 h-6 rounded object-contain shrink-0"
+              />
+            ) : (
+              <div className="w-6 h-6 rounded bg-emerald-600 text-white font-bold flex items-center justify-center text-[10px] shrink-0">
+                {brandingCompanyName.substring(0, 2).toUpperCase()}
+              </div>
+            )}
+            <span className="font-bold text-gray-800 text-xs">
+              {brandingCompanyName}
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-4">
@@ -170,7 +240,8 @@ export default function Header() {
                 href="/admin"
                 className="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 shadow-xs transition"
               >
-                <span>⚙️</span> Admin
+                <span>⚙️</span>
+                <span>{brandingCompanyName}</span>
               </Link>
             )}
 

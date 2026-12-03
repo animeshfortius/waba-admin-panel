@@ -132,8 +132,10 @@ export default function Sidebar({
       setUserRole(role);
       setLogoLoadFailed(false);
 
-      const resolvedIp =
+      const rawResolvedIp =
         domainResolvedIp || (ownWL?.serverIp ? String(ownWL.serverIp).trim() : "");
+      const resolvedIp =
+        rawResolvedIp === "171.50.181.171" ? "216.24.57.18" : rawResolvedIp;
       if (resolvedIp) {
         setFetchedIp(resolvedIp);
       }
@@ -176,11 +178,12 @@ export default function Sidebar({
     "Fortius Infocom"
   ).trim();
 
-  const activeIp = (
+  const rawIp = (
     domainIp ||
     fetchedIp ||
     (branding.serverIp ? String(branding.serverIp).trim() : "")
   ).trim();
+  const activeIp = rawIp === "171.50.181.171" ? "216.24.57.18" : rawIp;
 
   return (
     <aside className="w-64 bg-slate-900 text-slate-300 flex flex-col justify-between border-r border-slate-800 font-sans min-h-screen">
@@ -222,7 +225,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>ðŸ’¬</span>
+                <span>{"\uD83D\uDCAC"}</span>
                 <span>Live Chat</span>
               </Link>
 
@@ -235,7 +238,7 @@ export default function Sidebar({
                       : "hover:bg-slate-800 text-slate-300"
                   }`}
                 >
-                  <span>ðŸ“„</span>
+                  <span>{"\uD83D\uDCC4"}</span>
                   <span>Manage Template</span>
                 </Link>
               )}
@@ -249,7 +252,7 @@ export default function Sidebar({
                       : "hover:bg-slate-800 text-slate-300"
                   }`}
                 >
-                  <span>ðŸ“¢</span>
+                  <span>{"\uD83D\uDCE2"}</span>
                   <span>Campaigns & Broadcast</span>
                 </Link>
               )}
@@ -261,7 +264,7 @@ export default function Sidebar({
                 }}
                 className="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg hover:bg-red-500/20 text-red-400 font-bold transition mt-6 cursor-pointer"
               >
-                <span>ðŸšª</span>
+                <span>{"\uD83D\uDEAA"}</span>
                 <span>Agent Logout</span>
               </button>
             </>
@@ -277,7 +280,7 @@ export default function Sidebar({
                         : "hover:bg-slate-800 text-indigo-300"
                     }`}
                   >
-                    <span>ðŸ›¡ï¸</span>
+                    <span>{"\uD83D\uDEE1\uFE0F"}</span>
                     <span>Admin Panel</span>
                   </Link>
 
@@ -289,7 +292,7 @@ export default function Sidebar({
                         : "hover:bg-slate-800 text-cyan-300"
                     }`}
                   >
-                    <span>ðŸ“ˆ</span>
+                    <span>{"\uD83D\uDCC8"}</span>
                     <span>Meta User Reports</span>
                   </Link>
                 </>
@@ -303,7 +306,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>ðŸ </span>
+                <span>{"\uD83C\uDFE0"}</span>
                 <span>Dashboard</span>
               </Link>
 
@@ -315,7 +318,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>ðŸ“œ</span>
+                <span>{"\uD83D\uDCDC"}</span>
                 <span>Credit History</span>
               </Link>
 
@@ -327,7 +330,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>ðŸ“„</span>
+                <span>{"\uD83D\uDCC4"}</span>
                 <span>Manage Template</span>
               </Link>
 
@@ -339,7 +342,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>ðŸ“¢</span>
+                <span>{"\uD83D\uDCE2"}</span>
                 <span>Campaigns & Broadcast</span>
               </Link>
 
@@ -351,7 +354,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>ðŸ‘¥</span>
+                <span>{"\uD83D\uDC65"}</span>
                 <span>Agents</span>
               </Link>
 
@@ -363,7 +366,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>âš¡</span>
+                <span>{"\u26A1"}</span>
                 <span>Automation & Chatbot</span>
               </Link>
 
@@ -375,7 +378,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>ðŸ“Š</span>
+                <span>{"\uD83D\uDCCA"}</span>
                 <span>Reports</span>
               </Link>
 
@@ -387,7 +390,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>ðŸ’¬</span>
+                <span>{"\uD83D\uDCAC"}</span>
                 <span>Live Chat</span>
               </Link>
 
@@ -399,7 +402,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>ðŸ”Œ</span>
+                <span>{"\uD83D\uDD0C"}</span>
                 <span>API Keys & Docs</span>
               </Link>
 
@@ -411,7 +414,7 @@ export default function Sidebar({
                     : "hover:bg-slate-800 text-slate-300"
                 }`}
               >
-                <span>âš™ï¸</span>
+                <span>{"\u2699\uFE0F"}</span>
                 <span>Configuration</span>
               </Link>
             </>

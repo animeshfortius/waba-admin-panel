@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { usePathname } from "next/navigation";
 
 export default function MyProfilePage() {
+  const pathname = usePathname();
   const [activeTab, setActiveTab] = useState<"personal" | "security">("personal");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
@@ -10,7 +12,6 @@ export default function MyProfilePage() {
   const [roleLabel, setRoleLabel] = useState("USER");
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Profile states (clean empty defaults until actual user loads)
   const [formData, setFormData] = useState({
     username: "",
     mobile: "",
@@ -24,7 +25,6 @@ export default function MyProfilePage() {
     profilePic: "",
   });
 
-  // Security settings state
   const [securitySettings, setSecuritySettings] = useState({
     ipWhitelisting: false,
     dlrWebhook: false,
@@ -32,43 +32,45 @@ export default function MyProfilePage() {
 
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const loadProfile = useCallback(async () => {
     setLoading(true);
     setErrorMsg("");
-
-    fetch("/api/client/profile", {
-      cache: "no-store",
-      credentials: "include",
-    })
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok || !data.success || !data.user) {
-          throw new Error(data.error || "Failed to load user profile");
-        }
-        return data.user;
-      })
-      .then((user) => {
-        setUserId(user.id || "");
-        setRoleLabel(String(user.role || "USER").toUpperCase());
-        setFormData({
-          username: user.username || user.name || "",
-          email: user.email || "",
-          mobile: user.phone || "",
-          address: "",
-          city: "",
-          state: "",
-          pinCode: "",
-          apiKey: user.apiKey || "",
-          loginNotification: false,
-          profilePic: user.image || user.profilePic || "",
-        });
-      })
-      .catch((err) => {
-        console.error("Error fetching profile:", err);
-        setErrorMsg(err.message || "Unable to fetch profile details");
-      })
-      .finally(() => setLoading(false));
+    try {
+      const res = await fetch(`/api/client/profile?_t=${Date.now()}`, {
+        method: "GET",
+        cache: "no-store",
+        credentials: "include",
+        headers: {
+          "Cache-Control": "no-cache",
+          Pragma: "no-cache",
+        },
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.user) {
+        throw new Error(data.error || "Failed to load user profile");
+      }
+      const user = data.user;
+      setUserId(user.id || "");
+      setRoleLabel(String(user.role || "USER").toUpperCase());
+      setFormData((prev) => ({
+        ...prev,
+        username: user.username || user.name || "",
+        email: user.email || "",
+        mobile: user.phone || "",
+        apiKey: user.apiKey || "",
+        profilePic: user.image || user.profilePic || "",
+      }));
+    } catch (err: any) {
+      console.error("Error fetching profile:", err);
+      setErrorMsg(err?.message || "Unable to fetch profile details");
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadProfile();
+  }, [pathname, loadProfile]);
 
   const handlePersonalChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -156,8 +158,15 @@ export default function MyProfilePage() {
 
   if (errorMsg) {
     return (
-      <div className="p-8 text-center text-rose-600 font-sans text-xs">
-        {errorMsg}
+      <div className="p-8 text-center text-rose-600 font-sans text-xs space-y-3">
+        <div>{errorMsg}</div>
+        <button
+          type="button"
+          onClick={loadProfile}
+          className="bg-blue-600 text-white px-4 py-2 rounded-xl font-bold cursor-pointer"
+        >
+          Retry
+        </button>
       </div>
     );
   }
@@ -212,6 +221,7 @@ export default function MyProfilePage() {
           {/* Navigation Tabs */}
           <div className="bg-white border border-gray-200 rounded-2xl p-2 shadow-xs space-y-1">
             <button
+              type="button"
               onClick={() => setActiveTab("personal")}
               className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl font-bold transition cursor-pointer ${
                 activeTab === "personal"
@@ -223,6 +233,7 @@ export default function MyProfilePage() {
             </button>
 
             <button
+              type="button"
               onClick={() => setActiveTab("security")}
               className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl font-bold transition cursor-pointer ${
                 activeTab === "security"

@@ -1,6 +1,12 @@
+import fs from "fs";
+import path from "path";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
+import {
+  computeWindowState,
+  consumeServiceReplyQuota,
+} from "@/lib/liveChatService";
 
 export async function GET(req: Request) {
   try {
@@ -37,6 +43,13 @@ export async function GET(req: Request) {
       );
     }
 
+    if (session.unreadCount > 0) {
+      await prisma.chatSession.update({
+        where: { id: session.id },
+        data: { unreadCount: 0 },
+      });
+    }
+
     const messages = await prisma.chatMessage.findMany({
       where: { chatSessionId: session.id },
       orderBy: { createdAt: "asc" },
@@ -47,7 +60,39 @@ export async function GET(req: Request) {
       orderBy: { createdAt: "desc" },
     });
 
-    return NextResponse.json({ success: true, messages, notes });
+    const approvedTemplates = await prisma.whatsAppTemplate.findMany({
+      where: {
+        status: "APPROVED",
+        ...(session.userId ? { userId: session.userId } : {}),
+      },
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        language: true,
+        category: true,
+        bodyText: true,
+        headerType: true,
+        headerText: true,
+        footerText: true,
+      },
+    });
+
+    const win = computeWindowState(
+      session.lastCustomerMessageAt || session.lastMessageAt
+    );
+
+    return NextResponse.json({
+      success: true,
+      messages,
+      notes,
+      approvedTemplates,
+      windowState: {
+        isWindowOpen: win.isWindowOpen,
+        remainingMs: win.remainingMs,
+        windowExpiresAt: win.windowExpiresAt || session.windowExpiresAt,
+      },
+    });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message },
@@ -71,9 +116,18 @@ export async function POST(req: Request) {
     const sessionId = String(formData.get("sessionId") || "").trim();
     const messageBody = (formData.get("messageBody") as string) || "";
     const agentName = (formData.get("agentName") as string) || "Admin Agent";
-    const messageType = (formData.get("messageType") as string) || "text";
+    const messageType = String(formData.get("messageType") || "text").toLowerCase();
     const templateLanguage = (formData.get("templateLanguage") as string) || "";
     const mediaFile = formData.get("mediaFile") as File | null;
+
+    const latitudeRaw = formData.get("latitude");
+    const longitudeRaw = formData.get("longitude");
+    const locationName = formData.get("locationName")
+      ? String(formData.get("locationName")).trim()
+      : null;
+    const locationAddress = formData.get("locationAddress")
+      ? String(formData.get("locationAddress")).trim()
+      : null;
 
     if (!sessionId) {
       return NextResponse.json(
@@ -114,6 +168,22 @@ export async function POST(req: Request) {
         },
       });
       return NextResponse.json({ success: true, note });
+    }
+
+    // 24-Hour Customer Service Window check (templates allowed even after 24h)
+    const win = computeWindowState(
+      session.lastCustomerMessageAt || session.lastMessageAt
+    );
+    if (messageType !== "template" && !win.isWindowOpen) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "WINDOW_EXPIRED",
+          error:
+            "24-hour customer service window expired. Please send a Meta Approved Template.",
+        },
+        { status: 400 }
+      );
     }
 
     // Resolve matching WABA Account strictly within tenant scope
@@ -181,8 +251,14 @@ export async function POST(req: Request) {
     let displayBody = messageBody;
     let finalMsgType = messageType;
     let savedMediaUrl: string | null = null;
+    let savedMimeType: string | null = null;
+    let savedFileName: string | null = null;
+    let savedFileSize: number | null = null;
+    let savedLat: number | null = null;
+    let savedLng: number | null = null;
     let metaErrorMessage: string | null = null;
     let resolvedTemplateName = "Direct_Chat";
+    let resolvedCategory = "SERVICE";
 
     try {
       let metaPayload: any = null;
@@ -219,12 +295,34 @@ export async function POST(req: Request) {
           );
         }
 
-        const mime = mediaFile.type;
+        const mime = mediaFile.type || "application/octet-stream";
         const isImage = mime.startsWith("image/");
         const isVideo = mime.startsWith("video/");
-        const waMediaType = isImage ? "image" : isVideo ? "video" : "document";
+        const isAudio = mime.startsWith("audio/");
+        const waMediaType = isImage
+          ? "image"
+          : isVideo
+          ? "video"
+          : isAudio
+          ? "audio"
+          : "document";
         finalMsgType = waMediaType;
-        savedMediaUrl = `https://graph.facebook.com/v21.0/${uploadData.id}`;
+        savedMimeType = mime;
+        savedFileName = mediaFile.name;
+        savedFileSize = mediaFile.size;
+
+        // Save local preview copy for instant panel display
+        try {
+          const buf = Buffer.from(await mediaFile.arrayBuffer());
+          const extFromName = path.extname(mediaFile.name).replace(".", "") || "bin";
+          const uploadDir = path.join(process.cwd(), "public", "uploads", "live-chat");
+          fs.mkdirSync(uploadDir, { recursive: true });
+          const localName = `${Date.now()}_${uploadData.id}.${extFromName}`;
+          fs.writeFileSync(path.join(uploadDir, localName), buf);
+          savedMediaUrl = `/uploads/live-chat/${localName}`;
+        } catch {
+          savedMediaUrl = `https://graph.facebook.com/v21.0/${uploadData.id}`;
+        }
 
         metaPayload = {
           messaging_product: "whatsapp",
@@ -232,14 +330,43 @@ export async function POST(req: Request) {
           type: waMediaType,
           [waMediaType]: {
             id: uploadData.id,
-            ...(messageBody.trim() ? { caption: messageBody.trim() } : {}),
+            ...(messageBody.trim() && waMediaType !== "audio"
+              ? { caption: messageBody.trim() }
+              : {}),
             ...(waMediaType === "document" ? { filename: mediaFile.name } : {}),
           },
         };
 
-        displayBody = `📎 [${waMediaType.toUpperCase()}: ${mediaFile.name}]${
-          messageBody.trim() ? " - " + messageBody.trim() : ""
-        }`;
+        displayBody =
+          messageBody.trim() ||
+          `[${waMediaType.toUpperCase()}: ${mediaFile.name}]`;
+      } else if (messageType === "location") {
+        const lat = latitudeRaw !== null ? Number(latitudeRaw) : NaN;
+        const lng = longitudeRaw !== null ? Number(longitudeRaw) : NaN;
+        if (Number.isNaN(lat) || Number.isNaN(lng)) {
+          return NextResponse.json(
+            { success: false, error: "Valid latitude and longitude are required" },
+            { status: 400 }
+          );
+        }
+        savedLat = lat;
+        savedLng = lng;
+        finalMsgType = "location";
+        metaPayload = {
+          messaging_product: "whatsapp",
+          to: recipientPhone,
+          type: "location",
+          location: {
+            latitude: lat,
+            longitude: lng,
+            ...(locationName ? { name: locationName } : {}),
+            ...(locationAddress ? { address: locationAddress } : {}),
+          },
+        };
+        displayBody =
+          messageBody.trim() ||
+          locationName ||
+          `Location: ${lat}, ${lng}`;
       } else if (messageType === "template") {
         resolvedTemplateName = messageBody.trim();
         const dbTemplate =
@@ -256,6 +383,10 @@ export async function POST(req: Request) {
               ...sessionOwnerWhere,
             },
           }));
+
+        if (dbTemplate?.category) {
+          resolvedCategory = dbTemplate.category.toUpperCase();
+        }
 
         const resolvedLang =
           templateLanguage || dbTemplate?.language || "en_US";
@@ -365,15 +496,43 @@ export async function POST(req: Request) {
 
     const sentAt = new Date();
     const msgStatus = wabaMessageId ? "SENT" : "FAILED";
+    let isOverMonthlyQuota = session.isOverMonthlyQuota;
+    let msgCost = 0;
+
+    if (wabaMessageId && messageType !== "template") {
+      const ownerUser = await prisma.user.findUnique({
+        where: { id: ownerUserId },
+        select: { serviceRate: true },
+      });
+      const quotaRes = await consumeServiceReplyQuota({
+        userId: ownerUserId,
+        wabaId: wabaAccount.wabaId,
+        phoneNumberId: cleanPhoneId,
+        serviceRate: ownerUser?.serviceRate ?? 0.155,
+      });
+      isOverMonthlyQuota = quotaRes.isOverMonthlyQuota;
+      msgCost = quotaRes.cost;
+    }
 
     const newMessage = await prisma.chatMessage.create({
       data: {
         chatSessionId: session.id,
+        direction: "OUTBOUND",
         senderType: "AGENT",
         senderName: agentName,
         messageBody: displayBody,
         messageType: finalMsgType,
         mediaUrl: savedMediaUrl,
+        mimeType: savedMimeType,
+        fileName: savedFileName,
+        fileSize: savedFileSize,
+        latitude: savedLat,
+        longitude: savedLng,
+        locationName,
+        locationAddress,
+        templateName: messageType === "template" ? resolvedTemplateName : null,
+        messageCategory: resolvedCategory,
+        cost: msgCost,
         status: msgStatus,
         wabaMessageId,
       },
@@ -393,7 +552,7 @@ export async function POST(req: Request) {
             recipient: recipientPhone,
             status: "SENT",
             messageId: wabaMessageId,
-            cost: 0,
+            cost: msgCost,
             errorDetails: "N/A",
             sentAt,
             deliveredAt: null,
@@ -410,6 +569,8 @@ export async function POST(req: Request) {
       data: {
         lastMessage: displayBody,
         lastMessageAt: sentAt,
+        unreadCount: 0,
+        isOverMonthlyQuota,
         isBotActive: false,
       },
     });

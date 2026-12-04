@@ -30,6 +30,7 @@ export default function Sidebar({
   const [userRole, setUserRole] = useState<string>("");
   const [fetchedIp, setFetchedIp] = useState<string>("");
   const [logoLoadFailed, setLogoLoadFailed] = useState(false);
+  const [chatsExpanded, setChatsExpanded] = useState(true);
   const [branding, setBranding] = useState<SidebarBranding>({
     brandName: "Fortius Infocom",
     logoUrl: null,
@@ -50,6 +51,10 @@ export default function Sidebar({
     } else {
       setIsAgentMode(false);
       setAgentData(null);
+    }
+
+    if (pathname.startsWith("/dashboard/chat")) {
+      setChatsExpanded(true);
     }
   }, [pathname]);
 
@@ -185,6 +190,66 @@ export default function Sidebar({
   ).trim();
   const activeIp = rawIp === "171.50.181.171" ? "216.24.57.18" : rawIp;
 
+  const isChatsActive = pathname.startsWith("/dashboard/chat");
+
+  const renderChatsMenu = (includeAiChat: boolean) => (
+    <div className="space-y-1">
+      <div
+        className={`flex items-center justify-between px-4 py-2.5 rounded-lg transition ${
+          isChatsActive
+            ? "bg-emerald-600 text-white font-bold"
+            : "hover:bg-slate-800 text-slate-300"
+        }`}
+      >
+        <Link
+          href="/dashboard/chat?tab=live"
+          className="flex items-center space-x-3 flex-1"
+        >
+          <span>{"\uD83D\uDCAC"}</span>
+          <span>Chats</span>
+        </Link>
+        <button
+          type="button"
+          onClick={() => setChatsExpanded((prev) => !prev)}
+          className="text-xs px-1.5 py-0.5 rounded hover:bg-black/20 cursor-pointer"
+          aria-label="Toggle Chats Submenu"
+        >
+          {chatsExpanded ? "▾" : "▸"}
+        </button>
+      </div>
+
+      {chatsExpanded && (
+        <div className="ml-6 pl-3 border-l border-slate-700 space-y-1 text-xs">
+          <Link
+            href="/dashboard/chat?tab=live"
+            className="flex items-center space-x-2 px-3 py-1.5 rounded-md hover:bg-slate-800 text-slate-300 hover:text-white transition"
+          >
+            <span>🟢</span>
+            <span>Live Chat</span>
+          </Link>
+
+          <Link
+            href="/dashboard/chat?tab=history"
+            className="flex items-center space-x-2 px-3 py-1.5 rounded-md hover:bg-slate-800 text-slate-300 hover:text-white transition"
+          >
+            <span>🕒</span>
+            <span>History</span>
+          </Link>
+
+          {includeAiChat && (
+            <Link
+              href="/dashboard/chat?tab=ai"
+              className="flex items-center space-x-2 px-3 py-1.5 rounded-md hover:bg-slate-800 text-indigo-300 hover:text-white transition"
+            >
+              <span>🤖</span>
+              <span>AI Chat</span>
+            </Link>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <aside className="w-64 bg-slate-900 text-slate-300 flex flex-col justify-between border-r border-slate-800 font-sans min-h-screen">
       <div className="space-y-1">
@@ -217,17 +282,7 @@ export default function Sidebar({
         <nav className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto text-sm font-medium">
           {isAgentMode ? (
             <>
-              <Link
-                href="/dashboard/chat"
-                className={`flex items-center space-x-3 px-4 py-2.5 rounded-lg transition ${
-                  pathname.includes("/dashboard/chat")
-                    ? "bg-emerald-600 text-white font-bold"
-                    : "hover:bg-slate-800 text-slate-300"
-                }`}
-              >
-                <span>{"\uD83D\uDCAC"}</span>
-                <span>Live Chat</span>
-              </Link>
+              {renderChatsMenu(false)}
 
               {agentData?.sendTemplate === true && (
                 <Link
@@ -382,17 +437,7 @@ export default function Sidebar({
                 <span>Reports</span>
               </Link>
 
-              <Link
-                href="/dashboard/chat"
-                className={`flex items-center space-x-3 px-4 py-2.5 rounded-lg transition ${
-                  pathname === "/dashboard/chat"
-                    ? "bg-emerald-600 text-white font-bold"
-                    : "hover:bg-slate-800 text-slate-300"
-                }`}
-              >
-                <span>{"\uD83D\uDCAC"}</span>
-                <span>Live Chat</span>
-              </Link>
+              {renderChatsMenu(true)}
 
               <Link
                 href="/dashboard/api-docs"
@@ -427,7 +472,9 @@ export default function Sidebar({
           <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700 text-xs space-y-0.5">
             <div className="text-emerald-400 font-bold">Agent Account:</div>
             <div className="text-white font-mono truncate">{agentData.name}</div>
-            <div className="text-slate-400 text-[10px] truncate">{agentData.email}</div>
+            <div className="text-slate-400 text-[10px] truncate">
+              {agentData.email}
+            </div>
           </div>
         )}
         <div className="text-xs text-slate-500 text-center">

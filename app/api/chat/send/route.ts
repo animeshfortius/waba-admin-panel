@@ -1,0 +1,565 @@
+import fs from "fs";
+import path from "path";
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
+import {
+  computeWindowState,
+  consumeServiceReplyQuota,
+} from "@/lib/liveChatService";
+
+export async function POST(req: Request) {
+  try {
+    const tenant = await getTenantContext();
+    if (!tenant) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized session" },
+        { status: 401 }
+      );
+    }
+
+    const fallbackAgentLabel = tenant.userId ? `Agent (${tenant.userId.slice(0, 8)})` : "Agent";
+    const contentType = req.headers.get("content-type") || "";
+    let sessionId = "";
+    let messageType = "text";
+    let messageBody = "";
+    let agentName = fallbackAgentLabel;
+    let mediaUrl: string | null = null;
+    let mimeType: string | null = null;
+    let fileName: string | null = null;
+    let fileSize: number | null = null;
+    let latitude: number | null = null;
+    let longitude: number | null = null;
+    let locationName: string | null = null;
+    let locationAddress: string | null = null;
+    let templateName: string | null = null;
+    let templateLanguage = "en_US";
+    let templateCategory = "UTILITY";
+    let templateVars: string[] = [];
+    let uploadedMediaFile: File | null = null;
+
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await req.formData();
+      sessionId = String(formData.get("sessionId") || "").trim();
+      messageType = String(formData.get("messageType") || "text").toLowerCase();
+      messageBody = String(formData.get("messageBody") || "").trim();
+      agentName = String(
+        formData.get("agentName") || fallbackAgentLabel
+      ).trim();
+      mediaUrl = formData.get("mediaUrl")
+        ? String(formData.get("mediaUrl")).trim()
+        : null;
+      mimeType = formData.get("mimeType")
+        ? String(formData.get("mimeType")).trim()
+        : null;
+      fileName = formData.get("fileName")
+        ? String(formData.get("fileName")).trim()
+        : null;
+      fileSize = formData.get("fileSize") ? Number(formData.get("fileSize")) : null;
+      latitude =
+        formData.get("latitude") !== null && formData.get("latitude") !== ""
+          ? Number(formData.get("latitude"))
+          : null;
+      longitude =
+        formData.get("longitude") !== null && formData.get("longitude") !== ""
+          ? Number(formData.get("longitude"))
+          : null;
+      locationName = formData.get("locationName")
+        ? String(formData.get("locationName")).trim()
+        : null;
+      locationAddress = formData.get("locationAddress")
+        ? String(formData.get("locationAddress")).trim()
+        : null;
+      templateName = formData.get("templateName")
+        ? String(formData.get("templateName")).trim()
+        : null;
+      templateLanguage = formData.get("templateLanguage")
+        ? String(formData.get("templateLanguage")).trim()
+        : "en_US";
+      templateCategory = String(
+        formData.get("templateCategory") || "UTILITY"
+      ).toUpperCase();
+
+      const rawVars = formData.get("templateVars");
+      if (typeof rawVars === "string" && rawVars.trim()) {
+        try {
+          const parsedVars = JSON.parse(rawVars);
+          if (Array.isArray(parsedVars)) {
+            templateVars = parsedVars.map((v) => String(v));
+          }
+        } catch {
+          templateVars = rawVars
+            .split(",")
+            .map((v) => v.trim())
+            .filter(Boolean);
+        }
+      }
+
+      const fileField = formData.get("mediaFile");
+      if (fileField instanceof File && fileField.size > 0) {
+        uploadedMediaFile = fileField;
+      }
+    } else {
+      const body = await req.json();
+      sessionId = String(body?.sessionId || "").trim();
+      messageType = String(body?.messageType || "text").toLowerCase();
+      messageBody = String(body?.messageBody || "").trim();
+      agentName = String(body?.agentName || fallbackAgentLabel).trim();
+      mediaUrl = body?.mediaUrl ? String(body.mediaUrl).trim() : null;
+      mimeType = body?.mimeType ? String(body.mimeType).trim() : null;
+      fileName = body?.fileName ? String(body.fileName).trim() : null;
+      fileSize = body?.fileSize ? Number(body.fileSize) : null;
+      latitude =
+        body?.latitude !== undefined &&
+        body?.latitude !== null &&
+        body?.latitude !== ""
+          ? Number(body.latitude)
+          : null;
+      longitude =
+        body?.longitude !== undefined &&
+        body?.longitude !== null &&
+        body?.longitude !== ""
+          ? Number(body.longitude)
+          : null;
+      locationName = body?.locationName ? String(body.locationName).trim() : null;
+      locationAddress = body?.locationAddress
+        ? String(body.locationAddress).trim()
+        : null;
+      templateName = body?.templateName ? String(body.templateName).trim() : null;
+      templateLanguage = body?.templateLanguage
+        ? String(body.templateLanguage).trim()
+        : "en_US";
+      templateCategory = String(
+        body?.templateCategory || "UTILITY"
+      ).toUpperCase();
+      templateVars = Array.isArray(body?.templateVars)
+        ? body.templateVars.map((v: any) => String(v))
+        : [];
+    }
+
+    if (!sessionId) {
+      return NextResponse.json(
+        { success: false, error: "sessionId is required" },
+        { status: 400 }
+      );
+    }
+
+    const ownerWhere = getOwnerWhere(tenant);
+    const session = await prisma.chatSession.findFirst({
+      where: {
+        id: sessionId,
+        ...ownerWhere,
+      },
+    });
+
+    if (!session) {
+      return NextResponse.json(
+        { success: false, error: "Chat session not found or access denied" },
+        { status: 404 }
+      );
+    }
+
+    // 24-Hour Customer Service Window enforcement
+    const win = computeWindowState(
+      session.lastCustomerMessageAt || session.lastMessageAt
+    );
+
+    if (messageType !== "template" && !win.isWindowOpen) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "WINDOW_EXPIRED",
+          error:
+            "24-hour customer service window expired. Please send a Meta Approved Template.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const sessionOwnerWhere = session.userId
+      ? { userId: session.userId }
+      : ownerWhere;
+
+    const cleanChannelDigits = String(session.channel || "")
+      .replace(/\D/g, "")
+      .slice(-10);
+
+    let wabaAccount = await prisma.wabaAccount.findFirst({
+      where: {
+        ...sessionOwnerWhere,
+        OR: [
+          ...(session.phoneNumberId
+            ? [{ phoneNumberId: session.phoneNumberId }]
+            : []),
+          ...(cleanChannelDigits
+            ? [{ displayPhone: { contains: cleanChannelDigits } }]
+            : []),
+        ],
+      },
+      orderBy: { isDefault: "desc" },
+    });
+
+    if (!wabaAccount) {
+      wabaAccount =
+        (await prisma.wabaAccount.findFirst({
+          where: { ...sessionOwnerWhere, isDefault: true },
+        })) ||
+        (await prisma.wabaAccount.findFirst({
+          where: sessionOwnerWhere,
+        }));
+    }
+
+    const resolvedToken = String(wabaAccount?.accessToken || "").trim();
+    const rawPhoneId = String(
+      wabaAccount?.phoneNumberId || session.phoneNumberId || ""
+    ).trim();
+    const cleanPhoneId = rawPhoneId.replace(/^PHONE_/, "").trim();
+    const recipientPhone = String(session.customerPhone || "").replace(/\D/g, "");
+
+    if (!cleanPhoneId || !resolvedToken) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Active WABA Phone Number ID or Access Token missing",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (!recipientPhone) {
+      return NextResponse.json(
+        { success: false, error: "Recipient phone number missing on session" },
+        { status: 400 }
+      );
+    }
+
+    const version = process.env.META_API_VERSION || "v21.0";
+    const origin = new URL(req.url).origin;
+
+    const metaPayload: any = {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to: recipientPhone,
+    };
+
+    let displayBodyText = messageBody;
+    let finalMsgType = messageType;
+    let savedMediaUrl = mediaUrl;
+    let savedMimeType = mimeType;
+    let savedFileName = fileName;
+    let savedFileSize = fileSize;
+    let resolvedTemplateName: string | null = null;
+    let msgCategory = "SERVICE";
+    let wabaMessageId: string | null = null;
+
+    if (uploadedMediaFile) {
+      const metaUploadForm = new FormData();
+      metaUploadForm.append("messaging_product", "whatsapp");
+      metaUploadForm.append("file", uploadedMediaFile, uploadedMediaFile.name);
+
+      const uploadRes = await fetch(
+        `https://graph.facebook.com/${version}/${cleanPhoneId}/media`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${resolvedToken}` },
+          body: metaUploadForm,
+        }
+      );
+      const uploadData = await uploadRes.json();
+
+      if (!uploadRes.ok || !uploadData?.id) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              uploadData?.error?.message ||
+              "Failed to upload media to Meta WhatsApp API",
+            metaError: uploadData?.error || null,
+          },
+          { status: 400 }
+        );
+      }
+
+      const detectedMime =
+        savedMimeType || uploadedMediaFile.type || "application/octet-stream";
+      const isImage = detectedMime.startsWith("image/");
+      const isVideo = detectedMime.startsWith("video/");
+      const isAudio = detectedMime.startsWith("audio/");
+      finalMsgType = isImage
+        ? "image"
+        : isVideo
+        ? "video"
+        : isAudio
+        ? "audio"
+        : "document";
+
+      savedMimeType = detectedMime;
+      savedFileName = savedFileName || uploadedMediaFile.name;
+      savedFileSize = savedFileSize ?? uploadedMediaFile.size;
+
+      try {
+        const buf = Buffer.from(await uploadedMediaFile.arrayBuffer());
+        const ext =
+          path.extname(uploadedMediaFile.name).replace(".", "") || "bin";
+        const uploadDir = path.join(
+          process.cwd(),
+          "public",
+          "uploads",
+          "live-chat"
+        );
+        fs.mkdirSync(uploadDir, { recursive: true });
+        const localName = `${Date.now()}_${uploadData.id}.${ext}`;
+        fs.writeFileSync(path.join(uploadDir, localName), buf);
+        savedMediaUrl = `/uploads/live-chat/${localName}`;
+      } catch {
+        savedMediaUrl = `https://graph.facebook.com/${version}/${uploadData.id}`;
+      }
+
+      metaPayload.type = finalMsgType;
+      metaPayload[finalMsgType] = {
+        id: uploadData.id,
+        ...(messageBody && finalMsgType !== "audio"
+          ? { caption: messageBody }
+          : {}),
+        ...(finalMsgType === "document"
+          ? { filename: savedFileName }
+          : {}),
+      };
+
+      displayBodyText =
+        messageBody ||
+        `[${finalMsgType.toUpperCase()}: ${savedFileName || "Media"}]`;
+    } else if (messageType === "template") {
+      const tplName = String(templateName || messageBody || "").trim();
+      if (!tplName) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "templateName is required for template message",
+          },
+          { status: 400 }
+        );
+      }
+
+      const approvedTpl = await prisma.whatsAppTemplate.findFirst({
+        where: {
+          name: tplName,
+          status: "APPROVED",
+          ...sessionOwnerWhere,
+        },
+      });
+
+      if (!approvedTpl) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Only APPROVED Meta templates can be sent.",
+          },
+          { status: 400 }
+        );
+      }
+
+      resolvedTemplateName = approvedTpl.name;
+      msgCategory = String(
+        approvedTpl.category || templateCategory || "UTILITY"
+      ).toUpperCase();
+      finalMsgType = "template";
+
+      const components: any[] = [];
+      if (templateVars.length > 0) {
+        components.push({
+          type: "body",
+          parameters: templateVars.map((text) => ({
+            type: "text",
+            text,
+          })),
+        });
+      }
+
+      metaPayload.type = "template";
+      metaPayload.template = {
+        name: approvedTpl.name,
+        language: { code: approvedTpl.language || templateLanguage },
+        ...(components.length > 0 ? { components } : {}),
+      };
+
+      displayBodyText =
+        messageBody ||
+        approvedTpl.bodyText ||
+        `[Template Sent]: ${approvedTpl.name}`;
+    } else if (
+      messageType === "image" ||
+      messageType === "video" ||
+      messageType === "document" ||
+      messageType === "audio"
+    ) {
+      const fullMediaUrl =
+        savedMediaUrl && savedMediaUrl.startsWith("/")
+          ? `${origin}${savedMediaUrl}`
+          : savedMediaUrl;
+
+      if (!fullMediaUrl) {
+        return NextResponse.json(
+          { success: false, error: `${messageType} mediaUrl is required` },
+          { status: 400 }
+        );
+      }
+
+      finalMsgType = messageType;
+      metaPayload.type = messageType;
+      metaPayload[messageType] = {
+        link: fullMediaUrl,
+        ...(messageBody && messageType !== "audio"
+          ? { caption: messageBody }
+          : {}),
+        ...(messageType === "document" && savedFileName
+          ? { filename: savedFileName }
+          : {}),
+      };
+
+      displayBodyText =
+        messageBody || savedFileName || `[${messageType.toUpperCase()}]`;
+    } else if (messageType === "location") {
+      if (
+        latitude === null ||
+        longitude === null ||
+        Number.isNaN(latitude) ||
+        Number.isNaN(longitude)
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Valid latitude and longitude are required for location",
+          },
+          { status: 400 }
+        );
+      }
+
+      finalMsgType = "location";
+      metaPayload.type = "location";
+      metaPayload.location = {
+        latitude,
+        longitude,
+        ...(locationName ? { name: locationName } : {}),
+        ...(locationAddress ? { address: locationAddress } : {}),
+      };
+
+      displayBodyText =
+        messageBody || locationName || `Location: ${latitude}, ${longitude}`;
+    } else {
+      if (!messageBody) {
+        return NextResponse.json(
+          { success: false, error: "messageBody cannot be empty" },
+          { status: 400 }
+        );
+      }
+
+      finalMsgType = "text";
+      metaPayload.type = "text";
+      metaPayload.text = {
+        preview_url: false,
+        body: messageBody,
+      };
+      displayBodyText = messageBody;
+    }
+
+    const metaResponse = await fetch(
+      `https://graph.facebook.com/${version}/${cleanPhoneId}/messages`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resolvedToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(metaPayload),
+      }
+    );
+
+    const metaData = await metaResponse.json();
+
+    if (!metaResponse.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            metaData?.error?.message ||
+            "Failed to send message via Meta Cloud API",
+          metaError: metaData?.error || null,
+        },
+        { status: 400 }
+      );
+    }
+
+    wabaMessageId = metaData?.messages?.[0]?.id || null;
+    const ownerUserId = session.userId || wabaAccount?.userId || tenant.userId;
+
+    let isOverMonthlyQuota = session.isOverMonthlyQuota;
+    let msgCost = 0;
+
+    if (finalMsgType !== "template") {
+      const ownerUser = await prisma.user.findUnique({
+        where: { id: ownerUserId },
+        select: { serviceRate: true },
+      });
+
+      const quotaResult = await consumeServiceReplyQuota({
+        userId: ownerUserId,
+        wabaId: wabaAccount?.wabaId || session.wabaId || null,
+        phoneNumberId: cleanPhoneId,
+        serviceRate: ownerUser?.serviceRate ?? 0.155,
+      });
+
+      isOverMonthlyQuota = quotaResult.isOverMonthlyQuota;
+      msgCost = quotaResult.cost;
+      msgCategory = "SERVICE";
+    }
+
+    const savedMessage = await prisma.chatMessage.create({
+      data: {
+        chatSessionId: session.id,
+        direction: "OUTBOUND",
+        senderType: "AGENT",
+        senderName: agentName,
+        messageBody: displayBodyText,
+        messageType: finalMsgType,
+        mediaUrl: savedMediaUrl,
+        mimeType: savedMimeType,
+        fileName: savedFileName,
+        fileSize: savedFileSize,
+        latitude,
+        longitude,
+        locationName,
+        locationAddress,
+        templateName: resolvedTemplateName,
+        messageCategory: msgCategory,
+        cost: msgCost,
+        status: "SENT",
+        wabaMessageId,
+      },
+    });
+
+    const sentAt = new Date();
+    const updatedSession = await prisma.chatSession.update({
+      where: { id: session.id },
+      data: {
+        status: "OPEN",
+        unreadCount: 0,
+        isOverMonthlyQuota,
+        lastMessage: displayBodyText,
+        lastMessageAt: sentAt,
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: savedMessage,
+      session: updatedSession,
+    });
+  } catch (error: any) {
+    console.error("[LiveChat Send] Error:", error);
+    return NextResponse.json(
+      { success: false, error: error.message || "Internal server error" },
+      { status: 500 }
+    );
+  }
+}

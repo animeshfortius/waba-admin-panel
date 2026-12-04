@@ -1,10 +1,16 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { processAutomationWebhook } from "@/lib/automationEngine";
+import { handleAiLiveChatReply } from "@/lib/aiChatAutoReply";
 import {
   deductMessageBalance,
   refundMessageBalance,
 } from "@/lib/billingDeduction";
+import {
+  downloadMetaMediaToLocal,
+  recordInboundServiceMessage,
+  WINDOW_DURATION_MS,
+} from "@/lib/liveChatService";
 
 function serializeMetaError(firstErr: any) {
   if (!firstErr) return "Message delivery failed by Meta";
@@ -14,6 +20,133 @@ function serializeMetaError(firstErr: any) {
     message: firstErr.message || "",
     details: firstErr.error_data?.details || "",
   });
+}
+
+function parseInboundPayload(msgObj: any) {
+  const type = String(msgObj?.type || "text").toLowerCase();
+
+  if (type === "text") {
+    return {
+      messageType: "text",
+      messageBody: msgObj.text?.body || "",
+      mediaId: undefined,
+      mimeType: null as string | null,
+      fileName: null as string | null,
+      latitude: null as number | null,
+      longitude: null as number | null,
+      locationName: null as string | null,
+      locationAddress: null as string | null,
+      isInteractiveOrText: Boolean(msgObj.text?.body),
+    };
+  }
+
+  if (type === "image") {
+    return {
+      messageType: "image",
+      messageBody: msgObj.image?.caption || "[Image]",
+      mediaId: msgObj.image?.id as string | undefined,
+      mimeType: (msgObj.image?.mime_type as string) || "image/jpeg",
+      fileName: `image_${Date.now()}.jpg`,
+      latitude: null,
+      longitude: null,
+      locationName: null,
+      locationAddress: null,
+      isInteractiveOrText: false,
+    };
+  }
+
+  if (type === "video") {
+    return {
+      messageType: "video",
+      messageBody: msgObj.video?.caption || "[Video]",
+      mediaId: msgObj.video?.id as string | undefined,
+      mimeType: (msgObj.video?.mime_type as string) || "video/mp4",
+      fileName: `video_${Date.now()}.mp4`,
+      latitude: null,
+      longitude: null,
+      locationName: null,
+      locationAddress: null,
+      isInteractiveOrText: false,
+    };
+  }
+
+  if (type === "document") {
+    return {
+      messageType: "document",
+      messageBody:
+        msgObj.document?.caption ||
+        msgObj.document?.filename ||
+        "[Document]",
+      mediaId: msgObj.document?.id as string | undefined,
+      mimeType:
+        (msgObj.document?.mime_type as string) || "application/octet-stream",
+      fileName:
+        (msgObj.document?.filename as string) || `document_${Date.now()}`,
+      latitude: null,
+      longitude: null,
+      locationName: null,
+      locationAddress: null,
+      isInteractiveOrText: false,
+    };
+  }
+
+  if (type === "audio") {
+    return {
+      messageType: "audio",
+      messageBody: "[Audio]",
+      mediaId: msgObj.audio?.id as string | undefined,
+      mimeType: (msgObj.audio?.mime_type as string) || "audio/ogg",
+      fileName: `audio_${Date.now()}.ogg`,
+      latitude: null,
+      longitude: null,
+      locationName: null,
+      locationAddress: null,
+      isInteractiveOrText: false,
+    };
+  }
+
+  if (type === "location") {
+    const loc = msgObj.location || {};
+    const lat = loc.latitude !== undefined ? Number(loc.latitude) : null;
+    const lng = loc.longitude !== undefined ? Number(loc.longitude) : null;
+    const locName = loc.name || loc.address || "Shared Location";
+    return {
+      messageType: "location",
+      messageBody:
+        loc.name || loc.address
+          ? `${loc.name || ""} ${loc.address ? `(${loc.address})` : ""}`.trim()
+          : `Location: ${lat ?? ""}, ${lng ?? ""}`,
+      mediaId: undefined,
+      mimeType: null,
+      fileName: null,
+      latitude: Number.isFinite(lat) ? lat : null,
+      longitude: Number.isFinite(lng) ? lng : null,
+      locationName: locName,
+      locationAddress: loc.address || null,
+      isInteractiveOrText: false,
+    };
+  }
+
+  const interactiveText =
+    msgObj.button?.text ||
+    msgObj.interactive?.button_reply?.title ||
+    msgObj.interactive?.button_reply?.id ||
+    msgObj.interactive?.list_reply?.title ||
+    msgObj.interactive?.list_reply?.id ||
+    "[Media / Interactive Message]";
+
+  return {
+    messageType: msgObj.type || "text",
+    messageBody: interactiveText,
+    mediaId: undefined,
+    mimeType: null,
+    fileName: null,
+    latitude: null,
+    longitude: null,
+    locationName: null,
+    locationAddress: null,
+    isInteractiveOrText: interactiveText !== "[Media / Interactive Message]",
+  };
 }
 
 export async function GET(req: Request) {
@@ -50,7 +183,7 @@ export async function POST(req: Request) {
             const channelNumber =
               metadata?.display_phone_number || phoneNumberId || "Unknown";
 
-            // 1. HANDLE INCOMING MESSAGES FOR LIVE AGENT CHAT + AUTOMATION ENGINE
+            // 1. HANDLE INCOMING MESSAGES FOR LIVE AGENT CHAT + AUTOMATION ENGINE + AI CHAT
             if (value.messages) {
               for (const msgObj of value.messages) {
                 const customerPhone = msgObj.from?.trim();
@@ -59,14 +192,10 @@ export async function POST(req: Request) {
                   ? new Date(Number(msgObj.timestamp) * 1000)
                   : new Date();
 
-                const messageText =
-                  msgObj.text?.body ||
-                  msgObj.button?.text ||
-                  msgObj.interactive?.button_reply?.title ||
-                  msgObj.interactive?.button_reply?.id ||
-                  msgObj.interactive?.list_reply?.title ||
-                  msgObj.interactive?.list_reply?.id ||
-                  "[Media / Interactive Message]";
+                const parsed = parseInboundPayload(msgObj);
+                const messageText = parsed.messageBody;
+                const contactName =
+                  value.contacts?.[0]?.profile?.name || null;
 
                 if (customerPhone) {
                   try {
@@ -92,6 +221,45 @@ export async function POST(req: Request) {
                     });
 
                     const resolvedOwnerId = wabaAccount?.userId || "admin";
+                    const windowExpiresAt = new Date(
+                      timestamp.getTime() + WINDOW_DURATION_MS
+                    );
+
+                    const quotaState = await recordInboundServiceMessage({
+                      userId: resolvedOwnerId,
+                      wabaId: wabaAccount?.wabaId || null,
+                      phoneNumberId:
+                        phoneNumberId || wabaAccount?.phoneNumberId || null,
+                    });
+
+                    let localMediaUrl: string | null = null;
+                    let resolvedMimeType = parsed.mimeType;
+                    let resolvedFileSize: number | null = null;
+
+                    if (parsed.mediaId) {
+                      const accessTokenForMedia =
+                        wabaAccount?.accessToken ||
+                        process.env.WHATSAPP_ACCESS_TOKEN ||
+                        process.env.META_ACCESS_TOKEN ||
+                        "";
+                      const downloaded = await downloadMetaMediaToLocal({
+                        mediaId: parsed.mediaId,
+                        accessToken: accessTokenForMedia,
+                        fallbackExt:
+                          parsed.messageType === "image"
+                            ? "jpg"
+                            : parsed.messageType === "video"
+                            ? "mp4"
+                            : parsed.messageType === "audio"
+                            ? "ogg"
+                            : "bin",
+                      });
+                      localMediaUrl = downloaded.url;
+                      if (downloaded.mimeType) {
+                        resolvedMimeType = downloaded.mimeType;
+                      }
+                      resolvedFileSize = downloaded.fileSize;
+                    }
 
                     let session = await prisma.chatSession.findFirst({
                       where: {
@@ -104,14 +272,20 @@ export async function POST(req: Request) {
                       session = await prisma.chatSession.create({
                         data: {
                           userId: resolvedOwnerId,
+                          phoneNumberId:
+                            phoneNumberId || wabaAccount?.phoneNumberId || null,
+                          wabaId: wabaAccount?.wabaId || null,
                           customerPhone,
-                          customerName:
-                            value.contacts?.[0]?.profile?.name || null,
+                          customerName: contactName,
                           channel: channelNumber,
                           status: "OPEN",
                           isBotActive: true,
+                          unreadCount: 1,
+                          isOverMonthlyQuota: quotaState.isOverMonthlyQuota,
                           lastMessage: messageText,
                           lastMessageAt: timestamp,
+                          lastCustomerMessageAt: timestamp,
+                          windowExpiresAt,
                         },
                       });
                     } else {
@@ -119,11 +293,19 @@ export async function POST(req: Request) {
                         where: { id: session.id },
                         data: {
                           userId: session.userId || resolvedOwnerId,
-                          customerName:
-                            value.contacts?.[0]?.profile?.name ||
-                            session.customerName,
+                          phoneNumberId:
+                            phoneNumberId ||
+                            session.phoneNumberId ||
+                            wabaAccount?.phoneNumberId ||
+                            null,
+                          wabaId: wabaAccount?.wabaId || session.wabaId || null,
+                          customerName: contactName || session.customerName,
                           lastMessage: messageText,
                           lastMessageAt: timestamp,
+                          lastCustomerMessageAt: timestamp,
+                          windowExpiresAt,
+                          unreadCount: { increment: 1 },
+                          isOverMonthlyQuota: quotaState.isOverMonthlyQuota,
                           status: "OPEN",
                         },
                       });
@@ -132,9 +314,21 @@ export async function POST(req: Request) {
                     await prisma.chatMessage.create({
                       data: {
                         chatSessionId: session.id,
+                        direction: "INBOUND",
                         senderType: "CUSTOMER",
+                        senderName: contactName || customerPhone,
                         messageBody: messageText,
-                        messageType: msgObj.type || "text",
+                        messageType: parsed.messageType,
+                        mediaUrl: localMediaUrl,
+                        mimeType: resolvedMimeType,
+                        fileName: parsed.fileName,
+                        fileSize: resolvedFileSize,
+                        latitude: parsed.latitude,
+                        longitude: parsed.longitude,
+                        locationName: parsed.locationName,
+                        locationAddress: parsed.locationAddress,
+                        messageCategory: "SERVICE",
+                        cost: 0,
                         status: "DELIVERED",
                         wabaMessageId: messageId || null,
                         createdAt: timestamp,
@@ -142,28 +336,41 @@ export async function POST(req: Request) {
                     });
 
                     console.log(
-                      `LIVE CHAT INBOUND -> From: ${customerPhone} | Msg: ${messageText}`
+                      `LIVE CHAT INBOUND -> From: ${customerPhone} | Type: ${parsed.messageType} | Msg: ${messageText}`
                     );
 
                     if (
                       session.isBotActive &&
                       messageText &&
-                      messageText !== "[Media / Interactive Message]"
+                      parsed.isInteractiveOrText
                     ) {
                       const accessToken =
                         wabaAccount?.accessToken ||
                         process.env.WHATSAPP_ACCESS_TOKEN ||
                         process.env.META_ACCESS_TOKEN ||
                         "";
+                      const targetPhoneId =
+                        wabaAccount?.phoneNumberId || phoneNumberId;
 
                       if (accessToken) {
-                        await processAutomationWebhook({
-                          phoneNumberId:
-                            wabaAccount?.phoneNumberId || phoneNumberId,
+                        const autoRes: any = await processAutomationWebhook({
+                          phoneNumberId: targetPhoneId,
                           customerPhone,
                           incomingText: messageText,
                           accessToken,
                         });
+
+                        if (!autoRes?.matched && !autoRes?.handled) {
+                          await handleAiLiveChatReply({
+                            sessionId: session.id,
+                            userId: session.userId || resolvedOwnerId,
+                            phoneNumberId: targetPhoneId,
+                            wabaId: wabaAccount?.wabaId || session.wabaId,
+                            accessToken,
+                            customerPhone,
+                            incomingText: messageText,
+                          });
+                        }
                       }
                     }
                   } catch (chatErr: any) {
@@ -199,6 +406,18 @@ export async function POST(req: Request) {
                     : "N/A";
 
                 try {
+                  if (messageId) {
+                    await prisma.chatMessage.updateMany({
+                      where: { wabaMessageId: messageId },
+                      data: {
+                        status,
+                        ...(status === "FAILED"
+                          ? { errorReason: serializedErr }
+                          : {}),
+                      },
+                    });
+                  }
+
                   const cleanWebhook = recipientId
                     ? recipientId.replace(/\D/g, "").slice(-10)
                     : "";
@@ -342,10 +561,7 @@ export async function POST(req: Request) {
                     );
                   }
                 } catch (dbErr: any) {
-                  console.error(
-                    `Webhook Status DB Error:`,
-                    dbErr.message
-                  );
+                  console.error(`Webhook Status DB Error:`, dbErr.message);
                 }
               }
             }

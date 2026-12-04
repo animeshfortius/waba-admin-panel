@@ -183,34 +183,59 @@ model CampaignLog {
 }
 
 model ChatSession {
-  id            String        @id @default(uuid())
-  userId        String
-  customerPhone String
-  customerName  String?
-  channel       String
-  status        String        @default("OPEN")
-  assignedTo    String?
-  isBotActive   Boolean       @default(true)
-  lastMessage   String?
-  lastMessageAt DateTime      @default(now())
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  messages      ChatMessage[]
-  notes         ChatNote[]
+  id                    String        @id @default(uuid())
+  userId                String
+  phoneNumberId         String?
+  wabaId                String?
+  customerPhone         String
+  customerName          String?
+  channel               String
+  status                String        @default("OPEN")
+  assignedTo            String?
+  isBotActive           Boolean       @default(true)
+  aiHandled             Boolean       @default(false)
+  unreadCount           Int           @default(0)
+  isOverMonthlyQuota    Boolean       @default(false)
+  lastMessage           String?
+  lastMessageAt         DateTime      @default(now())
+  lastCustomerMessageAt DateTime?
+  windowExpiresAt       DateTime?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  messages              ChatMessage[]
+  notes                 ChatNote[]
+
+  @@index([userId, status])
+  @@index([customerPhone])
 }
 
 model ChatMessage {
-  id            String      @id @default(uuid())
-  chatSessionId String
-  chatSession   ChatSession @relation(fields: [chatSessionId], references: [id], onDelete: Cascade)
-  senderType    String
-  senderName    String?
-  messageBody   String
-  messageType   String      @default("text")
-  mediaUrl      String?
-  status        String      @default("SENT")
-  wabaMessageId String?
-  createdAt     DateTime    @default(now())
+  id              String      @id @default(uuid())
+  chatSessionId   String
+  chatSession     ChatSession @relation(fields: [chatSessionId], references: [id], onDelete: Cascade)
+  direction       String      @default("OUTBOUND")
+  senderType      String
+  senderName      String?
+  messageBody     String
+  messageType     String      @default("text")
+  mediaUrl        String?
+  mimeType        String?
+  fileName        String?
+  fileSize        Int?
+  latitude        Float?
+  longitude       Float?
+  locationName    String?
+  locationAddress String?
+  templateName    String?
+  messageCategory String      @default("SERVICE")
+  cost            Float       @default(0.0)
+  errorReason     String?
+  status          String      @default("SENT")
+  wabaMessageId   String?
+  createdAt       DateTime    @default(now())
+
+  @@index([chatSessionId])
+  @@index([wabaMessageId])
 }
 
 model ChatNote {
@@ -220,6 +245,53 @@ model ChatNote {
   agentName     String
   noteBody      String
   createdAt     DateTime    @default(now())
+}
+
+model MonthlyServiceQuota {
+  id                 String   @id @default(cuid())
+  userId             String
+  wabaId             String?
+  phoneNumberId      String?
+  monthKey           String
+  freeLimit          Int      @default(1000)
+  serviceRepliesUsed Int      @default(0)
+  paidServiceCount   Int      @default(0)
+  inboundFreeCount   Int      @default(0)
+  totalServiceCost   Float    @default(0.0)
+  updatedAt          DateTime @updatedAt
+  createdAt          DateTime @default(now())
+
+  @@unique([userId, monthKey])
+  @@index([monthKey])
+}
+
+model AiKnowledgeBase {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  category  String   @default("FAQ")
+  content   String   @db.Text
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model AiChatLog {
+  id             String   @id @default(cuid())
+  userId         String
+  chatSessionId  String?
+  customerPhone  String
+  customerMsg    String   @db.Text
+  aiReply        String   @db.Text
+  provider       String   @default("OPENAI")
+  model          String   @default("gpt-4o-mini")
+  handoffToHuman Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+  @@index([customerPhone])
 }
 
 model Agent {

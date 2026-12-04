@@ -489,8 +489,8 @@ export default function ManageTemplatesPage() {
       });
       const data = await res.json();
       if (data.success) {
-        alert("✅ " + data.message);
-        loadData(userId);
+        alert("✅ " + (data.message || "Templates retrieved from Meta."));
+        loadData(userId, true);
       } else {
         alert("❌ Error: " + (data.error || "Failed to retrieve"));
       }
@@ -527,19 +527,38 @@ export default function ManageTemplatesPage() {
     }
   };
 
-  // Delete Template
+  // Delete Template from Panel AND Meta so Retrieve does not bring it back
   const handleDeleteTemplate = async (tpl: any) => {
-    if (!confirm(`Delete template "${tpl.name}" permanently?`)) return;
+    if (!confirm(`Delete template "${tpl.name}" permanently from panel and Meta?`)) return;
     try {
-      const res = await fetch(`/api/templates/manage?templateId=${tpl.id}&userId=${userId}`, {
+      const params = new URLSearchParams({
+        templateId: String(tpl.id || ""),
+        userId: String(userId || ""),
+        wabaId: String(tpl.wabaId || ""),
+        name: String(tpl.name || ""),
+        metaTemplateId: String(tpl.metaTemplateId || ""),
+        deleteFromMeta: "true",
+      });
+
+      const res = await fetch(`/api/templates/manage?${params.toString()}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          templateId: tpl.id,
+          userId,
+          wabaId: tpl.wabaId,
+          name: tpl.name,
+          metaTemplateId: tpl.metaTemplateId,
+          deleteFromMeta: true,
+        }),
       });
       const data = await res.json();
-      if (data.success) {
-        alert("🗑️ " + data.message);
-        loadData(userId);
+      if (res.ok && data.success) {
+        setTemplates((prev) => prev.filter((item) => item.id !== tpl.id));
+        alert("🗑️ " + (data.message || `Template "${tpl.name}" deleted from panel and Meta.`));
+        await loadData(userId, true);
       } else {
-        alert("❌ Error: " + data.error);
+        alert("❌ Error: " + (data.error || data.message || "Failed to delete template"));
       }
     } catch {
       alert("Network error deleting template.");
@@ -789,7 +808,7 @@ export default function ManageTemplatesPage() {
                         <button
                           type="button"
                           onClick={() => handleDeleteTemplate(tpl)}
-                          title="Delete Template"
+                          title="Delete Template from Panel & Meta"
                           className="p-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg border cursor-pointer"
                         >
                           🗑️

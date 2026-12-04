@@ -187,7 +187,8 @@ export default function ClientTreePage() {
 
     const childrenMap = new Map<string, ClientNodeData[]>();
     scopedClients.forEach((c) => {
-      const pid = c.createdById && byId.has(c.createdById) ? c.createdById : "__ROOT__";
+      const pid =
+        c.createdById && byId.has(c.createdById) ? c.createdById : "__ROOT__";
       const arr = childrenMap.get(pid) || [];
       arr.push(c);
       childrenMap.set(pid, arr);
@@ -224,7 +225,11 @@ export default function ClientTreePage() {
         matched.add(c.id);
         let currParentId = c.createdById || null;
         const visited = new Set<string>([c.id]);
-        while (currParentId && byId.has(currParentId) && !visited.has(currParentId)) {
+        while (
+          currParentId &&
+          byId.has(currParentId) &&
+          !visited.has(currParentId)
+        ) {
           visited.add(currParentId);
           ancestorsToExpand.add(currParentId);
           currParentId = byId.get(currParentId)?.createdById || null;
@@ -234,7 +239,11 @@ export default function ClientTreePage() {
 
     const hasActiveFilter = Boolean(q) || roleFilter !== "ALL";
 
-    const buildNode = (item: ClientNodeData, depth: number, visited: Set<string>): TreeNode | null => {
+    const buildNode = (
+      item: ClientNodeData,
+      depth: number,
+      visited: Set<string>
+    ): TreeNode | null => {
       if (visited.has(item.id)) return null;
       const nextVisited = new Set(visited);
       nextVisited.add(item.id);
@@ -306,45 +315,6 @@ export default function ClientTreePage() {
     setExpandedIds(next);
   }, [scopedClients]);
 
-  const handleDeleteUser = async (userId: string) => {
-    if (
-      !confirm(
-        "Kya aap sach mein is account ko permanently delete karna chahte hain?"
-      )
-    )
-      return;
-
-    try {
-      const res = await fetch("/api/admin/users/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          userId,
-          requesterId: currentUserId,
-        }),
-      });
-
-      const data = await res.json();
-      if (res.ok && data.success !== false) {
-        alert(data.message || "User account deleted successfully.");
-        setClients((prev) => prev.filter((c) => c.id !== userId));
-      } else {
-        alert(
-          data.error ||
-            data.message ||
-            "Aapke paas delete karne ki permission nahi hai."
-        );
-      }
-    } catch (err) {
-      console.error("Delete request failed:", err);
-      alert("Server se connect nahi ho paya.");
-    }
-  };
-
-  const canDelete =
-    normalizedRole === "SUPER_ADMIN" || normalizedRole === "ADMIN";
-
   const renderTreeNode = (node: TreeNode) => {
     const hasChildren = node.children.length > 0;
     const isExpanded =
@@ -395,7 +365,8 @@ export default function ClientTreePage() {
                   </span>
                   {hasChildren && (
                     <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold">
-                      {node.children.length} direct · {node.descendantCount} total under
+                      {node.children.length} direct · {node.descendantCount}{" "}
+                      total under
                     </span>
                   )}
                 </div>
@@ -439,16 +410,6 @@ export default function ClientTreePage() {
                 </div>
                 <div>Exp: {formatDateDisplay(node.expiryDate)}</div>
               </div>
-
-              {canDelete && node.role !== "SUPER_ADMIN" && (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteUser(node.id)}
-                  className="bg-rose-500 hover:bg-rose-600 text-white px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition shadow-2xs cursor-pointer"
-                >
-                  Delete
-                </button>
-              )}
             </div>
           </div>
         </div>
@@ -473,7 +434,8 @@ export default function ClientTreePage() {
             Account & Reseller Hierarchy Tree
           </h1>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            Visual hierarchy showing accounts under Admin, White-Label Resellers, Resellers, and nested sub-accounts.
+            Visual hierarchy showing accounts under Admin, White-Label
+            Resellers, Resellers, and nested sub-accounts.
           </p>
         </div>
 

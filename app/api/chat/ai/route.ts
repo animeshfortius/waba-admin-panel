@@ -183,7 +183,7 @@ async function getUserChannels(ownerId: string) {
       phoneNumberId: true,
       wabaId: true,
       displayPhone: true,
-      businessName: true,
+      displayName: true,
       isDefault: true,
     },
   });
@@ -201,8 +201,10 @@ async function getUserChannels(ownerId: string) {
 
   return accounts.map((acc) => {
     const cleanPhoneId = normalizeChannelKey(acc.phoneNumberId || acc.wabaId);
-    const title = acc.businessName || acc.displayPhone || cleanPhoneId;
-    const suffix = acc.displayPhone ? ` (${acc.displayPhone})` : ` (${cleanPhoneId})`;
+    const title = acc.displayName || acc.displayPhone || cleanPhoneId;
+    const suffix = acc.displayPhone
+      ? ` (${acc.displayPhone})`
+      : ` (${cleanPhoneId})`;
     return {
       id: cleanPhoneId,
       label: `${title}${suffix}`,

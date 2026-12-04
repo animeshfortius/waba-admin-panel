@@ -7,6 +7,10 @@ import {
   computeWindowState,
   consumeServiceReplyQuota,
 } from "@/lib/liveChatService";
+import {
+  cleanupExpiredMedia30Days,
+  uploadMediaToSupabase,
+} from "@/lib/supabaseMediaStorage";
 
 function sanitizeFileName(name: string) {
   return String(name || "file").replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -30,7 +34,11 @@ function normalizeAudioForMeta(file: File, rawMime: string) {
       savedMime: "audio/ogg",
     };
   }
-  if (baseMime === "audio/mp4" || baseMime === "audio/x-m4a" || baseMime === "audio/m4a") {
+  if (
+    baseMime === "audio/mp4" ||
+    baseMime === "audio/x-m4a" ||
+    baseMime === "audio/m4a"
+  ) {
     return {
       metaMime: "audio/mp4",
       ext: "m4a",
@@ -75,6 +83,9 @@ export async function POST(req: Request) {
         { status: 401 }
       );
     }
+
+    // 30-day expired media cleanup (non-blocking)
+    cleanupExpiredMedia30Days(prisma).catch(() => {});
 
     const fallbackAgentLabel = tenant.userId
       ? `Agent (${tenant.userId.slice(0, 8)})`
@@ -389,36 +400,43 @@ export async function POST(req: Request) {
         );
       }
 
+      const ext =
+        path.extname(uploadFileName).replace(".", "") ||
+        (isImage ? "png" : isVideo ? "mp4" : isAudio ? "ogg" : "bin");
+      const localName = `${Date.now()}_${uploadData.id}.${ext}`;
+
+      // 1. Upload to Supabase Storage (persists across Render restarts)
+      const supabaseUrl = await uploadMediaToSupabase({
+        objectPath: `live-chat/${localName}`,
+        buffer: rawBuf,
+        contentType: savedMimeType || uploadMime,
+      });
+
+      // 2. Also write local / tmp copy as fast fallback
       try {
-        const ext =
-          path.extname(uploadFileName).replace(".", "") ||
-          (isImage ? "png" : isVideo ? "mp4" : isAudio ? "ogg" : "bin");
-        const localName = `${Date.now()}_${uploadData.id}.${ext}`;
-
-        try {
-          writeFileSafe(
-            path.join(process.cwd(), "public", "uploads", "live-chat", localName),
-            rawBuf
-          );
-        } catch {
-          // Ignore if public dir is not writable
-        }
-
-        try {
-          writeFileSafe(
-            path.join("/tmp", "uploads", "live-chat", localName),
-            rawBuf
-          );
-        } catch {
-          // Ignore if /tmp is unavailable
-        }
-
-        savedMediaUrl = `/api/uploads/${localName}`;
-        if (rawBuf.byteLength <= 3.5 * 1024 * 1024) {
-          inlineDataUrl = `data:${savedMimeType};base64,${rawBuf.toString("base64")}`;
-        }
+        writeFileSafe(
+          path.join(process.cwd(), "public", "uploads", "live-chat", localName),
+          rawBuf
+        );
       } catch {
-        savedMediaUrl = `https://graph.facebook.com/${version}/${uploadData.id}`;
+        // Ignore if public dir is not writable
+      }
+
+      try {
+        writeFileSafe(
+          path.join("/tmp", "uploads", "live-chat", localName),
+          rawBuf
+        );
+      } catch {
+        // Ignore if /tmp is unavailable
+      }
+
+      savedMediaUrl = supabaseUrl || `/api/uploads/${localName}`;
+
+      if (!supabaseUrl && rawBuf.byteLength <= 3.5 * 1024 * 1024) {
+        inlineDataUrl = `data:${savedMimeType};base64,${rawBuf.toString(
+          "base64"
+        )}`;
       }
 
       metaPayload.type = finalMsgType;

@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { prisma } from "@/lib/prisma";
 import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
+import { isExpiredAfter30Days } from "@/lib/supabaseMediaStorage";
 
 const MIME_BY_EXT: Record<string, string> = {
   ".png": "image/png",
@@ -65,6 +66,17 @@ export async function GET(
       );
     }
 
+    // 30-day automatic expiration policy check
+    if (isExpiredAfter30Days(msg.createdAt)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Media expired after 30 days retention policy",
+        },
+        { status: 410 }
+      );
+    }
+
     // 1. Check local disk / /tmp if mediaUrl points to a local file or fileName exists
     const rawUrl = String(msg.mediaUrl || "").trim();
     const possibleNames = [
@@ -98,7 +110,7 @@ export async function GET(
       }
     }
 
-    // 2. If mediaUrl is already a full http/https URL, redirect to it
+    // 2. If mediaUrl is already a full http/https URL (e.g. Supabase Storage), redirect to it
     if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
       return NextResponse.redirect(rawUrl, { status: 302 });
     }

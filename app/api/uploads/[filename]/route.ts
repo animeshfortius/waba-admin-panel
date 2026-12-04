@@ -10,8 +10,25 @@ const MIME_TYPES: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
   ".gif": "image/gif",
+  ".svg": "image/svg+xml",
   ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  ".ogg": "audio/ogg",
+  ".opus": "audio/opus",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".m4a": "audio/mp4",
+  ".aac": "audio/aac",
   ".pdf": "application/pdf",
+  ".txt": "text/plain; charset=utf-8",
+  ".csv": "text/csv; charset=utf-8",
+  ".doc": "application/msword",
+  ".docx":
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xls": "application/vnd.ms-excel",
+  ".xlsx":
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 
 export async function GET(
@@ -29,9 +46,9 @@ export async function GET(
 
     const { filename } = await context.params;
     const rawName = String(filename || "").trim();
-    const safeName = path.basename(rawName);
+    const safeName = path.basename(decodeURIComponent(rawName));
 
-    if (!safeName || safeName !== rawName || safeName === "." || safeName === "..") {
+    if (!safeName || safeName === "." || safeName === "..") {
       return NextResponse.json(
         { success: false, error: "Invalid file name" },
         { status: 400 }
@@ -39,40 +56,77 @@ export async function GET(
     }
 
     const ownerWhere = getOwnerWhere(tenant);
-    const ownedRecord = await prisma.mediaLibrary.findFirst({
+
+    // Check MediaLibrary first if present within tenant scope
+    const mediaRecord = await prisma.mediaLibrary.findFirst({
       where: {
         ...ownerWhere,
         OR: [
           { mediaName: safeName },
           { url: { endsWith: `/uploads/${safeName}` } },
+          { url: { endsWith: `/live-chat/${safeName}` } },
           { url: { endsWith: `/${safeName}` } },
         ],
       },
       select: { id: true },
     });
 
-    if (!ownedRecord) {
+    // Also check ChatMessage within tenant scope for live-chat uploads
+    const chatRecord = !mediaRecord
+      ? await prisma.chatMessage.findFirst({
+          where: {
+            OR: [
+              { fileName: safeName },
+              { mediaUrl: { endsWith: `/uploads/live-chat/${safeName}` } },
+              { mediaUrl: { endsWith: `/uploads/${safeName}` } },
+              { mediaUrl: { endsWith: `/api/uploads/${safeName}` } },
+              { mediaUrl: { endsWith: `/${safeName}` } },
+            ],
+            chatSession: ownerWhere,
+          },
+          select: { id: true },
+        })
+      : null;
+
+    if (!mediaRecord && !chatRecord) {
       return NextResponse.json(
         { success: false, error: "File not found or access denied" },
         { status: 404 }
       );
     }
 
-    const uploadsDir = path.resolve(process.cwd(), "public", "uploads");
-    const filePath = path.resolve(uploadsDir, safeName);
+    const baseDirs = [
+      path.resolve(process.cwd(), "public", "uploads", "live-chat"),
+      path.resolve(process.cwd(), "public", "uploads"),
+      path.resolve("/tmp", "uploads", "live-chat"),
+      path.resolve("/tmp", "uploads"),
+    ];
 
-    if (!filePath.startsWith(uploadsDir + path.sep)) {
+    let fileBuffer: Buffer | null = null;
+    for (const dir of baseDirs) {
+      const candidatePath = path.resolve(dir, safeName);
+      if (!candidatePath.startsWith(dir + path.sep)) {
+        continue;
+      }
+      try {
+        fileBuffer = await readFile(candidatePath);
+        break;
+      } catch {
+        // Try next candidate directory
+      }
+    }
+
+    if (!fileBuffer) {
       return NextResponse.json(
-        { success: false, error: "Invalid file path" },
-        { status: 400 }
+        { success: false, error: "File not found on server" },
+        { status: 404 }
       );
     }
 
-    const fileBuffer = await readFile(filePath);
     const ext = path.extname(safeName).toLowerCase();
     const contentType = MIME_TYPES[ext] || "application/octet-stream";
 
-    return new NextResponse(fileBuffer, {
+    return new NextResponse(new Uint8Array(fileBuffer), {
       status: 200,
       headers: {
         "Content-Type": contentType,

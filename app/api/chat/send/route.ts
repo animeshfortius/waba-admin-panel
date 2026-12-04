@@ -17,6 +17,55 @@ function writeFileSafe(targetPath: string, buf: Buffer) {
   fs.writeFileSync(targetPath, buf);
 }
 
+function normalizeAudioForMeta(file: File, rawMime: string) {
+  const baseMime = String(rawMime || file.type || "audio/ogg")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+
+  if (baseMime === "audio/webm" || baseMime === "audio/opus") {
+    return {
+      metaMime: "audio/ogg",
+      ext: "ogg",
+      savedMime: "audio/ogg",
+    };
+  }
+  if (baseMime === "audio/mp4" || baseMime === "audio/x-m4a" || baseMime === "audio/m4a") {
+    return {
+      metaMime: "audio/mp4",
+      ext: "m4a",
+      savedMime: "audio/mp4",
+    };
+  }
+  if (baseMime === "audio/mpeg" || baseMime === "audio/mp3") {
+    return {
+      metaMime: "audio/mpeg",
+      ext: "mp3",
+      savedMime: "audio/mpeg",
+    };
+  }
+  if (baseMime === "audio/aac") {
+    return {
+      metaMime: "audio/aac",
+      ext: "aac",
+      savedMime: "audio/aac",
+    };
+  }
+  if (baseMime === "audio/amr") {
+    return {
+      metaMime: "audio/amr",
+      ext: "amr",
+      savedMime: "audio/amr",
+    };
+  }
+
+  return {
+    metaMime: baseMime || "audio/ogg",
+    ext: "ogg",
+    savedMime: baseMime || "audio/ogg",
+  };
+}
+
 export async function POST(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -269,9 +318,53 @@ export async function POST(req: Request) {
     let wabaMessageId: string | null = null;
 
     if (uploadedMediaFile) {
+      const rawBuf = Buffer.from(await uploadedMediaFile.arrayBuffer());
+      const detectedMime = String(
+        savedMimeType || uploadedMediaFile.type || "application/octet-stream"
+      )
+        .split(";")[0]
+        .trim()
+        .toLowerCase();
+
+      const isImage = detectedMime.startsWith("image/");
+      const isVideo = detectedMime.startsWith("video/");
+      const isAudio =
+        detectedMime.startsWith("audio/") || messageType === "audio";
+
+      finalMsgType = isImage
+        ? "image"
+        : isVideo
+        ? "video"
+        : isAudio
+        ? "audio"
+        : "document";
+
+      let uploadMime = detectedMime;
+      let uploadFileName = sanitizeFileName(
+        savedFileName || uploadedMediaFile.name || `file_${Date.now()}`
+      );
+
+      if (finalMsgType === "audio") {
+        const audioNorm = normalizeAudioForMeta(uploadedMediaFile, detectedMime);
+        uploadMime = audioNorm.metaMime;
+        savedMimeType = audioNorm.savedMime;
+        const baseWithoutExt =
+          path.basename(uploadFileName, path.extname(uploadFileName)) ||
+          `voice_${Date.now()}`;
+        uploadFileName = `${baseWithoutExt}.${audioNorm.ext}`;
+      } else {
+        savedMimeType = detectedMime;
+      }
+
+      savedFileName = uploadFileName;
+      savedFileSize = savedFileSize ?? uploadedMediaFile.size;
+
+      const uploadBlob = new Blob([new Uint8Array(rawBuf)], {
+        type: uploadMime,
+      });
       const metaUploadForm = new FormData();
       metaUploadForm.append("messaging_product", "whatsapp");
-      metaUploadForm.append("file", uploadedMediaFile, uploadedMediaFile.name);
+      metaUploadForm.append("file", uploadBlob, uploadFileName);
 
       const uploadRes = await fetch(
         `https://graph.facebook.com/${version}/${cleanPhoneId}/media`,
@@ -296,51 +389,33 @@ export async function POST(req: Request) {
         );
       }
 
-      const detectedMime =
-        savedMimeType || uploadedMediaFile.type || "application/octet-stream";
-      const isImage = detectedMime.startsWith("image/");
-      const isVideo = detectedMime.startsWith("video/");
-      const isAudio = detectedMime.startsWith("audio/");
-      finalMsgType = isImage
-        ? "image"
-        : isVideo
-        ? "video"
-        : isAudio
-        ? "audio"
-        : "document";
-
-      savedMimeType = detectedMime;
-      savedFileName = sanitizeFileName(savedFileName || uploadedMediaFile.name);
-      savedFileSize = savedFileSize ?? uploadedMediaFile.size;
-
       try {
-        const buf = Buffer.from(await uploadedMediaFile.arrayBuffer());
         const ext =
-          path.extname(savedFileName).replace(".", "") ||
-          (isImage ? "png" : isVideo ? "mp4" : isAudio ? "webm" : "bin");
+          path.extname(uploadFileName).replace(".", "") ||
+          (isImage ? "png" : isVideo ? "mp4" : isAudio ? "ogg" : "bin");
         const localName = `${Date.now()}_${uploadData.id}.${ext}`;
 
         try {
           writeFileSafe(
             path.join(process.cwd(), "public", "uploads", "live-chat", localName),
-            buf
+            rawBuf
           );
         } catch {
-          // Ignore read-only public dir error if any
+          // Ignore if public dir is not writable
         }
 
         try {
           writeFileSafe(
             path.join("/tmp", "uploads", "live-chat", localName),
-            buf
+            rawBuf
           );
         } catch {
-          // Ignore if /tmp unavailable
+          // Ignore if /tmp is unavailable
         }
 
         savedMediaUrl = `/api/uploads/${localName}`;
-        if (buf.byteLength <= 3.5 * 1024 * 1024) {
-          inlineDataUrl = `data:${detectedMime};base64,${buf.toString("base64")}`;
+        if (rawBuf.byteLength <= 3.5 * 1024 * 1024) {
+          inlineDataUrl = `data:${savedMimeType};base64,${rawBuf.toString("base64")}`;
         }
       } catch {
         savedMediaUrl = `https://graph.facebook.com/${version}/${uploadData.id}`;

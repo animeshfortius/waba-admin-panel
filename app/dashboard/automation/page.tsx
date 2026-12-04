@@ -1,1963 +1,1294 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useRef, useMemo, useCallback, useEffect } from "react";
+
+type TopMenuTab = "BUILDER" | "AI_CHATBOT" | "WHATSAPP_FLOW" | "QR_CODE";
 
 type NodeKind =
-  | "SEND_A_MESSAGE"
+  | "SEND_MESSAGE"
   | "WHATSAPP_TEMPLATE"
-  | "ASK_A_QUESTION_MESSAGE"
+  | "ASK_QUESTION"
   | "LOCATION_REQUEST"
-  | "QUESTION_BUTTON_MESSAGE"
+  | "QUESTION_BUTTON"
   | "ACTION_BUTTON"
   | "WEBHOOK_CONFIG"
   | "MULTI_LIST"
   | "DYNAMIC_LIST"
-  | "GOOGLE_SHEET_REPORT"
+  | "GOOGLE_SHEET"
   | "AGENT_NOTIFICATION"
-  | "SEND_FLOW_MESSAGE"
+  | "SEND_FLOW"
   | "DELAY"
-  | "SEND_CAROUSEL_MESSAGE"
-  | "GOOGLE_CALENDAR_BOOKING"
+  | "CAROUSEL_MESSAGE"
+  | "CALENDAR_BOOKING"
   | "CATALOG_MESSAGE";
 
-interface BranchOption {
+interface OutputPortDef {
   id: string;
   label: string;
-  description?: string;
-  nextNodeKey?: string;
 }
 
-interface VisualNodeItem {
+interface FlowNodeItem {
   id: string;
-  nodeKey: string;
+  type: NodeKind;
   title: string;
-  messageType: NodeKind;
-  bodyText: string;
-  headerText?: string;
-  footerText?: string;
-  flowId?: string;
-  posX: number;
-  posY: number;
-  parentKey?: string | null;
+  x: number;
+  y: number;
   config: Record<string, any>;
 }
 
-const NODE_PALETTE: { type: NodeKind; label: string; icon: string }[] = [
-  { type: "SEND_A_MESSAGE", label: "SEND A MESSAGE", icon: "💬" },
-  { type: "WHATSAPP_TEMPLATE", label: "WHATSAPP TEMPLATE", icon: "📄" },
-  { type: "ASK_A_QUESTION_MESSAGE", label: "ASK A QUESTION MESSAGE", icon: "❓" },
-  { type: "LOCATION_REQUEST", label: "LOCATION REQUEST", icon: "📍" },
-  { type: "QUESTION_BUTTON_MESSAGE", label: "QUESTION BUTTON MESSAGE", icon: "🔘" },
-  { type: "ACTION_BUTTON", label: "ACTION BUTTON", icon: "⚡" },
-  { type: "WEBHOOK_CONFIG", label: "WEBHOOK CONFIG", icon: "🔗" },
-  { type: "MULTI_LIST", label: "MULTI LIST", icon: "📋" },
-  { type: "DYNAMIC_LIST", label: "DYNAMIC LIST", icon: "📑" },
-  { type: "GOOGLE_SHEET_REPORT", label: "GOOGLE SHEET REPORT", icon: "📊" },
-  { type: "AGENT_NOTIFICATION", label: "AGENT NOTIFICATION", icon: "🔔" },
-  { type: "SEND_FLOW_MESSAGE", label: "SEND FLOW MESSAGE", icon: "🔀" },
-  { type: "DELAY", label: "DELAY", icon: "⏱️" },
-  { type: "SEND_CAROUSEL_MESSAGE", label: "SEND CAROUSEL MESSAGE", icon: "🎠" },
-  { type: "GOOGLE_CALENDAR_BOOKING", label: "GOOGLE CALENDAR BOOKING", icon: "📅" },
-  { type: "CATALOG_MESSAGE", label: "CATALOG MESSAGE", icon: "🛍️" },
+interface FlowEdgeItem {
+  id: string;
+  fromNodeId: string;
+  fromPortId: string;
+  toNodeId: string;
+}
+
+interface NodeCatalogItem {
+  type: NodeKind;
+  label: string;
+  shortDesc: string;
+  icon: string;
+  badge: string;
+  defaultConfig: Record<string, any>;
+}
+
+const TOP_MENU_TABS: { id: TopMenuTab; label: string; tag?: string }[] = [
+  { id: "BUILDER", label: "1. Chatbot Builder" },
+  { id: "AI_CHATBOT", label: "2. AI Chatbot", tag: "Soon" },
+  { id: "WHATSAPP_FLOW", label: "3. WhatsApp Flow", tag: "Soon" },
+  { id: "QR_CODE", label: "4. QR Code", tag: "Soon" },
 ];
 
-const DEFAULT_CAROUSEL_CARDS = [
+const NODE_CATALOG: NodeCatalogItem[] = [
   {
-    title: "Card 1",
-    body: "Thanks for showing interest with us! Check our featured offer.",
-    button1Text: "Know More",
-    button2Text: "Buy Now",
-    urlText: "Visit Now",
-    urlLink: "https://example.com",
+    type: "SEND_MESSAGE",
+    label: "SEND A MESSAGE",
+    shortDesc: "Text ya media message bhejein",
+    icon: "✉️",
+    badge: "Message",
+    defaultConfig: {
+      text: "Hello {{name}}, welcome to our service!",
+      mediaUrl: "",
+    },
   },
   {
-    title: "Card 2",
-    body: "Special package available with instant support.",
-    button1Text: "Details",
-    button2Text: "Contact",
-    urlText: "View Offer",
-    urlLink: "https://example.com",
+    type: "WHATSAPP_TEMPLATE",
+    label: "WHATSAPP TEMPLATE",
+    shortDesc: "Approved Meta template bhejein",
+    icon: "💬",
+    badge: "Template",
+    defaultConfig: {
+      templateName: "welcome_utility",
+      language: "en_US",
+      varsText: "{{name}}",
+    },
   },
-];
-
-const STARTER_NODES: VisualNodeItem[] = [
   {
-    id: "n_welcome",
-    nodeKey: "welcome_msg",
-    title: "Welcome & Options",
-    messageType: "QUESTION_BUTTON_MESSAGE",
-    bodyText: "Thanks for showing interest with us! How can we help you today?",
-    posX: 350,
-    posY: 130,
-    parentKey: "start_trigger",
-    config: {
-      options: [
-        { id: "opt_pricing", label: "Pricing & Plans", nextNodeKey: "pricing_node" },
-        { id: "opt_support", label: "Talk to Agent", nextNodeKey: "agent_node" },
+    type: "ASK_QUESTION",
+    label: "Ask A QUESTION MESSAGE",
+    shortDesc: "Customer se jawab lein & variable mein save karein",
+    icon: "❓",
+    badge: "Input",
+    defaultConfig: {
+      question: "Aapka naam aur city kya hai?",
+      saveAs: "customer_answer",
+    },
+  },
+  {
+    type: "LOCATION_REQUEST",
+    label: "LOCATION REQUEST",
+    shortDesc: "Customer ki location mangwayein",
+    icon: "📍",
+    badge: "Input",
+    defaultConfig: {
+      promptText: "Kripya apni live ya pinned location share karein.",
+      saveAs: "user_location",
+    },
+  },
+  {
+    type: "QUESTION_BUTTON",
+    label: "QUESTION BUTTON MESSAGE",
+    shortDesc: "Max 3 buttons — har button se alag line khinchein",
+    icon: "🔘",
+    badge: "Branch",
+    defaultConfig: {
+      bodyText: "Aapko kis cheez ki jaankari chahiye?",
+      buttons: ["Pricing", "Demo", "Support"],
+    },
+  },
+  {
+    type: "ACTION_BUTTON",
+    label: "ACTION BUTTON",
+    shortDesc: "Button click par URL, tag, ya flow action",
+    icon: "⚡",
+    badge: "Action",
+    defaultConfig: {
+      buttonText: "Visit Website",
+      actionType: "URL",
+      actionValue: "https://example.com",
+    },
+  },
+  {
+    type: "WEBHOOK_CONFIG",
+    label: "WEBHOOK CONFIG",
+    shortDesc: "External API call & Success/Error branch",
+    icon: "🔗",
+    badge: "API",
+    defaultConfig: {
+      method: "POST",
+      url: "https://api.example.com/leads",
+      saveResponseAs: "api_result",
+    },
+  },
+  {
+    type: "MULTI_LIST",
+    label: "MULTI LIST",
+    shortDesc: "Multiple options list — har option se line jodein",
+    icon: "📋",
+    badge: "Menu",
+    defaultConfig: {
+      headerText: "Our Services",
+      bodyText: "Ek option chunein:",
+      buttonLabel: "Select Option",
+      options: ["Option 1", "Option 2", "Option 3", "Option 4"],
+    },
+  },
+  {
+    type: "DYNAMIC_LIST",
+    label: "DYANMIC LIST",
+    shortDesc: "API/variable se dynamic list options",
+    icon: "🔄",
+    badge: "Dynamic",
+    defaultConfig: {
+      bodyText: "Available options chunein:",
+      buttonLabel: "View List",
+      sourceVar: "{{dynamic_items}}",
+      saveSelectedAs: "selected_item",
+    },
+  },
+  {
+    type: "GOOGLE_SHEET",
+    label: "GOOGLE SHEET REPORT",
+    shortDesc: "Lead / response Google Sheet mein save karein",
+    icon: "📊",
+    badge: "Sheet",
+    defaultConfig: {
+      sheetName: "Chatbot Leads",
+      columnsMapping:
+        "Name: {{name}}, Phone: {{phone}}, Answer: {{customer_answer}}",
+    },
+  },
+  {
+    type: "AGENT_NOTIFICATION",
+    label: "AGENT NOTIFICATION",
+    shortDesc: "Live agent ko alert aur chat handoff karein",
+    icon: "🔔",
+    badge: "Handoff",
+    defaultConfig: {
+      assignTeam: "Sales Team",
+      noteText:
+        "Customer {{name}} ({{phone}}) ne agent se baat karne ko kaha hai.",
+    },
+  },
+  {
+    type: "SEND_FLOW",
+    label: "SEND FLOW MESSAGE",
+    shortDesc: "Native WhatsApp Flow form bhejein",
+    icon: "✈️",
+    badge: "WA Flow",
+    defaultConfig: {
+      flowId: "flow_lead_form_01",
+      ctaText: "Open Form",
+      saveAs: "flow_form_data",
+    },
+  },
+  {
+    type: "DELAY",
+    label: "DELAY",
+    shortDesc: "Agle step se pehle wait karein",
+    icon: "⏱️",
+    badge: "Wait",
+    defaultConfig: {
+      duration: 5,
+      unit: "seconds",
+    },
+  },
+  {
+    type: "CAROUSEL_MESSAGE",
+    label: "SEND CAROUSEL MESSAGE",
+    shortDesc: "Multiple cards (image + title + button) bhejein",
+    icon: "🖼️",
+    badge: "Cards",
+    defaultConfig: {
+      cards: [
+        {
+          title: "Plan Starter",
+          subtitle: "Best for small business",
+          button: "Select",
+        },
+        {
+          title: "Plan Pro",
+          subtitle: "Best for growing teams",
+          button: "Select",
+        },
       ],
     },
   },
   {
-    id: "n_pricing",
-    nodeKey: "pricing_node",
-    title: "Pricing Details",
-    messageType: "SEND_A_MESSAGE",
-    bodyText: "Our plans start with flexible business messaging & automation. Reply 'hi' to restart.",
-    posX: 650,
-    posY: 95,
-    parentKey: "welcome_msg",
-    config: {},
+    type: "CALENDAR_BOOKING",
+    label: "GOOGLE CALENDAR BOOKING",
+    shortDesc: "Appointment / demo slot book karein",
+    icon: "📅",
+    badge: "Booking",
+    defaultConfig: {
+      calendarId: "primary",
+      slotPrompt: "Apna pasandida slot chunein:",
+      saveBookingAs: "booked_slot",
+    },
   },
   {
-    id: "n_agent",
-    nodeKey: "agent_node",
-    title: "Agent Notification",
-    messageType: "AGENT_NOTIFICATION",
-    bodyText: "Customer requested live support.",
-    posX: 650,
-    posY: 245,
-    parentKey: "welcome_msg",
-    config: {
-      providerType: "SMTP",
-      toEmail: "",
-      subject: "New WhatsApp Lead / Support Request",
+    type: "CATALOG_MESSAGE",
+    label: "CATALOG MESSAGE",
+    shortDesc: "Product catalogue / items bhejein",
+    icon: "🏪",
+    badge: "Catalog",
+    defaultConfig: {
+      catalogId: "catalog_001",
+      bodyText: "Hamara product catalogue dekhein:",
+      productIds: "SKU_101, SKU_102",
     },
   },
 ];
 
-export default function AutomationPage() {
-  // 3 Primary Modules: Chatbot Builder, Whatsapp Flows, QR Codes (No WhatsApp Widget)
-  const [activeModule, setActiveModule] = useState<"builder" | "flows" | "qr">("builder");
-  // Inside Chatbot Builder: "list" (+ Add Chatbot Flow) or "canvas" (Flow Builder)
-  const [builderView, setBuilderView] = useState<"list" | "canvas">("list");
+function getOutputPortsForNode(node: FlowNodeItem): OutputPortDef[] {
+  if (node.type === "QUESTION_BUTTON") {
+    const btns: string[] = Array.isArray(node.config.buttons)
+      ? node.config.buttons.filter(Boolean)
+      : ["Option 1", "Option 2"];
+    return btns.slice(0, 3).map((b, idx) => ({
+      id: `btn_${idx}`,
+      label: `Btn: ${b || `Button ${idx + 1}`}`,
+    }));
+  }
+  if (node.type === "MULTI_LIST") {
+    const opts: string[] = Array.isArray(node.config.options)
+      ? node.config.options.filter(Boolean)
+      : ["Option 1", "Option 2"];
+    return opts.map((o, idx) => ({
+      id: `opt_${idx}`,
+      label: `Row: ${o || `Option ${idx + 1}`}`,
+    }));
+  }
+  if (node.type === "WEBHOOK_CONFIG") {
+    return [
+      { id: "success", label: "On Success (200)" },
+      { id: "error", label: "On Error / Fail" },
+    ];
+  }
+  return [{ id: "next", label: "Next Step" }];
+}
 
-  // Add Chatbot Flow Modal
-  const [addFlowModalOpen, setAddFlowModalOpen] = useState<boolean>(false);
-  const [newFlowName, setNewFlowName] = useState<string>("");
-  const [newFlowChannel, setNewFlowChannel] = useState<string>("110.225.103.5");
-  const [newFlowMode, setNewFlowMode] = useState<"CHAT_FLOW" | "AI_CHATBOT">("CHAT_FLOW");
-  const [newFlowKeywords, setNewFlowKeywords] = useState<string>("hi, hello");
+const INITIAL_NODES: FlowNodeItem[] = [
+  {
+    id: "node_start",
+    type: "SEND_MESSAGE",
+    title: "SEND A MESSAGE",
+    x: 60,
+    y: 90,
+    config: {
+      text: "Namaste {{name}}! Welcome to Fortius. Aap kya chahte hain?",
+      mediaUrl: "",
+    },
+  },
+  {
+    id: "node_btns",
+    type: "QUESTION_BUTTON",
+    title: "QUESTION BUTTON MESSAGE",
+    x: 380,
+    y: 90,
+    config: {
+      bodyText: "Kripya neeche se ek button chunein:",
+      buttons: ["Get Quote", "Catalog", "Talk to Agent"],
+    },
+  },
+  {
+    id: "node_ask_city",
+    type: "ASK_QUESTION",
+    title: "Ask A QUESTION MESSAGE",
+    x: 720,
+    y: 30,
+    config: {
+      question: "Aapki city aur requirement kya hai?",
+      saveAs: "city_requirement",
+    },
+  },
+  {
+    id: "node_catalog",
+    type: "CATALOG_MESSAGE",
+    title: "CATALOG MESSAGE",
+    x: 720,
+    y: 220,
+    config: {
+      catalogId: "main_catalog",
+      bodyText: "Ye rahe hamare products:",
+      productIds: "PROD_1, PROD_2",
+    },
+  },
+  {
+    id: "node_agent",
+    type: "AGENT_NOTIFICATION",
+    title: "AGENT NOTIFICATION",
+    x: 720,
+    y: 410,
+    config: {
+      assignTeam: "Support Desk",
+      noteText: "Customer {{phone}} wants live agent.",
+    },
+  },
+];
 
-  // Active Chatbot State
-  const [chatbots, setChatbots] = useState<any[]>([]);
-  const [botId, setBotId] = useState<string>("");
-  const [botName, setBotName] = useState<string>("New Chatbot Flow");
-  const [channelNumber, setChannelNumber] = useState<string>("110.225.103.5");
-  const [botMode, setBotMode] = useState<"CHAT_FLOW" | "AI_CHATBOT">("CHAT_FLOW");
-  const [triggerType, setTriggerType] = useState<string>("KEYWORD");
-  const [keywords, setKeywords] = useState<string>("hi, hello");
-  const [newKeyword, setNewKeyword] = useState<string>("");
-  const [isActive, setIsActive] = useState<boolean>(true);
-  const [isPublished, setIsPublished] = useState<boolean>(false);
+const INITIAL_EDGES: FlowEdgeItem[] = [
+  {
+    id: "edge_1",
+    fromNodeId: "node_start",
+    fromPortId: "next",
+    toNodeId: "node_btns",
+  },
+  {
+    id: "edge_2",
+    fromNodeId: "node_btns",
+    fromPortId: "btn_0",
+    toNodeId: "node_ask_city",
+  },
+  {
+    id: "edge_3",
+    fromNodeId: "node_btns",
+    fromPortId: "btn_1",
+    toNodeId: "node_catalog",
+  },
+  {
+    id: "edge_4",
+    fromNodeId: "node_btns",
+    fromPortId: "btn_2",
+    toNodeId: "node_agent",
+  },
+];
 
-  // AI Chatbot Config
-  const [aiProvider, setAiProvider] = useState<string>("OPENAI");
-  const [aiModel, setAiModel] = useState<string>("gpt-4o-mini");
-  const [aiApiKey, setAiApiKey] = useState<string>("");
-  const [aiSystemPrompt, setAiSystemPrompt] = useState<string>(
-    "You are a helpful WhatsApp business assistant. Keep answers clear, polite, and concise."
-  );
+const STORAGE_KEY = "fortius_waba_visual_flow_v1";
 
-  // Visual Canvas State
-  const [nodes, setNodes] = useState<VisualNodeItem[]>(STARTER_NODES);
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [paletteOpenForParent, setPaletteOpenForParent] = useState<string | null>(null);
-  const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null);
-  const [zoom, setZoom] = useState<number>(1);
-  const [showMinimap, setShowMinimap] = useState<boolean>(false);
-  const [validationPopup, setValidationPopup] = useState<string>("");
-  const [carouselCardIdx, setCarouselCardIdx] = useState<number>(0);
+export default function ChatbotFlowBuilderPage() {
+  const canvasRef = useRef<HTMLDivElement | null>(null);
 
-  // Test Preview State (with real branching simulation)
-  const [previewOpen, setPreviewOpen] = useState<boolean>(false);
-  const [previewInput, setPreviewInput] = useState<string>("");
-  const [previewCurrentNodeKey, setPreviewCurrentNodeKey] = useState<string | null>(null);
-  const [previewChat, setPreviewChat] = useState<
-    { from: "user" | "bot"; text: string; options?: BranchOption[] }[]
-  >([]);
+  const [activeTopTab, setActiveTopTab] = useState<TopMenuTab>("BUILDER");
+  const [flowName, setFlowName] = useState("Main Customer Welcome Flow");
+  const [triggerKeyword, setTriggerKeyword] = useState("hi, hello, menu");
+  const [nodes, setNodes] = useState<FlowNodeItem[]>(INITIAL_NODES);
+  const [edges, setEdges] = useState<FlowEdgeItem[]>(INITIAL_EDGES);
+  const [selectedNodeId, setSelectedNodeId] = useState<string>("node_btns");
+  const [statusBanner, setStatusBanner] = useState<string>("");
 
-  // WhatsApp Flows & QR Codes
-  const [flows, setFlows] = useState<any[]>([]);
-  const [flowName, setFlowName] = useState<string>("");
-  const [flowCategory, setFlowCategory] = useState<string>("LEAD_GENERATION");
-  const [qrCodes, setQrCodes] = useState<any[]>([]);
-  const [qrMessage, setQrMessage] = useState<string>("Hi! Thanks for showing interest with us.");
+  const [draggingNode, setDraggingNode] = useState<{
+    nodeId: string;
+    offsetX: number;
+    offsetY: number;
+  } | null>(null);
 
-  const [statusMsg, setStatusMsg] = useState<string>("");
-  const [loading, setLoading] = useState<boolean>(false);
+  const [connectingFrom, setConnectingFrom] = useState<{
+    fromNodeId: string;
+    fromPortId: string;
+    startX: number;
+    startY: number;
+    currentX: number;
+    currentY: number;
+  } | null>(null);
 
-  const selectedNode = nodes.find((n) => n.id === selectedNodeId) || null;
-
-  const loadData = useCallback(async (syncMeta = false) => {
-    setLoading(true);
+  useEffect(() => {
     try {
-      const [botRes, flowRes, qrRes] = await Promise.all([
-        fetch("/api/automation/chatbots", { cache: "no-store" }),
-        fetch(`/api/automation/flows?sync=${syncMeta ? "true" : "false"}`, { cache: "no-store" }),
-        fetch(`/api/automation/qr-codes?sync=${syncMeta ? "true" : "false"}`, { cache: "no-store" }),
-      ]);
-      const [botJson, flowJson, qrJson] = await Promise.all([
-        botRes.json(),
-        flowRes.json(),
-        qrRes.json(),
-      ]);
-      if (botJson.success) setChatbots(botJson.chatbots || []);
-      if (flowJson.success) setFlows(flowJson.flows || []);
-      if (qrJson.success) setQrCodes(qrJson.qrCodes || []);
-    } catch (e: any) {
-      setStatusMsg(e.message || "Failed to load automation data");
-    } finally {
-      setLoading(false);
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.flowName) setFlowName(parsed.flowName);
+      if (parsed?.triggerKeyword) setTriggerKeyword(parsed.triggerKeyword);
+      if (Array.isArray(parsed?.nodes) && parsed.nodes.length > 0) {
+        setNodes(parsed.nodes);
+        setSelectedNodeId(parsed.nodes[0].id);
+      }
+      if (Array.isArray(parsed?.edges)) {
+        setEdges(parsed.edges);
+      }
+    } catch {
+      // Ignore storage parse error
     }
   }, []);
 
-  useEffect(() => {
-    loadData(false);
-  }, [loadData]);
+  const selectedNode = useMemo(
+    () => nodes.find((n) => n.id === selectedNodeId) || null,
+    [nodes, selectedNodeId]
+  );
 
-  const hydrateBotIntoState = (bot: any) => {
-    setBotId(bot.id || "");
-    setBotName(bot.name || "Chatbot Flow");
-    setChannelNumber(bot.channelNumber || "110.225.103.5");
-    setBotMode(bot.mode === "AI_CHATBOT" ? "AI_CHATBOT" : "CHAT_FLOW");
-    setTriggerType(bot.triggerType || "KEYWORD");
-    setKeywords(bot.keywords || "hi, hello");
-    setIsActive(Boolean(bot.isActive ?? true));
-    setIsPublished(Boolean(bot.isPublished ?? false));
-    setAiProvider(bot.aiProvider || "OPENAI");
-    setAiModel(bot.aiModel || "gpt-4o-mini");
-    setAiApiKey(bot.aiApiKey || "");
-    setAiSystemPrompt(
-      bot.aiSystemPrompt ||
-        "You are a helpful WhatsApp business assistant. Keep answers clear, polite, and concise."
-    );
-
-    if (Array.isArray(bot.nodes) && bot.nodes.length > 0) {
-      setNodes(
-        bot.nodes.map((n: any, idx: number) => {
-          let cfg: any = {};
-          try {
-            cfg = JSON.parse(n.optionsJson || "{}");
-          } catch {
-            cfg = {};
-          }
-          return {
-            id: n.id || `loaded_${idx}`,
-            nodeKey: n.nodeKey || `node_${idx + 1}`,
-            title: n.title || `Node ${idx + 1}`,
-            messageType: n.messageType || "SEND_A_MESSAGE",
-            bodyText: n.bodyText || "",
-            headerText: n.headerText || "",
-            footerText: n.footerText || "",
-            flowId: n.flowId || "",
-            posX: typeof n.posX === "number" ? n.posX : 350 + (idx % 3) * 260,
-            posY: typeof n.posY === "number" ? n.posY : 100 + Math.floor(idx / 3) * 155,
-            parentKey: n.parentKey || "start_trigger",
-            config: cfg && typeof cfg === "object" ? cfg : {},
-          };
-        })
-      );
-    } else {
-      setNodes(STARTER_NODES);
+  const availableVariables = useMemo(() => {
+    const vars = new Set<string>([
+      "name",
+      "phone",
+      "last_message",
+      "city_requirement",
+      "api_result",
+    ]);
+    for (const n of nodes) {
+      if (n.config?.saveAs) vars.add(String(n.config.saveAs).trim());
+      if (n.config?.saveResponseAs)
+        vars.add(String(n.config.saveResponseAs).trim());
+      if (n.config?.saveSelectedAs)
+        vars.add(String(n.config.saveSelectedAs).trim());
+      if (n.config?.saveBookingAs)
+        vars.add(String(n.config.saveBookingAs).trim());
     }
-    setSelectedNodeId(null);
-    setPaletteOpenForParent(null);
-  };
+    return Array.from(vars).filter(Boolean);
+  }, [nodes]);
 
-  const handleCreateNewChatbotFlow = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newFlowName.trim()) return;
-
-    const payloadNodes = STARTER_NODES.map((n, idx) => ({
-      nodeKey: n.nodeKey,
-      title: n.title,
-      messageType: n.messageType,
-      bodyText: n.bodyText,
-      posX: n.posX,
-      posY: n.posY,
-      parentKey: n.parentKey || "start_trigger",
-      config: n.config,
-      sortOrder: idx,
-    }));
-
-    const res = await fetch("/api/automation/chatbots", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: newFlowName.trim(),
-        channelNumber: newFlowChannel.trim() || "110.225.103.5",
-        mode: newFlowMode,
-        triggerType: "KEYWORD",
-        keywords: newFlowKeywords.trim() || "hi, hello",
-        isActive: true,
-        isPublished: false,
-        nodes: payloadNodes,
-      }),
-    });
-    const data = await res.json();
-    if (data.success && data.chatbot) {
-      setAddFlowModalOpen(false);
-      setNewFlowName("");
-      hydrateBotIntoState(data.chatbot);
-      setBuilderView("canvas");
-      setStatusMsg(`Created "${data.chatbot.name}" — configure your nodes & branches!`);
-      loadData(false);
-    } else {
-      setStatusMsg(data.error || "Could not create chatbot flow");
-    }
-  };
-
-  const addNodeFromPalette = (type: NodeKind) => {
-    const label = NODE_PALETTE.find((p) => p.type === type)?.label || type;
-    const idx = nodes.length;
-    const parentNode =
-      paletteOpenForParent && paletteOpenForParent !== "start_trigger"
-        ? nodes.find((n) => n.nodeKey === paletteOpenForParent || n.id === paletteOpenForParent)
-        : null;
-
-    const newNode: VisualNodeItem = {
-      id: `n_${Date.now()}_${idx}`,
-      nodeKey: `${type.toLowerCase()}_${idx + 1}`,
-      title: label
-        .split(" ")
-        .map((w) => w[0] + w.slice(1).toLowerCase())
-        .join(" "),
-      messageType: type,
-      bodyText: "",
-      posX: parentNode ? parentNode.posX + 270 : 350 + (idx % 3) * 260,
-      posY: parentNode ? parentNode.posY + (idx % 2 === 0 ? -40 : 120) : 120 + (idx % 4) * 145,
-      parentKey: paletteOpenForParent || "start_trigger",
-      config:
-        type === "QUESTION_BUTTON_MESSAGE" || type === "ACTION_BUTTON"
-          ? {
-              options: [
-                { id: `btn_${idx}_1`, label: "Option 1", nextNodeKey: "" },
-                { id: `btn_${idx}_2`, label: "Option 2", nextNodeKey: "" },
-              ],
-            }
-          : type === "MULTI_LIST" || type === "DYNAMIC_LIST"
-          ? {
-              menuLabel: "Select Option",
-              sectionTitle: "Choices",
-              options: [
-                { id: `list_${idx}_1`, label: "Choice 1", description: "", nextNodeKey: "" },
-                { id: `list_${idx}_2`, label: "Choice 2", description: "", nextNodeKey: "" },
-              ],
-            }
-          : type === "WEBHOOK_CONFIG"
-          ? {
-              webhookUrl: "",
-              method: "POST",
-              apiHeaderName: "Authorization",
-              apiKey: "",
-              bodyTemplate: '{"phone":"{{customerPhone}}","message":"{{lastInput}}"}',
-              responseVar: "api_reply",
-              responsePath: "",
-              nextNodeKey: "",
-              errorNextNodeKey: "",
-            }
-          : type === "SEND_CAROUSEL_MESSAGE"
-          ? {
-              headerMediaType: "IMAGE",
-              buttonType: "QUICK_REPLIES",
-              cards: [...DEFAULT_CAROUSEL_CARDS],
-            }
-          : type === "DELAY"
-          ? { delaySeconds: 3, nextNodeKey: "" }
-          : type === "CATALOG_MESSAGE"
-          ? { catalogType: "FULL_CATALOG" }
-          : { nextNodeKey: "" },
+  const addNodeFromCatalog = (item: NodeCatalogItem) => {
+    const newId = `node_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const offset = (nodes.length % 5) * 35;
+    const created: FlowNodeItem = {
+      id: newId,
+      type: item.type,
+      title: item.label,
+      x: 180 + offset,
+      y: 120 + offset,
+      config: JSON.parse(JSON.stringify(item.defaultConfig)),
     };
-
-    setNodes((prev) => [...prev, newNode]);
-    setSelectedNodeId(newNode.id);
-    setPaletteOpenForParent(null);
-    setCarouselCardIdx(0);
-  };
-
-  const updateSelectedNode = (patch: Partial<VisualNodeItem>) => {
-    if (!selectedNodeId) return;
-    setNodes((prev) =>
-      prev.map((n) => (n.id === selectedNodeId ? { ...n, ...patch } : n))
+    setNodes((prev) => [...prev, created]);
+    setSelectedNodeId(newId);
+    setStatusBanner(
+      `Added "${item.label}" — output port se line khinch kar connect karein.`
     );
   };
 
-  const updateSelectedConfig = (patch: Record<string, any>) => {
+  const updateSelectedConfig = (key: string, value: any) => {
     if (!selectedNode) return;
-    updateSelectedNode({ config: { ...selectedNode.config, ...patch } });
-  };
-
-  const handleSaveFlow = async (publishNow = false) => {
-    setStatusMsg("");
-    const payloadNodes = nodes.map((n, idx) => ({
-      nodeKey: n.nodeKey,
-      title: n.title,
-      messageType: n.messageType,
-      bodyText: n.bodyText,
-      headerText: n.headerText || null,
-      footerText: n.footerText || null,
-      flowId: n.flowId || null,
-      posX: n.posX,
-      posY: n.posY,
-      parentKey: n.parentKey || "start_trigger",
-      config: n.config,
-      sortOrder: idx,
-    }));
-
-    const res = await fetch("/api/automation/chatbots", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: botId || undefined,
-        name: botName,
-        channelNumber,
-        mode: botMode,
-        triggerType,
-        keywords,
-        isActive,
-        isPublished: publishNow ? true : isPublished,
-        aiProvider,
-        aiModel,
-        aiApiKey,
-        aiSystemPrompt,
-        nodes: payloadNodes,
-      }),
-    });
-    const data = await res.json();
-    if (data.success) {
-      setBotId(data.chatbot.id);
-      if (publishNow) setIsPublished(true);
-      setStatusMsg(publishNow ? "Flow published & saved!" : "Flow saved to database!");
-      loadData(false);
-    } else {
-      setStatusMsg(data.error || "Error saving flow");
-    }
-  };
-
-  const handleDeleteBot = async (id: string) => {
-    await fetch(`/api/automation/chatbots?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    if (botId === id) {
-      setBotId("");
-      setNodes(STARTER_NODES);
-    }
-    loadData(false);
-  };
-
-  const handleAutoLayout = () => {
     setNodes((prev) =>
-      prev.map((n, i) => ({
-        ...n,
-        posX: 350 + Math.floor(i / 4) * 270,
-        posY: 95 + (i % 4) * 150,
-      }))
+      prev.map((n) =>
+        n.id === selectedNode.id
+          ? { ...n, config: { ...n.config, [key]: value } }
+          : n
+      )
     );
   };
 
-  const getNodeOptions = (node: VisualNodeItem): BranchOption[] => {
-    if (Array.isArray(node.config?.options)) return node.config.options;
-    if (Array.isArray(node.config?.buttons)) return node.config.buttons;
-    if (Array.isArray(node.config?.rows)) return node.config.rows;
-    return [];
+  const insertVariableIntoText = (currentText: string, varName: string) => {
+    const token = `{{${varName}}}`;
+    if (!currentText) return token;
+    return `${currentText} ${token}`.trim();
   };
 
-  const handlePreviewSend = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!previewInput.trim()) return;
-    const raw = previewInput.trim();
-    const clean = raw.toLowerCase();
-    setPreviewInput("");
+  const deleteNode = (nodeId: string) => {
+    setNodes((prev) => prev.filter((n) => n.id !== nodeId));
+    setEdges((prev) =>
+      prev.filter((e) => e.fromNodeId !== nodeId && e.toNodeId !== nodeId)
+    );
+    if (selectedNodeId === nodeId) {
+      setSelectedNodeId("");
+    }
+  };
 
-    if (botMode === "AI_CHATBOT") {
-      setPreviewChat((prev) => [
-        ...prev,
-        { from: "user", text: raw },
-        {
-          from: "bot",
-          text: `[AI ${aiProvider} • ${aiModel}] Processing "${raw}" with configured prompt.`,
-        },
-      ]);
+  const removeEdge = (edgeId: string) => {
+    setEdges((prev) => prev.filter((e) => e.id !== edgeId));
+  };
+
+  const getPortPosition = useCallback(
+    (nodeId: string, portId: string, kind: "in" | "out", nodeList = nodes) => {
+      const node = nodeList.find((n) => n.id === nodeId);
+      if (!node) return { x: 0, y: 0 };
+      const nodeWidth = 240;
+      if (kind === "in") {
+        return { x: node.x, y: node.y + 42 };
+      }
+      const ports = getOutputPortsForNode(node);
+      const idx = Math.max(
+        0,
+        ports.findIndex((p) => p.id === portId)
+      );
+      const baseTop = 76;
+      const stepHeight = 28;
+      return {
+        x: node.x + nodeWidth,
+        y: node.y + baseTop + idx * stepHeight,
+      };
+    },
+    [nodes]
+  );
+
+  const handleCanvasMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const pointerX =
+      e.clientX - rect.left + (canvasRef.current?.scrollLeft || 0);
+    const pointerY =
+      e.clientY - rect.top + (canvasRef.current?.scrollTop || 0);
+
+    if (draggingNode) {
+      setNodes((prev) =>
+        prev.map((n) =>
+          n.id === draggingNode.nodeId
+            ? {
+                ...n,
+                x: Math.max(12, Math.round(pointerX - draggingNode.offsetX)),
+                y: Math.max(12, Math.round(pointerY - draggingNode.offsetY)),
+              }
+            : n
+        )
+      );
+    }
+
+    if (connectingFrom) {
+      setConnectingFrom((prev) =>
+        prev ? { ...prev, currentX: pointerX, currentY: pointerY } : null
+      );
+    }
+  };
+
+  const handleCanvasMouseUp = () => {
+    setDraggingNode(null);
+    setConnectingFrom(null);
+  };
+
+  const startConnecting = (
+    e: React.MouseEvent,
+    fromNodeId: string,
+    fromPortId: string
+  ) => {
+    e.stopPropagation();
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const pos = getPortPosition(fromNodeId, fromPortId, "out");
+    setConnectingFrom({
+      fromNodeId,
+      fromPortId,
+      startX: pos.x,
+      startY: pos.y,
+      currentX: pos.x + 40,
+      currentY: pos.y,
+    });
+  };
+
+  const completeConnection = (e: React.MouseEvent, toNodeId: string) => {
+    e.stopPropagation();
+    if (!connectingFrom) return;
+    if (connectingFrom.fromNodeId === toNodeId) {
+      setConnectingFrom(null);
       return;
     }
 
-    const kws = keywords
-      .split(",")
-      .map((k) => k.trim().toLowerCase())
-      .filter(Boolean);
-    const isTrigger = kws.some((k) => clean === k || clean.includes(k));
+    const exists = edges.some(
+      (ed) =>
+        ed.fromNodeId === connectingFrom.fromNodeId &&
+        ed.fromPortId === connectingFrom.fromPortId &&
+        ed.toNodeId === toNodeId
+    );
 
-    let nextNode: VisualNodeItem | undefined;
-    if (isTrigger || !previewCurrentNodeKey) {
-      nextNode = nodes[0];
-    } else {
-      const curNode = nodes.find((n) => n.nodeKey === previewCurrentNodeKey);
-      if (curNode) {
-        const opts = getNodeOptions(curNode);
-        const matchedOpt = opts.find(
-          (o) =>
-            String(o.id || "").toLowerCase() === clean ||
-            String(o.label || "").toLowerCase() === clean
-        );
-        if (matchedOpt?.nextNodeKey) {
-          nextNode = nodes.find((n) => n.nodeKey === matchedOpt.nextNodeKey);
-        } else if (curNode.config?.nextNodeKey) {
-          nextNode = nodes.find((n) => n.nodeKey === curNode.config.nextNodeKey);
-        } else {
-          nextNode = nodes.find((n) => n.parentKey === curNode.nodeKey) || curNode;
-        }
-      }
+    if (!exists) {
+      setEdges((prev) => [
+        ...prev,
+        {
+          id: `edge_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+          fromNodeId: connectingFrom.fromNodeId,
+          fromPortId: connectingFrom.fromPortId,
+          toNodeId,
+        },
+      ]);
+      setStatusBanner(
+        "Line connected! Ek hi source se aap multiple nodes bhi jod sakte hain."
+      );
     }
-
-    const target = nextNode || nodes[0];
-    if (!target) return;
-
-    const targetOpts = getNodeOptions(target);
-    setPreviewCurrentNodeKey(target.nodeKey);
-    setPreviewChat((prev) => [
-      ...prev,
-      { from: "user", text: raw },
-      {
-        from: "bot",
-        text: `[${target.title}] ${target.bodyText || target.messageType}`,
-        options: targetOpts,
-      },
-    ]);
+    setConnectingFrom(null);
   };
 
-  const handleCreateFlow = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = await fetch("/api/automation/flows", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: flowName, categories: [flowCategory] }),
+  const handleSaveFlow = () => {
+    const payload = {
+      flowName,
+      triggerKeyword,
+      nodes,
+      edges,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      setStatusBanner(
+        `Flow "${flowName}" saved successfully (${nodes.length} steps, ${edges.length} lines).`
+      );
+    } catch {
+      setStatusBanner("Unable to save flow in browser storage.");
+    }
+  };
+
+  const handleExportJson = () => {
+    const payload = { flowName, triggerKeyword, nodes, edges };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json",
     });
-    const d = await res.json();
-    if (d.success) {
-      setFlowName("");
-      setStatusMsg("WhatsApp Flow created & saved!");
-      loadData(false);
-    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${
+      flowName.toLowerCase().replace(/[^a-z0-9]+/g, "_") || "chatbot_flow"
+    }.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
-  const handleCreateQr = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = await fetch("/api/automation/qr-codes", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prefilledText: qrMessage, generateQrImg: "PNG" }),
-    });
-    const d = await res.json();
-    if (d.success) {
-      setStatusMsg("WhatsApp QR Code created & saved!");
-      loadData(false);
-    }
+  const renderBezierPath = (x1: number, y1: number, x2: number, y2: number) => {
+    const dx = Math.max(60, Math.abs(x2 - x1) * 0.45);
+    return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
   };
-
-  const triggerPos = { x: 75, y: 145 };
 
   return (
-    <div
-      className="min-h-screen bg-[#f4f7f9] text-slate-800 flex flex-col select-none"
-      onMouseMove={(e) => {
-        if (!draggingNodeId) return;
-        setNodes((prev) =>
-          prev.map((n) =>
-            n.id === draggingNodeId
-              ? {
-                  ...n,
-                  posX: Math.max(40, n.posX + e.movementX),
-                  posY: Math.max(40, n.posY + e.movementY),
-                }
-              : n
-          )
-        );
-      }}
-      onMouseUp={() => setDraggingNodeId(null)}
-    >
-      {/* Top Module Bar: ONLY 3 Modules (Chatbot Builder, Whatsapp Flows, QR Codes) */}
-      <div className="bg-white border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveModule("builder");
-              setBuilderView("list");
-            }}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-              activeModule === "builder"
-                ? "bg-emerald-600 text-white"
-                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-            }`}
-          >
-            Chatbot Builder
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveModule("flows")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-              activeModule === "flows"
-                ? "bg-blue-600 text-white"
-                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-            }`}
-          >
-            Whatsapp Flows
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveModule("qr")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-              activeModule === "qr"
-                ? "bg-purple-600 text-white"
-                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-            }`}
-          >
-            QR Codes
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {activeModule === "builder" && builderView === "canvas" && (
-            <>
-              <button
-                type="button"
-                onClick={() => setBuilderView("list")}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
-              >
-                ← All Flows
-              </button>
-              <select
-                value={botMode}
-                onChange={(e) => setBotMode(e.target.value as "CHAT_FLOW" | "AI_CHATBOT")}
-                className="border border-indigo-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-indigo-700 bg-indigo-50"
-              >
-                <option value="CHAT_FLOW">Chat Flow</option>
-                <option value="AI_CHATBOT">AI Chatbot</option>
-              </select>
-              <button
-                type="button"
-                onClick={() => handleSaveFlow(true)}
-                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
-              >
-                Publish
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPreviewCurrentNodeKey(null);
-                  setPreviewChat([]);
-                  setPreviewOpen(true);
-                }}
-                className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold cursor-pointer"
-              >
-                Test Preview
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSaveFlow(false)}
-                className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
-              >
-                Save
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => loadData(true)}
-            className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
-          >
-            {loading ? "Syncing..." : "Sync Meta"}
-          </button>
-        </div>
+    <div className="space-y-4 max-w-[1600px] mx-auto text-xs font-sans">
+      {/* Top 4-Menu Bar */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-2.5 flex flex-wrap items-center gap-2">
+        {TOP_MENU_TABS.map((tab) => {
+          const active = activeTopTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTopTab(tab.id)}
+              className={`px-4 py-2 rounded-xl font-bold text-xs transition flex items-center gap-2 cursor-pointer ${
+                active
+                  ? "bg-emerald-600 text-white shadow-2xs"
+                  : "bg-slate-50 text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              <span>{tab.label}</span>
+              {tab.tag && (
+                <span
+                  className={`text-[10px] px-1.5 py-0.5 rounded-md font-semibold ${
+                    active
+                      ? "bg-white/20 text-white"
+                      : "bg-slate-200/80 text-slate-600"
+                  }`}
+                >
+                  {tab.tag}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {statusMsg && (
-        <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-1.5 text-xs font-semibold text-emerald-800 flex items-center justify-between">
-          <span>{statusMsg}</span>
-          <button onClick={() => setStatusMsg("")} className="cursor-pointer">
-            ✕
-          </button>
-        </div>
-      )}
+      {/* TAB 1: CHATBOT BUILDER */}
+      {activeTopTab === "BUILDER" && (
+        <>
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">
+                  Visual Chatbot Flow Builder
+                </div>
+                <input
+                  type="text"
+                  value={flowName}
+                  onChange={(e) => setFlowName(e.target.value)}
+                  className="text-base font-bold text-slate-900 border-b border-dashed border-slate-300 focus:border-emerald-600 focus:outline-none py-0.5 bg-transparent"
+                  placeholder="Flow Name"
+                />
+              </div>
 
-      {/* MODULE 1: CHATBOT BUILDER */}
-      {activeModule === "builder" && builderView === "list" && (
-        <div className="p-6 max-w-6xl mx-auto w-full space-y-6">
-          {/* 3 Feature Summary Cards (No WhatsApp Widget) */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-sm">
-              <div className="font-bold text-sm text-slate-900">Chatbot Builder</div>
-              <p className="text-xs text-slate-500 mt-1">
-                Create multi-branch chat flows, buttons, lists, external APIs, and AI chatbots.
-              </p>
+              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                <span className="text-[11px] font-semibold text-slate-500">
+                  Trigger Keywords:
+                </span>
+                <input
+                  type="text"
+                  value={triggerKeyword}
+                  onChange={(e) => setTriggerKeyword(e.target.value)}
+                  className="text-xs font-mono text-slate-800 bg-transparent focus:outline-none w-40"
+                  placeholder="hi, menu"
+                />
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setActiveModule("flows")}
-              className="text-left bg-white rounded-2xl border border-slate-200 hover:border-blue-400 p-4 shadow-sm cursor-pointer"
-            >
-              <div className="font-bold text-sm text-slate-900">Whatsapp Flows</div>
-              <p className="text-xs text-slate-500 mt-1">
-                Design and control WhatsApp Flows ({flows.length} synced).
-              </p>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveModule("qr")}
-              className="text-left bg-white rounded-2xl border border-slate-200 hover:border-purple-400 p-4 shadow-sm cursor-pointer"
-            >
-              <div className="font-bold text-sm text-slate-900">QR Codes</div>
-              <p className="text-xs text-slate-500 mt-1">
-                Design and control WhatsApp QR codes ({qrCodes.length} active).
-              </p>
-            </button>
-          </div>
 
-          {/* Chatbot Flows Header + "+ Add Chatbot Flow" */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-lg font-bold text-slate-900">WhatsApp Chatbot Flows</h1>
-              <p className="text-xs text-slate-500">
-                Create a chatbot flow and open its visual builder to configure triggers, options, APIs, and branches.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setAddFlowModalOpen(true)}
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm cursor-pointer"
-            >
-              + Add Chatbot Flow
-            </button>
-          </div>
-
-          {/* Saved Chatbot Flow Cards */}
-          {chatbots.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-3">
-              <div className="text-sm font-bold text-slate-800">No Chatbot Flow Created Yet</div>
-              <p className="text-xs text-slate-500">
-                Click &ldquo;+ Add Chatbot Flow&rdquo; to create your first bot flow.
-              </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-mono text-slate-500 bg-slate-100 px-2.5 py-1.5 rounded-xl">
+                {nodes.length} Nodes · {edges.length} Lines
+              </span>
               <button
                 type="button"
-                onClick={() => setAddFlowModalOpen(true)}
-                className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                onClick={handleExportJson}
+                className="border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold px-3.5 py-2 rounded-xl cursor-pointer"
               >
-                + Add Chatbot Flow
+                Export JSON
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveFlow}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer shadow-2xs"
+              >
+                Save Flow
               </button>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {chatbots.map((bot) => (
-                <div
-                  key={bot.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-4"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-bold text-sm text-slate-900 truncate">{bot.name}</h3>
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                          bot.isPublished
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-amber-100 text-amber-800"
-                        }`}
-                      >
-                        {bot.isPublished ? "Published" : "Draft"}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      Channel: <span className="font-semibold text-slate-700">{bot.channelNumber || "Default"}</span>
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      Mode: <span className="font-semibold text-indigo-700">{bot.mode || "CHAT_FLOW"}</span> • Nodes:{" "}
-                      <span className="font-semibold text-slate-700">{bot.nodes?.length || 0}</span>
-                    </div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      Keywords: <span className="font-mono text-slate-700">{bot.keywords || "—"}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-2 border-t">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        hydrateBotIntoState(bot);
-                        setBuilderView("canvas");
-                      }}
-                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-                    >
-                      Open Flow Builder
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteBot(bot.id)}
-                      className="px-2.5 py-1.5 rounded-lg text-red-600 hover:bg-red-50 text-xs font-bold cursor-pointer"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* MODULE 1B: VISUAL FLOW BUILDER / AI CHATBOT CANVAS */}
-      {activeModule === "builder" && builderView === "canvas" && (
-        <div className="relative flex-1 flex overflow-hidden">
-          {/* Flow Name & Channel Strip */}
-          <div className="absolute top-3 left-3 z-20 flex items-center gap-2 bg-white/95 border border-slate-200 rounded-xl px-3 py-1.5 shadow-sm">
-            <input
-              value={botName}
-              onChange={(e) => setBotName(e.target.value)}
-              className="text-xs font-bold text-slate-800 bg-transparent outline-none w-36"
-            />
-            <span className="text-[11px] text-slate-400">|</span>
-            <input
-              value={channelNumber}
-              onChange={(e) => setChannelNumber(e.target.value)}
-              className="text-[11px] text-slate-600 bg-transparent outline-none w-28"
-            />
           </div>
 
-          {botMode === "AI_CHATBOT" ? (
-            <div className="flex-1 p-6 overflow-y-auto">
-              <div className="max-w-2xl mx-auto bg-white rounded-2xl border border-indigo-200 p-6 space-y-4 shadow-sm">
-                <div className="flex items-center justify-between border-b pb-3">
-                  <div>
-                    <h2 className="text-lg font-bold text-indigo-950">AI Chatbot Configuration</h2>
-                    <p className="text-xs text-slate-500">
-                      Configure provider, model, API key, trigger keywords, and system instructions.
-                    </p>
-                  </div>
-                  <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={isActive}
-                      onChange={(e) => setIsActive(e.target.checked)}
-                    />
-                    <span>Active</span>
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Provider</label>
-                    <select
-                      value={aiProvider}
-                      onChange={(e) => setAiProvider(e.target.value)}
-                      className="w-full border rounded-lg px-3 py-2 bg-white"
-                    >
-                      <option value="OPENAI">OpenAI</option>
-                      <option value="GEMINI">Google Gemini</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Model</label>
-                    <input
-                      value={aiModel}
-                      onChange={(e) => setAiModel(e.target.value)}
-                      className="w-full border rounded-lg px-3 py-2"
-                    />
-                  </div>
-                </div>
-
-                <div className="text-xs">
-                  <label className="block font-semibold text-slate-600 mb-1">Customer AI API Key</label>
-                  <input
-                    type="password"
-                    value={aiApiKey}
-                    onChange={(e) => setAiApiKey(e.target.value)}
-                    placeholder="sk-... or AIza..."
-                    className="w-full border rounded-lg px-3 py-2"
-                  />
-                </div>
-
-                <div className="text-xs">
-                  <label className="block font-semibold text-slate-600 mb-1">Trigger Keywords</label>
-                  <input
-                    value={keywords}
-                    onChange={(e) => setKeywords(e.target.value)}
-                    className="w-full border rounded-lg px-3 py-2"
-                  />
-                </div>
-
-                <div className="text-xs">
-                  <label className="block font-semibold text-slate-600 mb-1">System Prompt</label>
-                  <textarea
-                    rows={5}
-                    value={aiSystemPrompt}
-                    onChange={(e) => setAiSystemPrompt(e.target.value)}
-                    className="w-full border rounded-lg px-3 py-2"
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleSaveFlow(true)}
-                  className="px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
-                >
-                  Save & Publish AI Chatbot
-                </button>
-              </div>
-            </div>
-          ) : (
-            /* VISUAL FLOW CANVAS */
-            <div className="relative flex-1 overflow-auto bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:18px_18px] min-h-[640px]">
-              <div
-                style={{ transform: `scale(${zoom})`, transformOrigin: "top left" }}
-                className="relative w-[1700px] h-[950px]"
-              >
-                {/* SVG Connection Lines (Parent + Option Branches) */}
-                <svg className="absolute inset-0 w-full h-full pointer-events-none">
-                  {nodes.map((n) => {
-                    const from =
-                      n.parentKey && n.parentKey !== "start_trigger"
-                        ? (() => {
-                            const p = nodes.find(
-                              (x) => x.nodeKey === n.parentKey || x.id === n.parentKey
-                            );
-                            return p
-                              ? { x: p.posX + 200, y: p.posY + 32 }
-                              : { x: triggerPos.x + 210, y: triggerPos.y + 45 };
-                          })()
-                        : { x: triggerPos.x + 210, y: triggerPos.y + 45 };
-                    const to = { x: n.posX, y: n.posY + 32 };
-                    const midX = (from.x + to.x) / 2;
-                    return (
-                      <path
-                        key={`edge_${n.id}`}
-                        d={`M ${from.x} ${from.y} C ${midX} ${from.y}, ${midX} ${to.y}, ${to.x} ${to.y}`}
-                        fill="none"
-                        stroke="#94a3b8"
-                        strokeWidth="1.6"
-                        strokeDasharray={n.parentKey === "start_trigger" ? "4 4" : undefined}
-                      />
-                    );
-                  })}
-
-                  {/* Option-level Branch Lines */}
-                  {nodes.map((sourceNode) => {
-                    const opts = getNodeOptions(sourceNode);
-                    return opts.map((opt, idx) => {
-                      if (!opt.nextNodeKey) return null;
-                      const target = nodes.find((t) => t.nodeKey === opt.nextNodeKey);
-                      if (!target) return null;
-                      const from = { x: sourceNode.posX + 200, y: sourceNode.posY + 42 + idx * 14 };
-                      const to = { x: target.posX, y: target.posY + 32 };
-                      const midX = (from.x + to.x) / 2;
-                      return (
-                        <path
-                          key={`branch_${sourceNode.id}_${idx}`}
-                          d={`M ${from.x} ${from.y} C ${midX} ${from.y}, ${midX} ${to.y}, ${to.x} ${to.y}`}
-                          fill="none"
-                          stroke="#10b981"
-                          strokeWidth="1.8"
-                        />
-                      );
-                    });
-                  })}
-                </svg>
-
-                {/* START TRIGGER CARD */}
-                <div
-                  style={{ left: triggerPos.x, top: triggerPos.y }}
-                  className="absolute w-52 bg-white rounded-xl border border-slate-200 shadow-sm p-3 space-y-2 z-10"
-                >
-                  <div className="flex items-center justify-between border-b pb-1.5">
-                    <span className="text-xs font-bold text-slate-900">Start Trigger</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPaletteOpenForParent(
-                          paletteOpenForParent === "start_trigger" ? null : "start_trigger"
-                        )
-                      }
-                      className="w-5 h-5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-xs flex items-center justify-center hover:bg-emerald-100 cursor-pointer"
-                    >
-                      +
-                    </button>
-                  </div>
-                  <div className="text-[11px] font-semibold text-slate-700">
-                    Whatsapp Event Keyword
-                  </div>
-                  <div className="text-[10px] text-slate-500">Message contains</div>
-                  <div className="flex flex-wrap gap-1">
-                    {keywords
-                      .split(",")
-                      .map((k) => k.trim())
-                      .filter(Boolean)
-                      .map((kw, idx) => (
-                        <span
-                          key={idx}
-                          className="text-[10px] px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium"
-                        >
-                          {kw}
-                        </span>
-                      ))}
-                  </div>
-                  <div className="flex gap-1 pt-1">
-                    <input
-                      value={newKeyword}
-                      onChange={(e) => setNewKeyword(e.target.value)}
-                      placeholder="+ keyword"
-                      className="flex-1 border rounded px-1.5 py-0.5 text-[10px]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!newKeyword.trim()) return;
-                        setKeywords((prev) =>
-                          prev ? `${prev}, ${newKeyword.trim()}` : newKeyword.trim()
-                        );
-                        setNewKeyword("");
-                      }}
-                      className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-semibold cursor-pointer"
-                    >
-                      Add
-                    </button>
-                  </div>
-                </div>
-
-                {/* FLOW NODES */}
-                {nodes.map((node) => {
-                  const isSelected = node.id === selectedNodeId;
-                  const opts = getNodeOptions(node);
-                  return (
-                    <div
-                      key={node.id}
-                      style={{ left: node.posX, top: node.posY }}
-                      onMouseDown={(e) => {
-                        e.stopPropagation();
-                        setDraggingNodeId(node.id);
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedNodeId(node.id);
-                        setCarouselCardIdx(0);
-                      }}
-                      className={`absolute w-52 bg-white rounded-xl border p-3 shadow-sm cursor-grab active:cursor-grabbing transition ${
-                        isSelected
-                          ? "border-emerald-500 ring-2 ring-emerald-500/20"
-                          : "border-slate-200 hover:border-slate-300"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-bold text-slate-800 truncate">
-                          {node.title}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPaletteOpenForParent(
-                              paletteOpenForParent === node.nodeKey ? null : node.nodeKey
-                            );
-                          }}
-                          className="w-5 h-5 rounded-full bg-slate-100 hover:bg-emerald-100 text-slate-700 text-xs font-bold flex items-center justify-center cursor-pointer"
-                        >
-                          +
-                        </button>
-                      </div>
-                      <div className="text-[10px] text-slate-500 truncate mt-1">
-                        {node.bodyText || node.messageType}
-                      </div>
-                      {opts.length > 0 && (
-                        <div className="mt-2 space-y-1 border-t pt-1.5">
-                          {opts.map((opt, idx) => (
-                            <div
-                              key={opt.id || idx}
-                              className="text-[10px] bg-slate-50 border rounded px-1.5 py-0.5 flex items-center justify-between gap-1"
-                            >
-                              <span className="truncate font-medium text-slate-700">
-                                {opt.label || `Option ${idx + 1}`}
-                              </span>
-                              <span className="text-emerald-700 font-mono truncate">
-                                → {opt.nextNodeKey || "end"}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* NODE SELECTOR MENU */}
-              {paletteOpenForParent && (
-                <div className="fixed right-4 top-28 z-40 w-64 bg-white rounded-2xl border border-slate-200 shadow-xl p-2 max-h-[75vh] overflow-y-auto space-y-0.5">
-                  <div className="flex items-center justify-between px-2 py-1 border-b mb-1">
-                    <span className="text-[11px] font-bold text-slate-700">Select Node Type</span>
-                    <button
-                      onClick={() => setPaletteOpenForParent(null)}
-                      className="text-xs text-slate-400 hover:text-slate-700 cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                  {NODE_PALETTE.map((item) => (
-                    <button
-                      key={item.type}
-                      type="button"
-                      onClick={() => addNodeFromPalette(item.type)}
-                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-emerald-50 flex items-center gap-2 text-[11px] font-semibold text-slate-700 cursor-pointer"
-                    >
-                      <span>{item.icon}</span>
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* BOTTOM-LEFT CANVAS CONTROLS */}
-              <div className="fixed bottom-4 left-4 z-30 flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2 py-1.5 shadow-sm text-xs">
-                <button
-                  type="button"
-                  onClick={() => setZoom((z) => Math.min(1.5, +(z + 0.1).toFixed(2)))}
-                  className="px-2 py-1 hover:bg-slate-100 rounded cursor-pointer font-bold"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.1).toFixed(2)))}
-                  className="px-2 py-1 hover:bg-slate-100 rounded cursor-pointer font-bold"
-                >
-                  −
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setZoom(1)}
-                  className="px-2 py-1 hover:bg-slate-100 rounded cursor-pointer text-[11px] font-semibold"
-                >
-                  Fit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowMinimap((m) => !m)}
-                  className="px-2 py-1 hover:bg-slate-100 rounded cursor-pointer text-[11px] font-semibold"
-                >
-                  Map
-                </button>
-                <button
-                  type="button"
-                  onClick={handleAutoLayout}
-                  className="px-2 py-1 hover:bg-slate-100 rounded cursor-pointer text-[11px] font-semibold"
-                >
-                  Layout
-                </button>
-              </div>
-
-              {showMinimap && (
-                <div className="fixed bottom-16 left-4 z-30 w-44 h-28 bg-white/95 border border-slate-300 rounded-xl shadow p-2 text-[10px]">
-                  <div className="font-bold text-slate-600 mb-1">Flow Minimap</div>
-                  <div className="text-slate-500">Nodes: {nodes.length + 1}</div>
-                  <div className="text-slate-500">Zoom: {Math.round(zoom * 100)}%</div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* RIGHT-SIDE CONFIGURATION DRAWER */}
-          {selectedNode && botMode === "CHAT_FLOW" && (
-            <div className="w-[400px] bg-white border-l border-slate-200 shadow-xl flex flex-col z-30 max-h-[calc(100vh-52px)]">
-              <div className="px-4 py-3 border-b flex items-center justify-between">
-                <div>
-                  <h3 className="font-bold text-sm text-slate-900">{selectedNode.title}</h3>
-                  <div className="text-[10px] font-mono text-slate-400">{selectedNode.nodeKey}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedNodeId(null)}
-                  className="text-slate-400 hover:text-slate-700 text-sm cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div className="p-4 overflow-y-auto space-y-3 text-xs flex-1">
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Node Title</label>
-                    <input
-                      value={selectedNode.title}
-                      onChange={(e) => updateSelectedNode({ title: e.target.value })}
-                      className="w-full border rounded-lg px-2.5 py-1.5"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Node Key</label>
-                    <input
-                      value={selectedNode.nodeKey}
-                      onChange={(e) => updateSelectedNode({ nodeKey: e.target.value })}
-                      className="w-full border rounded-lg px-2.5 py-1.5 font-mono"
-                    />
-                  </div>
-                </div>
-
-                {/* BODY / MESSAGE TEXT */}
-                {selectedNode.messageType !== "DELAY" &&
-                  selectedNode.messageType !== "SEND_CAROUSEL_MESSAGE" && (
-                    <div>
-                      <label className="block font-semibold text-slate-600 mb-1">
-                        Message Body (supports {"{{lastInput}}"}, {"{{customerPhone}}"}, {"{{api_reply}}"})
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={selectedNode.bodyText}
-                        onChange={(e) => updateSelectedNode({ bodyText: e.target.value })}
-                        placeholder="e.g. Thanks for showing interest with us!"
-                        className="w-full border rounded-lg px-2.5 py-1.5"
-                      />
-                    </div>
-                  )}
-
-                {/* MULTI-OPTION BRANCHING FOR BUTTONS & LISTS */}
-                {(selectedNode.messageType === "QUESTION_BUTTON_MESSAGE" ||
-                  selectedNode.messageType === "ACTION_BUTTON" ||
-                  selectedNode.messageType === "MULTI_LIST" ||
-                  selectedNode.messageType === "DYNAMIC_LIST") && (() => {
-                  const opts: BranchOption[] = getNodeOptions(selectedNode);
-                  const maxOpts =
-                    selectedNode.messageType === "QUESTION_BUTTON_MESSAGE" ||
-                    selectedNode.messageType === "ACTION_BUTTON"
-                      ? 3
-                      : 10;
-
-                  return (
-                    <div className="space-y-2 border-t pt-3">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-700">
-                          Options & Next Node Branching ({opts.length}/{maxOpts})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (opts.length >= maxOpts) return;
-                            const nextOpts = [
-                              ...opts,
-                              {
-                                id: `opt_${Date.now()}_${opts.length + 1}`,
-                                label: `Option ${opts.length + 1}`,
-                                description: "",
-                                nextNodeKey: "",
-                              },
-                            ];
-                            updateSelectedConfig({ options: nextOpts });
-                          }}
-                          className="px-2 py-1 rounded bg-emerald-600 text-white font-semibold cursor-pointer"
-                        >
-                          + Add Option
-                        </button>
-                      </div>
-
-                      {opts.map((opt, idx) => (
-                        <div
-                          key={opt.id || idx}
-                          className="border rounded-xl p-2.5 bg-slate-50 space-y-1.5"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-[11px] text-slate-700">
-                              Option #{idx + 1}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const nextOpts = opts.filter((_, i) => i !== idx);
-                                updateSelectedConfig({ options: nextOpts });
-                              }}
-                              className="text-red-600 font-bold text-[11px] cursor-pointer"
-                            >
-                              Remove
-                            </button>
-                          </div>
-
-                          <input
-                            value={opt.label || ""}
-                            onChange={(e) => {
-                              const nextOpts = [...opts];
-                              nextOpts[idx] = { ...opt, label: e.target.value };
-                              updateSelectedConfig({ options: nextOpts });
-                            }}
-                            placeholder="Button / List Label"
-                            className="w-full border rounded-lg px-2 py-1 bg-white"
-                          />
-
-                          <div>
-                            <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                              Next Node on Selection
-                            </label>
-                            <select
-                              value={opt.nextNodeKey || ""}
-                              onChange={(e) => {
-                                const nextOpts = [...opts];
-                                nextOpts[idx] = { ...opt, nextNodeKey: e.target.value };
-                                updateSelectedConfig({ options: nextOpts });
-                              }}
-                              className="w-full border rounded-lg px-2 py-1 bg-white"
-                            >
-                              <option value="">-- Stay / End Branch --</option>
-                              {nodes
-                                .filter((n) => n.nodeKey !== selectedNode.nodeKey)
-                                .map((n) => (
-                                  <option key={n.id} value={n.nodeKey}>
-                                    {n.title} ({n.nodeKey})
-                                  </option>
-                                ))}
-                            </select>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  );
-                })()}
-
-                {/* EXTERNAL API / WEBHOOK CONFIG DRAWER */}
-                {selectedNode.messageType === "WEBHOOK_CONFIG" && (
-                  <div className="space-y-2.5 border-t pt-3">
-                    <div className="font-bold text-slate-800">Customer API / Webhook Settings</div>
-                    <div className="grid grid-cols-3 gap-2">
-                      <div className="col-span-2">
-                        <label className="block font-semibold text-slate-600 mb-1">API URL</label>
-                        <input
-                          value={selectedNode.config.webhookUrl || ""}
-                          onChange={(e) => updateSelectedConfig({ webhookUrl: e.target.value })}
-                          placeholder="https://api.yourcrm.com/lead"
-                          className="w-full border rounded-lg px-2.5 py-1.5"
-                        />
-                      </div>
-                      <div>
-                        <label className="block font-semibold text-slate-600 mb-1">Method</label>
-                        <select
-                          value={selectedNode.config.method || "POST"}
-                          onChange={(e) => updateSelectedConfig({ method: e.target.value })}
-                          className="w-full border rounded-lg px-2 py-1.5 bg-white"
-                        >
-                          <option value="POST">POST</option>
-                          <option value="GET">GET</option>
-                          <option value="PUT">PUT</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block font-semibold text-slate-600 mb-1">Auth Header</label>
-                        <input
-                          value={selectedNode.config.apiHeaderName || "Authorization"}
-                          onChange={(e) => updateSelectedConfig({ apiHeaderName: e.target.value })}
-                          placeholder="Authorization or x-api-key"
-                          className="w-full border rounded-lg px-2.5 py-1.5"
-                        />
-                      </div>
-                      <div>
-                        <label className="block font-semibold text-slate-600 mb-1">API Key / Token</label>
-                        <input
-                          type="password"
-                          value={selectedNode.config.apiKey || ""}
-                          onChange={(e) => updateSelectedConfig({ apiKey: e.target.value })}
-                          placeholder="Bearer ..."
-                          className="w-full border rounded-lg px-2.5 py-1.5"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block font-semibold text-slate-600 mb-1">
-                        Request Body Template
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={selectedNode.config.bodyTemplate || ""}
-                        onChange={(e) => updateSelectedConfig({ bodyTemplate: e.target.value })}
-                        placeholder='{"phone":"{{customerPhone}}","input":"{{lastInput}}"}'
-                        className="w-full border rounded-lg px-2.5 py-1.5 font-mono"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block font-semibold text-slate-600 mb-1">
-                          Save Response Variable
-                        </label>
-                        <input
-                          value={selectedNode.config.responseVar || ""}
-                          onChange={(e) => updateSelectedConfig({ responseVar: e.target.value })}
-                          placeholder="api_reply"
-                          className="w-full border rounded-lg px-2.5 py-1.5"
-                        />
-                      </div>
-                      <div>
-                        <label className="block font-semibold text-slate-600 mb-1">
-                          JSON Field Path
-                        </label>
-                        <input
-                          value={selectedNode.config.responsePath || ""}
-                          onChange={(e) => updateSelectedConfig({ responsePath: e.target.value })}
-                          placeholder="data.message"
-                          className="w-full border rounded-lg px-2.5 py-1.5"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block font-semibold text-slate-600 mb-1">
-                          On Success → Next Node
-                        </label>
-                        <select
-                          value={selectedNode.config.nextNodeKey || ""}
-                          onChange={(e) => updateSelectedConfig({ nextNodeKey: e.target.value })}
-                          className="w-full border rounded-lg px-2 py-1.5 bg-white"
-                        >
-                          <option value="">-- Default --</option>
-                          {nodes
-                            .filter((n) => n.nodeKey !== selectedNode.nodeKey)
-                            .map((n) => (
-                              <option key={n.id} value={n.nodeKey}>
-                                {n.title} ({n.nodeKey})
-                              </option>
-                            ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block font-semibold text-slate-600 mb-1">
-                          On Error → Next Node
-                        </label>
-                        <select
-                          value={selectedNode.config.errorNextNodeKey || ""}
-                          onChange={(e) =>
-                            updateSelectedConfig({ errorNextNodeKey: e.target.value })
-                          }
-                          className="w-full border rounded-lg px-2 py-1.5 bg-white"
-                        >
-                          <option value="">-- Default --</option>
-                          {nodes
-                            .filter((n) => n.nodeKey !== selectedNode.nodeKey)
-                            .map((n) => (
-                              <option key={n.id} value={n.nodeKey}>
-                                {n.title} ({n.nodeKey})
-                              </option>
-                            ))}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* AGENT NOTIFICATION DRAWER */}
-                {selectedNode.messageType === "AGENT_NOTIFICATION" && (
-                  <div className="space-y-2 border-t pt-3">
-                    <div>
-                      <label className="block font-semibold text-slate-600 mb-1">Provider Type</label>
-                      <select
-                        value={selectedNode.config.providerType || "SMTP"}
-                        onChange={(e) => updateSelectedConfig({ providerType: e.target.value })}
-                        className="w-full border rounded-lg px-2.5 py-1.5 bg-white"
-                      >
-                        <option value="SMTP">Custom SMTP</option>
-                        <option value="SENDGRID">SendGrid</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-slate-600 mb-1">Recipient Email</label>
-                      <input
-                        value={selectedNode.config.toEmail || ""}
-                        onChange={(e) => updateSelectedConfig({ toEmail: e.target.value })}
-                        placeholder="agent@example.com"
-                        className="w-full border rounded-lg px-2.5 py-1.5"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-slate-600 mb-1">Subject</label>
-                      <input
-                        value={selectedNode.config.subject || ""}
-                        onChange={(e) => updateSelectedConfig({ subject: e.target.value })}
-                        placeholder="New WhatsApp Lead"
-                        className="w-full border rounded-lg px-2.5 py-1.5"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* SEND FLOW MESSAGE DRAWER */}
-                {selectedNode.messageType === "SEND_FLOW_MESSAGE" && (
-                  <div className="space-y-2 border-t pt-3">
-                    <div>
-                      <label className="block font-semibold text-slate-600 mb-1">Select Flow</label>
-                      <select
-                        value={selectedNode.flowId || ""}
-                        onChange={(e) => updateSelectedNode({ flowId: e.target.value })}
-                        className="w-full border rounded-lg px-2.5 py-1.5 bg-white"
-                      >
-                        <option value="">-- Select Flow --</option>
-                        {flows.map((f) => (
-                          <option key={f.id} value={f.metaFlowId || f.id}>
-                            {f.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-slate-600 mb-1">CTA Button Text</label>
-                      <input
-                        value={selectedNode.config.buttonText || ""}
-                        onChange={(e) => updateSelectedConfig({ buttonText: e.target.value })}
-                        placeholder="Open Form"
-                        className="w-full border rounded-lg px-2.5 py-1.5"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* DELAY DRAWER */}
-                {selectedNode.messageType === "DELAY" && (
-                  <div className="border-t pt-3">
-                    <label className="block font-semibold text-slate-600 mb-1">
-                      Delay Duration (Seconds)
-                    </label>
-                    <input
-                      type="number"
-                      value={selectedNode.config.delaySeconds ?? 3}
-                      onChange={(e) =>
-                        updateSelectedConfig({ delaySeconds: Number(e.target.value) })
-                      }
-                      className="w-full border rounded-lg px-2.5 py-1.5"
-                    />
-                  </div>
-                )}
-
-                {/* SEND CAROUSEL MESSAGE DRAWER (Min 2 Cards Validation) */}
-                {selectedNode.messageType === "SEND_CAROUSEL_MESSAGE" && (() => {
-                  const cards: any[] = Array.isArray(selectedNode.config.cards)
-                    ? selectedNode.config.cards
-                    : [...DEFAULT_CAROUSEL_CARDS];
-                  const activeCard = cards[carouselCardIdx] || cards[0];
-
-                  return (
-                    <div className="space-y-2 border-t pt-3">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-slate-700">
-                          Carousel Cards: Min 2 ({cards.length})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (cards.length >= 10) return;
-                            const nextCards = [
-                              ...cards,
-                              {
-                                title: `Card ${cards.length + 1}`,
-                                body: "",
-                                button1Text: "Option 1",
-                                button2Text: "Option 2",
-                                urlText: "Visit",
-                                urlLink: "https://example.com",
-                              },
-                            ];
-                            updateSelectedConfig({ cards: nextCards });
-                            setCarouselCardIdx(nextCards.length - 1);
-                          }}
-                          className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold cursor-pointer"
-                        >
-                          + Add Card
-                        </button>
-                      </div>
-
-                      <div className="flex items-center justify-between bg-slate-100 rounded-lg px-2.5 py-1.5">
-                        <button
-                          type="button"
-                          disabled={carouselCardIdx <= 0}
-                          onClick={() => setCarouselCardIdx((i) => Math.max(0, i - 1))}
-                          className="font-bold disabled:opacity-40 cursor-pointer"
-                        >
-                          ← Prev
-                        </button>
-                        <span className="font-bold">
-                          Card {carouselCardIdx + 1} / {cards.length}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={carouselCardIdx >= cards.length - 1}
-                          onClick={() =>
-                            setCarouselCardIdx((i) => Math.min(cards.length - 1, i + 1))
-                          }
-                          className="font-bold disabled:opacity-40 cursor-pointer"
-                        >
-                          Next →
-                        </button>
-                      </div>
-
-                      {activeCard && (
-                        <div className="border rounded-xl p-2.5 space-y-2 bg-slate-50">
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold">Card {carouselCardIdx + 1}</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (cards.length <= 2) {
-                                  setValidationPopup("At least 2 cards required");
-                                  return;
-                                }
-                                const filtered = cards.filter((_, idx) => idx !== carouselCardIdx);
-                                updateSelectedConfig({ cards: filtered });
-                                setCarouselCardIdx(0);
-                              }}
-                              className="text-red-600 font-bold cursor-pointer"
-                            >
-                              Delete Card
-                            </button>
-                          </div>
-                          <textarea
-                            rows={2}
-                            value={activeCard.body || ""}
-                            onChange={(e) => {
-                              const nextCards = [...cards];
-                              nextCards[carouselCardIdx] = { ...activeCard, body: e.target.value };
-                              updateSelectedConfig({ cards: nextCards });
-                            }}
-                            placeholder="Card description..."
-                            className="w-full border rounded-lg px-2.5 py-1.5 bg-white"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                {/* CATALOG MESSAGE DRAWER */}
-                {selectedNode.messageType === "CATALOG_MESSAGE" && (
-                  <div className="border-t pt-3">
-                    <label className="block font-semibold text-slate-600 mb-1">
-                      Catalog Message Type
-                    </label>
-                    <select
-                      value={selectedNode.config.catalogType || "FULL_CATALOG"}
-                      onChange={(e) => updateSelectedConfig({ catalogType: e.target.value })}
-                      className="w-full border rounded-lg px-2.5 py-1.5 bg-white"
-                    >
-                      <option value="FULL_CATALOG">Full Catalog</option>
-                      <option value="CATALOG_WITH_THUMBNAIL">Catalog with Thumbnail</option>
-                      <option value="SINGLE_PRODUCT">Single Product</option>
-                      <option value="MULTI_PRODUCT_LIST">Multi-Product List</option>
-                    </select>
-                  </div>
-                )}
-
-                {/* DEFAULT LINEAR NEXT NODE FOR SIMPLE / NON-OPTION NODES */}
-                {selectedNode.messageType !== "QUESTION_BUTTON_MESSAGE" &&
-                  selectedNode.messageType !== "ACTION_BUTTON" &&
-                  selectedNode.messageType !== "MULTI_LIST" &&
-                  selectedNode.messageType !== "DYNAMIC_LIST" &&
-                  selectedNode.messageType !== "WEBHOOK_CONFIG" && (
-                    <div className="border-t pt-3">
-                      <label className="block font-semibold text-slate-600 mb-1">
-                        Next Node After This Step
-                      </label>
-                      <select
-                        value={selectedNode.config.nextNodeKey || ""}
-                        onChange={(e) => updateSelectedConfig({ nextNodeKey: e.target.value })}
-                        className="w-full border rounded-lg px-2.5 py-1.5 bg-white"
-                      >
-                        <option value="">-- End / Auto Child --</option>
-                        {nodes
-                          .filter((n) => n.nodeKey !== selectedNode.nodeKey)
-                          .map((n) => (
-                            <option key={n.id} value={n.nodeKey}>
-                              {n.title} ({n.nodeKey})
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-                  )}
-              </div>
-
-              <div className="p-3 border-t flex justify-end gap-2 bg-slate-50">
-                <button
-                  type="button"
-                  onClick={() => handleSaveFlow(false)}
-                  className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-                >
-                  Save Node
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* MODULE 2: WHATSAPP FLOWS */}
-      {activeModule === "flows" && (
-        <div className="p-6 max-w-6xl mx-auto w-full grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <form onSubmit={handleCreateFlow} className="bg-white rounded-2xl border p-5 space-y-3">
-            <h2 className="font-bold text-sm">Create WhatsApp Flow</h2>
-            <input
-              value={flowName}
-              onChange={(e) => setFlowName(e.target.value)}
-              required
-              placeholder="Flow Name"
-              className="w-full border rounded-lg px-3 py-2 text-xs"
-            />
-            <select
-              value={flowCategory}
-              onChange={(e) => setFlowCategory(e.target.value)}
-              className="w-full border rounded-lg px-3 py-2 text-xs bg-white"
-            >
-              <option value="LEAD_GENERATION">Lead Generation</option>
-              <option value="APPOINTMENT_BOOKING">Appointment Booking</option>
-              <option value="SIGN_UP">Sign Up</option>
-              <option value="OTHER">Other</option>
-            </select>
-            <button
-              type="submit"
-              className="w-full py-2 rounded-lg bg-blue-600 text-white text-xs font-bold cursor-pointer"
-            >
-              Create Flow
-            </button>
-          </form>
-
-          <div className="lg:col-span-2 bg-white rounded-2xl border p-5 space-y-3">
-            <h2 className="font-bold text-sm">WhatsApp Flows ({flows.length})</h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b text-slate-500">
-                    <th className="py-2 px-3">Name</th>
-                    <th className="py-2 px-3">Flow ID</th>
-                    <th className="py-2 px-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {flows.map((f) => (
-                    <tr key={f.id}>
-                      <td className="py-2 px-3 font-semibold">{f.name}</td>
-                      <td className="py-2 px-3 font-mono">{f.metaFlowId || "—"}</td>
-                      <td className="py-2 px-3">{f.status}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODULE 3: QR CODES */}
-      {activeModule === "qr" && (
-        <div className="p-6 max-w-6xl mx-auto w-full grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <form onSubmit={handleCreateQr} className="bg-white rounded-2xl border p-5 space-y-3">
-            <h2 className="font-bold text-sm">Generate WhatsApp QR Code</h2>
-            <textarea
-              rows={3}
-              value={qrMessage}
-              onChange={(e) => setQrMessage(e.target.value)}
-              required
-              className="w-full border rounded-lg px-3 py-2 text-xs"
-            />
-            <button
-              type="submit"
-              className="w-full py-2 rounded-lg bg-purple-600 text-white text-xs font-bold cursor-pointer"
-            >
-              Generate QR
-            </button>
-          </form>
-
-          <div className="lg:col-span-2 bg-white rounded-2xl border p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {qrCodes.map((q) => (
-              <div key={q.id} className="border rounded-xl p-3 space-y-2 text-xs">
-                <div className="font-mono text-slate-500">{q.code}</div>
-                <div className="font-semibold">{q.prefilledText}</div>
-                {q.qrImageUrl && (
-                  <img src={q.qrImageUrl} alt={q.code || "QR"} className="w-28 h-28 object-contain" />
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* "+ ADD CHATBOT FLOW" MODAL */}
-      {addFlowModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
-          <form
-            onSubmit={handleCreateNewChatbotFlow}
-            className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl text-xs"
-          >
-            <div className="flex items-center justify-between border-b pb-2.5">
-              <h2 className="font-bold text-base text-slate-900">Add Chatbot Flow</h2>
+          {statusBanner && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs font-medium">
+              <span>{statusBanner}</span>
               <button
                 type="button"
-                onClick={() => setAddFlowModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 text-sm cursor-pointer"
+                onClick={() => setStatusBanner("")}
+                className="text-emerald-700 font-bold ml-3 cursor-pointer"
               >
                 ✕
               </button>
             </div>
+          )}
 
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">Bot / Flow Name</label>
-              <input
-                value={newFlowName}
-                onChange={(e) => setNewFlowName(e.target.value)}
-                required
-                placeholder="e.g. Lead & Support Bot"
-                className="w-full border rounded-lg px-3 py-2"
-              />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            {/* Left: Node Palette */}
+            <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-3 space-y-2 max-h-[760px] overflow-y-auto">
+              <div className="px-1 pb-1 border-b border-slate-100">
+                <h2 className="font-bold text-slate-800 text-xs">
+                  Flow Nodes (Click to Add)
+                </h2>
+                <p className="text-[10px] text-slate-400 mt-0.5">
+                  Kisi bhi node ko canvas par laakar line khinch kar jodein
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                {NODE_CATALOG.map((item) => (
+                  <button
+                    key={item.type}
+                    type="button"
+                    onClick={() => addNodeFromCatalog(item)}
+                    className="w-full text-left p-2.5 rounded-xl border border-slate-200/80 hover:border-emerald-400 hover:bg-emerald-50/40 transition flex items-start gap-2.5 cursor-pointer group"
+                  >
+                    <span className="text-base mt-0.5 shrink-0">{item.icon}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-bold text-[11px] text-slate-800 truncate">
+                          {item.label}
+                        </span>
+                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                          {item.badge}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                        {item.shortDesc}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">Channel Number</label>
-              <input
-                value={newFlowChannel}
-                onChange={(e) => setNewFlowChannel(e.target.value)}
-                required
-                placeholder="110.225.103.5"
-                className="w-full border rounded-lg px-3 py-2"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">Bot Mode</label>
-              <select
-                value={newFlowMode}
-                onChange={(e) => setNewFlowMode(e.target.value as "CHAT_FLOW" | "AI_CHATBOT")}
-                className="w-full border rounded-lg px-3 py-2 bg-white"
-              >
-                <option value="CHAT_FLOW">Chat Flow (Visual Nodes & Branches)</option>
-                <option value="AI_CHATBOT">AI Chatbot (OpenAI / Gemini)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">
-                Trigger Keywords (comma separated)
-              </label>
-              <input
-                value={newFlowKeywords}
-                onChange={(e) => setNewFlowKeywords(e.target.value)}
-                placeholder="hi, hello, interest"
-                className="w-full border rounded-lg px-3 py-2"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setAddFlowModalOpen(false)}
-                className="px-4 py-2 rounded-lg border text-slate-700 font-semibold cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
-              >
-                Create & Open Builder
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* MINIMUM 2 CARDS VALIDATION POPUP */}
-      {validationPopup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="bg-white rounded-2xl max-w-xs w-full p-6 text-center space-y-4 shadow-xl">
-            <div className="text-3xl">⚠️</div>
-            <div className="font-bold text-base text-slate-900">Minimum Required</div>
-            <div className="text-xs text-slate-600">{validationPopup}</div>
-            <button
-              type="button"
-              onClick={() => setValidationPopup("")}
-              className="px-6 py-2 rounded-lg bg-slate-800 text-white text-xs font-bold cursor-pointer"
-            >
-              OK
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* TEST PREVIEW MODAL */}
-      {previewOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl max-w-xl w-full overflow-hidden shadow-2xl">
-            <div className="bg-[#075e54] text-white px-4 py-3 flex items-center justify-between">
-              <div className="font-bold text-sm">Test Preview — {botName}</div>
-              <div className="flex items-center gap-2">
+            {/* Center: Visual Line-Connecting Canvas */}
+            <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+              <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-slate-600">
+                  Tip: Node ke right side dot (●) se drag karke dusre node ke left dot (○) par chhodein
+                </span>
                 <button
                   type="button"
                   onClick={() => {
-                    setPreviewCurrentNodeKey(null);
-                    setPreviewChat([]);
+                    setNodes(INITIAL_NODES);
+                    setEdges(INITIAL_EDGES);
+                    setSelectedNodeId("node_btns");
                   }}
-                  className="px-2.5 py-1 rounded bg-amber-400 text-slate-900 text-xs font-bold cursor-pointer"
+                  className="text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
                 >
-                  Reset
+                  Reset Sample
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewOpen(false)}
-                  className="text-white font-bold text-sm cursor-pointer"
-                >
-                  ✕
-                </button>
+              </div>
+
+              <div
+                ref={canvasRef}
+                onMouseMove={handleCanvasMouseMove}
+                onMouseUp={handleCanvasMouseUp}
+                className="relative w-full h-[700px] overflow-auto select-none"
+                style={{
+                  backgroundImage:
+                    "radial-gradient(#cbd5e1 1.25px, transparent 1.25px)",
+                  backgroundSize: "18px 18px",
+                }}
+              >
+                <svg className="absolute inset-0 w-[1400px] h-[900px] pointer-events-none">
+                  {edges.map((edge) => {
+                    const start = getPortPosition(
+                      edge.fromNodeId,
+                      edge.fromPortId,
+                      "out"
+                    );
+                    const end = getPortPosition(edge.toNodeId, "in", "in");
+                    return (
+                      <g key={edge.id}>
+                        <path
+                          d={renderBezierPath(start.x, start.y, end.x, end.y)}
+                          fill="none"
+                          stroke="#059669"
+                          strokeWidth={2.5}
+                        />
+                        <circle cx={end.x} cy={end.y} r={4} fill="#059669" />
+                      </g>
+                    );
+                  })}
+
+                  {connectingFrom && (
+                    <path
+                      d={renderBezierPath(
+                        connectingFrom.startX,
+                        connectingFrom.startY,
+                        connectingFrom.currentX,
+                        connectingFrom.currentY
+                      )}
+                      fill="none"
+                      stroke="#0284c7"
+                      strokeWidth={2.5}
+                      strokeDasharray="5 4"
+                    />
+                  )}
+                </svg>
+
+                {nodes.map((node) => {
+                  const catalogMeta = NODE_CATALOG.find(
+                    (c) => c.type === node.type
+                  );
+                  const ports = getOutputPortsForNode(node);
+                  const isSelected = node.id === selectedNodeId;
+
+                  return (
+                    <div
+                      key={node.id}
+                      onMouseDown={(e) => {
+                        e.stopPropagation();
+                        setSelectedNodeId(node.id);
+                        const rect = canvasRef.current?.getBoundingClientRect();
+                        if (!rect) return;
+                        const pointerX =
+                          e.clientX -
+                          rect.left +
+                          (canvasRef.current?.scrollLeft || 0);
+                        const pointerY =
+                          e.clientY -
+                          rect.top +
+                          (canvasRef.current?.scrollTop || 0);
+                        setDraggingNode({
+                          nodeId: node.id,
+                          offsetX: pointerX - node.x,
+                          offsetY: pointerY - node.y,
+                        });
+                      }}
+                      style={{ left: node.x, top: node.y, width: 240 }}
+                      className={`absolute rounded-2xl bg-white border-2 transition-shadow cursor-grab active:cursor-grabbing ${
+                        isSelected
+                          ? "border-emerald-600 shadow-lg ring-2 ring-emerald-500/20"
+                          : "border-slate-200 shadow-sm hover:border-slate-300"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        title="Drop line here to connect"
+                        onMouseUp={(e) => completeConnection(e, node.id)}
+                        style={{ top: 34 }}
+                        className="w-4 h-4 rounded-full bg-white border-2 border-emerald-600 hover:bg-emerald-600 absolute -left-2.5 z-10 cursor-pointer"
+                      />
+
+                      <div className="px-3 py-2.5 bg-slate-50 rounded-t-2xl border-b border-slate-100 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span>{catalogMeta?.icon || "⚡"}</span>
+                          <span className="font-bold text-[11px] text-slate-900 truncate">
+                            {node.title}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteNode(node.id);
+                          }}
+                          className="text-slate-400 hover:text-rose-600 text-xs font-bold px-1 cursor-pointer"
+                          title="Delete node"
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      <div className="p-2.5 text-[10px] text-slate-600 space-y-1">
+                        {node.type === "SEND_MESSAGE" && (
+                          <div className="line-clamp-2 font-mono bg-slate-50 p-1.5 rounded">
+                            {node.config.text || "Empty message"}
+                          </div>
+                        )}
+                        {node.type === "ASK_QUESTION" && (
+                          <div>
+                            <div className="line-clamp-1">
+                              {node.config.question}
+                            </div>
+                            <div className="text-emerald-700 font-mono font-semibold mt-0.5">
+                              Save as:{" "}
+                              {`{{${node.config.saveAs || "answer"}}}`}
+                            </div>
+                          </div>
+                        )}
+                        {node.type === "WEBHOOK_CONFIG" && (
+                          <div className="font-mono text-[10px] truncate">
+                            {node.config.method} · {node.config.url}
+                          </div>
+                        )}
+                        {node.type === "DELAY" && (
+                          <div className="font-mono">
+                            Wait {node.config.duration || 5}{" "}
+                            {node.config.unit || "seconds"}
+                          </div>
+                        )}
+                        {![
+                          "SEND_MESSAGE",
+                          "ASK_QUESTION",
+                          "WEBHOOK_CONFIG",
+                          "DELAY",
+                        ].includes(node.type) && (
+                          <div className="text-slate-500">
+                            {catalogMeta?.shortDesc}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="px-2.5 pb-2.5 space-y-1.5">
+                        {ports.map((port) => (
+                          <div
+                            key={port.id}
+                            className="relative flex items-center justify-between bg-slate-50 border border-slate-200/80 rounded-lg px-2 py-1 text-[10px] font-semibold text-slate-700"
+                          >
+                            <span className="truncate pr-2">{port.label}</span>
+                            <button
+                              type="button"
+                              title={`Drag to connect (${port.label})`}
+                              onMouseDown={(e) =>
+                                startConnecting(e, node.id, port.id)
+                              }
+                              className="w-3.5 h-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 border-2 border-white shadow-xs shrink-0 cursor-crosshair"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="p-4 h-80 overflow-y-auto bg-[#efeae2] space-y-2 text-xs">
-              <div className="bg-white rounded-xl p-3 max-w-xs shadow-sm space-y-1">
-                <div className="font-bold text-slate-800">{botName}</div>
-                <div className="text-slate-600">Keywords: {keywords}</div>
-                <div className="text-slate-500">
-                  Tip: Type a keyword or button label to test branches.
+            {/* Right: Simple Step Settings & {{Variable}} Mention Helper */}
+            <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-4">
+              <div className="border-b border-slate-100 pb-2">
+                <h2 className="font-bold text-slate-900 text-xs">
+                  Step Settings (Simple)
+                </h2>
+                <p className="text-[10px] text-slate-400">
+                  Variable chip par click karke aasaani se mention karein
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-bold uppercase text-slate-500">
+                  Available Variables
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {availableVariables.map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => {
+                        if (!selectedNode) return;
+                        if (selectedNode.type === "SEND_MESSAGE") {
+                          updateSelectedConfig(
+                            "text",
+                            insertVariableIntoText(
+                              selectedNode.config.text || "",
+                              v
+                            )
+                          );
+                        } else if (selectedNode.type === "ASK_QUESTION") {
+                          updateSelectedConfig(
+                            "question",
+                            insertVariableIntoText(
+                              selectedNode.config.question || "",
+                              v
+                            )
+                          );
+                        }
+                      }}
+                      className="text-[10px] font-mono bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 px-2 py-0.5 rounded-md cursor-pointer"
+                    >
+                      {`{{${v}}}`}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              {previewChat.map((m, idx) => (
-                <div key={idx} className="space-y-1">
-                  <div
-                    className={`p-2.5 rounded-xl max-w-[78%] ${
-                      m.from === "user"
-                        ? "ml-auto bg-[#d9fdd3] text-slate-900"
-                        : "bg-white text-slate-800"
-                    }`}
-                  >
-                    {m.text}
+              {!selectedNode ? (
+                <div className="text-slate-400 text-center py-8">
+                  Kisi node par click karein uski setting edit karne ke liye.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="font-bold text-xs text-slate-900 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/70">
+                    {selectedNode.title}
                   </div>
-                  {m.from === "bot" && m.options && m.options.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pl-1">
-                      {m.options.map((opt, oIdx) => (
-                        <button
-                          key={opt.id || oIdx}
-                          type="button"
-                          onClick={() => setPreviewInput(opt.label || opt.id)}
-                          className="px-2.5 py-1 rounded-full bg-white border border-emerald-600 text-emerald-700 font-semibold text-[11px] hover:bg-emerald-50 cursor-pointer"
-                        >
-                          {opt.label || `Option ${oIdx + 1}`}
-                        </button>
+
+                  {selectedNode.type === "SEND_MESSAGE" && (
+                    <>
+                      <div className="space-y-1">
+                        <label className="block font-semibold text-slate-700">
+                          Message Text
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={selectedNode.config.text || ""}
+                          onChange={(e) =>
+                            updateSelectedConfig("text", e.target.value)
+                          }
+                          className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 focus:bg-white text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block font-semibold text-slate-700">
+                          Media URL (Optional Image / PDF)
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedNode.config.mediaUrl || ""}
+                          onChange={(e) =>
+                            updateSelectedConfig("mediaUrl", e.target.value)
+                          }
+                          placeholder="https://..."
+                          className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 focus:bg-white text-xs font-mono"
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  {selectedNode.type === "ASK_QUESTION" && (
+                    <>
+                      <div className="space-y-1">
+                        <label className="block font-semibold text-slate-700">
+                          Sawal (Question)
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedNode.config.question || ""}
+                          onChange={(e) =>
+                            updateSelectedConfig("question", e.target.value)
+                          }
+                          className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 focus:bg-white text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block font-semibold text-slate-700">
+                          Jawab Kis Naam Se Save Karein?
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedNode.config.saveAs || ""}
+                          onChange={(e) =>
+                            updateSelectedConfig(
+                              "saveAs",
+                              e.target.value.replace(/[^a-zA-Z0-9_]/g, "_")
+                            )
+                          }
+                          placeholder="e.g. city"
+                          className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 focus:bg-white text-xs font-mono"
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  {selectedNode.type === "QUESTION_BUTTON" && (
+                    <>
+                      <div className="space-y-1">
+                        <label className="block font-semibold text-slate-700">
+                          Button Message Text
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedNode.config.bodyText || ""}
+                          onChange={(e) =>
+                            updateSelectedConfig("bodyText", e.target.value)
+                          }
+                          className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 focus:bg-white text-xs"
+                        />
+                      </div>
+                      {[0, 1, 2].map((idx) => (
+                        <div key={idx} className="space-y-1">
+                          <label className="block font-semibold text-slate-600 text-[11px]">
+                            Button {idx + 1} Label
+                          </label>
+                          <input
+                            type="text"
+                            value={selectedNode.config.buttons?.[idx] || ""}
+                            onChange={(e) => {
+                              const nextBtns = [
+                                ...(selectedNode.config.buttons || []),
+                              ];
+                              nextBtns[idx] = e.target.value;
+                              updateSelectedConfig(
+                                "buttons",
+                                nextBtns.filter((x) => x !== undefined)
+                              );
+                            }}
+                            placeholder={`Button ${idx + 1}`}
+                            className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 focus:bg-white text-xs"
+                          />
+                        </div>
                       ))}
+                    </>
+                  )}
+
+                  {selectedNode.type === "WEBHOOK_CONFIG" && (
+                    <>
+                      <div className="space-y-1">
+                        <label className="block font-semibold text-slate-700">
+                          Method
+                        </label>
+                        <select
+                          value={selectedNode.config.method || "POST"}
+                          onChange={(e) =>
+                            updateSelectedConfig("method", e.target.value)
+                          }
+                          className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 text-xs font-bold"
+                        >
+                          <option value="POST">POST</option>
+                          <option value="GET">GET</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block font-semibold text-slate-700">
+                          API / Webhook URL
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedNode.config.url || ""}
+                          onChange={(e) =>
+                            updateSelectedConfig("url", e.target.value)
+                          }
+                          className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 text-xs font-mono"
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  {selectedNode.type === "DELAY" && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <label className="block font-semibold text-slate-700">
+                          Time
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={selectedNode.config.duration || 5}
+                          onChange={(e) =>
+                            updateSelectedConfig(
+                              "duration",
+                              Number(e.target.value)
+                            )
+                          }
+                          className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 text-xs font-mono"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block font-semibold text-slate-700">
+                          Unit
+                        </label>
+                        <select
+                          value={selectedNode.config.unit || "seconds"}
+                          onChange={(e) =>
+                            updateSelectedConfig("unit", e.target.value)
+                          }
+                          className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 text-xs"
+                        >
+                          <option value="seconds">Seconds</option>
+                          <option value="minutes">Minutes</option>
+                          <option value="hours">Hours</option>
+                        </select>
+                      </div>
                     </div>
                   )}
-                </div>
-              ))}
-            </div>
 
-            <form onSubmit={handlePreviewSend} className="p-3 bg-white border-t flex gap-2">
-              <input
-                value={previewInput}
-                onChange={(e) => setPreviewInput(e.target.value)}
-                placeholder="Type a keyword or option..."
-                className="flex-1 border rounded-full px-4 py-1.5 text-xs"
-              />
-              <button
-                type="submit"
-                className="px-4 py-1.5 rounded-full bg-[#00a884] text-white text-xs font-bold cursor-pointer"
-              >
-                Send
-              </button>
-            </form>
+                  <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                    <div className="text-[10px] font-bold uppercase text-slate-500">
+                      Outgoing Lines From This Step
+                    </div>
+                    {edges.filter((ed) => ed.fromNodeId === selectedNode.id)
+                      .length === 0 ? (
+                      <div className="text-[11px] text-slate-400">
+                        Abhi koi line connect nahi hai.
+                      </div>
+                    ) : (
+                      edges
+                        .filter((ed) => ed.fromNodeId === selectedNode.id)
+                        .map((ed) => {
+                          const targetNode = nodes.find(
+                            (n) => n.id === ed.toNodeId
+                          );
+                          return (
+                            <div
+                              key={ed.id}
+                              className="flex items-center justify-between bg-slate-50 border border-slate-200/70 rounded-lg px-2.5 py-1.5 text-[11px]"
+                            >
+                              <span className="truncate">
+                                <strong className="text-emerald-700">
+                                  {ed.fromPortId}
+                                </strong>{" "}
+                                → {targetNode?.title || ed.toNodeId}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => removeEdge(ed.id)}
+                                className="text-rose-600 font-bold ml-2 cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          );
+                        })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
+        </>
+      )}
+
+      {/* TAB 2: AI CHATBOT (PLACEHOLDER) */}
+      {activeTopTab === "AI_CHATBOT" && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-10 text-center space-y-2">
+          <div className="text-3xl">🤖</div>
+          <h2 className="text-base font-bold text-slate-900">AI Chatbot</h2>
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
+            Is section ki coding baad mein karenge.
+          </p>
+        </div>
+      )}
+
+      {/* TAB 3: WHATSAPP FLOW (PLACEHOLDER) */}
+      {activeTopTab === "WHATSAPP_FLOW" && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-10 text-center space-y-2">
+          <div className="text-3xl">📲</div>
+          <h2 className="text-base font-bold text-slate-900">WhatsApp Flow</h2>
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
+            Is section ki coding baad mein karenge.
+          </p>
+        </div>
+      )}
+
+      {/* TAB 4: QR CODE (PLACEHOLDER) */}
+      {activeTopTab === "QR_CODE" && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-10 text-center space-y-2">
+          <div className="text-3xl">🔳</div>
+          <h2 className="text-base font-bold text-slate-900">QR Code</h2>
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
+            Is section ki coding baad mein karenge.
+          </p>
         </div>
       )}
     </div>

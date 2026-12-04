@@ -20,10 +20,30 @@ import {
   Sparkles,
   UserCheck,
   RefreshCw,
+  ExternalLink,
+  Phone,
 } from "lucide-react";
 
 type TopModuleTab = "LIVE_CHAT" | "HISTORY" | "AI_CHAT";
 type SubFilterTab = "ALL" | "OPEN" | "UNREAD" | "CLOSED" | "QUOTA_1000_PLUS";
+type AiReplyMode = "STRICT_TRAINING" | "TRAINING_FIRST";
+
+interface ChannelOption {
+  id: string;
+  label: string;
+  phoneNumberId?: string | null;
+  wabaId?: string | null;
+  channel?: string;
+}
+
+interface ChannelAiConfig {
+  aiEnabled: boolean;
+  replyMode: AiReplyMode;
+  aiProvider: string;
+  aiModel: string;
+  aiSystemPrompt: string;
+  handoffKeywords: string;
+}
 
 interface ChatSessionItem {
   id: string;
@@ -64,10 +84,12 @@ interface ChatMessageItem {
   mimeType?: string | null;
   fileName?: string | null;
   fileSize?: number | null;
-  latitude?: number | null;
-  longitude?: number | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
   locationName?: string | null;
   locationAddress?: string | null;
+  locationUrl?: string | null;
+  googleMapsUrl?: string | null;
   templateName?: string | null;
   messageCategory?: string;
   cost?: number;
@@ -107,6 +129,7 @@ interface QuotaSummary {
 
 interface KnowledgeDoc {
   id: string;
+  channelKey?: string;
   title: string;
   category: string;
   content: string;
@@ -115,6 +138,7 @@ interface KnowledgeDoc {
 
 interface AiLogItem {
   id: string;
+  channelKey?: string;
   customerPhone: string;
   customerMsg: string;
   aiReply: string;
@@ -124,52 +148,185 @@ interface AiLogItem {
   createdAt: string;
 }
 
-function getResolvedMediaUrl(m: ChatMessageItem): string | null {
-  const raw =
-    m.mediaUrl || m.fileUrl || m.url || m.attachmentUrl || "";
-  const trimmed = String(raw).trim();
-  if (!trimmed) return null;
-  if (
-    trimmed.startsWith("http://") ||
-    trimmed.startsWith("https://") ||
-    trimmed.startsWith("data:") ||
-    trimmed.startsWith("/")
-  ) {
-    return trimmed;
+const DEFAULT_AI_CONFIG: ChannelAiConfig = {
+  aiEnabled: true,
+  replyMode: "STRICT_TRAINING",
+  aiProvider: "OPENAI",
+  aiModel: "gpt-4o-mini",
+  aiSystemPrompt:
+    "Answer strictly using the trained knowledge base for this channel. If the answer is not in the training data, politely ask the customer to connect with a human agent instead of guessing.",
+  handoffKeywords: "agent, human, executive, complaint, call, manager",
+};
+
+function extractEmbeddedFileName(m: ChatMessageItem): string | null {
+  if (m.fileName && String(m.fileName).trim()) {
+    return String(m.fileName).trim();
   }
-  return `/${trimmed.replace(/^\/+/, "")}`;
+  const body = String(m.messageBody || "").trim();
+  const tagMatch = body.match(/\[(?:IMAGE|VIDEO|AUDIO|DOCUMENT):\s*([^\]]+)\]/i);
+  if (tagMatch?.[1]) {
+    return tagMatch[1].trim();
+  }
+  const fileMatch = body.match(
+    /([A-Za-z0-9._-]+\.(?:png|jpe?g|gif|webp|bmp|svg|mp4|webm|mov|avi|mkv|mp3|ogg|wav|m4a|aac|pdf|doc|docx|xls|xlsx|csv|txt|zip))/i
+  );
+  if (fileMatch?.[1]) {
+    return fileMatch[1].trim();
+  }
+  return null;
+}
+
+function getResolvedMediaUrl(m: ChatMessageItem): string | null {
+  const raw = m.mediaUrl || m.fileUrl || m.url || m.attachmentUrl || "";
+  const trimmed = String(raw).trim();
+  if (trimmed) {
+    if (
+      trimmed.startsWith("http://") ||
+      trimmed.startsWith("https://") ||
+      trimmed.startsWith("data:") ||
+      trimmed.startsWith("blob:") ||
+      trimmed.startsWith("/")
+    ) {
+      return trimmed;
+    }
+    return `/${trimmed.replace(/^\/+/, "")}`;
+  }
+
+  const embeddedName = extractEmbeddedFileName(m);
+  if (embeddedName) {
+    return `/uploads/${encodeURIComponent(embeddedName)}`;
+  }
+  return null;
 }
 
 function inferMediaKind(m: ChatMessageItem, resolvedUrl: string | null) {
   const type = String(m.messageType || "").toLowerCase();
   const mime = String(m.mimeType || "").toLowerCase();
-  const fileName = String(m.fileName || resolvedUrl || "").toLowerCase();
+  const body = String(m.messageBody || "").toLowerCase();
+  const targetName = String(
+    extractEmbeddedFileName(m) || resolvedUrl || ""
+  ).toLowerCase();
 
   if (
     type === "image" ||
+    body.includes("[image:") ||
     mime.startsWith("image/") ||
-    /\.(png|jpe?g|gif|webp|bmp|svg)(\?|$)/i.test(fileName)
+    /\.(png|jpe?g|gif|webp|bmp|svg)(\?|$)/i.test(targetName)
   ) {
     return "image";
   }
   if (
     type === "video" ||
+    body.includes("[video:") ||
     mime.startsWith("video/") ||
-    /\.(mp4|webm|mov|avi|mkv)(\?|$)/i.test(fileName)
+    /\.(mp4|webm|mov|avi|mkv)(\?|$)/i.test(targetName)
   ) {
     return "video";
   }
   if (
     type === "audio" ||
+    body.includes("[audio:") ||
     mime.startsWith("audio/") ||
-    /\.(ogg|mp3|wav|m4a|aac)(\?|$)/i.test(fileName)
+    /\.(ogg|mp3|wav|m4a|aac)(\?|$)/i.test(targetName)
   ) {
     return "audio";
   }
-  if (type === "document" || Boolean(resolvedUrl)) {
+  if (type === "document" || body.includes("[document:") || Boolean(resolvedUrl)) {
     return "document";
   }
   return "none";
+}
+
+function parseCoordsFromMessage(m: ChatMessageItem): {
+  lat: number | null;
+  lng: number | null;
+} {
+  const rawLat =
+    m.latitude !== null && m.latitude !== undefined
+      ? Number(m.latitude)
+      : NaN;
+  const rawLng =
+    m.longitude !== null && m.longitude !== undefined
+      ? Number(m.longitude)
+      : NaN;
+
+  if (!Number.isNaN(rawLat) && !Number.isNaN(rawLng)) {
+    return { lat: rawLat, lng: rawLng };
+  }
+
+  const text = `${m.messageBody || ""} ${m.locationUrl || ""} ${
+    m.googleMapsUrl || ""
+  }`;
+  const coordMatch = text.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);
+  if (coordMatch) {
+    const parsedLat = Number(coordMatch[1]);
+    const parsedLng = Number(coordMatch[2]);
+    if (!Number.isNaN(parsedLat) && !Number.isNaN(parsedLng)) {
+      return { lat: parsedLat, lng: parsedLng };
+    }
+  }
+
+  return { lat: null, lng: null };
+}
+
+function getLocationLinks(m: ChatMessageItem): {
+  mapsUrl: string | null;
+  directionsUrl: string | null;
+  lat: number | null;
+  lng: number | null;
+} {
+  const { lat, lng } = parseCoordsFromMessage(m);
+  const explicitUrl = String(
+    m.googleMapsUrl || m.locationUrl || ""
+  ).trim();
+
+  if (lat !== null && lng !== null) {
+    const coordsQuery = `${encodeURIComponent(String(lat))},${encodeURIComponent(
+      String(lng)
+    )}`;
+    return {
+      lat,
+      lng,
+      mapsUrl: `https://www.google.com/maps?q=${coordsQuery}`,
+      directionsUrl: `https://www.google.com/maps/dir/?api=1&destination=${coordsQuery}`,
+    };
+  }
+
+  if (explicitUrl.startsWith("http://") || explicitUrl.startsWith("https://")) {
+    return {
+      lat: null,
+      lng: null,
+      mapsUrl: explicitUrl,
+      directionsUrl: explicitUrl,
+    };
+  }
+
+  const queryText = String(
+    m.locationAddress || m.locationName || m.messageBody || ""
+  ).trim();
+  if (queryText) {
+    const q = encodeURIComponent(queryText);
+    return {
+      lat: null,
+      lng: null,
+      mapsUrl: `https://www.google.com/maps/search/?api=1&query=${q}`,
+      directionsUrl: `https://www.google.com/maps/dir/?api=1&destination=${q}`,
+    };
+  }
+
+  return { lat: null, lng: null, mapsUrl: null, directionsUrl: null };
+}
+
+function isLocationMessage(m: ChatMessageItem): boolean {
+  if (String(m.messageType || "").toLowerCase() === "location") return true;
+  const { lat, lng } = parseCoordsFromMessage(m);
+  if (lat !== null && lng !== null) return true;
+  if (m.googleMapsUrl || m.locationUrl || m.locationName || m.locationAddress) {
+    return true;
+  }
+  return /google\.com\/maps|maps\.app\.goo\.gl/i.test(
+    String(m.messageBody || "")
+  );
 }
 
 function formatCountdown(
@@ -238,6 +395,10 @@ export default function ChatsPage() {
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
+  const [brokenMediaIds, setBrokenMediaIds] = useState<Record<string, boolean>>(
+    {}
+  );
 
   // Composer state
   const [replyText, setReplyText] = useState("");
@@ -248,21 +409,17 @@ export default function ChatsPage() {
   const [locName, setLocName] = useState("");
   const [locAddress, setLocAddress] = useState("");
 
-  // Template sender state (for 24h expired / history / re-engagement)
+  // Template sender state
   const [selectedTemplateName, setSelectedTemplateName] = useState("");
   const [templateVarInputs, setTemplateVarInputs] = useState("");
 
-  // AI Chat tab state
-  const [aiEnabled, setAiEnabled] = useState(true);
-  const [aiProvider, setAiProvider] = useState("OPENAI");
-  const [aiModel, setAiModel] = useState("gpt-4o-mini");
+  // Channel-specific AI Chat state
+  const [channels, setChannels] = useState<ChannelOption[]>([]);
+  const [selectedChannelKey, setSelectedChannelKey] = useState<string>("");
+  const [channelConfigs, setChannelConfigs] = useState<
+    Record<string, ChannelAiConfig>
+  >({});
   const [aiApiKey, setAiApiKey] = useState("");
-  const [aiSystemPrompt, setAiSystemPrompt] = useState(
-    "You are a helpful WhatsApp business assistant. Reply concisely and accurately using the provided knowledge base. If customer asks for human agent or complaint, mark handoff."
-  );
-  const [handoffKeywords, setHandoffKeywords] = useState(
-    "agent, human, executive, complaint, call"
-  );
   const [knowledgeDocs, setKnowledgeDocs] = useState<KnowledgeDoc[]>([]);
   const [docTitle, setDocTitle] = useState("");
   const [docCategory, setDocCategory] = useState("FAQ");
@@ -281,7 +438,6 @@ export default function ChatsPage() {
     return () => clearInterval(t);
   }, []);
 
-  // Sync active tab with URL query (?tab=live | ?tab=history | ?tab=ai) and sidebar click events
   useEffect(() => {
     const mapTab = (raw?: string | null): TopModuleTab | null => {
       const val = String(raw || "").toUpperCase();
@@ -323,6 +479,36 @@ export default function ChatsPage() {
     [sessions, selectedSessionId]
   );
 
+  const activeAiConfig: ChannelAiConfig = useMemo(() => {
+    if (!selectedChannelKey) return DEFAULT_AI_CONFIG;
+    return channelConfigs[selectedChannelKey] || DEFAULT_AI_CONFIG;
+  }, [channelConfigs, selectedChannelKey]);
+
+  const updateActiveAiConfig = (patch: Partial<ChannelAiConfig>) => {
+    if (!selectedChannelKey) return;
+    setChannelConfigs((prev) => ({
+      ...prev,
+      [selectedChannelKey]: {
+        ...(prev[selectedChannelKey] || DEFAULT_AI_CONFIG),
+        ...patch,
+      },
+    }));
+  };
+
+  const filteredDocs = useMemo(() => {
+    if (!selectedChannelKey) return knowledgeDocs;
+    return knowledgeDocs.filter(
+      (d) => !d.channelKey || d.channelKey === selectedChannelKey
+    );
+  }, [knowledgeDocs, selectedChannelKey]);
+
+  const filteredLogs = useMemo(() => {
+    if (!selectedChannelKey) return aiLogs;
+    return aiLogs.filter(
+      (l) => !l.channelKey || l.channelKey === selectedChannelKey
+    );
+  }, [aiLogs, selectedChannelKey]);
+
   const fetchSessions = async (silent = false) => {
     try {
       if (!silent) setLoadingSessions(true);
@@ -338,10 +524,39 @@ export default function ChatsPage() {
       });
       const data = await res.json();
       if (data.success) {
-        setSessions(data.sessions || []);
+        const list: ChatSessionItem[] = data.sessions || [];
+        setSessions(list);
         if (data.quotaSummary) setQuotaSummary(data.quotaSummary);
-        if (!selectedSessionId && data.sessions?.length > 0) {
-          setSelectedSessionId(data.sessions[0].id);
+
+        const discoveredChannels: ChannelOption[] = [];
+        const seenKeys = new Set<string>();
+        for (const s of list) {
+          const key = String(s.phoneNumberId || s.wabaId || s.channel || "DEFAULT");
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            discoveredChannels.push({
+              id: key,
+              label: s.phoneNumberId
+                ? `${s.channel || "WhatsApp"} • ${s.phoneNumberId}`
+                : s.channel || "Default Channel",
+              phoneNumberId: s.phoneNumberId,
+              wabaId: s.wabaId,
+              channel: s.channel,
+            });
+          }
+        }
+        if (discoveredChannels.length > 0) {
+          setChannels((prev) => {
+            const map = new Map<string, ChannelOption>();
+            for (const item of prev) map.set(item.id, item);
+            for (const item of discoveredChannels) map.set(item.id, item);
+            return Array.from(map.values());
+          });
+          setSelectedChannelKey((prev) => prev || discoveredChannels[0].id);
+        }
+
+        if (!selectedSessionId && list.length > 0) {
+          setSelectedSessionId(list[0].id);
         }
       }
     } catch (e) {
@@ -374,17 +589,56 @@ export default function ChatsPage() {
     }
   };
 
-  const fetchAiModuleData = async () => {
+  const fetchAiModuleData = async (channelKeyOverride?: string) => {
     try {
-      const res = await fetch("/api/chat/ai", { cache: "no-store" });
+      const targetKey = channelKeyOverride ?? selectedChannelKey;
+      const url = targetKey
+        ? `/api/chat/ai?channelKey=${encodeURIComponent(targetKey)}`
+        : "/api/chat/ai";
+      const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
       if (data.success) {
-        if (typeof data.aiEnabled === "boolean") setAiEnabled(data.aiEnabled);
-        if (data.aiProvider) setAiProvider(data.aiProvider);
-        if (data.aiModel) setAiModel(data.aiModel);
-        if (data.aiSystemPrompt) setAiSystemPrompt(data.aiSystemPrompt);
-        if (data.handoffKeywords) setHandoffKeywords(data.handoffKeywords);
+        const fetchedChannels: ChannelOption[] = Array.isArray(data.channels)
+          ? data.channels
+          : [];
+        if (fetchedChannels.length > 0) {
+          setChannels((prev) => {
+            const map = new Map<string, ChannelOption>();
+            for (const item of prev) map.set(item.id, item);
+            for (const item of fetchedChannels) map.set(item.id, item);
+            return Array.from(map.values());
+          });
+        }
+
+        const resolvedKey =
+          targetKey ||
+          data.channelKey ||
+          fetchedChannels[0]?.id ||
+          "DEFAULT_CHANNEL";
+        setSelectedChannelKey(resolvedKey);
+
+        const cfg: ChannelAiConfig = {
+          aiEnabled:
+            typeof data.aiEnabled === "boolean"
+              ? data.aiEnabled
+              : DEFAULT_AI_CONFIG.aiEnabled,
+          replyMode:
+            data.replyMode === "TRAINING_FIRST"
+              ? "TRAINING_FIRST"
+              : "STRICT_TRAINING",
+          aiProvider: data.aiProvider || DEFAULT_AI_CONFIG.aiProvider,
+          aiModel: data.aiModel || DEFAULT_AI_CONFIG.aiModel,
+          aiSystemPrompt:
+            data.aiSystemPrompt || DEFAULT_AI_CONFIG.aiSystemPrompt,
+          handoffKeywords:
+            data.handoffKeywords || DEFAULT_AI_CONFIG.handoffKeywords,
+        };
+
+        setChannelConfigs((prev) => ({
+          ...prev,
+          [resolvedKey]: cfg,
+        }));
         setKnowledgeDocs(data.knowledgeDocs || []);
         setAiLogs(data.aiLogs || []);
       }
@@ -424,6 +678,7 @@ export default function ChatsPage() {
     if (e) e.preventDefault();
     if (!selectedSession) return;
     setFeedbackError(null);
+    setFeedbackSuccess(null);
 
     const isExpired = currentWindow.expired;
 
@@ -431,6 +686,9 @@ export default function ChatsPage() {
       setSending(true);
       const formData = new FormData();
       formData.append("sessionId", selectedSession.id);
+      if (selectedSession.phoneNumberId) {
+        formData.append("phoneNumberId", selectedSession.phoneNumberId);
+      }
 
       if (isExpired || activeModule === "HISTORY") {
         if (!selectedTemplateName) {
@@ -455,16 +713,29 @@ export default function ChatsPage() {
           setSending(false);
           return;
         }
+        const latNum = locLat.trim();
+        const lngNum = locLng.trim();
+        const mapsLink = `https://www.google.com/maps?q=${encodeURIComponent(
+          latNum
+        )},${encodeURIComponent(lngNum)}`;
         formData.append("messageType", "location");
-        formData.append("latitude", locLat.trim());
-        formData.append("longitude", locLng.trim());
+        formData.append("latitude", latNum);
+        formData.append("longitude", lngNum);
+        formData.append("googleMapsUrl", mapsLink);
+        formData.append("locationUrl", mapsLink);
         if (locName.trim()) formData.append("locationName", locName.trim());
         if (locAddress.trim())
           formData.append("locationAddress", locAddress.trim());
-        if (replyText.trim()) formData.append("messageBody", replyText.trim());
+        formData.append(
+          "messageBody",
+          replyText.trim() ||
+            `${locName.trim() || "Location"}: ${mapsLink}`
+        );
       } else if (selectedFile) {
         formData.append("messageType", "media");
         formData.append("mediaFile", selectedFile);
+        formData.append("fileName", selectedFile.name);
+        if (selectedFile.type) formData.append("mimeType", selectedFile.type);
         if (replyText.trim()) formData.append("messageBody", replyText.trim());
       } else {
         if (!replyText.trim()) {
@@ -519,26 +790,45 @@ export default function ChatsPage() {
     await fetchSessions(true);
   };
 
+  const handleSelectChannel = async (key: string) => {
+    setSelectedChannelKey(key);
+    setAiTestReply("");
+    setFeedbackError(null);
+    setFeedbackSuccess(null);
+    await fetchAiModuleData(key);
+  };
+
   const handleSaveAiConfig = async () => {
     try {
       setSavingAi(true);
+      setFeedbackError(null);
+      setFeedbackSuccess(null);
+
+      const channelObj = channels.find((c) => c.id === selectedChannelKey);
       const res = await fetch("/api/chat/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "SAVE_CONFIG",
-          aiEnabled,
-          aiProvider,
-          aiModel,
+          channelKey: selectedChannelKey,
+          phoneNumberId: channelObj?.phoneNumberId || null,
+          wabaId: channelObj?.wabaId || null,
+          aiEnabled: activeAiConfig.aiEnabled,
+          replyMode: activeAiConfig.replyMode,
+          aiProvider: activeAiConfig.aiProvider,
+          aiModel: activeAiConfig.aiModel,
           ...(aiApiKey.trim() ? { aiApiKey: aiApiKey.trim() } : {}),
-          aiSystemPrompt,
-          handoffKeywords,
+          aiSystemPrompt: activeAiConfig.aiSystemPrompt,
+          handoffKeywords: activeAiConfig.handoffKeywords,
         }),
       });
       const data = await res.json();
       if (data.success) {
         setAiApiKey("");
-        await fetchAiModuleData();
+        setFeedbackSuccess(
+          `Saved AI setup for ${channelObj?.label || selectedChannelKey}.`
+        );
+        await fetchAiModuleData(selectedChannelKey);
       } else {
         setFeedbackError(data.error || "Failed to save AI settings");
       }
@@ -552,11 +842,15 @@ export default function ChatsPage() {
   const handleAddKnowledgeDoc = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!docTitle.trim() || !docContent.trim()) return;
+    setFeedbackError(null);
+    setFeedbackSuccess(null);
+
     const res = await fetch("/api/chat/ai", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "ADD_DOC",
+        channelKey: selectedChannelKey,
         title: docTitle.trim(),
         category: docCategory,
         content: docContent.trim(),
@@ -566,7 +860,10 @@ export default function ChatsPage() {
     if (data.success) {
       setDocTitle("");
       setDocContent("");
-      await fetchAiModuleData();
+      setFeedbackSuccess("Training data added for selected channel.");
+      await fetchAiModuleData(selectedChannelKey);
+    } else {
+      setFeedbackError(data.error || "Failed to add training data");
     }
   };
 
@@ -574,10 +871,14 @@ export default function ChatsPage() {
     const res = await fetch("/api/chat/ai", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "DELETE_DOC", docId: id }),
+      body: JSON.stringify({
+        action: "DELETE_DOC",
+        channelKey: selectedChannelKey,
+        docId: id,
+      }),
     });
     const data = await res.json();
-    if (data.success) await fetchAiModuleData();
+    if (data.success) await fetchAiModuleData(selectedChannelKey);
   };
 
   const handleTestAiReply = async () => {
@@ -587,6 +888,8 @@ export default function ChatsPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "TEST_REPLY",
+        channelKey: selectedChannelKey,
+        replyMode: activeAiConfig.replyMode,
         prompt: aiTestInput.trim(),
       }),
     });
@@ -600,7 +903,6 @@ export default function ChatsPage() {
 
   return (
     <div className="p-4 md:p-6 space-y-4 bg-slate-50 min-h-screen text-slate-900">
-      {/* Header + 3 Sub-Options (Live Chat, History, AI Chat) */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
@@ -609,7 +911,7 @@ export default function ChatsPage() {
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             24-hour customer service window • 1,000 free monthly service
-            messages • Approved templates • AI auto-reply
+            messages • Media & Location • Channel-specific AI
           </p>
         </div>
 
@@ -674,7 +976,6 @@ export default function ChatsPage() {
         </div>
       </div>
 
-      {/* Monthly 1,000 Free Service Quota & Cost Summary Strip */}
       {quotaSummary && (
         <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
           <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-100">
@@ -733,7 +1034,6 @@ export default function ChatsPage() {
         </div>
       )}
 
-      {/* Detailed Cost Report Drawer / Card */}
       {showCostReport && quotaSummary && (
         <div className="bg-white border border-amber-200 rounded-xl p-4 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
@@ -814,243 +1114,338 @@ export default function ChatsPage() {
         </div>
       )}
 
-      {/* MODULE 3: AI CHAT (Dedicated Training + Auto-Reply Module) */}
+      {feedbackSuccess && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs px-4 py-2.5 rounded-lg flex items-center justify-between">
+          <span>{feedbackSuccess}</span>
+          <button
+            type="button"
+            onClick={() => setFeedbackSuccess(null)}
+            className="font-semibold ml-4"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* MODULE 3: CHANNEL-WISE AI CHAT */}
       {activeModule === "AI_CHAT" ? (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2 space-y-4">
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-indigo-600" />
-                    AI Auto-Reply Configuration
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    When a customer replies, trained AI automatically responds
-                    using your knowledge base.
-                  </p>
-                </div>
-                <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold">
-                  <input
-                    type="checkbox"
-                    checked={aiEnabled}
-                    onChange={(e) => setAiEnabled(e.target.checked)}
-                    className="rounded text-indigo-600"
-                  />
-                  <span>
-                    {aiEnabled ? "AI Auto-Reply ON" : "AI Auto-Reply OFF"}
-                  </span>
-                </label>
+        <div className="space-y-4">
+          {/* Simple Channel Selector & Guide Banner */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div className="space-y-1">
+              <div className="text-xs font-bold uppercase tracking-wide text-indigo-600 flex items-center gap-1.5">
+                <Phone className="w-3.5 h-3.5" />
+                Step 1: Select Target Channel
               </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">
-                    AI Provider
-                  </label>
-                  <select
-                    value={aiProvider}
-                    onChange={(e) => setAiProvider(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
-                  >
-                    <option value="OPENAI">OpenAI</option>
-                    <option value="GEMINI">Google Gemini</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">
-                    Model
-                  </label>
-                  <input
-                    type="text"
-                    value={aiModel}
-                    onChange={(e) => setAiModel(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-2"
-                    placeholder="gpt-4o-mini or gemini-2.5-flash"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">
-                    API Key (Optional override)
-                  </label>
-                  <input
-                    type="password"
-                    value={aiApiKey}
-                    onChange={(e) => setAiApiKey(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-2"
-                    placeholder="Leave blank to keep saved/env key"
-                  />
-                </div>
-              </div>
-
-              <div className="text-xs">
-                <label className="block font-medium text-slate-700 mb-1">
-                  System Training Instructions
-                </label>
-                <textarea
-                  rows={3}
-                  value={aiSystemPrompt}
-                  onChange={(e) => setAiSystemPrompt(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg p-2.5"
-                />
-              </div>
-
-              <div className="text-xs">
-                <label className="block font-medium text-slate-700 mb-1">
-                  Human Agent Handoff Keywords (comma separated)
-                </label>
-                <input
-                  type="text"
-                  value={handoffKeywords}
-                  onChange={(e) => setHandoffKeywords(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-2.5 py-2"
-                />
-              </div>
-
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  disabled={savingAi}
-                  onClick={handleSaveAiConfig}
-                  className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50"
-                >
-                  {savingAi ? "Saving..." : "Save AI Configuration"}
-                </button>
-              </div>
+              <p className="text-xs text-slate-500">
+                AI auto-reply aur training sirf is selected channel par apply
+                honge.
+              </p>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
-              <h3 className="text-sm font-bold text-slate-900">
-                Train AI Knowledge Base (FAQs, Pricing, Policies, Products)
-              </h3>
-              <form
-                onSubmit={handleAddKnowledgeDoc}
-                className="space-y-2.5 text-xs"
+            <div className="flex items-center gap-2">
+              <select
+                value={selectedChannelKey}
+                onChange={(e) => handleSelectChannel(e.target.value)}
+                className="border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold bg-white min-w-[240px]"
               >
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                  <input
-                    type="text"
-                    value={docTitle}
-                    onChange={(e) => setDocTitle(e.target.value)}
-                    placeholder="Topic Title (e.g. Pricing / Support Hours)"
-                    className="md:col-span-2 border border-slate-300 rounded-lg px-2.5 py-2"
-                  />
-                  <select
-                    value={docCategory}
-                    onChange={(e) => setDocCategory(e.target.value)}
-                    className="border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
-                  >
-                    <option value="FAQ">FAQ</option>
-                    <option value="PRODUCT">Product / Service</option>
-                    <option value="POLICY">Policy</option>
-                    <option value="CUSTOM">Custom Notes</option>
-                  </select>
-                </div>
-                <textarea
-                  rows={3}
-                  value={docContent}
-                  onChange={(e) => setDocContent(e.target.value)}
-                  placeholder="Paste training facts, answers, pricing details, or SOPs here..."
-                  className="w-full border border-slate-300 rounded-lg p-2.5"
-                />
-                <button
-                  type="submit"
-                  className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add Training Data
-                </button>
-              </form>
-
-              <div className="divide-y divide-slate-100 pt-2">
-                {knowledgeDocs.map((doc) => (
-                  <div
-                    key={doc.id}
-                    className="py-2.5 flex items-start justify-between gap-3 text-xs"
-                  >
-                    <div>
-                      <div className="font-semibold text-slate-900">
-                        {doc.title}{" "}
-                        <span className="ml-1.5 px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px]">
-                          {doc.category}
-                        </span>
-                      </div>
-                      <p className="text-slate-600 mt-0.5 whitespace-pre-line">
-                        {doc.content}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteKnowledgeDoc(doc.id)}
-                      className="text-red-500 hover:text-red-700 p-1"
-                      title="Delete"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
-                {knowledgeDocs.length === 0 && (
-                  <div className="py-4 text-center text-xs text-slate-400">
-                    No training documents added yet.
-                  </div>
+                {channels.length === 0 ? (
+                  <option value={selectedChannelKey || "DEFAULT_CHANNEL"}>
+                    {selectedChannelKey || "Default WhatsApp Channel"}
+                  </option>
+                ) : (
+                  channels.map((ch) => (
+                    <option key={ch.id} value={ch.id}>
+                      {ch.label}
+                    </option>
+                  ))
                 )}
-              </div>
+              </select>
             </div>
           </div>
 
-          <div className="space-y-4">
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-2.5 text-xs">
-              <h3 className="text-sm font-bold text-slate-900">Test AI Reply</h3>
-              <input
-                type="text"
-                value={aiTestInput}
-                onChange={(e) => setAiTestInput(e.target.value)}
-                placeholder="Ask a sample customer question..."
-                className="w-full border border-slate-300 rounded-lg px-2.5 py-2"
-              />
-              <button
-                type="button"
-                onClick={handleTestAiReply}
-                className="w-full py-2 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800"
-              >
-                Generate Test Reply
-              </button>
-              {aiTestReply && (
-                <div className="p-3 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-950 whitespace-pre-line">
-                  {aiTestReply}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="lg:col-span-2 space-y-4">
+              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-indigo-600" />
+                      Channel AI Auto-Reply Rules
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Channel:{" "}
+                      <span className="font-semibold text-slate-800">
+                        {channels.find((c) => c.id === selectedChannelKey)
+                          ?.label || selectedChannelKey}
+                      </span>
+                    </p>
+                  </div>
+                  <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={activeAiConfig.aiEnabled}
+                      onChange={(e) =>
+                        updateActiveAiConfig({ aiEnabled: e.target.checked })
+                      }
+                      className="rounded text-indigo-600"
+                    />
+                    <span>
+                      {activeAiConfig.aiEnabled
+                        ? "AI Auto-Reply ON"
+                        : "AI Auto-Reply OFF"}
+                    </span>
+                  </label>
                 </div>
-              )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      Training Strictness Mode
+                    </label>
+                    <select
+                      value={activeAiConfig.replyMode}
+                      onChange={(e) =>
+                        updateActiveAiConfig({
+                          replyMode: e.target.value as AiReplyMode,
+                        })
+                      }
+                      className="w-full border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                    >
+                      <option value="STRICT_TRAINING">
+                        Strict Trained Data Only (No outside guessing)
+                      </option>
+                      <option value="TRAINING_FIRST">
+                        Trained Data First + Helpful General Reply
+                      </option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      AI Provider
+                    </label>
+                    <select
+                      value={activeAiConfig.aiProvider}
+                      onChange={(e) =>
+                        updateActiveAiConfig({ aiProvider: e.target.value })
+                      }
+                      className="w-full border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                    >
+                      <option value="OPENAI">OpenAI</option>
+                      <option value="GEMINI">Google Gemini</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      Model
+                    </label>
+                    <input
+                      type="text"
+                      value={activeAiConfig.aiModel}
+                      onChange={(e) =>
+                        updateActiveAiConfig({ aiModel: e.target.value })
+                      }
+                      className="w-full border border-slate-300 rounded-lg px-2.5 py-2"
+                      placeholder="gpt-4o-mini or gemini-2.5-flash"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      API Key (Optional override)
+                    </label>
+                    <input
+                      type="password"
+                      value={aiApiKey}
+                      onChange={(e) => setAiApiKey(e.target.value)}
+                      className="w-full border border-slate-300 rounded-lg px-2.5 py-2"
+                      placeholder="Leave blank to keep saved/env key"
+                    />
+                  </div>
+                </div>
+
+                <div className="text-xs">
+                  <label className="block font-medium text-slate-700 mb-1">
+                    System Instructions (Tone & Boundaries)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={activeAiConfig.aiSystemPrompt}
+                    onChange={(e) =>
+                      updateActiveAiConfig({
+                        aiSystemPrompt: e.target.value,
+                      })
+                    }
+                    className="w-full border border-slate-300 rounded-lg p-2.5"
+                  />
+                </div>
+
+                <div className="text-xs">
+                  <label className="block font-medium text-slate-700 mb-1">
+                    Human Agent Handoff Keywords (comma separated)
+                  </label>
+                  <input
+                    type="text"
+                    value={activeAiConfig.handoffKeywords}
+                    onChange={(e) =>
+                      updateActiveAiConfig({
+                        handoffKeywords: e.target.value,
+                      })
+                    }
+                    className="w-full border border-slate-300 rounded-lg px-2.5 py-2"
+                  />
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={savingAi}
+                    onClick={handleSaveAiConfig}
+                    className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    {savingAi ? "Saving..." : "Save Channel AI Settings"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Step 2: Train Knowledge Base for This Channel
+                </h3>
+                <form
+                  onSubmit={handleAddKnowledgeDoc}
+                  className="space-y-2.5 text-xs"
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      value={docTitle}
+                      onChange={(e) => setDocTitle(e.target.value)}
+                      placeholder="Topic Title (e.g. Pricing / Support Hours)"
+                      className="md:col-span-2 border border-slate-300 rounded-lg px-2.5 py-2"
+                    />
+                    <select
+                      value={docCategory}
+                      onChange={(e) => setDocCategory(e.target.value)}
+                      className="border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                    >
+                      <option value="FAQ">FAQ</option>
+                      <option value="PRODUCT">Product / Service</option>
+                      <option value="POLICY">Policy</option>
+                      <option value="CUSTOM">Custom Notes</option>
+                    </select>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={docContent}
+                    onChange={(e) => setDocContent(e.target.value)}
+                    placeholder="Yahan exact answers, plans, prices, timings ya rules likhein..."
+                    className="w-full border border-slate-300 rounded-lg p-2.5"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Channel Training Data
+                  </button>
+                </form>
+
+                <div className="divide-y divide-slate-100 pt-2">
+                  {filteredDocs.map((doc) => (
+                    <div
+                      key={doc.id}
+                      className="py-2.5 flex items-start justify-between gap-3 text-xs"
+                    >
+                      <div>
+                        <div className="font-semibold text-slate-900">
+                          {doc.title}{" "}
+                          <span className="ml-1.5 px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px]">
+                            {doc.category}
+                          </span>
+                        </div>
+                        <p className="text-slate-600 mt-0.5 whitespace-pre-line">
+                          {doc.content}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteKnowledgeDoc(doc.id)}
+                        className="text-red-500 hover:text-red-700 p-1"
+                        title="Delete"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                  {filteredDocs.length === 0 && (
+                    <div className="py-4 text-center text-xs text-slate-400">
+                      Is channel ke liye abhi koi training data add nahi hua hai.
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-2.5 text-xs">
-              <h3 className="text-sm font-bold text-slate-900">
-                Recent AI Auto-Replies
-              </h3>
-              <div className="space-y-2 max-h-96 overflow-y-auto">
-                {aiLogs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1"
-                  >
-                    <div className="flex items-center justify-between font-semibold text-slate-800">
-                      <span>{log.customerPhone}</span>
-                      {log.handoffToHuman && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px]">
-                          Handoff
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-slate-500">
-                      Customer: {log.customerMsg}
-                    </div>
-                    <div className="text-slate-900">AI: {log.aiReply}</div>
-                  </div>
-                ))}
-                {aiLogs.length === 0 && (
-                  <div className="py-4 text-center text-slate-400">
-                    No AI replies logged yet.
+            <div className="space-y-4">
+              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-2.5 text-xs">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Step 3: Test Channel AI Reply
+                </h3>
+                <input
+                  type="text"
+                  value={aiTestInput}
+                  onChange={(e) => setAiTestInput(e.target.value)}
+                  placeholder="Customer ka sawaal likh kar test karein..."
+                  className="w-full border border-slate-300 rounded-lg px-2.5 py-2"
+                />
+                <button
+                  type="button"
+                  onClick={handleTestAiReply}
+                  className="w-full py-2 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800"
+                >
+                  Generate Test Reply
+                </button>
+                {aiTestReply && (
+                  <div className="p-3 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-950 whitespace-pre-line">
+                    {aiTestReply}
                   </div>
                 )}
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-2.5 text-xs">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Recent Channel Auto-Replies
+                </h3>
+                <div className="space-y-2 max-h-96 overflow-y-auto">
+                  {filteredLogs.map((log) => (
+                    <div
+                      key={log.id}
+                      className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1"
+                    >
+                      <div className="flex items-center justify-between font-semibold text-slate-800">
+                        <span>{log.customerPhone}</span>
+                        {log.handoffToHuman && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px]">
+                            Handoff
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-slate-500">
+                        Customer: {log.customerMsg}
+                      </div>
+                      <div className="text-slate-900">AI: {log.aiReply}</div>
+                    </div>
+                  ))}
+                  {filteredLogs.length === 0 && (
+                    <div className="py-4 text-center text-xs text-slate-400">
+                      Is channel par abhi koi AI auto-reply log nahi hai.
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -1206,7 +1601,12 @@ export default function ChatsPage() {
                       )}
                     </div>
                     <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
-                      <span>Channel: {selectedSession.channel}</span>
+                      <span>
+                        Channel: {selectedSession.channel}
+                        {selectedSession.phoneNumberId
+                          ? ` (${selectedSession.phoneNumberId})`
+                          : ""}
+                      </span>
                       <span>•</span>
                       <span
                         className={`inline-flex items-center gap-1 font-semibold ${
@@ -1257,8 +1657,15 @@ export default function ChatsPage() {
                         String(m.senderType || "").toUpperCase() ===
                           "CUSTOMER";
 
-                      const resolvedMediaUrl = getResolvedMediaUrl(m);
-                      const mediaKind = inferMediaKind(m, resolvedMediaUrl);
+                      const locationFlag = isLocationMessage(m);
+                      const locInfo = locationFlag ? getLocationLinks(m) : null;
+                      const resolvedMediaUrl = !locationFlag
+                        ? getResolvedMediaUrl(m)
+                        : null;
+                      const mediaKind = !locationFlag
+                        ? inferMediaKind(m, resolvedMediaUrl)
+                        : "none";
+                      const isMediaBroken = Boolean(brokenMediaIds[m.id]);
 
                       return (
                         <div
@@ -1280,33 +1687,65 @@ export default function ChatsPage() {
                               </div>
                             )}
 
-                            {mediaKind === "image" && resolvedMediaUrl && (
-                              <div className="space-y-1">
-                                <img
+                            {mediaKind === "image" &&
+                              resolvedMediaUrl &&
+                              !isMediaBroken && (
+                                <div className="space-y-1">
+                                  <a
+                                    href={resolvedMediaUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    <img
+                                      src={resolvedMediaUrl}
+                                      alt={
+                                        extractEmbeddedFileName(m) || "Image"
+                                      }
+                                      onError={() =>
+                                        setBrokenMediaIds((prev) => ({
+                                          ...prev,
+                                          [m.id]: true,
+                                        }))
+                                      }
+                                      className="max-h-60 rounded-lg object-contain bg-black/10"
+                                    />
+                                  </a>
+                                </div>
+                              )}
+
+                            {mediaKind === "video" &&
+                              resolvedMediaUrl &&
+                              !isMediaBroken && (
+                                <video
                                   src={resolvedMediaUrl}
-                                  alt={m.fileName || "Image"}
-                                  className="max-h-60 rounded-lg object-contain bg-black/10"
+                                  controls
+                                  onError={() =>
+                                    setBrokenMediaIds((prev) => ({
+                                      ...prev,
+                                      [m.id]: true,
+                                    }))
+                                  }
+                                  className="max-h-60 rounded-lg bg-black"
                                 />
-                              </div>
-                            )}
+                              )}
 
-                            {mediaKind === "video" && resolvedMediaUrl && (
-                              <video
-                                src={resolvedMediaUrl}
-                                controls
-                                className="max-h-60 rounded-lg bg-black"
-                              />
-                            )}
+                            {mediaKind === "audio" &&
+                              resolvedMediaUrl &&
+                              !isMediaBroken && (
+                                <audio
+                                  src={resolvedMediaUrl}
+                                  controls
+                                  onError={() =>
+                                    setBrokenMediaIds((prev) => ({
+                                      ...prev,
+                                      [m.id]: true,
+                                    }))
+                                  }
+                                  className="max-w-full"
+                                />
+                              )}
 
-                            {mediaKind === "audio" && resolvedMediaUrl && (
-                              <audio
-                                src={resolvedMediaUrl}
-                                controls
-                                className="max-w-full"
-                              />
-                            )}
-
-                            {mediaKind === "document" && (
+                            {(mediaKind === "document" || isMediaBroken) && (
                               <div
                                 className={`p-2 rounded-lg flex items-center justify-between gap-2 ${
                                   isInbound ? "bg-slate-100" : "bg-black/15"
@@ -1315,7 +1754,9 @@ export default function ChatsPage() {
                                 <div className="flex items-center gap-2 truncate">
                                   <FileText className="w-4 h-4 shrink-0" />
                                   <span className="truncate font-medium">
-                                    {m.fileName || "Document"}
+                                    {extractEmbeddedFileName(m) ||
+                                      m.messageBody ||
+                                      "Media File"}
                                   </span>
                                 </div>
                                 {resolvedMediaUrl && (
@@ -1323,67 +1764,66 @@ export default function ChatsPage() {
                                     href={resolvedMediaUrl}
                                     target="_blank"
                                     rel="noreferrer"
-                                    download={m.fileName || true}
-                                    className="underline text-[11px] shrink-0"
+                                    download={
+                                      extractEmbeddedFileName(m) || true
+                                    }
+                                    className="underline text-[11px] shrink-0 inline-flex items-center gap-1"
                                   >
-                                    Open
+                                    <span>Open</span>
+                                    <ExternalLink className="w-3 h-3" />
                                   </a>
                                 )}
                               </div>
                             )}
 
-                            {mediaKind === "none" &&
-                              ["image", "video", "audio", "document"].includes(
-                                String(m.messageType || "").toLowerCase()
-                              ) && (
-                                <div
-                                  className={`p-2 rounded-lg flex items-center gap-2 ${
-                                    isInbound ? "bg-slate-100" : "bg-black/15"
-                                  }`}
-                                >
-                                  <FileText className="w-4 h-4 shrink-0" />
-                                  <span className="truncate font-medium">
-                                    {m.fileName ||
-                                      m.messageBody ||
-                                      "Media Attachment"}
+                            {locationFlag && locInfo && (
+                              <div
+                                className={`p-2.5 rounded-lg space-y-1 ${
+                                  isInbound ? "bg-slate-100" : "bg-black/15"
+                                }`}
+                              >
+                                <div className="font-semibold flex items-center gap-1">
+                                  <MapPin className="w-3.5 h-3.5" />
+                                  <span>
+                                    {m.locationName || "Shared Location"}
                                   </span>
                                 </div>
-                              )}
-
-                            {m.messageType === "location" &&
-                              m.latitude !== null &&
-                              m.latitude !== undefined &&
-                              m.longitude !== null &&
-                              m.longitude !== undefined && (
-                                <div
-                                  className={`p-2.5 rounded-lg space-y-1 ${
-                                    isInbound ? "bg-slate-100" : "bg-black/15"
-                                  }`}
-                                >
-                                  <div className="font-semibold flex items-center gap-1">
-                                    <MapPin className="w-3.5 h-3.5" />
-                                    <span>
-                                      {m.locationName || "Shared Location"}
-                                    </span>
+                                {m.locationAddress && (
+                                  <div className="text-[11px] opacity-90">
+                                    {m.locationAddress}
                                   </div>
-                                  {m.locationAddress && (
-                                    <div className="text-[11px] opacity-90">
-                                      {m.locationAddress}
+                                )}
+                                {locInfo.lat !== null &&
+                                  locInfo.lng !== null && (
+                                    <div className="text-[10px] opacity-80">
+                                      Lat: {locInfo.lat}, Lng: {locInfo.lng}
                                     </div>
                                   )}
-                                  <div className="text-[10px] opacity-80">
-                                    Lat: {m.latitude}, Lng: {m.longitude}
-                                  </div>
-                                  <a
-                                    href={`https://www.google.com/maps?q=${m.latitude},${m.longitude}`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-block underline text-[11px] font-medium"
-                                  >
-                                    View on Google Maps
-                                  </a>
+                                <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                                  {locInfo.mapsUrl && (
+                                    <a
+                                      href={locInfo.mapsUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 underline text-[11px] font-medium"
+                                    >
+                                      <span>Open Location URL</span>
+                                      <ExternalLink className="w-3 h-3" />
+                                    </a>
+                                  )}
+                                  {locInfo.directionsUrl && (
+                                    <a
+                                      href={locInfo.directionsUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 underline text-[11px] font-medium"
+                                    >
+                                      <span>Directions</span>
+                                    </a>
+                                  )}
                                 </div>
-                              )}
+                              </div>
+                            )}
 
                             {m.messageBody && (
                               <div className="whitespace-pre-line leading-relaxed">

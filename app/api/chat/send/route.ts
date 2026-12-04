@@ -74,6 +74,89 @@ function normalizeAudioForMeta(file: File, rawMime: string) {
   };
 }
 
+async function sendApprovedTemplateViaMeta(params: {
+  version: string;
+  cleanPhoneId: string;
+  resolvedToken: string;
+  recipientPhone: string;
+  templateName: string;
+  templateLanguage: string;
+  templateVars: string[];
+  sessionOwnerWhere: any;
+}) {
+  const approvedTpl = await prisma.whatsAppTemplate.findFirst({
+    where: {
+      name: params.templateName,
+      status: "APPROVED",
+      ...params.sessionOwnerWhere,
+    },
+  });
+
+  if (!approvedTpl) {
+    return {
+      ok: false as const,
+      error: `Fallback template "${params.templateName}" is not APPROVED or not found.`,
+      approvedTpl: null,
+      wabaMessageId: null,
+      metaError: null,
+    };
+  }
+
+  const components: any[] = [];
+  if (params.templateVars.length > 0) {
+    components.push({
+      type: "body",
+      parameters: params.templateVars.map((text) => ({
+        type: "text",
+        text,
+      })),
+    });
+  }
+
+  const tplPayload: any = {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to: params.recipientPhone,
+    type: "template",
+    template: {
+      name: approvedTpl.name,
+      language: { code: approvedTpl.language || params.templateLanguage || "en_US" },
+      ...(components.length > 0 ? { components } : {}),
+    },
+  };
+
+  const res = await fetch(
+    `https://graph.facebook.com/${params.version}/${params.cleanPhoneId}/messages`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${params.resolvedToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(tplPayload),
+    }
+  );
+
+  const data = await res.json();
+  if (!res.ok) {
+    return {
+      ok: false as const,
+      error: data?.error?.message || "Failed to send fallback template via Meta",
+      approvedTpl,
+      wabaMessageId: null,
+      metaError: data?.error || null,
+    };
+  }
+
+  return {
+    ok: true as const,
+    error: null,
+    approvedTpl,
+    wabaMessageId: data?.messages?.[0]?.id || null,
+    metaError: null,
+  };
+}
+
 export async function POST(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -104,6 +187,7 @@ export async function POST(req: Request) {
     let locationName: string | null = null;
     let locationAddress: string | null = null;
     let templateName: string | null = null;
+    let fallbackTemplateName: string | null = null;
     let templateLanguage = "en_US";
     let templateCategory = "UTILITY";
     let templateVars: string[] = [];
@@ -145,6 +229,11 @@ export async function POST(req: Request) {
         : null;
       templateName = formData.get("templateName")
         ? String(formData.get("templateName")).trim()
+        : null;
+      fallbackTemplateName = formData.get("fallbackTemplateName")
+        ? String(formData.get("fallbackTemplateName")).trim()
+        : process.env.DEFAULT_FALLBACK_TEMPLATE_NAME
+        ? String(process.env.DEFAULT_FALLBACK_TEMPLATE_NAME).trim()
         : null;
       templateLanguage = formData.get("templateLanguage")
         ? String(formData.get("templateLanguage")).trim()
@@ -199,6 +288,11 @@ export async function POST(req: Request) {
         ? String(body.locationAddress).trim()
         : null;
       templateName = body?.templateName ? String(body.templateName).trim() : null;
+      fallbackTemplateName = body?.fallbackTemplateName
+        ? String(body.fallbackTemplateName).trim()
+        : process.env.DEFAULT_FALLBACK_TEMPLATE_NAME
+        ? String(process.env.DEFAULT_FALLBACK_TEMPLATE_NAME).trim()
+        : null;
       templateLanguage = body?.templateLanguage
         ? String(body.templateLanguage).trim()
         : "en_US";
@@ -229,22 +323,6 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { success: false, error: "Chat session not found or access denied" },
         { status: 404 }
-      );
-    }
-
-    const win = computeWindowState(
-      session.lastCustomerMessageAt || session.lastMessageAt
-    );
-
-    if (messageType !== "template" && !win.isWindowOpen) {
-      return NextResponse.json(
-        {
-          success: false,
-          code: "WINDOW_EXPIRED",
-          error:
-            "24-hour customer service window expired. Please send a Meta Approved Template.",
-        },
-        { status: 400 }
       );
     }
 
@@ -310,6 +388,114 @@ export async function POST(req: Request) {
 
     const version = process.env.META_API_VERSION || "v21.0";
     const origin = new URL(req.url).origin;
+    const ownerUserId = session.userId || wabaAccount?.userId || tenant.userId;
+    const channelLabel =
+      wabaAccount?.displayName ||
+      wabaAccount?.displayPhone ||
+      session.channel ||
+      cleanPhoneId;
+
+    const win = computeWindowState(
+      session.lastCustomerMessageAt || session.lastMessageAt
+    );
+
+    // Helper to execute fallback template & record in CampaignLog + ChatMessage
+    const executeFallbackIfConfigured = async (reasonText: string) => {
+      if (!fallbackTemplateName) return null;
+
+      const fbRes = await sendApprovedTemplateViaMeta({
+        version,
+        cleanPhoneId,
+        resolvedToken,
+        recipientPhone,
+        templateName: fallbackTemplateName,
+        templateLanguage,
+        templateVars,
+        sessionOwnerWhere,
+      });
+
+      const fbStatus = fbRes.ok ? "SENT" : "FAILED";
+      const fbBody =
+        fbRes.approvedTpl?.bodyText ||
+        messageBody ||
+        `[Fallback Template]: ${fallbackTemplateName}`;
+
+      await prisma.campaignLog.create({
+        data: {
+          userId: ownerUserId,
+          campaignName: `FALLBACK_${fallbackTemplateName}`,
+          channel: channelLabel,
+          recipient: recipientPhone,
+          templateName: fallbackTemplateName,
+          status: fbStatus,
+          messageId: fbRes.wabaMessageId,
+          errorDetails: `FALLBACK: ${reasonText}${
+            fbRes.error ? ` | ${fbRes.error}` : ""
+          }`,
+          cost: 0,
+          sentAt: new Date(),
+        },
+      });
+
+      const savedFallbackMsg = await prisma.chatMessage.create({
+        data: {
+          chatSessionId: session.id,
+          direction: "OUTBOUND",
+          senderType: "AGENT",
+          senderName: agentName,
+          messageBody: fbBody,
+          messageType: "template",
+          templateName: fallbackTemplateName,
+          messageCategory: "FALLBACK",
+          cost: 0,
+          status: fbStatus,
+          wabaMessageId: fbRes.wabaMessageId,
+        },
+      });
+
+      const sentAt = new Date();
+      const updatedSession = await prisma.chatSession.update({
+        where: { id: session.id },
+        data: {
+          status: "OPEN",
+          unreadCount: 0,
+          lastMessage: fbBody,
+          lastMessageAt: sentAt,
+        },
+      });
+
+      return {
+        fallbackUsed: true,
+        fallbackSent: fbRes.ok,
+        error: fbRes.error,
+        message: savedFallbackMsg,
+        session: updatedSession,
+      };
+    };
+
+    if (messageType !== "template" && !win.isWindowOpen) {
+      const fbOutcome = await executeFallbackIfConfigured(
+        "24-hour customer service window expired"
+      );
+      if (fbOutcome?.fallbackSent) {
+        return NextResponse.json({
+          success: true,
+          fallback: true,
+          message: fbOutcome.message,
+          session: fbOutcome.session,
+        });
+      }
+
+      return NextResponse.json(
+        {
+          success: false,
+          code: "WINDOW_EXPIRED",
+          error:
+            "24-hour customer service window expired. Please send a Meta Approved Template.",
+        },
+        { status: 400 }
+      );
+    }
 
     const metaPayload: any = {
       messaging_product: "whatsapp",
@@ -388,6 +574,18 @@ export async function POST(req: Request) {
       const uploadData = await uploadRes.json();
 
       if (!uploadRes.ok || !uploadData?.id) {
+        const fbOutcome = await executeFallbackIfConfigured(
+          uploadData?.error?.message || "Media upload to Meta failed"
+        );
+        if (fbOutcome?.fallbackSent) {
+          return NextResponse.json({
+            success: true,
+            fallback: true,
+            message: fbOutcome.message,
+            session: fbOutcome.session,
+          });
+        }
+
         return NextResponse.json(
           {
             success: false,
@@ -605,12 +803,24 @@ export async function POST(req: Request) {
     const metaData = await metaResponse.json();
 
     if (!metaResponse.ok) {
+      const errMsg =
+        metaData?.error?.message || "Failed to send message via Meta Cloud API";
+      if (finalMsgType !== "template") {
+        const fbOutcome = await executeFallbackIfConfigured(errMsg);
+        if (fbOutcome?.fallbackSent) {
+          return NextResponse.json({
+            success: true,
+            fallback: true,
+            message: fbOutcome.message,
+            session: fbOutcome.session,
+          });
+        }
+      }
+
       return NextResponse.json(
         {
           success: false,
-          error:
-            metaData?.error?.message ||
-            "Failed to send message via Meta Cloud API",
+          error: errMsg,
           metaError: metaData?.error || null,
         },
         { status: 400 }
@@ -618,7 +828,6 @@ export async function POST(req: Request) {
     }
 
     wabaMessageId = metaData?.messages?.[0]?.id || null;
-    const ownerUserId = session.userId || wabaAccount?.userId || tenant.userId;
 
     let isOverMonthlyQuota = session.isOverMonthlyQuota;
     let msgCost = 0;

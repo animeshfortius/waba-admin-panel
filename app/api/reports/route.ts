@@ -118,9 +118,48 @@ function classifyLog(log: any) {
       String(rawObj.messageType || rawObj.type || "").toUpperCase() ===
         "INBOUND" ||
       campaignName.toUpperCase().includes("SERVICE") ||
+      campaignName.toUpperCase().includes("DIRECT_CHAT") ||
       templateUpper.includes("SERVICE"));
 
   return { isApi, isScheduled, isFallback, isService };
+}
+
+function buildDateFilter(
+  dateRange: string,
+  startDateParam: string | null,
+  endDateParam: string | null
+) {
+  if (dateRange === "Today") {
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    return { gte: startOfDay };
+  }
+  if (dateRange === "Yesterday") {
+    const startOfYesterday = new Date();
+    startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+    startOfYesterday.setHours(0, 0, 0, 0);
+    const endOfYesterday = new Date();
+    endOfYesterday.setHours(0, 0, 0, 0);
+    return { gte: startOfYesterday, lt: endOfYesterday };
+  }
+  if (dateRange === "Last 7 Days") {
+    const last7Days = new Date();
+    last7Days.setDate(last7Days.getDate() - 7);
+    return { gte: last7Days };
+  }
+  if (dateRange === "Last 30 Days") {
+    const last30Days = new Date();
+    last30Days.setDate(last30Days.getDate() - 30);
+    return { gte: last30Days };
+  }
+  if (dateRange === "Custom" && startDateParam && endDateParam) {
+    const start = new Date(startDateParam);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(endDateParam);
+    end.setHours(23, 59, 59, 999);
+    return { gte: start, lte: end };
+  }
+  return null;
 }
 
 export async function GET(req: Request) {
@@ -175,6 +214,12 @@ export async function GET(req: Request) {
       },
     });
 
+    const createdAtFilter = buildDateFilter(
+      dateRange,
+      startDateParam,
+      endDateParam
+    );
+
     const whereClause: any = {
       ...scopedWhere,
       campaignName: {
@@ -190,31 +235,8 @@ export async function GET(req: Request) {
       whereClause.status = statusFilter;
     }
 
-    if (dateRange === "Today") {
-      const startOfDay = new Date();
-      startOfDay.setHours(0, 0, 0, 0);
-      whereClause.createdAt = { gte: startOfDay };
-    } else if (dateRange === "Yesterday") {
-      const startOfYesterday = new Date();
-      startOfYesterday.setDate(startOfYesterday.getDate() - 1);
-      startOfYesterday.setHours(0, 0, 0, 0);
-      const endOfYesterday = new Date();
-      endOfYesterday.setHours(0, 0, 0, 0);
-      whereClause.createdAt = { gte: startOfYesterday, lt: endOfYesterday };
-    } else if (dateRange === "Last 7 Days") {
-      const last7Days = new Date();
-      last7Days.setDate(last7Days.getDate() - 7);
-      whereClause.createdAt = { gte: last7Days };
-    } else if (dateRange === "Last 30 Days") {
-      const last30Days = new Date();
-      last30Days.setDate(last30Days.getDate() - 30);
-      whereClause.createdAt = { gte: last30Days };
-    } else if (dateRange === "Custom" && startDateParam && endDateParam) {
-      const start = new Date(startDateParam);
-      start.setHours(0, 0, 0, 0);
-      const end = new Date(endDateParam);
-      end.setHours(23, 59, 59, 999);
-      whereClause.createdAt = { gte: start, lte: end };
+    if (createdAtFilter) {
+      whereClause.createdAt = createdAtFilter;
     }
 
     const messageLogs = await prisma.campaignLog.findMany({
@@ -246,6 +268,7 @@ export async function GET(req: Request) {
         campaignName: log.campaignName,
         campaignInfo: log.campaignName,
         channel: log.channel,
+        channelId: log.phoneNumberId || "",
         number: log.recipient,
         status: log.status,
         messageId: log.messageId || "N/A",
@@ -253,7 +276,8 @@ export async function GET(req: Request) {
         interfaceType,
         templateType,
         templateName: log.templateName,
-        bodyText: `Campaign: ${log.campaignName}`,
+        bodyText: log.bodyText || `Campaign: ${log.campaignName}`,
+        mediaUrl: log.mediaUrl || null,
         cost:
           typeof log.cost === "number"
             ? log.cost.toFixed(3)
@@ -303,6 +327,127 @@ export async function GET(req: Request) {
       }
     }
 
+    // Merge Live Chat outbound Direct Chat & Service messages into Service Activity Report
+    try {
+      const chatWhere: any = {
+        direction: "OUTBOUND",
+        chatSession: scopedWhere,
+        AND: [
+          {
+            NOT: {
+              messageCategory: {
+                in: [
+                  "CAMPAIGN",
+                  "campaign",
+                  "MARKETING",
+                  "marketing",
+                  "UTILITY",
+                  "utility",
+                  "AUTHENTICATION",
+                  "authentication",
+                  "TEMPLATE",
+                  "template",
+                ],
+              },
+            },
+          },
+        ],
+      };
+
+      if (
+        statusFilter &&
+        statusFilter !== "All" &&
+        statusFilter !== "All Status"
+      ) {
+        chatWhere.status = { equals: statusFilter, mode: "insensitive" };
+      }
+
+      if (createdAtFilter) {
+        chatWhere.createdAt = createdAtFilter;
+      }
+
+      const chatServiceMessages = await prisma.chatMessage.findMany({
+        where: chatWhere,
+        include: {
+          chatSession: {
+            select: {
+              customerPhone: true,
+              customerName: true,
+              channel: true,
+              phoneNumberId: true,
+              userId: true,
+            },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+
+      const existingMsgIds = new Set(
+        serviceRaw.map((r) => String(r.messageId || r.id))
+      );
+
+      for (const cm of chatServiceMessages) {
+        const msgKey = String(cm.wabaMessageId || cm.id);
+        if (existingMsgIds.has(msgKey)) continue;
+        existingMsgIds.add(msgKey);
+
+        const sess = cm.chatSession;
+        const cleanPhoneId = String(sess?.phoneNumberId || "").replace(
+          /^PHONE_/,
+          ""
+        );
+        const matchedAccount = wabaAccounts.find(
+          (acc) =>
+            (cleanPhoneId &&
+              String(acc.phoneNumberId || "").replace(/^PHONE_/, "") ===
+                cleanPhoneId) ||
+            (sess?.channel &&
+              (acc.displayPhone === sess.channel ||
+                acc.displayName === sess.channel))
+        );
+
+        const resolvedChannel =
+          matchedAccount?.displayName ||
+          matchedAccount?.displayPhone ||
+          sess?.channel ||
+          cleanPhoneId ||
+          "WhatsApp Channel";
+
+        const msgTypeLabel = String(cm.messageType || "text").toUpperCase();
+        const catUpper = String(cm.messageCategory || "DIRECT").toUpperCase();
+        const sourceLabel =
+          catUpper === "SERVICE" ? "Live Chat Service" : "Direct Chat";
+
+        serviceRaw.push({
+          id: cm.id,
+          userId: sess?.userId || "",
+          campaignName: `${sourceLabel} (${msgTypeLabel})`,
+          channel: resolvedChannel,
+          phoneNumberId: cleanPhoneId,
+          recipient: sess?.customerPhone || "N/A",
+          status: String(cm.status || "SENT").toUpperCase(),
+          messageId: cm.wabaMessageId || cm.id,
+          templateName: `${catUpper}_${msgTypeLabel}`,
+          bodyText: cm.messageBody || `[${msgTypeLabel}]`,
+          mediaUrl: cm.mediaUrl || null,
+          cost: typeof cm.cost === "number" ? cm.cost : 0,
+          sentAt: cm.createdAt,
+          createdAt: cm.createdAt,
+        });
+      }
+
+      serviceRaw.sort(
+        (a, b) =>
+          new Date(b.sentAt || b.createdAt).getTime() -
+          new Date(a.sentAt || a.createdAt).getTime()
+      );
+    } catch (chatErr) {
+      console.error(
+        "[Reports] Failed to merge live chat & direct chat logs:",
+        chatErr
+      );
+    }
+
     const deliveryLogs = normalDeliveryRaw.map((l) =>
       mapDetailedRow(l, "Web", "Utility")
     );
@@ -311,7 +456,7 @@ export async function GET(req: Request) {
     );
     const apiLogs = apiRaw.map((l) => mapDetailedRow(l, "API", "Utility"));
     const serviceLogs = serviceRaw.map((l) =>
-      mapDetailedRow(l, "Meta Service (24h)", "Service")
+      mapDetailedRow(l, "Direct / Service Chat", "Service")
     );
     const fallbackLogs = fallbackRaw.map((l) =>
       mapDetailedRow(l, "Fallback", "Fallback")

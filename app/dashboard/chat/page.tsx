@@ -184,7 +184,6 @@ function extractEmbeddedFileName(m: ChatMessageItem): string | null {
 function cleanDisplayCaption(m: ChatMessageItem): string {
   const raw = String(m.messageBody || "").trim();
   if (!raw) return "";
-  // Remove bracketed media placeholder tags like [IMAGE: 123-logo.png]
   const withoutTags = raw
     .replace(
       /\[(?:IMAGE|VIDEO|AUDIO|VOICE|DOCUMENT|FILE):\s*[^\]]+\]/gi,
@@ -243,6 +242,11 @@ function getResolvedMediaCandidates(m: ChatMessageItem): string[] {
     if (match?.[1]) {
       add(`/api/uploads/${match[1]}`);
     }
+  }
+
+  // Message-specific media route fallback
+  if (m.id) {
+    add(`/api/chat/media/${encodeURIComponent(m.id)}`);
   }
 
   return candidates;
@@ -459,7 +463,6 @@ export default function ChatsPage() {
     Record<string, number>
   >({});
 
-  // Composer state
   const [replyText, setReplyText] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [showLocationBox, setShowLocationBox] = useState(false);
@@ -468,17 +471,14 @@ export default function ChatsPage() {
   const [locName, setLocName] = useState("");
   const [locAddress, setLocAddress] = useState("");
 
-  // Voice recording state
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSec, setRecordingSec] = useState(0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
 
-  // Template sender state
   const [selectedTemplateName, setSelectedTemplateName] = useState("");
   const [templateVarInputs, setTemplateVarInputs] = useState("");
 
-  // Channel-specific AI Chat state
   const [channels, setChannels] = useState<ChannelOption[]>([]);
   const [selectedChannelKey, setSelectedChannelKey] = useState<string>("");
   const [channelConfigs, setChannelConfigs] = useState<
@@ -1234,7 +1234,6 @@ export default function ChatsPage() {
         </div>
       )}
 
-      {/* MODULE 3: CHANNEL-WISE AI CHAT */}
       {activeModule === "AI_CHAT" ? (
         <div className="space-y-4">
           <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -1557,7 +1556,6 @@ export default function ChatsPage() {
           </div>
         </div>
       ) : (
-        /* MODULE 1 & 2: LIVE CHAT + HISTORY SPLIT VIEW */
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[620px]">
           <div className="lg:col-span-4 border-r border-slate-200 flex flex-col">
             <div className="p-3 border-b border-slate-200 space-y-2.5">
@@ -1770,15 +1768,15 @@ export default function ChatsPage() {
                         : [];
                       const activeIdx = mediaCandidateIdx[m.id] || 0;
                       const resolvedMediaUrl =
-                        mediaCandidates[activeIdx] ||
-                        mediaCandidates[0] ||
-                        null;
+                        activeIdx < mediaCandidates.length
+                          ? mediaCandidates[activeIdx]
+                          : null;
                       const allCandidatesExhausted =
                         mediaCandidates.length > 0 &&
                         activeIdx >= mediaCandidates.length;
 
                       const mediaKind = !locationFlag
-                        ? inferMediaKind(m, resolvedMediaUrl)
+                        ? inferMediaKind(m, resolvedMediaUrl || mediaCandidates[0] || null)
                         : "none";
 
                       const fileLabel =
@@ -1817,7 +1815,6 @@ export default function ChatsPage() {
                               </div>
                             )}
 
-                            {/* IMAGE BUBBLE */}
                             {mediaKind === "image" && (
                               <div className="space-y-1.5">
                                 {resolvedMediaUrl && !allCandidatesExhausted ? (
@@ -1859,7 +1856,6 @@ export default function ChatsPage() {
                               </div>
                             )}
 
-                            {/* VIDEO BUBBLE */}
                             {mediaKind === "video" && (
                               <div className="space-y-1.5">
                                 {resolvedMediaUrl && !allCandidatesExhausted ? (
@@ -1895,7 +1891,6 @@ export default function ChatsPage() {
                               </div>
                             )}
 
-                            {/* AUDIO / RECORDED VOICE BUBBLE */}
                             {mediaKind === "audio" && (
                               <div
                                 className={`p-2 rounded-lg space-y-1.5 min-w-[220px] ${
@@ -1933,7 +1928,6 @@ export default function ChatsPage() {
                               </div>
                             )}
 
-                            {/* DOCUMENT BUBBLE */}
                             {mediaKind === "document" && (
                               <div
                                 className={`p-2.5 rounded-lg flex items-center justify-between gap-2 min-w-[210px] ${
@@ -1961,7 +1955,6 @@ export default function ChatsPage() {
                               </div>
                             )}
 
-                            {/* LOCATION BUBBLE */}
                             {locationFlag && locInfo && (
                               <div
                                 className={`p-2.5 rounded-lg space-y-1.5 min-w-[220px] ${
@@ -2011,7 +2004,6 @@ export default function ChatsPage() {
                               </div>
                             )}
 
-                            {/* TEXT / CAPTION */}
                             {captionText && (
                               <div className="whitespace-pre-line leading-relaxed">
                                 {captionText}

@@ -176,27 +176,52 @@ function extractEmbeddedFileName(m: ChatMessageItem): string | null {
   return null;
 }
 
-function getResolvedMediaUrl(m: ChatMessageItem): string | null {
-  const raw = m.mediaUrl || m.fileUrl || m.url || m.attachmentUrl || "";
-  const trimmed = String(raw).trim();
-  if (trimmed) {
-    if (
-      trimmed.startsWith("http://") ||
-      trimmed.startsWith("https://") ||
-      trimmed.startsWith("data:") ||
-      trimmed.startsWith("blob:") ||
-      trimmed.startsWith("/")
-    ) {
-      return trimmed;
-    }
-    return `/${trimmed.replace(/^\/+/, "")}`;
+function normalizeUrlPath(raw: string): string {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  if (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("data:") ||
+    trimmed.startsWith("blob:") ||
+    trimmed.startsWith("/")
+  ) {
+    return trimmed;
   }
+  return `/${trimmed.replace(/^\/+/, "")}`;
+}
+
+function getResolvedMediaCandidates(m: ChatMessageItem): string[] {
+  const candidates: string[] = [];
+  const add = (u?: string | null) => {
+    const norm = normalizeUrlPath(u || "");
+    if (norm && !candidates.includes(norm)) {
+      candidates.push(norm);
+    }
+  };
+
+  add(m.mediaUrl);
+  add(m.fileUrl);
+  add(m.url);
+  add(m.attachmentUrl);
 
   const embeddedName = extractEmbeddedFileName(m);
   if (embeddedName) {
-    return `/uploads/${encodeURIComponent(embeddedName)}`;
+    const encoded = encodeURIComponent(embeddedName);
+    add(`/uploads/live-chat/${encoded}`);
+    add(`/uploads/${encoded}`);
+    add(`/api/uploads/${encoded}`);
   }
-  return null;
+
+  // If existing candidate is /uploads/live-chat/foo.png, also try /api/uploads/foo.png
+  for (const c of [...candidates]) {
+    const match = c.match(/^\/uploads\/(?:live-chat\/)?([^/?#]+)/i);
+    if (match?.[1]) {
+      add(`/api/uploads/${match[1]}`);
+    }
+  }
+
+  return candidates;
 }
 
 function inferMediaKind(m: ChatMessageItem, resolvedUrl: string | null) {
@@ -396,9 +421,9 @@ export default function ChatsPage() {
   const [sending, setSending] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
-  const [brokenMediaIds, setBrokenMediaIds] = useState<Record<string, boolean>>(
-    {}
-  );
+  const [mediaCandidateIdx, setMediaCandidateIdx] = useState<
+    Record<string, number>
+  >({});
 
   // Composer state
   const [replyText, setReplyText] = useState("");
@@ -528,33 +553,6 @@ export default function ChatsPage() {
         setSessions(list);
         if (data.quotaSummary) setQuotaSummary(data.quotaSummary);
 
-        const discoveredChannels: ChannelOption[] = [];
-        const seenKeys = new Set<string>();
-        for (const s of list) {
-          const key = String(s.phoneNumberId || s.wabaId || s.channel || "DEFAULT");
-          if (!seenKeys.has(key)) {
-            seenKeys.add(key);
-            discoveredChannels.push({
-              id: key,
-              label: s.phoneNumberId
-                ? `${s.channel || "WhatsApp"} • ${s.phoneNumberId}`
-                : s.channel || "Default Channel",
-              phoneNumberId: s.phoneNumberId,
-              wabaId: s.wabaId,
-              channel: s.channel,
-            });
-          }
-        }
-        if (discoveredChannels.length > 0) {
-          setChannels((prev) => {
-            const map = new Map<string, ChannelOption>();
-            for (const item of prev) map.set(item.id, item);
-            for (const item of discoveredChannels) map.set(item.id, item);
-            return Array.from(map.values());
-          });
-          setSelectedChannelKey((prev) => prev || discoveredChannels[0].id);
-        }
-
         if (!selectedSessionId && list.length > 0) {
           setSelectedSessionId(list[0].id);
         }
@@ -577,6 +575,7 @@ export default function ChatsPage() {
       const data = await res.json();
       if (data.success) {
         setMessages(data.messages || []);
+        setMediaCandidateIdx({});
         setApprovedTemplates(data.approvedTemplates || []);
         if (!selectedTemplateName && data.approvedTemplates?.length > 0) {
           setSelectedTemplateName(data.approvedTemplates[0].name);
@@ -603,12 +602,7 @@ export default function ChatsPage() {
           ? data.channels
           : [];
         if (fetchedChannels.length > 0) {
-          setChannels((prev) => {
-            const map = new Map<string, ChannelOption>();
-            for (const item of prev) map.set(item.id, item);
-            for (const item of fetchedChannels) map.set(item.id, item);
-            return Array.from(map.values());
-          });
+          setChannels(fetchedChannels);
         }
 
         const resolvedKey =
@@ -1130,12 +1124,11 @@ export default function ChatsPage() {
       {/* MODULE 3: CHANNEL-WISE AI CHAT */}
       {activeModule === "AI_CHAT" ? (
         <div className="space-y-4">
-          {/* Simple Channel Selector & Guide Banner */}
           <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-3">
             <div className="space-y-1">
               <div className="text-xs font-bold uppercase tracking-wide text-indigo-600 flex items-center gap-1.5">
                 <Phone className="w-3.5 h-3.5" />
-                Step 1: Select Target Channel
+                Step 1: Select Onboarded Channel
               </div>
               <p className="text-xs text-slate-500">
                 AI auto-reply aur training sirf is selected channel par apply
@@ -1659,13 +1652,26 @@ export default function ChatsPage() {
 
                       const locationFlag = isLocationMessage(m);
                       const locInfo = locationFlag ? getLocationLinks(m) : null;
-                      const resolvedMediaUrl = !locationFlag
-                        ? getResolvedMediaUrl(m)
-                        : null;
+                      const mediaCandidates = !locationFlag
+                        ? getResolvedMediaCandidates(m)
+                        : [];
+                      const activeIdx = mediaCandidateIdx[m.id] || 0;
+                      const resolvedMediaUrl =
+                        mediaCandidates[activeIdx] || null;
+                      const allCandidatesExhausted =
+                        mediaCandidates.length > 0 &&
+                        activeIdx >= mediaCandidates.length;
+
                       const mediaKind = !locationFlag
                         ? inferMediaKind(m, resolvedMediaUrl)
                         : "none";
-                      const isMediaBroken = Boolean(brokenMediaIds[m.id]);
+
+                      const advanceMediaCandidate = () => {
+                        setMediaCandidateIdx((prev) => ({
+                          ...prev,
+                          [m.id]: (prev[m.id] || 0) + 1,
+                        }));
+                      };
 
                       return (
                         <div
@@ -1689,7 +1695,7 @@ export default function ChatsPage() {
 
                             {mediaKind === "image" &&
                               resolvedMediaUrl &&
-                              !isMediaBroken && (
+                              !allCandidatesExhausted && (
                                 <div className="space-y-1">
                                   <a
                                     href={resolvedMediaUrl}
@@ -1701,12 +1707,7 @@ export default function ChatsPage() {
                                       alt={
                                         extractEmbeddedFileName(m) || "Image"
                                       }
-                                      onError={() =>
-                                        setBrokenMediaIds((prev) => ({
-                                          ...prev,
-                                          [m.id]: true,
-                                        }))
-                                      }
+                                      onError={advanceMediaCandidate}
                                       className="max-h-60 rounded-lg object-contain bg-black/10"
                                     />
                                   </a>
@@ -1715,37 +1716,28 @@ export default function ChatsPage() {
 
                             {mediaKind === "video" &&
                               resolvedMediaUrl &&
-                              !isMediaBroken && (
+                              !allCandidatesExhausted && (
                                 <video
                                   src={resolvedMediaUrl}
                                   controls
-                                  onError={() =>
-                                    setBrokenMediaIds((prev) => ({
-                                      ...prev,
-                                      [m.id]: true,
-                                    }))
-                                  }
+                                  onError={advanceMediaCandidate}
                                   className="max-h-60 rounded-lg bg-black"
                                 />
                               )}
 
                             {mediaKind === "audio" &&
                               resolvedMediaUrl &&
-                              !isMediaBroken && (
+                              !allCandidatesExhausted && (
                                 <audio
                                   src={resolvedMediaUrl}
                                   controls
-                                  onError={() =>
-                                    setBrokenMediaIds((prev) => ({
-                                      ...prev,
-                                      [m.id]: true,
-                                    }))
-                                  }
+                                  onError={advanceMediaCandidate}
                                   className="max-w-full"
                                 />
                               )}
 
-                            {(mediaKind === "document" || isMediaBroken) && (
+                            {(mediaKind === "document" ||
+                              allCandidatesExhausted) && (
                               <div
                                 className={`p-2 rounded-lg flex items-center justify-between gap-2 ${
                                   isInbound ? "bg-slate-100" : "bg-black/15"
@@ -1759,9 +1751,9 @@ export default function ChatsPage() {
                                       "Media File"}
                                   </span>
                                 </div>
-                                {resolvedMediaUrl && (
+                                {mediaCandidates[0] && (
                                   <a
-                                    href={resolvedMediaUrl}
+                                    href={mediaCandidates[0]}
                                     target="_blank"
                                     rel="noreferrer"
                                     download={

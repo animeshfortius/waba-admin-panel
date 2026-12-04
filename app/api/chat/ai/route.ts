@@ -176,7 +176,13 @@ async function resolveOwnerId(req: Request, body?: any) {
 
 async function getUserChannels(ownerId: string) {
   const accounts = await prisma.wabaAccount.findMany({
-    where: { userId: ownerId },
+    where: {
+      userId: ownerId,
+      AND: [
+        { phoneNumberId: { not: "" } },
+        { accessToken: { not: "" } },
+      ],
+    },
     orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
     select: {
       id: true,
@@ -184,11 +190,22 @@ async function getUserChannels(ownerId: string) {
       wabaId: true,
       displayPhone: true,
       displayName: true,
+      status: true,
       isDefault: true,
     },
   });
 
-  if (accounts.length === 0) {
+  const activeAccounts = accounts.filter((acc) => {
+    const st = String(acc.status || "").trim().toUpperCase();
+    return (
+      !st ||
+      ["ACTIVE", "CONNECTED", "VERIFIED", "APPROVED", "ONLINE"].includes(st)
+    );
+  });
+
+  const listToUse = activeAccounts.length > 0 ? activeAccounts : accounts;
+
+  if (listToUse.length === 0) {
     return [
       {
         id: "DEFAULT_CHANNEL",
@@ -199,7 +216,7 @@ async function getUserChannels(ownerId: string) {
     ];
   }
 
-  return accounts.map((acc) => {
+  return listToUse.map((acc) => {
     const cleanPhoneId = normalizeChannelKey(acc.phoneNumberId || acc.wabaId);
     const title = acc.displayName || acc.displayPhone || cleanPhoneId;
     const suffix = acc.displayPhone

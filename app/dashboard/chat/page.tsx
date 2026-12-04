@@ -22,6 +22,9 @@ import {
   RefreshCw,
   ExternalLink,
   Phone,
+  Mic,
+  Square,
+  Download,
 } from "lucide-react";
 
 type TopModuleTab = "LIVE_CHAT" | "HISTORY" | "AI_CHAT";
@@ -163,17 +166,39 @@ function extractEmbeddedFileName(m: ChatMessageItem): string | null {
     return String(m.fileName).trim();
   }
   const body = String(m.messageBody || "").trim();
-  const tagMatch = body.match(/\[(?:IMAGE|VIDEO|AUDIO|DOCUMENT):\s*([^\]]+)\]/i);
+  const tagMatch = body.match(
+    /\[(?:IMAGE|VIDEO|AUDIO|VOICE|DOCUMENT|FILE):\s*([^\]]+)\]/i
+  );
   if (tagMatch?.[1]) {
     return tagMatch[1].trim();
   }
   const fileMatch = body.match(
-    /([A-Za-z0-9._-]+\.(?:png|jpe?g|gif|webp|bmp|svg|mp4|webm|mov|avi|mkv|mp3|ogg|wav|m4a|aac|pdf|doc|docx|xls|xlsx|csv|txt|zip))/i
+    /([A-Za-z0-9._-]+\.(?:png|jpe?g|gif|webp|bmp|svg|mp4|webm|mov|avi|mkv|mp3|ogg|wav|m4a|aac|opus|pdf|doc|docx|xls|xlsx|csv|txt|zip))/i
   );
   if (fileMatch?.[1]) {
     return fileMatch[1].trim();
   }
   return null;
+}
+
+function cleanDisplayCaption(m: ChatMessageItem): string {
+  const raw = String(m.messageBody || "").trim();
+  if (!raw) return "";
+  // Remove bracketed media placeholder tags like [IMAGE: 123-logo.png]
+  const withoutTags = raw
+    .replace(
+      /\[(?:IMAGE|VIDEO|AUDIO|VOICE|DOCUMENT|FILE):\s*[^\]]+\]/gi,
+      ""
+    )
+    .trim();
+
+  if (
+    /^\[?media\s*\/\s*interactive\s*message\]?$/i.test(withoutTags) ||
+    /^\[?(image|video|audio|voice|document)\]?$/i.test(withoutTags)
+  ) {
+    return "";
+  }
+  return withoutTags;
 }
 
 function normalizeUrlPath(raw: string): string {
@@ -213,7 +238,6 @@ function getResolvedMediaCandidates(m: ChatMessageItem): string[] {
     add(`/api/uploads/${encoded}`);
   }
 
-  // If existing candidate is /uploads/live-chat/foo.png, also try /api/uploads/foo.png
   for (const c of [...candidates]) {
     const match = c.match(/^\/uploads\/(?:live-chat\/)?([^/?#]+)/i);
     if (match?.[1]) {
@@ -224,7 +248,10 @@ function getResolvedMediaCandidates(m: ChatMessageItem): string[] {
   return candidates;
 }
 
-function inferMediaKind(m: ChatMessageItem, resolvedUrl: string | null) {
+function inferMediaKind(
+  m: ChatMessageItem,
+  resolvedUrl: string | null
+): "image" | "video" | "audio" | "document" | "none" {
   const type = String(m.messageType || "").toLowerCase();
   const mime = String(m.mimeType || "").toLowerCase();
   const body = String(m.messageBody || "").toLowerCase();
@@ -250,13 +277,20 @@ function inferMediaKind(m: ChatMessageItem, resolvedUrl: string | null) {
   }
   if (
     type === "audio" ||
+    type === "voice" ||
     body.includes("[audio:") ||
+    body.includes("[voice:") ||
     mime.startsWith("audio/") ||
-    /\.(ogg|mp3|wav|m4a|aac)(\?|$)/i.test(targetName)
+    /\.(ogg|mp3|wav|m4a|aac|opus)(\?|$)/i.test(targetName)
   ) {
     return "audio";
   }
-  if (type === "document" || body.includes("[document:") || Boolean(resolvedUrl)) {
+  if (
+    type === "document" ||
+    body.includes("[document:") ||
+    body.includes("[file:") ||
+    Boolean(resolvedUrl)
+  ) {
     return "document";
   }
   return "none";
@@ -434,6 +468,12 @@ export default function ChatsPage() {
   const [locName, setLocName] = useState("");
   const [locAddress, setLocAddress] = useState("");
 
+  // Voice recording state
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSec, setRecordingSec] = useState(0);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+
   // Template sender state
   const [selectedTemplateName, setSelectedTemplateName] = useState("");
   const [templateVarInputs, setTemplateVarInputs] = useState("");
@@ -462,6 +502,17 @@ export default function ChatsPage() {
     const t = setInterval(() => setNowTick(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
+
+  useEffect(() => {
+    if (!isRecording) {
+      setRecordingSec(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setRecordingSec((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isRecording]);
 
   useEffect(() => {
     const mapTab = (raw?: string | null): TopModuleTab | null => {
@@ -668,6 +719,60 @@ export default function ChatsPage() {
     );
   }, [selectedSession, nowTick]);
 
+  const handleToggleRecording = async () => {
+    setFeedbackError(null);
+    if (isRecording && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      return;
+    }
+
+    try {
+      if (
+        typeof navigator === "undefined" ||
+        !navigator.mediaDevices?.getUserMedia
+      ) {
+        setFeedbackError("Microphone recording is not supported in this browser.");
+        return;
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        const mime = recorder.mimeType || "audio/webm";
+        const ext = mime.includes("ogg")
+          ? "ogg"
+          : mime.includes("mp4") || mime.includes("m4a")
+          ? "m4a"
+          : "webm";
+        const blob = new Blob(audioChunksRef.current, { type: mime });
+        if (blob.size > 0) {
+          const recordedFile = new File(
+            [blob],
+            `voice-recording-${Date.now()}.${ext}`,
+            { type: mime }
+          );
+          setSelectedFile(recordedFile);
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecording(true);
+    } catch (err: any) {
+      setFeedbackError(err?.message || "Microphone permission denied.");
+    }
+  };
+
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!selectedSession) return;
@@ -722,14 +827,22 @@ export default function ChatsPage() {
           formData.append("locationAddress", locAddress.trim());
         formData.append(
           "messageBody",
-          replyText.trim() ||
-            `${locName.trim() || "Location"}: ${mapsLink}`
+          replyText.trim() || locName.trim() || "Shared Location"
         );
       } else if (selectedFile) {
-        formData.append("messageType", "media");
+        const fileMime = selectedFile.type || "application/octet-stream";
+        const inferredType = fileMime.startsWith("image/")
+          ? "image"
+          : fileMime.startsWith("video/")
+          ? "video"
+          : fileMime.startsWith("audio/")
+          ? "audio"
+          : "document";
+
+        formData.append("messageType", inferredType);
         formData.append("mediaFile", selectedFile);
         formData.append("fileName", selectedFile.name);
-        if (selectedFile.type) formData.append("mimeType", selectedFile.type);
+        formData.append("mimeType", fileMime);
         if (replyText.trim()) formData.append("messageBody", replyText.trim());
       } else {
         if (!replyText.trim()) {
@@ -905,7 +1018,7 @@ export default function ChatsPage() {
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             24-hour customer service window • 1,000 free monthly service
-            messages • Media & Location • Channel-specific AI
+            messages • Media, Voice & Location • Channel-specific AI
           </p>
         </div>
 
@@ -1657,7 +1770,9 @@ export default function ChatsPage() {
                         : [];
                       const activeIdx = mediaCandidateIdx[m.id] || 0;
                       const resolvedMediaUrl =
-                        mediaCandidates[activeIdx] || null;
+                        mediaCandidates[activeIdx] ||
+                        mediaCandidates[0] ||
+                        null;
                       const allCandidatesExhausted =
                         mediaCandidates.length > 0 &&
                         activeIdx >= mediaCandidates.length;
@@ -1665,6 +1780,15 @@ export default function ChatsPage() {
                       const mediaKind = !locationFlag
                         ? inferMediaKind(m, resolvedMediaUrl)
                         : "none";
+
+                      const fileLabel =
+                        extractEmbeddedFileName(m) || "Attachment";
+                      const captionText =
+                        mediaKind !== "none"
+                          ? cleanDisplayCaption(m)
+                          : locationFlag
+                          ? ""
+                          : String(m.messageBody || "").trim();
 
                       const advanceMediaCandidate = () => {
                         setMediaCandidateIdx((prev) => ({
@@ -1693,62 +1817,133 @@ export default function ChatsPage() {
                               </div>
                             )}
 
-                            {mediaKind === "image" &&
-                              resolvedMediaUrl &&
-                              !allCandidatesExhausted && (
-                                <div className="space-y-1">
+                            {/* IMAGE BUBBLE */}
+                            {mediaKind === "image" && (
+                              <div className="space-y-1.5">
+                                {resolvedMediaUrl && !allCandidatesExhausted ? (
                                   <a
                                     href={resolvedMediaUrl}
                                     target="_blank"
                                     rel="noreferrer"
+                                    className="block"
                                   >
                                     <img
                                       src={resolvedMediaUrl}
-                                      alt={
-                                        extractEmbeddedFileName(m) || "Image"
-                                      }
+                                      alt={fileLabel}
                                       onError={advanceMediaCandidate}
-                                      className="max-h-60 rounded-lg object-contain bg-black/10"
+                                      className="max-h-64 w-auto rounded-lg object-contain bg-black/10"
                                     />
                                   </a>
-                                </div>
-                              )}
+                                ) : (
+                                  <div
+                                    className={`p-2.5 rounded-lg flex items-center justify-between gap-2 ${
+                                      isInbound ? "bg-slate-100" : "bg-black/15"
+                                    }`}
+                                  >
+                                    <span className="font-medium truncate">
+                                      Image: {fileLabel}
+                                    </span>
+                                    {mediaCandidates[0] && (
+                                      <a
+                                        href={mediaCandidates[0]}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="underline text-[11px] shrink-0 inline-flex items-center gap-1"
+                                      >
+                                        <span>View</span>
+                                        <ExternalLink className="w-3 h-3" />
+                                      </a>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
 
-                            {mediaKind === "video" &&
-                              resolvedMediaUrl &&
-                              !allCandidatesExhausted && (
-                                <video
-                                  src={resolvedMediaUrl}
-                                  controls
-                                  onError={advanceMediaCandidate}
-                                  className="max-h-60 rounded-lg bg-black"
-                                />
-                              )}
+                            {/* VIDEO BUBBLE */}
+                            {mediaKind === "video" && (
+                              <div className="space-y-1.5">
+                                {resolvedMediaUrl && !allCandidatesExhausted ? (
+                                  <video
+                                    src={resolvedMediaUrl}
+                                    controls
+                                    preload="metadata"
+                                    onError={advanceMediaCandidate}
+                                    className="max-h-64 max-w-full rounded-lg bg-black"
+                                  />
+                                ) : (
+                                  <div
+                                    className={`p-2.5 rounded-lg flex items-center justify-between gap-2 ${
+                                      isInbound ? "bg-slate-100" : "bg-black/15"
+                                    }`}
+                                  >
+                                    <span className="font-medium truncate">
+                                      Video: {fileLabel}
+                                    </span>
+                                    {mediaCandidates[0] && (
+                                      <a
+                                        href={mediaCandidates[0]}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="underline text-[11px] shrink-0 inline-flex items-center gap-1"
+                                      >
+                                        <span>Play / Open</span>
+                                        <ExternalLink className="w-3 h-3" />
+                                      </a>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
 
-                            {mediaKind === "audio" &&
-                              resolvedMediaUrl &&
-                              !allCandidatesExhausted && (
-                                <audio
-                                  src={resolvedMediaUrl}
-                                  controls
-                                  onError={advanceMediaCandidate}
-                                  className="max-w-full"
-                                />
-                              )}
-
-                            {(mediaKind === "document" ||
-                              allCandidatesExhausted) && (
+                            {/* AUDIO / RECORDED VOICE BUBBLE */}
+                            {mediaKind === "audio" && (
                               <div
-                                className={`p-2 rounded-lg flex items-center justify-between gap-2 ${
+                                className={`p-2 rounded-lg space-y-1.5 min-w-[220px] ${
+                                  isInbound ? "bg-slate-100" : "bg-black/15"
+                                }`}
+                              >
+                                <div className="text-[11px] font-semibold flex items-center justify-between">
+                                  <span>Voice / Audio Message</span>
+                                  {mediaCandidates[0] && (
+                                    <a
+                                      href={mediaCandidates[0]}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      download={fileLabel}
+                                      className="underline text-[10px] inline-flex items-center gap-1"
+                                    >
+                                      <Download className="w-3 h-3" />
+                                      <span>Save</span>
+                                    </a>
+                                  )}
+                                </div>
+                                {resolvedMediaUrl && !allCandidatesExhausted ? (
+                                  <audio
+                                    src={resolvedMediaUrl}
+                                    controls
+                                    preload="metadata"
+                                    onError={advanceMediaCandidate}
+                                    className="w-full h-8"
+                                  />
+                                ) : (
+                                  <div className="text-[11px] opacity-80">
+                                    Audio file: {fileLabel}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {/* DOCUMENT BUBBLE */}
+                            {mediaKind === "document" && (
+                              <div
+                                className={`p-2.5 rounded-lg flex items-center justify-between gap-2 min-w-[210px] ${
                                   isInbound ? "bg-slate-100" : "bg-black/15"
                                 }`}
                               >
                                 <div className="flex items-center gap-2 truncate">
                                   <FileText className="w-4 h-4 shrink-0" />
                                   <span className="truncate font-medium">
-                                    {extractEmbeddedFileName(m) ||
-                                      m.messageBody ||
-                                      "Media File"}
+                                    {fileLabel}
                                   </span>
                                 </div>
                                 {mediaCandidates[0] && (
@@ -1756,9 +1951,7 @@ export default function ChatsPage() {
                                     href={mediaCandidates[0]}
                                     target="_blank"
                                     rel="noreferrer"
-                                    download={
-                                      extractEmbeddedFileName(m) || true
-                                    }
+                                    download={fileLabel}
                                     className="underline text-[11px] shrink-0 inline-flex items-center gap-1"
                                   >
                                     <span>Open</span>
@@ -1768,14 +1961,15 @@ export default function ChatsPage() {
                               </div>
                             )}
 
+                            {/* LOCATION BUBBLE */}
                             {locationFlag && locInfo && (
                               <div
-                                className={`p-2.5 rounded-lg space-y-1 ${
+                                className={`p-2.5 rounded-lg space-y-1.5 min-w-[220px] ${
                                   isInbound ? "bg-slate-100" : "bg-black/15"
                                 }`}
                               >
-                                <div className="font-semibold flex items-center gap-1">
-                                  <MapPin className="w-3.5 h-3.5" />
+                                <div className="font-semibold flex items-center gap-1.5">
+                                  <MapPin className="w-4 h-4 shrink-0" />
                                   <span>
                                     {m.locationName || "Shared Location"}
                                   </span>
@@ -1797,9 +1991,9 @@ export default function ChatsPage() {
                                       href={locInfo.mapsUrl}
                                       target="_blank"
                                       rel="noreferrer"
-                                      className="inline-flex items-center gap-1 underline text-[11px] font-medium"
+                                      className="inline-flex items-center gap-1 underline text-[11px] font-semibold"
                                     >
-                                      <span>Open Location URL</span>
+                                      <span>Open in Google Maps</span>
                                       <ExternalLink className="w-3 h-3" />
                                     </a>
                                   )}
@@ -1817,9 +2011,10 @@ export default function ChatsPage() {
                               </div>
                             )}
 
-                            {m.messageBody && (
+                            {/* TEXT / CAPTION */}
+                            {captionText && (
                               <div className="whitespace-pre-line leading-relaxed">
-                                {m.messageBody}
+                                {captionText}
                               </div>
                             )}
 
@@ -1938,6 +2133,21 @@ export default function ChatsPage() {
                         </div>
                       )}
 
+                      {isRecording && (
+                        <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                          <span className="font-semibold">
+                            Recording voice... {recordingSec}s
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleToggleRecording}
+                            className="font-semibold underline"
+                          >
+                            Stop & Attach
+                          </button>
+                        </div>
+                      )}
+
                       <form
                         onSubmit={handleSendMessage}
                         className="flex items-center gap-2"
@@ -1959,6 +2169,25 @@ export default function ChatsPage() {
                           title="Attach Image / Video / Document / Audio"
                         >
                           <Paperclip className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleToggleRecording}
+                          className={`p-2 rounded-lg ${
+                            isRecording
+                              ? "bg-red-600 text-white"
+                              : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                          }`}
+                          title={
+                            isRecording ? "Stop Recording" : "Record Voice Audio"
+                          }
+                        >
+                          {isRecording ? (
+                            <Square className="w-4 h-4" />
+                          ) : (
+                            <Mic className="w-4 h-4" />
+                          )}
                         </button>
 
                         <button

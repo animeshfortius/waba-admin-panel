@@ -22,6 +22,19 @@ function serializeMetaError(firstErr: any) {
   });
 }
 
+function normalizeDownloadedMediaUrl(rawUrl?: string | null): string | null {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    return trimmed;
+  }
+  const match = trimmed.match(/^\/uploads\/(?:live-chat\/)?([^/?#]+)/i);
+  if (match?.[1]) {
+    return `/api/uploads/${match[1]}`;
+  }
+  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+}
+
 function parseInboundPayload(msgObj: any) {
   const type = String(msgObj?.type || "text").toLowerCase();
 
@@ -41,12 +54,15 @@ function parseInboundPayload(msgObj: any) {
   }
 
   if (type === "image") {
+    const cleanName = msgObj.image?.id
+      ? `${msgObj.image.id}.jpg`
+      : `image_${Date.now()}.jpg`;
     return {
       messageType: "image",
-      messageBody: msgObj.image?.caption || "[Image]",
+      messageBody: msgObj.image?.caption || "",
       mediaId: msgObj.image?.id as string | undefined,
       mimeType: (msgObj.image?.mime_type as string) || "image/jpeg",
-      fileName: `image_${Date.now()}.jpg`,
+      fileName: cleanName,
       latitude: null,
       longitude: null,
       locationName: null,
@@ -56,12 +72,15 @@ function parseInboundPayload(msgObj: any) {
   }
 
   if (type === "video") {
+    const cleanName = msgObj.video?.id
+      ? `${msgObj.video.id}.mp4`
+      : `video_${Date.now()}.mp4`;
     return {
       messageType: "video",
-      messageBody: msgObj.video?.caption || "[Video]",
+      messageBody: msgObj.video?.caption || "",
       mediaId: msgObj.video?.id as string | undefined,
       mimeType: (msgObj.video?.mime_type as string) || "video/mp4",
-      fileName: `video_${Date.now()}.mp4`,
+      fileName: cleanName,
       latitude: null,
       longitude: null,
       locationName: null,
@@ -71,17 +90,16 @@ function parseInboundPayload(msgObj: any) {
   }
 
   if (type === "document") {
+    const rawDocName = String(
+      msgObj.document?.filename || `document_${Date.now()}`
+    ).replace(/[^a-zA-Z0-9._-]/g, "_");
     return {
       messageType: "document",
-      messageBody:
-        msgObj.document?.caption ||
-        msgObj.document?.filename ||
-        "[Document]",
+      messageBody: msgObj.document?.caption || rawDocName,
       mediaId: msgObj.document?.id as string | undefined,
       mimeType:
         (msgObj.document?.mime_type as string) || "application/octet-stream",
-      fileName:
-        (msgObj.document?.filename as string) || `document_${Date.now()}`,
+      fileName: rawDocName,
       latitude: null,
       longitude: null,
       locationName: null,
@@ -91,12 +109,23 @@ function parseInboundPayload(msgObj: any) {
   }
 
   if (type === "audio") {
+    const mime = String(msgObj.audio?.mime_type || "audio/ogg").toLowerCase();
+    const ext = mime.includes("mp4") || mime.includes("m4a")
+      ? "m4a"
+      : mime.includes("mpeg") || mime.includes("mp3")
+      ? "mp3"
+      : mime.includes("webm")
+      ? "webm"
+      : "ogg";
+    const cleanAudioName = msgObj.audio?.id
+      ? `${msgObj.audio.id}.${ext}`
+      : `audio_${Date.now()}.${ext}`;
     return {
       messageType: "audio",
-      messageBody: "[Audio]",
+      messageBody: "",
       mediaId: msgObj.audio?.id as string | undefined,
-      mimeType: (msgObj.audio?.mime_type as string) || "audio/ogg",
-      fileName: `audio_${Date.now()}.ogg`,
+      mimeType: msgObj.audio?.mime_type || "audio/ogg",
+      fileName: cleanAudioName,
       latitude: null,
       longitude: null,
       locationName: null,
@@ -115,7 +144,7 @@ function parseInboundPayload(msgObj: any) {
       messageBody:
         loc.name || loc.address
           ? `${loc.name || ""} ${loc.address ? `(${loc.address})` : ""}`.trim()
-          : `Location: ${lat ?? ""}, ${lng ?? ""}`,
+          : "",
       mediaId: undefined,
       mimeType: null,
       fileName: null,
@@ -193,7 +222,20 @@ export async function POST(req: Request) {
                   : new Date();
 
                 const parsed = parseInboundPayload(msgObj);
-                const messageText = parsed.messageBody;
+                const messageText =
+                  parsed.messageBody ||
+                  (parsed.messageType === "image"
+                    ? `[IMAGE: ${parsed.fileName || "image.jpg"}]`
+                    : parsed.messageType === "video"
+                    ? `[VIDEO: ${parsed.fileName || "video.mp4"}]`
+                    : parsed.messageType === "audio"
+                    ? `[AUDIO: ${parsed.fileName || "audio.ogg"}]`
+                    : parsed.messageType === "document"
+                    ? `[DOCUMENT: ${parsed.fileName || "document"}]`
+                    : parsed.messageType === "location"
+                    ? parsed.locationName || "Shared Location"
+                    : "");
+
                 const contactName =
                   value.contacts?.[0]?.profile?.name || null;
 
@@ -232,8 +274,9 @@ export async function POST(req: Request) {
                         phoneNumberId || wabaAccount?.phoneNumberId || null,
                     });
 
-                    let localMediaUrl: string | null = null;
+                    let resolvedMediaUrl: string | null = null;
                     let resolvedMimeType = parsed.mimeType;
+                    let resolvedFileName = parsed.fileName;
                     let resolvedFileSize: number | null = null;
 
                     if (parsed.mediaId) {
@@ -254,9 +297,20 @@ export async function POST(req: Request) {
                             ? "ogg"
                             : "bin",
                       });
-                      localMediaUrl = downloaded.url;
+                      resolvedMediaUrl = normalizeDownloadedMediaUrl(
+                        downloaded.url
+                      );
                       if (downloaded.mimeType) {
                         resolvedMimeType = downloaded.mimeType;
+                      }
+                      if (downloaded.url) {
+                        const base = downloaded.url
+                          .split("?")[0]
+                          .split("/")
+                          .pop();
+                        if (base) {
+                          resolvedFileName = base;
+                        }
                       }
                       resolvedFileSize = downloaded.fileSize;
                     }
@@ -319,9 +373,9 @@ export async function POST(req: Request) {
                         senderName: contactName || customerPhone,
                         messageBody: messageText,
                         messageType: parsed.messageType,
-                        mediaUrl: localMediaUrl,
+                        mediaUrl: resolvedMediaUrl,
                         mimeType: resolvedMimeType,
-                        fileName: parsed.fileName,
+                        fileName: resolvedFileName,
                         fileSize: resolvedFileSize,
                         latitude: parsed.latitude,
                         longitude: parsed.longitude,

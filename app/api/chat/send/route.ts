@@ -8,23 +8,13 @@ import {
   consumeServiceReplyQuota,
 } from "@/lib/liveChatService";
 
-function detectMediaType(mime?: string | null, fileName?: string | null) {
-  const m = String(mime || "").toLowerCase();
-  const f = String(fileName || "").toLowerCase();
-  if (m.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(f)) {
-    return "image";
-  }
-  if (m.startsWith("video/") || /\.(mp4|webm|mov|avi|mkv)$/i.test(f)) {
-    return "video";
-  }
-  if (m.startsWith("audio/") || /\.(ogg|mp3|wav|m4a|aac)$/i.test(f)) {
-    return "audio";
-  }
-  return "document";
+function sanitizeFileName(name: string) {
+  return String(name || "file").replace(/[^a-zA-Z0-9._-]/g, "_");
 }
 
-function sanitizeFileName(name: string) {
-  return name.replace(/[^a-zA-Z0-9._-]/g, "_");
+function writeFileSafe(targetPath: string, buf: Buffer) {
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  fs.writeFileSync(targetPath, buf);
 }
 
 export async function POST(req: Request) {
@@ -270,6 +260,7 @@ export async function POST(req: Request) {
     let displayBodyText = messageBody;
     let finalMsgType = messageType;
     let savedMediaUrl = mediaUrl;
+    let inlineDataUrl: string | null = null;
     let savedMimeType = mimeType;
     let savedFileName = fileName;
     let savedFileSize = fileSize;
@@ -307,26 +298,50 @@ export async function POST(req: Request) {
 
       const detectedMime =
         savedMimeType || uploadedMediaFile.type || "application/octet-stream";
-      savedFileName = sanitizeFileName(savedFileName || uploadedMediaFile.name);
-      finalMsgType = detectMediaType(detectedMime, savedFileName);
+      const isImage = detectedMime.startsWith("image/");
+      const isVideo = detectedMime.startsWith("video/");
+      const isAudio = detectedMime.startsWith("audio/");
+      finalMsgType = isImage
+        ? "image"
+        : isVideo
+        ? "video"
+        : isAudio
+        ? "audio"
+        : "document";
 
       savedMimeType = detectedMime;
+      savedFileName = sanitizeFileName(savedFileName || uploadedMediaFile.name);
       savedFileSize = savedFileSize ?? uploadedMediaFile.size;
 
       try {
         const buf = Buffer.from(await uploadedMediaFile.arrayBuffer());
         const ext =
-          path.extname(savedFileName).replace(".", "") || "bin";
-        const uploadDir = path.join(
-          process.cwd(),
-          "public",
-          "uploads",
-          "live-chat"
-        );
-        fs.mkdirSync(uploadDir, { recursive: true });
+          path.extname(savedFileName).replace(".", "") ||
+          (isImage ? "png" : isVideo ? "mp4" : isAudio ? "webm" : "bin");
         const localName = `${Date.now()}_${uploadData.id}.${ext}`;
-        fs.writeFileSync(path.join(uploadDir, localName), buf);
-        savedMediaUrl = `/uploads/live-chat/${localName}`;
+
+        try {
+          writeFileSafe(
+            path.join(process.cwd(), "public", "uploads", "live-chat", localName),
+            buf
+          );
+        } catch {
+          // Ignore read-only public dir error if any
+        }
+
+        try {
+          writeFileSafe(
+            path.join("/tmp", "uploads", "live-chat", localName),
+            buf
+          );
+        } catch {
+          // Ignore if /tmp unavailable
+        }
+
+        savedMediaUrl = `/api/uploads/${localName}`;
+        if (buf.byteLength <= 3.5 * 1024 * 1024) {
+          inlineDataUrl = `data:${detectedMime};base64,${buf.toString("base64")}`;
+        }
       } catch {
         savedMediaUrl = `https://graph.facebook.com/${version}/${uploadData.id}`;
       }
@@ -413,16 +428,12 @@ export async function POST(req: Request) {
 
       if (!fullMediaUrl) {
         return NextResponse.json(
-          { success: false, error: "mediaUrl is required for media message" },
+          { success: false, error: `${messageType} mediaUrl is required` },
           { status: 400 }
         );
       }
 
-      finalMsgType =
-        messageType === "media"
-          ? detectMediaType(savedMimeType, savedFileName || fullMediaUrl)
-          : messageType;
-
+      finalMsgType = messageType === "media" ? "document" : messageType;
       metaPayload.type = finalMsgType;
       metaPayload[finalMsgType] = {
         link: fullMediaUrl,
@@ -437,7 +448,7 @@ export async function POST(req: Request) {
       displayBodyText =
         messageBody ||
         savedFileName ||
-        `[${finalMsgType.toUpperCase()}: ${savedMediaUrl}]`;
+        `[${finalMsgType.toUpperCase()}]`;
     } else if (messageType === "location") {
       if (
         latitude === null ||
@@ -468,8 +479,7 @@ export async function POST(req: Request) {
       };
 
       displayBodyText =
-        messageBody ||
-        `${locationName || "Shared Location"}: ${mapsUrl}`;
+        messageBody || locationName || `Shared Location: ${mapsUrl}`;
     } else {
       if (!messageBody) {
         return NextResponse.json(
@@ -515,8 +525,7 @@ export async function POST(req: Request) {
     }
 
     wabaMessageId = metaData?.messages?.[0]?.id || null;
-    const ownerUserId =
-      session.userId || wabaAccount?.userId || tenant.userId;
+    const ownerUserId = session.userId || wabaAccount?.userId || tenant.userId;
 
     let isOverMonthlyQuota = session.isOverMonthlyQuota;
     let msgCost = 0;
@@ -586,8 +595,10 @@ export async function POST(req: Request) {
       success: true,
       message: {
         ...savedMessage,
+        mediaUrl: savedMediaUrl,
         fileUrl: savedMediaUrl,
         url: savedMediaUrl,
+        inlineDataUrl,
         locationUrl,
         googleMapsUrl: locationUrl,
       },

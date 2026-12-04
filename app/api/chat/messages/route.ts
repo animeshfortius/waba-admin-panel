@@ -8,6 +8,89 @@ import {
   consumeServiceReplyQuota,
 } from "@/lib/liveChatService";
 
+function buildGoogleMapsUrl(
+  lat?: number | null,
+  lng?: number | null,
+  name?: string | null,
+  address?: string | null,
+  body?: string | null
+): string | null {
+  if (
+    lat !== null &&
+    lat !== undefined &&
+    lng !== null &&
+    lng !== undefined &&
+    !Number.isNaN(Number(lat)) &&
+    !Number.isNaN(Number(lng))
+  ) {
+    return `https://www.google.com/maps?q=${encodeURIComponent(
+      String(lat)
+    )},${encodeURIComponent(String(lng))}`;
+  }
+
+  const combined = `${body || ""} ${name || ""} ${address || ""}`;
+  const coordMatch = combined.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);
+  if (coordMatch?.[1] && coordMatch?.[2]) {
+    return `https://www.google.com/maps?q=${encodeURIComponent(
+      coordMatch[1]
+    )},${encodeURIComponent(coordMatch[2])}`;
+  }
+
+  const queryText = String(address || name || "").trim();
+  if (queryText) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      queryText
+    )}`;
+  }
+
+  return null;
+}
+
+function extractFileNameFromText(text?: string | null): string | null {
+  if (!text) return null;
+  const tagMatch = String(text).match(
+    /\[(?:IMAGE|VIDEO|AUDIO|DOCUMENT):\s*([^\]]+)\]/i
+  );
+  if (tagMatch?.[1]) return tagMatch[1].trim();
+
+  const fileMatch = String(text).match(
+    /([A-Za-z0-9._-]+\.(?:png|jpe?g|gif|webp|bmp|svg|mp4|webm|mov|avi|mkv|mp3|ogg|wav|m4a|aac|pdf|doc|docx|xls|xlsx|csv|txt|zip))/i
+  );
+  if (fileMatch?.[1]) return fileMatch[1].trim();
+
+  return null;
+}
+
+function formatMessageRecord(m: any) {
+  const resolvedFileName =
+    m.fileName || extractFileNameFromText(m.messageBody) || null;
+  const resolvedMediaUrl =
+    m.mediaUrl ||
+    m.fileUrl ||
+    (resolvedFileName
+      ? `/uploads/live-chat/${encodeURIComponent(resolvedFileName)}`
+      : null);
+
+  const locationUrl = buildGoogleMapsUrl(
+    m.latitude,
+    m.longitude,
+    m.locationName,
+    m.locationAddress,
+    m.messageBody
+  );
+
+  return {
+    ...m,
+    mediaUrl: resolvedMediaUrl,
+    fileUrl: resolvedMediaUrl,
+    url: resolvedMediaUrl,
+    attachmentUrl: resolvedMediaUrl,
+    fileName: resolvedFileName,
+    locationUrl,
+    googleMapsUrl: locationUrl,
+  };
+}
+
 export async function GET(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -19,7 +102,7 @@ export async function GET(req: Request) {
     }
 
     const { searchParams } = new URL(req.url);
-    const sessionId = searchParams.get("sessionId")?.trim();
+    const sessionId = String(searchParams.get("sessionId") || "").trim();
 
     if (!sessionId) {
       return NextResponse.json(
@@ -50,10 +133,12 @@ export async function GET(req: Request) {
       });
     }
 
-    const messages = await prisma.chatMessage.findMany({
+    const rawMessages = await prisma.chatMessage.findMany({
       where: { chatSessionId: session.id },
       orderBy: { createdAt: "asc" },
     });
+
+    const messages = rawMessages.map(formatMessageRecord);
 
     const notes = await prisma.chatNote.findMany({
       where: { chatSessionId: session.id },
@@ -112,11 +197,12 @@ export async function POST(req: Request) {
     }
 
     const formData = await req.formData();
-    const action = (formData.get("action") as string) || "SEND";
     const sessionId = String(formData.get("sessionId") || "").trim();
     const messageBody = (formData.get("messageBody") as string) || "";
     const agentName = (formData.get("agentName") as string) || "Admin Agent";
-    const messageType = String(formData.get("messageType") || "text").toLowerCase();
+    const messageType = String(
+      formData.get("messageType") || "text"
+    ).toLowerCase();
     const templateLanguage = (formData.get("templateLanguage") as string) || "";
     const mediaFile = formData.get("mediaFile") as File | null;
 
@@ -137,7 +223,6 @@ export async function POST(req: Request) {
     }
 
     const ownerWhere = getOwnerWhere(tenant);
-
     const session = await prisma.chatSession.findFirst({
       where: {
         id: sessionId,
@@ -152,25 +237,6 @@ export async function POST(req: Request) {
       );
     }
 
-    if (action === "NOTE") {
-      if (!messageBody.trim()) {
-        return NextResponse.json(
-          { success: false, error: "Note body is required" },
-          { status: 400 }
-        );
-      }
-
-      const note = await prisma.chatNote.create({
-        data: {
-          chatSessionId: session.id,
-          agentName,
-          noteBody: messageBody.trim(),
-        },
-      });
-      return NextResponse.json({ success: true, note });
-    }
-
-    // 24-Hour Customer Service Window check (templates allowed even after 24h)
     const win = computeWindowState(
       session.lastCustomerMessageAt || session.lastMessageAt
     );
@@ -186,7 +252,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // Resolve matching WABA Account strictly within tenant scope
     const sessionOwnerWhere = session.userId
       ? { userId: session.userId }
       : ownerWhere;
@@ -204,7 +269,13 @@ export async function POST(req: Request) {
             { wabaId: rawChannel },
             { displayPhone: rawChannel },
             ...(cleanChannel.length >= 10
-              ? [{ displayPhone: { contains: cleanChannel.slice(-10) } }]
+              ? [
+                  {
+                    displayPhone: {
+                      contains: cleanChannel.slice(-10),
+                    },
+                  },
+                ]
               : []),
           ],
         },
@@ -238,7 +309,10 @@ export async function POST(req: Request) {
     const cleanPhoneId = wabaAccount.phoneNumberId.replace("PHONE_", "").trim();
     const channelNumber =
       wabaAccount.displayPhone || session.channel || wabaAccount.wabaId;
-    const recipientPhone = String(session.customerPhone || "").replace(/\D/g, "");
+    const recipientPhone = String(session.customerPhone || "").replace(
+      /\D/g,
+      ""
+    );
 
     if (!recipientPhone) {
       return NextResponse.json(
@@ -262,34 +336,30 @@ export async function POST(req: Request) {
 
     try {
       let metaPayload: any = null;
+      const version = process.env.META_API_VERSION || "v21.0";
 
       if (mediaFile && mediaFile.size > 0) {
         const metaUploadForm = new FormData();
         metaUploadForm.append("messaging_product", "whatsapp");
         metaUploadForm.append("file", mediaFile, mediaFile.name);
 
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 15000);
-
         const uploadRes = await fetch(
-          `https://graph.facebook.com/v21.0/${cleanPhoneId}/media`,
+          `https://graph.facebook.com/${version}/${cleanPhoneId}/media`,
           {
             method: "POST",
             headers: { Authorization: `Bearer ${resolvedToken}` },
             body: metaUploadForm,
-            signal: controller.signal,
           }
         );
-        clearTimeout(timeoutId);
         const uploadData = await uploadRes.json();
 
-        if (!uploadData.id) {
+        if (!uploadRes.ok || !uploadData.id) {
           return NextResponse.json(
             {
               success: false,
               error:
-                "Meta Media Upload Failed: " +
-                (uploadData.error?.message || JSON.stringify(uploadData)),
+                uploadData.error?.message ||
+                "Failed to upload media to Meta WhatsApp API",
             },
             { status: 400 }
           );
@@ -311,17 +381,22 @@ export async function POST(req: Request) {
         savedFileName = mediaFile.name;
         savedFileSize = mediaFile.size;
 
-        // Save local preview copy for instant panel display
         try {
           const buf = Buffer.from(await mediaFile.arrayBuffer());
-          const extFromName = path.extname(mediaFile.name).replace(".", "") || "bin";
-          const uploadDir = path.join(process.cwd(), "public", "uploads", "live-chat");
+          const extFromName =
+            path.extname(mediaFile.name).replace(".", "") || "bin";
+          const uploadDir = path.join(
+            process.cwd(),
+            "public",
+            "uploads",
+            "live-chat"
+          );
           fs.mkdirSync(uploadDir, { recursive: true });
           const localName = `${Date.now()}_${uploadData.id}.${extFromName}`;
           fs.writeFileSync(path.join(uploadDir, localName), buf);
           savedMediaUrl = `/uploads/live-chat/${localName}`;
         } catch {
-          savedMediaUrl = `https://graph.facebook.com/v21.0/${uploadData.id}`;
+          savedMediaUrl = `https://graph.facebook.com/${version}/${uploadData.id}`;
         }
 
         metaPayload = {
@@ -345,7 +420,10 @@ export async function POST(req: Request) {
         const lng = longitudeRaw !== null ? Number(longitudeRaw) : NaN;
         if (Number.isNaN(lat) || Number.isNaN(lng)) {
           return NextResponse.json(
-            { success: false, error: "Valid latitude and longitude are required" },
+            {
+              success: false,
+              error: "Valid latitude and longitude are required",
+            },
             { status: 400 }
           );
         }
@@ -364,9 +442,7 @@ export async function POST(req: Request) {
           },
         };
         displayBody =
-          messageBody.trim() ||
-          locationName ||
-          `Location: ${lat}, ${lng}`;
+          messageBody.trim() || locationName || `Location: ${lat}, ${lng}`;
       } else if (messageType === "template") {
         resolvedTemplateName = messageBody.trim();
         const dbTemplate =
@@ -392,51 +468,8 @@ export async function POST(req: Request) {
           templateLanguage || dbTemplate?.language || "en_US";
         const components: any[] = [];
 
-        const headerType =
-          (dbTemplate as any)?.headerType?.toUpperCase() || "NONE";
-        if (
-          headerType === "IMAGE" ||
-          headerType === "VIDEO" ||
-          headerType === "DOCUMENT"
-        ) {
-          const mediaKey =
-            headerType === "VIDEO"
-              ? "video"
-              : headerType === "DOCUMENT"
-              ? "document"
-              : "image";
-          let mediaLink = (dbTemplate as any)?.headerMediaUrl;
-          if (!mediaLink || !mediaLink.startsWith("http")) {
-            mediaLink =
-              headerType === "VIDEO"
-                ? "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4"
-                : headerType === "DOCUMENT"
-                ? "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"
-                : "https://images.unsplash.com/photo-1526947425960-945c6e72858f";
-          }
-          components.push({
-            type: "header",
-            parameters: [{ type: mediaKey, [mediaKey]: { link: mediaLink } }],
-          });
-        }
-
-        const bodyText = dbTemplate?.bodyText || "";
-        const varMatches = bodyText.match(/\{\{\d+\}\}/g);
-        if (varMatches && varMatches.length > 0) {
-          const uniqueVars = Array.from(new Set(varMatches));
-          const customerFallbackName = session.customerName || "Customer";
-          components.push({
-            type: "body",
-            parameters: uniqueVars.map((_, idx) => ({
-              type: "text",
-              text: idx === 0 ? customerFallbackName : "Details",
-            })),
-          });
-        }
-
         metaPayload = {
           messaging_product: "whatsapp",
-          recipient_type: "individual",
           to: recipientPhone,
           type: "template",
           template: {
@@ -458,16 +491,13 @@ export async function POST(req: Request) {
           messaging_product: "whatsapp",
           to: recipientPhone,
           type: "text",
-          text: { body: messageBody },
+          text: { body: messageBody.trim() },
         };
-        finalMsgType = "text";
+        displayBody = messageBody.trim();
       }
 
-      const sendController = new AbortController();
-      const sendTimeoutId = setTimeout(() => sendController.abort(), 12000);
-
       const metaRes = await fetch(
-        `https://graph.facebook.com/v21.0/${cleanPhoneId}/messages`,
+        `https://graph.facebook.com/${version}/${cleanPhoneId}/messages`,
         {
           method: "POST",
           headers: {
@@ -475,10 +505,8 @@ export async function POST(req: Request) {
             "Content-Type": "application/json",
           },
           body: JSON.stringify(metaPayload),
-          signal: sendController.signal,
         }
       );
-      clearTimeout(sendTimeoutId);
       const metaData = await metaRes.json();
 
       if (metaRes.ok && metaData.messages?.[0]?.id) {
@@ -575,18 +603,18 @@ export async function POST(req: Request) {
       },
     });
 
+    const formattedMessage = formatMessageRecord(newMessage);
+
     if (!wabaMessageId) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: metaErrorMessage || "Message failed to send via Meta API.",
-          message: newMessage,
-        },
-        { status: 400 }
-      );
+      return NextResponse.json({
+        success: false,
+        warning: metaErrorMessage,
+        error: metaErrorMessage || "Failed to send message via WhatsApp API",
+        message: formattedMessage,
+      });
     }
 
-    return NextResponse.json({ success: true, message: newMessage });
+    return NextResponse.json({ success: true, message: formattedMessage });
   } catch (error: any) {
     console.log("Messages API Error:", error);
     return NextResponse.json(

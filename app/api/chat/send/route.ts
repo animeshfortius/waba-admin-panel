@@ -8,6 +8,25 @@ import {
   consumeServiceReplyQuota,
 } from "@/lib/liveChatService";
 
+function detectMediaType(mime?: string | null, fileName?: string | null) {
+  const m = String(mime || "").toLowerCase();
+  const f = String(fileName || "").toLowerCase();
+  if (m.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(f)) {
+    return "image";
+  }
+  if (m.startsWith("video/") || /\.(mp4|webm|mov|avi|mkv)$/i.test(f)) {
+    return "video";
+  }
+  if (m.startsWith("audio/") || /\.(ogg|mp3|wav|m4a|aac)$/i.test(f)) {
+    return "audio";
+  }
+  return "document";
+}
+
+function sanitizeFileName(name: string) {
+  return name.replace(/[^a-zA-Z0-9._-]/g, "_");
+}
+
 export async function POST(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -18,7 +37,9 @@ export async function POST(req: Request) {
       );
     }
 
-    const fallbackAgentLabel = tenant.userId ? `Agent (${tenant.userId.slice(0, 8)})` : "Agent";
+    const fallbackAgentLabel = tenant.userId
+      ? `Agent (${tenant.userId.slice(0, 8)})`
+      : "Agent";
     const contentType = req.headers.get("content-type") || "";
     let sessionId = "";
     let messageType = "text";
@@ -55,7 +76,9 @@ export async function POST(req: Request) {
       fileName = formData.get("fileName")
         ? String(formData.get("fileName")).trim()
         : null;
-      fileSize = formData.get("fileSize") ? Number(formData.get("fileSize")) : null;
+      fileSize = formData.get("fileSize")
+        ? Number(formData.get("fileSize"))
+        : null;
       latitude =
         formData.get("latitude") !== null && formData.get("latitude") !== ""
           ? Number(formData.get("latitude"))
@@ -159,7 +182,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // 24-Hour Customer Service Window enforcement
     const win = computeWindowState(
       session.lastCustomerMessageAt || session.lastMessageAt
     );
@@ -214,7 +236,10 @@ export async function POST(req: Request) {
       wabaAccount?.phoneNumberId || session.phoneNumberId || ""
     ).trim();
     const cleanPhoneId = rawPhoneId.replace(/^PHONE_/, "").trim();
-    const recipientPhone = String(session.customerPhone || "").replace(/\D/g, "");
+    const recipientPhone = String(session.customerPhone || "").replace(
+      /\D/g,
+      ""
+    );
 
     if (!cleanPhoneId || !resolvedToken) {
       return NextResponse.json(
@@ -282,25 +307,16 @@ export async function POST(req: Request) {
 
       const detectedMime =
         savedMimeType || uploadedMediaFile.type || "application/octet-stream";
-      const isImage = detectedMime.startsWith("image/");
-      const isVideo = detectedMime.startsWith("video/");
-      const isAudio = detectedMime.startsWith("audio/");
-      finalMsgType = isImage
-        ? "image"
-        : isVideo
-        ? "video"
-        : isAudio
-        ? "audio"
-        : "document";
+      savedFileName = sanitizeFileName(savedFileName || uploadedMediaFile.name);
+      finalMsgType = detectMediaType(detectedMime, savedFileName);
 
       savedMimeType = detectedMime;
-      savedFileName = savedFileName || uploadedMediaFile.name;
       savedFileSize = savedFileSize ?? uploadedMediaFile.size;
 
       try {
         const buf = Buffer.from(await uploadedMediaFile.arrayBuffer());
         const ext =
-          path.extname(uploadedMediaFile.name).replace(".", "") || "bin";
+          path.extname(savedFileName).replace(".", "") || "bin";
         const uploadDir = path.join(
           process.cwd(),
           "public",
@@ -388,10 +404,7 @@ export async function POST(req: Request) {
         approvedTpl.bodyText ||
         `[Template Sent]: ${approvedTpl.name}`;
     } else if (
-      messageType === "image" ||
-      messageType === "video" ||
-      messageType === "document" ||
-      messageType === "audio"
+      ["image", "video", "document", "audio", "media"].includes(messageType)
     ) {
       const fullMediaUrl =
         savedMediaUrl && savedMediaUrl.startsWith("/")
@@ -400,25 +413,31 @@ export async function POST(req: Request) {
 
       if (!fullMediaUrl) {
         return NextResponse.json(
-          { success: false, error: `${messageType} mediaUrl is required` },
+          { success: false, error: "mediaUrl is required for media message" },
           { status: 400 }
         );
       }
 
-      finalMsgType = messageType;
-      metaPayload.type = messageType;
-      metaPayload[messageType] = {
+      finalMsgType =
+        messageType === "media"
+          ? detectMediaType(savedMimeType, savedFileName || fullMediaUrl)
+          : messageType;
+
+      metaPayload.type = finalMsgType;
+      metaPayload[finalMsgType] = {
         link: fullMediaUrl,
-        ...(messageBody && messageType !== "audio"
+        ...(messageBody && finalMsgType !== "audio"
           ? { caption: messageBody }
           : {}),
-        ...(messageType === "document" && savedFileName
+        ...(finalMsgType === "document" && savedFileName
           ? { filename: savedFileName }
           : {}),
       };
 
       displayBodyText =
-        messageBody || savedFileName || `[${messageType.toUpperCase()}]`;
+        messageBody ||
+        savedFileName ||
+        `[${finalMsgType.toUpperCase()}: ${savedMediaUrl}]`;
     } else if (messageType === "location") {
       if (
         latitude === null ||
@@ -435,6 +454,10 @@ export async function POST(req: Request) {
         );
       }
 
+      const mapsUrl = `https://www.google.com/maps?q=${encodeURIComponent(
+        String(latitude)
+      )},${encodeURIComponent(String(longitude))}`;
+
       finalMsgType = "location";
       metaPayload.type = "location";
       metaPayload.location = {
@@ -445,7 +468,8 @@ export async function POST(req: Request) {
       };
 
       displayBodyText =
-        messageBody || locationName || `Location: ${latitude}, ${longitude}`;
+        messageBody ||
+        `${locationName || "Shared Location"}: ${mapsUrl}`;
     } else {
       if (!messageBody) {
         return NextResponse.json(
@@ -457,7 +481,7 @@ export async function POST(req: Request) {
       finalMsgType = "text";
       metaPayload.type = "text";
       metaPayload.text = {
-        preview_url: false,
+        preview_url: true,
         body: messageBody,
       };
       displayBodyText = messageBody;
@@ -491,7 +515,8 @@ export async function POST(req: Request) {
     }
 
     wabaMessageId = metaData?.messages?.[0]?.id || null;
-    const ownerUserId = session.userId || wabaAccount?.userId || tenant.userId;
+    const ownerUserId =
+      session.userId || wabaAccount?.userId || tenant.userId;
 
     let isOverMonthlyQuota = session.isOverMonthlyQuota;
     let msgCost = 0;
@@ -550,9 +575,22 @@ export async function POST(req: Request) {
       },
     });
 
+    const locationUrl =
+      latitude !== null && longitude !== null
+        ? `https://www.google.com/maps?q=${encodeURIComponent(
+            String(latitude)
+          )},${encodeURIComponent(String(longitude))}`
+        : null;
+
     return NextResponse.json({
       success: true,
-      message: savedMessage,
+      message: {
+        ...savedMessage,
+        fileUrl: savedMediaUrl,
+        url: savedMediaUrl,
+        locationUrl,
+        googleMapsUrl: locationUrl,
+      },
       session: updatedSession,
     });
   } catch (error: any) {

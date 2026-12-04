@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 
 interface ResellerUser {
@@ -100,7 +100,18 @@ export default function AdminDashboardPage() {
   const [activeBrandingTab, setActiveBrandingTab] = useState<string>("reseller");
 
   const [resellers, setResellers] = useState<ResellerUser[]>([]);
+  const [allUsersCount, setAllUsersCount] = useState<number>(0);
   const [selectedResellerId, setSelectedResellerId] = useState<string>("");
+
+  // System Traffic & Monitoring Live State
+  const [trafficLoading, setTrafficLoading] = useState<boolean>(false);
+  const [trafficUpdatedAt, setTrafficUpdatedAt] = useState<string>("");
+  const [trafficRange, setTrafficRange] = useState<string>("All");
+  const [trafficRows, setTrafficRows] = useState<any[]>([]);
+  const [trafficWabaAccounts, setTrafficWabaAccounts] = useState<any[]>([]);
+  const [trafficTabStats, setTrafficTabStats] = useState<Record<string, any>>(
+    {}
+  );
 
   // White-Label Domain & Branding Form State
   const [domainInput, setDomainInput] = useState("");
@@ -244,6 +255,7 @@ export default function AdminDashboardPage() {
         const data = await res.json();
         const rawUsers: ResellerUser[] =
           data?.success && Array.isArray(data.users) ? data.users : [];
+        setAllUsersCount(rawUsers.length);
 
         const eligible: ResellerUser[] = [];
 
@@ -304,11 +316,63 @@ export default function AdminDashboardPage() {
     ]
   );
 
+  const fetchSystemTraffic = useCallback(async () => {
+    setTrafficLoading(true);
+    try {
+      const uid = encodeURIComponent(currentUser?.id || "admin");
+      const rng = encodeURIComponent(trafficRange || "All");
+      const res = await fetch(`/api/reports?userId=${uid}&dateRange=${rng}`, {
+        cache: "no-store",
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (data?.success) {
+        const combined = [
+          ...(Array.isArray(data.deliveries) ? data.deliveries : []),
+          ...(Array.isArray(data.apis) ? data.apis : []),
+          ...(Array.isArray(data.services) ? data.services : []),
+          ...(Array.isArray(data.fallbacks) ? data.fallbacks : []),
+        ].sort(
+          (a, b) =>
+            new Date(b.createdAt || b.date || 0).getTime() -
+            new Date(a.createdAt || a.date || 0).getTime()
+        );
+
+        setTrafficRows(combined);
+        setTrafficWabaAccounts(
+          Array.isArray(data.wabaAccounts) ? data.wabaAccounts : []
+        );
+        setTrafficTabStats(data.tabStats || {});
+        setTrafficUpdatedAt(
+          new Date().toLocaleTimeString("en-IN", {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: true,
+          })
+        );
+      }
+    } catch (err) {
+      console.error("Failed to load system traffic:", err);
+    } finally {
+      setTrafficLoading(false);
+    }
+  }, [currentUser?.id, trafficRange]);
+
   useEffect(() => {
     if (currentUser) {
       loadResellers();
     }
   }, [currentUser, loadResellers]);
+
+  useEffect(() => {
+    if (activeSection !== "system_traffic") return;
+    fetchSystemTraffic();
+    const timer = setInterval(() => {
+      fetchSystemTraffic();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [activeSection, fetchSystemTraffic]);
 
   useEffect(() => {
     if (activeSection === "site_branding" && !canAccessSiteBranding) {
@@ -321,6 +385,90 @@ export default function AdminDashboardPage() {
       setActiveBrandingTab("reseller");
     }
   }, [canAccessDomainAndSsl, activeBrandingTab]);
+
+  const trafficSummary = useMemo(() => {
+    let total = 0;
+    let sent = 0;
+    let delivered = 0;
+    let read = 0;
+    let failed = 0;
+
+    for (const row of trafficRows) {
+      total += 1;
+      const st = String(row.status || "").toUpperCase();
+      if (["SENT", "DELIVERED", "READ"].includes(st)) sent += 1;
+      if (["DELIVERED", "READ"].includes(st)) delivered += 1;
+      if (st === "READ") read += 1;
+      if (st === "FAILED") failed += 1;
+    }
+
+    const deliveryRate = total > 0 ? ((delivered / total) * 100).toFixed(1) : "0.0";
+    const failureRate = total > 0 ? ((failed / total) * 100).toFixed(1) : "0.0";
+
+    return {
+      total,
+      sent,
+      delivered,
+      read,
+      failed,
+      deliveryRate,
+      failureRate,
+      serviceCount: trafficTabStats?.service?.total ?? 0,
+      fallbackCount: trafficTabStats?.fallback?.total ?? 0,
+    };
+  }, [trafficRows, trafficTabStats]);
+
+  const channelThroughput = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        channel: string;
+        total: number;
+        delivered: number;
+        read: number;
+        failed: number;
+        lastSeen: string;
+      }
+    >();
+
+    for (const acc of trafficWabaAccounts) {
+      const label =
+        acc.displayName && acc.displayPhone
+          ? `${acc.displayName} (${acc.displayPhone})`
+          : acc.displayName || acc.displayPhone || acc.phoneNumberId || "Channel";
+      map.set(label, {
+        channel: label,
+        total: 0,
+        delivered: 0,
+        read: 0,
+        failed: 0,
+        lastSeen: "Connected",
+      });
+    }
+
+    for (const row of trafficRows) {
+      const ch = String(row.channel || "WhatsApp Channel");
+      const existing = map.get(ch) || {
+        channel: ch,
+        total: 0,
+        delivered: 0,
+        read: 0,
+        failed: 0,
+        lastSeen: row.date || "N/A",
+      };
+      existing.total += 1;
+      const st = String(row.status || "").toUpperCase();
+      if (["DELIVERED", "READ"].includes(st)) existing.delivered += 1;
+      if (st === "READ") existing.read += 1;
+      if (st === "FAILED") existing.failed += 1;
+      if (row.date) existing.lastSeen = row.date;
+      map.set(ch, existing);
+    }
+
+    return Array.from(map.values())
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 8);
+  }, [trafficWabaAccounts, trafficRows]);
 
   const handleResellerChange = async (userId: string) => {
     setSelectedResellerId(userId);
@@ -549,16 +697,27 @@ export default function AdminDashboardPage() {
           </h1>
         </div>
 
-        {activeSection !== "hub" && (
-          <button
-            type="button"
-            onClick={() => setActiveSection("hub")}
-            className="border border-slate-200 px-4 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50 shadow-2xs flex items-center gap-1.5 cursor-pointer bg-white transition"
-          >
-            <span>⬅</span>
-            <span>Back to Admin Hub</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {activeSection === "system_traffic" && (
+            <button
+              type="button"
+              onClick={fetchSystemTraffic}
+              className="border border-slate-200 px-3.5 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50 shadow-2xs cursor-pointer bg-white transition"
+            >
+              {trafficLoading ? "Refreshing..." : "🔄 Refresh Live"}
+            </button>
+          )}
+          {activeSection !== "hub" && (
+            <button
+              type="button"
+              onClick={() => setActiveSection("hub")}
+              className="border border-slate-200 px-4 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50 shadow-2xs flex items-center gap-1.5 cursor-pointer bg-white transition"
+            >
+              <span>⬅</span>
+              <span>Back to Admin Hub</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* ADMIN HUB DASHBOARD */}
@@ -1082,17 +1241,234 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* SYSTEM TRAFFIC SECTION */}
+      {/* SYSTEM TRAFFIC & REAL-TIME MONITORING SECTION */}
       {activeSection === "system_traffic" && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-8 text-center space-y-3">
-          <div className="text-3xl">📈</div>
-          <h3 className="font-bold text-sm text-slate-900">
-            System Traffic & Real-time Monitoring
-          </h3>
-          <p className="text-slate-500 max-w-md mx-auto">
-            Live analytics, active reseller traffic, and messaging throughput
-            details are ready for monitoring.
-          </p>
+        <div className="space-y-5">
+          {/* Range & Status Bar */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="font-bold text-slate-800">
+                Live Platform Telemetry (Auto-refresh every 5s)
+              </span>
+              {trafficUpdatedAt && (
+                <span className="text-[11px] font-mono text-slate-400">
+                  • Updated: {trafficUpdatedAt}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={trafficRange}
+                onChange={(e) => setTrafficRange(e.target.value)}
+                className="border border-slate-300 rounded-xl px-3 py-1.5 bg-slate-50 text-xs font-semibold text-slate-800"
+              >
+                <option value="All">All Time</option>
+                <option value="Today">Today</option>
+                <option value="Yesterday">Yesterday</option>
+                <option value="Last 7 Days">Last 7 Days</option>
+                <option value="Last 30 Days">Last 30 Days</option>
+              </select>
+              <Link
+                href="/dashboard/reports"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs"
+              >
+                Open Full Reports →
+              </Link>
+            </div>
+          </div>
+
+          {/* Top Telemetry Cards */}
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+              <div className="text-[10px] font-bold uppercase text-slate-400">
+                Accounts / WABA
+              </div>
+              <div className="text-xl font-bold text-slate-900 mt-1">
+                {allUsersCount} / {trafficWabaAccounts.length}
+              </div>
+              <div className="text-[10px] text-slate-500 mt-0.5">
+                Users & Connected Channels
+              </div>
+            </div>
+
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+              <div className="text-[10px] font-bold uppercase text-slate-400">
+                Total Traffic
+              </div>
+              <div className="text-xl font-bold text-slate-900 mt-1">
+                {trafficSummary.total}
+              </div>
+              <div className="text-[10px] text-blue-600 font-semibold mt-0.5">
+                Sent: {trafficSummary.sent}
+              </div>
+            </div>
+
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+              <div className="text-[10px] font-bold uppercase text-emerald-600">
+                Delivered Rate
+              </div>
+              <div className="text-xl font-bold text-emerald-700 mt-1">
+                {trafficSummary.deliveryRate}%
+              </div>
+              <div className="text-[10px] text-slate-500 mt-0.5">
+                Delivered: {trafficSummary.delivered}
+              </div>
+            </div>
+
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+              <div className="text-[10px] font-bold uppercase text-indigo-600">
+                Read Receipts
+              </div>
+              <div className="text-xl font-bold text-indigo-700 mt-1">
+                {trafficSummary.read}
+              </div>
+              <div className="text-[10px] text-slate-500 mt-0.5">
+                Seen by recipients
+              </div>
+            </div>
+
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+              <div className="text-[10px] font-bold uppercase text-rose-600">
+                Failure Rate
+              </div>
+              <div className="text-xl font-bold text-rose-700 mt-1">
+                {trafficSummary.failureRate}%
+              </div>
+              <div className="text-[10px] text-rose-600 font-semibold mt-0.5">
+                Failed: {trafficSummary.failed}
+              </div>
+            </div>
+
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+              <div className="text-[10px] font-bold uppercase text-amber-600">
+                Chat / Fallback
+              </div>
+              <div className="text-xl font-bold text-slate-900 mt-1">
+                {trafficSummary.serviceCount} / {trafficSummary.fallbackCount}
+              </div>
+              <div className="text-[10px] text-slate-500 mt-0.5">
+                Direct/Service · Fallback
+              </div>
+            </div>
+          </div>
+
+          {/* Channel Throughput & Recent Traffic Table */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-3">
+              <h3 className="font-bold text-sm text-slate-900">
+                Channel Throughput
+              </h3>
+              {channelThroughput.length === 0 ? (
+                <div className="text-slate-400 text-center py-8">
+                  No channel traffic recorded yet.
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {channelThroughput.map((ch) => (
+                    <div
+                      key={ch.channel}
+                      className="py-2.5 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-800 truncate">
+                          {ch.channel}
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-mono">
+                          Last: {ch.lastSeen}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0 font-mono">
+                        <div className="font-bold text-slate-900">
+                          {ch.total} msgs
+                        </div>
+                        <div className="text-[10px] text-emerald-600">
+                          Del: {ch.delivered} · Fail: {ch.failed}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+              <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 className="font-bold text-sm text-slate-900">
+                  Recent Live Traffic Stream
+                </h3>
+                <span className="text-[11px] font-mono text-slate-400">
+                  Latest {Math.min(trafficRows.length, 15)} events
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-50 text-slate-500 uppercase tracking-wider border-b font-bold text-[10px]">
+                      <th className="p-3">Time</th>
+                      <th className="p-3">Source / Type</th>
+                      <th className="p-3">Channel</th>
+                      <th className="p-3">Recipient</th>
+                      <th className="p-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {trafficRows.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={5}
+                          className="p-8 text-center text-slate-400"
+                        >
+                          {trafficLoading
+                            ? "Loading live traffic..."
+                            : "No traffic events found."}
+                        </td>
+                      </tr>
+                    ) : (
+                      trafficRows.slice(0, 15).map((item) => {
+                        const st = String(item.status || "SENT").toUpperCase();
+                        return (
+                          <tr key={item.id} className="hover:bg-slate-50">
+                            <td className="p-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                              {item.date || "N/A"}
+                            </td>
+                            <td className="p-3 font-bold text-slate-800">
+                              {item.campaignName ||
+                                item.campaignInfo ||
+                                "Activity"}
+                            </td>
+                            <td className="p-3 font-mono text-slate-700">
+                              {item.channel || "N/A"}
+                            </td>
+                            <td className="p-3 font-mono text-slate-800">
+                              {item.number || "—"}
+                            </td>
+                            <td className="p-3">
+                              <span
+                                className={`font-bold px-2 py-0.5 rounded text-[10px] ${
+                                  st === "READ"
+                                    ? "bg-indigo-100 text-indigo-800"
+                                    : st === "DELIVERED"
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : st === "FAILED"
+                                    ? "bg-rose-100 text-rose-800"
+                                    : "bg-blue-100 text-blue-800"
+                                }`}
+                              >
+                                {st}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

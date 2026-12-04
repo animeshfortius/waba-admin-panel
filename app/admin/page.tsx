@@ -319,7 +319,9 @@ export default function AdminDashboardPage() {
   const fetchSystemTraffic = useCallback(async () => {
     setTrafficLoading(true);
     try {
-      const uid = encodeURIComponent(currentUser?.id || "admin");
+      const uid = encodeURIComponent(
+        isSuperAdmin ? "ALL" : currentUser?.id || "admin"
+      );
       const rng = encodeURIComponent(trafficRange || "All");
       const res = await fetch(`/api/reports?userId=${uid}&dateRange=${rng}`, {
         cache: "no-store",
@@ -357,7 +359,7 @@ export default function AdminDashboardPage() {
     } finally {
       setTrafficLoading(false);
     }
-  }, [currentUser?.id, trafficRange]);
+  }, [currentUser?.id, isSuperAdmin, trafficRange]);
 
   useEffect(() => {
     if (currentUser) {
@@ -402,8 +404,10 @@ export default function AdminDashboardPage() {
       if (st === "FAILED") failed += 1;
     }
 
-    const deliveryRate = total > 0 ? ((delivered / total) * 100).toFixed(1) : "0.0";
-    const failureRate = total > 0 ? ((failed / total) * 100).toFixed(1) : "0.0";
+    const deliveryRate =
+      total > 0 ? ((delivered / total) * 100).toFixed(1) : "0.0";
+    const failureRate =
+      total > 0 ? ((failed / total) * 100).toFixed(1) : "0.0";
 
     return {
       total,

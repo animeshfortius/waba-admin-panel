@@ -30,7 +30,7 @@ export default function Sidebar({
   const [userRole, setUserRole] = useState<string>("");
   const [fetchedIp, setFetchedIp] = useState<string>("");
   const [logoLoadFailed, setLogoLoadFailed] = useState(false);
-  const [chatsExpanded, setChatsExpanded] = useState(true);
+  const [chatsOpen, setChatsOpen] = useState(false);
   const [branding, setBranding] = useState<SidebarBranding>({
     brandName: "Fortius Infocom",
     logoUrl: null,
@@ -51,10 +51,6 @@ export default function Sidebar({
     } else {
       setIsAgentMode(false);
       setAgentData(null);
-    }
-
-    if (pathname.startsWith("/dashboard/chat")) {
-      setChatsExpanded(true);
     }
   }, [pathname]);
 
@@ -138,7 +134,8 @@ export default function Sidebar({
       setLogoLoadFailed(false);
 
       const rawResolvedIp =
-        domainResolvedIp || (ownWL?.serverIp ? String(ownWL.serverIp).trim() : "");
+        domainResolvedIp ||
+        (ownWL?.serverIp ? String(ownWL.serverIp).trim() : "");
       const resolvedIp =
         rawResolvedIp === "171.50.181.171" ? "216.24.57.18" : rawResolvedIp;
       if (resolvedIp) {
@@ -166,16 +163,6 @@ export default function Sidebar({
     };
   }, [pathname]);
 
-  const roleIsReseller =
-    isReseller ||
-    userRole === "RESELLER" ||
-    userRole === "WHITE_LABEL_RESELLER";
-
-  const hasAdminAccess =
-    userRole === "SUPER_ADMIN" ||
-    userRole === "WHITE_LABEL_RESELLER" ||
-    userRole === "RESELLER";
-
   const effectiveLogoUrl = (brandLogoUrl || branding.logoUrl || "").trim();
   const effectiveBrandName = (
     brandName ||
@@ -192,37 +179,49 @@ export default function Sidebar({
 
   const isChatsActive = pathname.startsWith("/dashboard/chat");
 
-  const renderChatsMenu = (includeAiChat: boolean) => (
+  const handleChatsClick = () => {
+    if (isChatsActive) {
+      setChatsOpen((prev) => !prev);
+    } else {
+      setChatsOpen(true);
+    }
+  };
+
+  const renderChatsSection = (includeAiChat: boolean) => (
     <div className="space-y-1">
-      <div
-        className={`flex items-center justify-between px-4 py-2.5 rounded-lg transition ${
+      <button
+        type="button"
+        onClick={handleChatsClick}
+        className={`w-full flex items-center justify-between px-4 py-2.5 rounded-lg transition cursor-pointer ${
           isChatsActive
             ? "bg-emerald-600 text-white font-bold"
             : "hover:bg-slate-800 text-slate-300"
         }`}
       >
         <Link
-          href="/dashboard/chat?tab=live"
-          className="flex items-center space-x-3 flex-1"
+          href="/dashboard/chat"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleChatsClick();
+          }}
+          className="flex items-center space-x-3 flex-1 text-left"
         >
           <span>{"\uD83D\uDCAC"}</span>
           <span>Chats</span>
         </Link>
-        <button
-          type="button"
-          onClick={() => setChatsExpanded((prev) => !prev)}
-          className="text-xs px-1.5 py-0.5 rounded hover:bg-black/20 cursor-pointer"
-          aria-label="Toggle Chats Submenu"
-        >
-          {chatsExpanded ? "▾" : "▸"}
-        </button>
-      </div>
+        <span className="text-xs opacity-80">{chatsOpen ? "▾" : "▸"}</span>
+      </button>
 
-      {chatsExpanded && (
-        <div className="ml-6 pl-3 border-l border-slate-700 space-y-1 text-xs">
+      {chatsOpen && (
+        <div className="mx-2 p-2 rounded-lg bg-slate-800/80 border border-slate-700/80 space-y-1 text-xs">
           <Link
             href="/dashboard/chat?tab=live"
-            className="flex items-center space-x-2 px-3 py-1.5 rounded-md hover:bg-slate-800 text-slate-300 hover:text-white transition"
+            onClick={() => {
+              window.dispatchEvent(
+                new CustomEvent("waba-chat-tab", { detail: "LIVE_CHAT" })
+              );
+            }}
+            className="flex items-center space-x-2 px-2.5 py-1.5 rounded-md hover:bg-slate-700 text-slate-200 transition"
           >
             <span>🟢</span>
             <span>Live Chat</span>
@@ -230,7 +229,12 @@ export default function Sidebar({
 
           <Link
             href="/dashboard/chat?tab=history"
-            className="flex items-center space-x-2 px-3 py-1.5 rounded-md hover:bg-slate-800 text-slate-300 hover:text-white transition"
+            onClick={() => {
+              window.dispatchEvent(
+                new CustomEvent("waba-chat-tab", { detail: "HISTORY" })
+              );
+            }}
+            className="flex items-center space-x-2 px-2.5 py-1.5 rounded-md hover:bg-slate-700 text-slate-200 transition"
           >
             <span>🕒</span>
             <span>History</span>
@@ -239,7 +243,12 @@ export default function Sidebar({
           {includeAiChat && (
             <Link
               href="/dashboard/chat?tab=ai"
-              className="flex items-center space-x-2 px-3 py-1.5 rounded-md hover:bg-slate-800 text-indigo-300 hover:text-white transition"
+              onClick={() => {
+                window.dispatchEvent(
+                  new CustomEvent("waba-chat-tab", { detail: "AI_CHAT" })
+                );
+              }}
+              className="flex items-center space-x-2 px-2.5 py-1.5 rounded-md hover:bg-slate-700 text-indigo-300 transition"
             >
               <span>🤖</span>
               <span>AI Chat</span>
@@ -249,6 +258,11 @@ export default function Sidebar({
       )}
     </div>
   );
+
+  const hasAdminAccess =
+    userRole === "SUPER_ADMIN" ||
+    userRole === "WHITE_LABEL_RESELLER" ||
+    userRole === "RESELLER";
 
   return (
     <aside className="w-64 bg-slate-900 text-slate-300 flex flex-col justify-between border-r border-slate-800 font-sans min-h-screen">
@@ -282,7 +296,7 @@ export default function Sidebar({
         <nav className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto text-sm font-medium">
           {isAgentMode ? (
             <>
-              {renderChatsMenu(false)}
+              {renderChatsSection(false)}
 
               {agentData?.sendTemplate === true && (
                 <Link
@@ -437,7 +451,7 @@ export default function Sidebar({
                 <span>Reports</span>
               </Link>
 
-              {renderChatsMenu(true)}
+              {renderChatsSection(true)}
 
               <Link
                 href="/dashboard/api-docs"

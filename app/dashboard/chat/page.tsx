@@ -58,6 +58,9 @@ interface ChatMessageItem {
   messageBody: string;
   messageType: string;
   mediaUrl?: string | null;
+  fileUrl?: string | null;
+  url?: string | null;
+  attachmentUrl?: string | null;
   mimeType?: string | null;
   fileName?: string | null;
   fileSize?: number | null;
@@ -119,6 +122,54 @@ interface AiLogItem {
   model: string;
   handoffToHuman: boolean;
   createdAt: string;
+}
+
+function getResolvedMediaUrl(m: ChatMessageItem): string | null {
+  const raw =
+    m.mediaUrl || m.fileUrl || m.url || m.attachmentUrl || "";
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  if (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("data:") ||
+    trimmed.startsWith("/")
+  ) {
+    return trimmed;
+  }
+  return `/${trimmed.replace(/^\/+/, "")}`;
+}
+
+function inferMediaKind(m: ChatMessageItem, resolvedUrl: string | null) {
+  const type = String(m.messageType || "").toLowerCase();
+  const mime = String(m.mimeType || "").toLowerCase();
+  const fileName = String(m.fileName || resolvedUrl || "").toLowerCase();
+
+  if (
+    type === "image" ||
+    mime.startsWith("image/") ||
+    /\.(png|jpe?g|gif|webp|bmp|svg)(\?|$)/i.test(fileName)
+  ) {
+    return "image";
+  }
+  if (
+    type === "video" ||
+    mime.startsWith("video/") ||
+    /\.(mp4|webm|mov|avi|mkv)(\?|$)/i.test(fileName)
+  ) {
+    return "video";
+  }
+  if (
+    type === "audio" ||
+    mime.startsWith("audio/") ||
+    /\.(ogg|mp3|wav|m4a|aac)(\?|$)/i.test(fileName)
+  ) {
+    return "audio";
+  }
+  if (type === "document" || Boolean(resolvedUrl)) {
+    return "document";
+  }
+  return "none";
 }
 
 function formatCountdown(
@@ -230,40 +281,40 @@ export default function ChatsPage() {
     return () => clearInterval(t);
   }, []);
 
-  // Sync active tab with URL query (?tab=live | ?tab=history | ?tab=ai)
+  // Sync active tab with URL query (?tab=live | ?tab=history | ?tab=ai) and sidebar click events
   useEffect(() => {
+    const mapTab = (raw?: string | null): TopModuleTab | null => {
+      const val = String(raw || "").toUpperCase();
+      if (val === "HISTORY") return "HISTORY";
+      if (val === "AI" || val === "AI_CHAT") return "AI_CHAT";
+      if (val === "LIVE" || val === "LIVE_CHAT") return "LIVE_CHAT";
+      return null;
+    };
+
     const applyQueryTab = () => {
       if (typeof window === "undefined") return;
       const params = new URLSearchParams(window.location.search);
-      const tabParam = String(params.get("tab") || "").toLowerCase();
-      if (tabParam === "history") {
-        setActiveModule("HISTORY");
-      } else if (tabParam === "ai") {
-        setActiveModule("AI_CHAT");
-      } else if (tabParam === "live") {
-        setActiveModule("LIVE_CHAT");
+      const nextTab = mapTab(params.get("tab"));
+      if (nextTab) {
+        setActiveModule(nextTab);
+      }
+    };
+
+    const onCustomTab = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      const nextTab = mapTab(detail);
+      if (nextTab) {
+        setActiveModule(nextTab);
       }
     };
 
     applyQueryTab();
     window.addEventListener("popstate", applyQueryTab);
-
-    const intervalId = setInterval(() => {
-      if (typeof window === "undefined") return;
-      const params = new URLSearchParams(window.location.search);
-      const tabParam = String(params.get("tab") || "").toLowerCase();
-      if (tabParam === "history") {
-        setActiveModule((prev) => (prev !== "HISTORY" ? "HISTORY" : prev));
-      } else if (tabParam === "ai") {
-        setActiveModule((prev) => (prev !== "AI_CHAT" ? "AI_CHAT" : prev));
-      } else if (tabParam === "live") {
-        setActiveModule((prev) => (prev !== "LIVE_CHAT" ? "LIVE_CHAT" : prev));
-      }
-    }, 300);
+    window.addEventListener("waba-chat-tab", onCustomTab);
 
     return () => {
       window.removeEventListener("popstate", applyQueryTab);
-      clearInterval(intervalId);
+      window.removeEventListener("waba-chat-tab", onCustomTab);
     };
   }, []);
 
@@ -1206,6 +1257,9 @@ export default function ChatsPage() {
                         String(m.senderType || "").toUpperCase() ===
                           "CUSTOMER";
 
+                      const resolvedMediaUrl = getResolvedMediaUrl(m);
+                      const mediaKind = inferMediaKind(m, resolvedMediaUrl);
+
                       return (
                         <div
                           key={m.id}
@@ -1226,33 +1280,33 @@ export default function ChatsPage() {
                               </div>
                             )}
 
-                            {m.messageType === "image" && m.mediaUrl && (
+                            {mediaKind === "image" && resolvedMediaUrl && (
                               <div className="space-y-1">
                                 <img
-                                  src={m.mediaUrl}
+                                  src={resolvedMediaUrl}
                                   alt={m.fileName || "Image"}
                                   className="max-h-60 rounded-lg object-contain bg-black/10"
                                 />
                               </div>
                             )}
 
-                            {m.messageType === "video" && m.mediaUrl && (
+                            {mediaKind === "video" && resolvedMediaUrl && (
                               <video
-                                src={m.mediaUrl}
+                                src={resolvedMediaUrl}
                                 controls
                                 className="max-h-60 rounded-lg bg-black"
                               />
                             )}
 
-                            {m.messageType === "audio" && m.mediaUrl && (
+                            {mediaKind === "audio" && resolvedMediaUrl && (
                               <audio
-                                src={m.mediaUrl}
+                                src={resolvedMediaUrl}
                                 controls
                                 className="max-w-full"
                               />
                             )}
 
-                            {m.messageType === "document" && (
+                            {mediaKind === "document" && (
                               <div
                                 className={`p-2 rounded-lg flex items-center justify-between gap-2 ${
                                   isInbound ? "bg-slate-100" : "bg-black/15"
@@ -1264,9 +1318,9 @@ export default function ChatsPage() {
                                     {m.fileName || "Document"}
                                   </span>
                                 </div>
-                                {m.mediaUrl && (
+                                {resolvedMediaUrl && (
                                   <a
-                                    href={m.mediaUrl}
+                                    href={resolvedMediaUrl}
                                     target="_blank"
                                     rel="noreferrer"
                                     download={m.fileName || true}
@@ -1277,6 +1331,24 @@ export default function ChatsPage() {
                                 )}
                               </div>
                             )}
+
+                            {mediaKind === "none" &&
+                              ["image", "video", "audio", "document"].includes(
+                                String(m.messageType || "").toLowerCase()
+                              ) && (
+                                <div
+                                  className={`p-2 rounded-lg flex items-center gap-2 ${
+                                    isInbound ? "bg-slate-100" : "bg-black/15"
+                                  }`}
+                                >
+                                  <FileText className="w-4 h-4 shrink-0" />
+                                  <span className="truncate font-medium">
+                                    {m.fileName ||
+                                      m.messageBody ||
+                                      "Media Attachment"}
+                                  </span>
+                                </div>
+                              )}
 
                             {m.messageType === "location" &&
                               m.latitude !== null &&

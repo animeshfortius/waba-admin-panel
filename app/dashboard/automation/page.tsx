@@ -1,61 +1,52 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
+import { useRouter } from "next/navigation";
 
-type AutomationMenuKey =
-  | "CHATBOT_BUILDER"
-  | "AI_CHATBOT"
-  | "WHATSAPP_FLOWS"
-  | "QR_CODE";
-
-const AUTOMATION_MENUS: {
-  key: AutomationMenuKey;
+interface AutomationRouteCard {
   number: string;
   title: string;
   subtitle: string;
+  href: string;
   icon: string;
-}[] = [
+}
+
+const AUTOMATION_ROUTES: AutomationRouteCard[] = [
   {
-    key: "CHATBOT_BUILDER",
     number: "1",
     title: "Chatbot Builder",
-    subtitle: "Flow setup & automation rules",
+    subtitle: "Open Chatbot Builder page",
+    href: "/dashboard/chatbot/builder",
     icon: "🔀",
   },
   {
-    key: "AI_CHATBOT",
     number: "2",
     title: "AI Chatbot",
-    subtitle: "AI assistant configuration",
+    subtitle: "Open AI Chatbot page",
+    href: "/dashboard/chatbot/ai",
     icon: "🤖",
   },
   {
-    key: "WHATSAPP_FLOWS",
     number: "3",
     title: "WhatsApp Flows",
-    subtitle: "Interactive WhatsApp screens",
+    subtitle: "Open WhatsApp Flows page",
+    href: "/dashboard/chatbot/flows",
     icon: "📲",
   },
   {
-    key: "QR_CODE",
     number: "4",
     title: "QR Code",
-    subtitle: "Chat entry QR codes",
+    subtitle: "Open QR Code page",
+    href: "/dashboard/chatbot/qr-code",
     icon: "🔳",
   },
 ];
 
-export default function AutomationPage() {
-  const [selectedMenu, setSelectedMenu] =
-    useState<AutomationMenuKey>("CHATBOT_BUILDER");
-
-  const activeItem =
-    AUTOMATION_MENUS.find((item) => item.key === selectedMenu) ||
-    AUTOMATION_MENUS[0];
+export default function AutomationHubPage() {
+  const router = useRouter();
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto text-xs font-sans">
-      {/* Top Header */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5">
         <div className="text-[11px] font-medium text-slate-400">
           Dashboard › Automation
@@ -65,60 +56,27 @@ export default function AutomationPage() {
         </h1>
       </div>
 
-      {/* 4 Proper Menu Options */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {AUTOMATION_MENUS.map((menu) => {
-          const isSelected = selectedMenu === menu.key;
-          return (
-            <button
-              key={menu.key}
-              type="button"
-              onClick={() => setSelectedMenu(menu.key)}
-              className={`text-left p-4 rounded-2xl border transition cursor-pointer flex items-start gap-3 ${
-                isSelected
-                  ? "bg-emerald-50/70 border-emerald-600 shadow-sm ring-2 ring-emerald-500/15"
-                  : "bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/60"
-              }`}
-            >
-              <span className="text-xl leading-none mt-0.5">{menu.icon}</span>
-              <div className="min-w-0 flex-1">
-                <div className="font-bold text-sm text-slate-900">
-                  {menu.number}. {menu.title}
-                </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">
-                  {menu.subtitle}
-                </div>
+        {AUTOMATION_ROUTES.map((item) => (
+          <button
+            key={item.href}
+            type="button"
+            onClick={() => router.push(item.href)}
+            className="text-left p-5 rounded-2xl bg-white border border-slate-200/80 hover:border-emerald-500 hover:shadow-sm transition cursor-pointer flex items-start gap-3.5 group"
+          >
+            <span className="text-2xl leading-none mt-0.5 group-hover:scale-105 transition">
+              {item.icon}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="font-bold text-sm text-slate-900">
+                {item.number}. {item.title}
               </div>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Selected Option Workspace Area */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-6">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-          <div className="flex items-center gap-2.5">
-            <span className="text-xl">{activeItem.icon}</span>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                {activeItem.number}. {activeItem.title}
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                {activeItem.subtitle}
-              </p>
+              <div className="text-[11px] text-slate-500 mt-1">
+                {item.subtitle}
+              </div>
             </div>
-          </div>
-          <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">
-            Selected
-          </span>
-        </div>
-
-        <div className="text-xs text-slate-500 py-8 text-center">
-          <strong>
-            {activeItem.number}. {activeItem.title}
-          </strong>{" "}
-          ke andar ka kaam aapke batane ke hisaab se add kiya jayega.
-        </div>
+          </button>
+        ))}
       </div>
     </div>
   );

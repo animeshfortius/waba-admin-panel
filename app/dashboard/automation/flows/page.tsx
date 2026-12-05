@@ -70,6 +70,7 @@ interface PaletteItem {
   defaultHelperText?: string;
   options?: string[];
   imageUrl?: string;
+  readMoreEnabled?: boolean;
 }
 
 const COMPONENT_PALETTE: PaletteItem[] = [
@@ -320,7 +321,10 @@ export default function WhatsAppFlowsPage() {
       ...scr,
       components: scr.components.map((c) => {
         if (c.id !== compId) return c;
-        const nextList = [...(c.options || []), `Option ${(c.options?.length || 0) + 1}`];
+        const nextList = [
+          ...(c.options || []),
+          `Option ${(c.options?.length || 0) + 1}`,
+        ];
         return { ...c, options: nextList };
       }),
     }));
@@ -377,7 +381,9 @@ export default function WhatsAppFlowsPage() {
           name: finalName,
           category: finalCat,
           status: "DRAFT",
-          endpointUri: endpointEnabled ? endpointUri.trim() || undefined : undefined,
+          endpointUri: endpointEnabled
+            ? endpointUri.trim() || undefined
+            : undefined,
           screens,
         }),
       });
@@ -427,7 +433,9 @@ export default function WhatsAppFlowsPage() {
           category: modalFlowCategory,
           status: "PUBLISHED",
           publish: true,
-          endpointUri: endpointEnabled ? endpointUri.trim() || undefined : undefined,
+          endpointUri: endpointEnabled
+            ? endpointUri.trim() || undefined
+            : undefined,
           screens,
         }),
       });
@@ -575,7 +583,10 @@ export default function WhatsAppFlowsPage() {
               </select>
             </div>
             <div className="text-[11px] font-semibold text-slate-500">
-              Total Flows: <span className="text-slate-800 font-bold">{filteredFlows.length}</span>
+              Total Flows:{" "}
+              <span className="text-slate-800 font-bold">
+                {filteredFlows.length}
+              </span>
             </div>
           </div>
 
@@ -1056,7 +1067,9 @@ export default function WhatsAppFlowsPage() {
                                   </span>
                                   <button
                                     type="button"
-                                    onClick={() => deleteOptionValue(comp.id, idx)}
+                                    onClick={() =>
+                                      deleteOptionValue(comp.id, idx)
+                                    }
                                     className="text-slate-400 hover:text-rose-600 text-xs cursor-pointer"
                                   >
                                     🗑

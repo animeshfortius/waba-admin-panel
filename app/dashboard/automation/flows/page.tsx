@@ -178,6 +178,9 @@ export default function WhatsAppFlowsPage() {
   const [flows, setFlows] = useState<FlowRecord[]>([]);
   const [loadingFlows, setLoadingFlows] = useState<boolean>(false);
   const [deletingFlowId, setDeletingFlowId] = useState<string | null>(null);
+  const [unpublishingFlowId, setUnpublishingFlowId] = useState<string | null>(
+    null
+  );
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
 
@@ -341,6 +344,50 @@ export default function WhatsAppFlowsPage() {
     setBannerError("");
     setBannerSuccess("");
     setViewMode("editor");
+  };
+
+  const handleUnpublishFlow = async (flow: FlowRecord) => {
+    const confirmed = window.confirm(
+      `Unpublish "${flow.name}" on Meta? Once deprecated, it will stop serving new sessions.`
+    );
+    if (!confirmed) return;
+
+    setUnpublishingFlowId(flow.id);
+    setBannerError("");
+    setBannerSuccess("");
+
+    try {
+      const res = await fetch("/api/automation/flows", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          action: "unpublish",
+          flowId: flow.id,
+          metaFlowId: flow.metaFlowId,
+          wabaId: flow.wabaId || selectedWabaId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        setBannerError(data?.error || "Failed to unpublish WhatsApp Flow.");
+        return;
+      }
+
+      setFlows((prev) =>
+        prev.map((item) =>
+          item.id === flow.id ? { ...item, status: "DEPRECATED" } : item
+        )
+      );
+      if (currentFlowId === flow.id) {
+        setFlowStatus("DEPRECATED");
+      }
+      setBannerSuccess(`Flow "${flow.name}" unpublished (DEPRECATED).`);
+    } catch {
+      setBannerError("Network error while unpublishing WhatsApp Flow.");
+    } finally {
+      setUnpublishingFlowId(null);
+    }
   };
 
   const handleDeleteFlow = async (flow: FlowRecord) => {
@@ -744,7 +791,7 @@ export default function WhatsAppFlowsPage() {
               3. WhatsApp Flows
             </h1>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Onboarded WABA channel select karke interactive WhatsApp forms &amp; screens banayein, Meta se sync karein, publish karein, ya delete karein.
+              Onboarded WABA channel select karke interactive WhatsApp forms &amp; screens banayein, Meta se sync karein, publish/unpublish karein, ya delete karein.
             </p>
           </div>
 
@@ -834,6 +881,7 @@ export default function WhatsAppFlowsPage() {
                   <option value="ALL">Status</option>
                   <option value="DRAFT">DRAFT</option>
                   <option value="PUBLISHED">PUBLISHED</option>
+                  <option value="DEPRECATED">DEPRECATED</option>
                   <option value="APPROVED">APPROVED</option>
                 </select>
               </div>
@@ -870,9 +918,10 @@ export default function WhatsAppFlowsPage() {
                 const matchedCh = flow.wabaId
                   ? channelMap.get(flow.wabaId)
                   : undefined;
-                const isPublished =
-                  String(flow.status || "").toUpperCase() === "PUBLISHED" ||
-                  Boolean(flow.metaFlowId);
+                const upperStatus = String(flow.status || "").toUpperCase();
+                const isPublished = upperStatus === "PUBLISHED";
+                const canTestSend =
+                  upperStatus === "PUBLISHED" || Boolean(flow.metaFlowId);
                 return (
                   <div
                     key={flow.id}
@@ -883,7 +932,13 @@ export default function WhatsAppFlowsPage() {
                         <span className="font-bold text-sm text-slate-900 truncate">
                           {flow.name}
                         </span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                            upperStatus === "DEPRECATED"
+                              ? "bg-amber-50 text-amber-800 border-amber-200"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          }`}
+                        >
                           {flow.status || "DRAFT"}
                         </span>
                       </div>
@@ -914,6 +969,18 @@ export default function WhatsAppFlowsPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                      {isPublished && flow.metaFlowId && (
+                        <button
+                          type="button"
+                          disabled={unpublishingFlowId === flow.id}
+                          onClick={() => handleUnpublishFlow(flow)}
+                          className="border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                        >
+                          {unpublishingFlowId === flow.id
+                            ? "Unpublishing..."
+                            : "Unpublish"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={deletingFlowId === flow.id}
@@ -922,7 +989,7 @@ export default function WhatsAppFlowsPage() {
                       >
                         {deletingFlowId === flow.id ? "Deleting..." : "Delete"}
                       </button>
-                      {isPublished && (
+                      {canTestSend && (
                         <button
                           type="button"
                           onClick={() => openTestFlowModal(flow)}

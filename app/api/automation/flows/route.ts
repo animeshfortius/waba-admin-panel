@@ -230,6 +230,53 @@ async function syncFlowsFromMeta(
   return { syncedCount, errors };
 }
 
+async function unpublishFlowOnMeta(
+  metaFlowId: string,
+  accessToken: string
+): Promise<{ ok: boolean; error?: string }> {
+  const cleanId = String(metaFlowId || "").trim();
+  const cleanToken = String(accessToken || "").trim();
+  if (!cleanId) return { ok: true };
+  if (!cleanToken) {
+    return {
+      ok: false,
+      error: "Access token missing to unpublish flow on Meta.",
+    };
+  }
+
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
+        cleanId
+      )}`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${cleanToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ status: "DEPRECATED" }),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        ok: false,
+        error:
+          data?.error?.message ||
+          `Meta rejected flow unpublish (HTTP ${res.status}).`,
+      };
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error:
+        err?.message || "Network error while unpublishing flow on Meta.",
+    };
+  }
+}
+
 async function deleteFlowOnMeta(
   metaFlowId: string,
   accessToken: string
@@ -258,12 +305,21 @@ async function deleteFlowOnMeta(
       const msg =
         data?.error?.message ||
         `Meta rejected flow delete (HTTP ${res.status}).`;
-      // If flow already doesn't exist on Meta, treat as deleted so panel record can be cleaned up
       if (
         data?.error?.code === 100 ||
         String(msg).toLowerCase().includes("does not exist")
       ) {
         return { ok: true };
+      }
+      if (
+        String(msg).toLowerCase().includes("published") ||
+        String(msg).toLowerCase().includes("deprecated")
+      ) {
+        return {
+          ok: false,
+          error:
+            "Published flow ko Meta seedha delete nahi karta. Pehle 'Unpublish' par click karein, phir 'Delete' karein.",
+        };
       }
       return { ok: false, error: msg };
     }
@@ -382,6 +438,69 @@ export async function POST(req: Request) {
           )
         : null) || (accounts[0] as any);
     const flowModel = getFlowDelegate();
+
+    // Unpublish flow action (sets status to DEPRECATED on Meta)
+    if (body?.action === "unpublish") {
+      const flowId = String(body?.flowId || "").trim();
+      let existingFlow: any = null;
+      if (flowModel && (flowId || body?.metaFlowId)) {
+        existingFlow = await flowModel.findFirst({
+          where: {
+            userId: uid,
+            OR: [
+              ...(flowId ? [{ id: flowId }] : []),
+              ...(body?.metaFlowId
+                ? [{ metaFlowId: String(body.metaFlowId).trim() }]
+                : []),
+            ],
+          },
+        });
+      }
+
+      const metaFlowIdToDeprecate = String(
+        existingFlow?.metaFlowId || body?.metaFlowId || ""
+      ).trim();
+      const wabaToUse = String(
+        existingFlow?.wabaId || requestedWabaId || ""
+      ).trim();
+      const targetAcc =
+        (wabaToUse
+          ? (accounts as any[]).find(
+              (a) => String(a?.wabaId || "").trim() === wabaToUse
+            )
+          : null) || selectedAcc;
+
+      if (metaFlowIdToDeprecate && targetAcc?.accessToken) {
+        const metaRes = await unpublishFlowOnMeta(
+          metaFlowIdToDeprecate,
+          String(targetAcc.accessToken)
+        );
+        if (!metaRes.ok) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: metaRes.error || "Failed to unpublish flow on Meta.",
+            },
+            { status: 400 }
+          );
+        }
+      }
+
+      let updatedFlow = existingFlow;
+      if (flowModel && existingFlow?.id) {
+        updatedFlow = await flowModel.update({
+          where: { id: existingFlow.id },
+          data: { status: "DEPRECATED" },
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        status: "DEPRECATED",
+        message: "Flow unpublished (DEPRECATED) on Meta.",
+        flow: updatedFlow ? hydrateFlowForClient(updatedFlow) : null,
+      });
+    }
 
     // Endpoint configuration actions
     if (body?.action === "generate_key") {

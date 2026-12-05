@@ -1,20 +1,32 @@
-const GRAPH_BASE = "https://graph.facebook.com/v21.0";
+const GRAPH_BASE = `https://graph.facebook.com/${
+  process.env.META_GRAPH_VERSION || "v21.0"
+}`;
+
+function cleanId(value: string): string {
+  return String(value || "")
+    .replace(/^PHONE_/i, "")
+    .trim();
+}
 
 export async function fetchMetaFlows(wabaId: string, accessToken: string) {
-  const url = `${GRAPH_BASE}/${wabaId}/flows?fields=id,name,status,categories,endpoint_uri,json_version,validation_errors`;
+  const cleanWabaId = cleanId(wabaId);
+  const url = `${GRAPH_BASE}/${cleanWabaId}/flows?fields=id,name,status,categories,endpoint_uri,json_version,validation_errors`;
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data?.error?.message || "Failed to fetch Meta WhatsApp Flows");
+    throw new Error(
+      data?.error?.message || "Failed to fetch Meta WhatsApp Flows"
+    );
   }
   return data.data || [];
 }
 
 export async function fetchMetaFlowAssets(flowId: string, accessToken: string) {
-  const url = `${GRAPH_BASE}/${flowId}/assets`;
+  const cleanFlowId = cleanId(flowId);
+  const url = `${GRAPH_BASE}/${cleanFlowId}/assets`;
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
@@ -32,7 +44,8 @@ export async function createOrPublishMetaFlow(params: {
   endpointUri?: string;
   publish?: boolean;
 }) {
-  const createRes = await fetch(`${GRAPH_BASE}/${params.wabaId}/flows`, {
+  const cleanWabaId = cleanId(params.wabaId);
+  const createRes = await fetch(`${GRAPH_BASE}/${cleanWabaId}/flows`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${params.accessToken}`,
@@ -46,7 +59,9 @@ export async function createOrPublishMetaFlow(params: {
   });
   const created = await createRes.json();
   if (!createRes.ok) {
-    throw new Error(created?.error?.message || "Failed to create Flow on Meta");
+    throw new Error(
+      created?.error?.message || "Failed to create Flow on Meta"
+    );
   }
 
   if (params.publish && created.id) {
@@ -56,15 +71,21 @@ export async function createOrPublishMetaFlow(params: {
     });
     const pubData = await pubRes.json();
     if (!pubRes.ok) {
-      throw new Error(pubData?.error?.message || "Flow created but failed to publish");
+      throw new Error(
+        pubData?.error?.message || "Flow created but failed to publish"
+      );
     }
   }
 
   return created;
 }
 
-export async function fetchMetaQrCodes(phoneNumberId: string, accessToken: string) {
-  const url = `${GRAPH_BASE}/${phoneNumberId}/message_qrd_codes?fields=code,prefilled_message,deep_link_url,qr_image_url`;
+export async function fetchMetaQrCodes(
+  phoneNumberId: string,
+  accessToken: string
+) {
+  const cleanPhoneId = cleanId(phoneNumberId);
+  const url = `${GRAPH_BASE}/${cleanPhoneId}/message_qrd_codes?fields=code,prefilled_message,deep_link_url,qr_image_url`;
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
@@ -73,7 +94,7 @@ export async function fetchMetaQrCodes(phoneNumberId: string, accessToken: strin
   if (!res.ok) {
     throw new Error(data?.error?.message || "Failed to fetch Meta QR Codes");
   }
-  return data.data || [];
+  return Array.isArray(data?.data) ? data.data : [];
 }
 
 export async function createMetaQrCode(params: {
@@ -82,7 +103,8 @@ export async function createMetaQrCode(params: {
   prefilledMessage: string;
   generateQrImage?: "PNG" | "SVG";
 }) {
-  const res = await fetch(`${GRAPH_BASE}/${params.phoneNumberId}/message_qrd_codes`, {
+  const cleanPhoneId = cleanId(params.phoneNumberId);
+  const res = await fetch(`${GRAPH_BASE}/${cleanPhoneId}/message_qrd_codes`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${params.accessToken}`,
@@ -97,7 +119,7 @@ export async function createMetaQrCode(params: {
   if (!res.ok) {
     throw new Error(data?.error?.message || "Failed to create QR Code on Meta");
   }
-  return data;
+  return Array.isArray(data?.data) && data.data[0] ? data.data[0] : data;
 }
 
 export async function sendWhatsAppMessage(params: {
@@ -106,7 +128,8 @@ export async function sendWhatsAppMessage(params: {
   to: string;
   payload: Record<string, any>;
 }) {
-  const res = await fetch(`${GRAPH_BASE}/${params.phoneNumberId}/messages`, {
+  const cleanPhoneId = cleanId(params.phoneNumberId);
+  const res = await fetch(`${GRAPH_BASE}/${cleanPhoneId}/messages`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${params.accessToken}`,
@@ -121,7 +144,9 @@ export async function sendWhatsAppMessage(params: {
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data?.error?.message || "Failed to send WhatsApp message");
+    throw new Error(
+      data?.error?.message || "Failed to send WhatsApp message"
+    );
   }
   return data;
 }

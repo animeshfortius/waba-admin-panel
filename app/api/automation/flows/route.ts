@@ -344,7 +344,7 @@ export async function POST(req: Request) {
         const ping = await fetch(uri, { method: "GET" });
         return NextResponse.json({
           success: true,
-          message: `Health check completed (HTTP ${ping.status}) for${uri}.`,
+          message: `Health check completed (HTTP ${ping.status}) for ${uri}.`,
         });
       } catch {
         return NextResponse.json({
@@ -389,6 +389,7 @@ export async function POST(req: Request) {
           name,
           categories: [metaCategory],
           endpointUri: endpointUri || undefined,
+          screens,
           publish: true,
         });
         if (metaCreated?.id) {

@@ -8,6 +8,259 @@ function cleanId(value: string): string {
     .trim();
 }
 
+function sanitizeKeyName(raw: string, fallback: string): string {
+  const cleaned = String(raw || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return cleaned || fallback;
+}
+
+export function buildMetaFlowJsonFromScreens(
+  flowTitle: string,
+  rawScreens: any[] = []
+): Record<string, any> {
+  const sourceScreens =
+    Array.isArray(rawScreens) && rawScreens.length > 0
+      ? rawScreens
+      : [
+          {
+            id: "scr_1",
+            title: "Screen 1",
+            footerLabel: "Continue",
+            components: [
+              {
+                id: "cmp_1",
+                type: "body",
+                label: "Body",
+                text: "Welcome",
+              },
+            ],
+          },
+        ];
+
+  const metaScreens = sourceScreens.map((scr: any, sIdx: number) => {
+    const screenId = `SCREEN_${sIdx + 1}`;
+    const isLastScreen = sIdx === sourceScreens.length - 1;
+    const nextScreenId = `SCREEN_${sIdx + 2}`;
+    const components = Array.isArray(scr?.components) ? scr.components : [];
+
+    const children: any[] = [];
+    const formChildren: any[] = [];
+
+    components.forEach((comp: any, cIdx: number) => {
+      const type = String(comp?.type || "body");
+      const fieldName = sanitizeKeyName(
+        comp?.label || comp?.name || `field_${sIdx + 1}_${cIdx + 1}`,
+        `field_${sIdx + 1}_${cIdx + 1}`
+      );
+
+      if (type === "large_heading" || type === "small_heading") {
+        children.push({
+          type: type === "large_heading" ? "TextHeading" : "TextSubheading",
+          text:
+            String(comp?.text || comp?.label || "Heading").slice(0, 80) ||
+            "Heading",
+        });
+        return;
+      }
+
+      if (type === "caption") {
+        children.push({
+          type: "TextCaption",
+          text:
+            String(comp?.text || comp?.label || "Caption").slice(0, 80) ||
+            "Caption",
+        });
+        return;
+      }
+
+      if (type === "body") {
+        children.push({
+          type: "TextBody",
+          text:
+            String(comp?.text || comp?.label || "Body").slice(0, 80) || "Body",
+        });
+        return;
+      }
+
+      if (
+        type === "dropdown" ||
+        type === "single_choice" ||
+        type === "multi_choice"
+      ) {
+        const rawOpts =
+          Array.isArray(comp?.options) && comp.options.length > 0
+            ? comp.options
+            : ["Option 1", "Option 2"];
+        const dataSource = rawOpts.map((opt: any, oIdx: number) => ({
+          id: `opt_${oIdx + 1}`,
+          title:
+            String(opt || `Option ${oIdx + 1}`).slice(0, 30) ||
+            `Option ${oIdx + 1}`,
+        }));
+
+        const metaCompType =
+          type === "dropdown"
+            ? "Dropdown"
+            : type === "multi_choice"
+            ? "CheckboxGroup"
+            : "RadioButtonsGroup";
+
+        formChildren.push({
+          type: metaCompType,
+          name: fieldName,
+          label: String(comp?.label || "Select").slice(0, 20) || "Select",
+          required: Boolean(comp?.required),
+          "data-source": dataSource,
+        });
+        return;
+      }
+
+      if (type === "opt_in") {
+        formChildren.push({
+          type: "OptIn",
+          name: fieldName,
+          label: String(comp?.label || "I agree").slice(0, 20) || "I agree",
+          required: Boolean(comp?.required),
+        });
+        return;
+      }
+
+      if (type === "date_picker") {
+        formChildren.push({
+          type: "DatePicker",
+          name: fieldName,
+          label: String(comp?.label || "Date").slice(0, 20) || "Date",
+          required: Boolean(comp?.required),
+        });
+        return;
+      }
+
+      if (type === "paragraph_input") {
+        formChildren.push({
+          type: "TextArea",
+          name: fieldName,
+          label: String(comp?.label || "Details").slice(0, 20) || "Details",
+          ...(comp?.helperText
+            ? { "helper-text": String(comp.helperText).slice(0, 30) }
+            : {}),
+          required: Boolean(comp?.required),
+        });
+        return;
+      }
+
+      const inputType =
+        type === "email_input"
+          ? "email"
+          : type === "phone_input"
+          ? "phone"
+          : type === "number_input"
+          ? "number"
+          : type === "password_input"
+          ? "password"
+          : "text";
+
+      formChildren.push({
+        type: "TextInput",
+        name: fieldName,
+        label: String(comp?.label || "Input").slice(0, 20) || "Input",
+        "input-type": inputType,
+        ...(comp?.helperText
+          ? { "helper-text": String(comp.helperText).slice(0, 30) }
+          : {}),
+        required: Boolean(comp?.required),
+      });
+    });
+
+    const footerLabel =
+      String(scr?.footerLabel || (isLastScreen ? "Submit" : "Continue")).slice(
+        0,
+        35
+      ) || (isLastScreen ? "Submit" : "Continue");
+
+    const footerAction = isLastScreen
+      ? {
+          name: "complete",
+          payload: {
+            screen: screenId,
+          },
+        }
+      : {
+          name: "navigate",
+          next: {
+            type: "screen",
+            name: nextScreenId,
+          },
+          payload: {
+            screen: screenId,
+          },
+        };
+
+    formChildren.push({
+      type: "Footer",
+      label: footerLabel,
+      "on-click-action": footerAction,
+    });
+
+    children.push({
+      type: "Form",
+      name: `form_${sIdx + 1}`,
+      children: formChildren,
+    });
+
+    return {
+      id: screenId,
+      title:
+        String(scr?.title || `Screen ${sIdx + 1}`).slice(0, 25) ||
+        `Screen ${sIdx + 1}`,
+      ...(isLastScreen ? { terminal: true } : {}),
+      layout: {
+        type: "SingleColumnLayout",
+        children,
+      },
+    };
+  });
+
+  return {
+    version: "6.0",
+    screens: metaScreens,
+  };
+}
+
+async function uploadMetaFlowJsonAsset(params: {
+  flowId: string;
+  accessToken: string;
+  flowJson: Record<string, any>;
+}) {
+  const cleanFlowId = cleanId(params.flowId);
+  const formData = new FormData();
+  const jsonBlob = new Blob([JSON.stringify(params.flowJson)], {
+    type: "application/json",
+  });
+  formData.append("file", jsonBlob, "flow.json");
+  formData.append("name", "flow.json");
+  formData.append("asset_type", "FLOW_JSON");
+
+  const assetRes = await fetch(`${GRAPH_BASE}/${cleanFlowId}/assets`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${params.accessToken}`,
+    },
+    body: formData,
+  });
+
+  const assetData = await assetRes.json();
+  if (!assetRes.ok) {
+    throw new Error(
+      assetData?.error?.error_user_msg ||
+        assetData?.error?.message ||
+        "Failed to upload Flow JSON asset to Meta"
+    );
+  }
+  return assetData;
+}
+
 export async function fetchMetaFlows(wabaId: string, accessToken: string) {
   const cleanWabaId = cleanId(wabaId);
   const url = `${GRAPH_BASE}/${cleanWabaId}/flows?fields=id,name,status,categories,endpoint_uri,json_version,validation_errors`;
@@ -18,7 +271,9 @@ export async function fetchMetaFlows(wabaId: string, accessToken: string) {
   const data = await res.json();
   if (!res.ok) {
     throw new Error(
-      data?.error?.message || "Failed to fetch Meta WhatsApp Flows"
+      data?.error?.error_user_msg ||
+        data?.error?.message ||
+        "Failed to fetch Meta WhatsApp Flows"
     );
   }
   return data.data || [];
@@ -42,6 +297,7 @@ export async function createOrPublishMetaFlow(params: {
   name: string;
   categories?: string[];
   endpointUri?: string;
+  screens?: any[];
   publish?: boolean;
 }) {
   const cleanWabaId = cleanId(params.wabaId);
@@ -60,8 +316,19 @@ export async function createOrPublishMetaFlow(params: {
   const created = await createRes.json();
   if (!createRes.ok) {
     throw new Error(
-      created?.error?.message || "Failed to create Flow on Meta"
+      created?.error?.error_user_msg ||
+        created?.error?.message ||
+        "Failed to create Flow on Meta"
     );
+  }
+
+  if (created.id) {
+    const flowJson = buildMetaFlowJsonFromScreens(params.name, params.screens);
+    await uploadMetaFlowJsonAsset({
+      flowId: String(created.id),
+      accessToken: params.accessToken,
+      flowJson,
+    });
   }
 
   if (params.publish && created.id) {
@@ -72,7 +339,9 @@ export async function createOrPublishMetaFlow(params: {
     const pubData = await pubRes.json();
     if (!pubRes.ok) {
       throw new Error(
-        pubData?.error?.message || "Flow created but failed to publish"
+        pubData?.error?.error_user_msg ||
+          pubData?.error?.message ||
+          "Flow created but failed to publish"
       );
     }
   }
@@ -92,7 +361,11 @@ export async function fetchMetaQrCodes(
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data?.error?.message || "Failed to fetch Meta QR Codes");
+    throw new Error(
+      data?.error?.error_user_msg ||
+        data?.error?.message ||
+        "Failed to fetch Meta QR Codes"
+    );
   }
   return Array.isArray(data?.data) ? data.data : [];
 }
@@ -117,7 +390,11 @@ export async function createMetaQrCode(params: {
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data?.error?.message || "Failed to create QR Code on Meta");
+    throw new Error(
+      data?.error?.error_user_msg ||
+        data?.error?.message ||
+        "Failed to create QR Code on Meta"
+    );
   }
   return Array.isArray(data?.data) && data.data[0] ? data.data[0] : data;
 }
@@ -145,7 +422,9 @@ export async function sendWhatsAppMessage(params: {
   const data = await res.json();
   if (!res.ok) {
     throw new Error(
-      data?.error?.message || "Failed to send WhatsApp message"
+      data?.error?.error_user_msg ||
+        data?.error?.message ||
+        "Failed to send WhatsApp message"
     );
   }
   return data;

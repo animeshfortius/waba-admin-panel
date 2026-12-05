@@ -93,9 +93,12 @@ export async function GET(
 
     for (const fname of possibleNames) {
       for (const dir of searchDirs) {
-        const fullPath = path.join(dir, fname);
-        if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
-          const buf = fs.readFileSync(fullPath);
+        const fullPath = path.join(/*turbopackIgnore: true*/ dir, fname);
+        if (
+          fs.existsSync(/*turbopackIgnore: true*/ fullPath) &&
+          fs.statSync(/*turbopackIgnore: true*/ fullPath).isFile()
+        ) {
+          const buf = fs.readFileSync(/*turbopackIgnore: true*/ fullPath);
           const ext = path.extname(fname).toLowerCase();
           const contentType =
             msg.mimeType || MIME_BY_EXT[ext] || "application/octet-stream";

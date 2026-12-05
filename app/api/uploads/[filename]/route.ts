@@ -104,12 +104,12 @@ export async function GET(
 
     let fileBuffer: Buffer | null = null;
     for (const dir of baseDirs) {
-      const candidatePath = path.resolve(dir, safeName);
+      const candidatePath = path.resolve(/*turbopackIgnore: true*/ dir, safeName);
       if (!candidatePath.startsWith(dir + path.sep)) {
         continue;
       }
       try {
-        fileBuffer = await readFile(candidatePath);
+        fileBuffer = await readFile(/*turbopackIgnore: true*/ candidatePath);
         break;
       } catch {
         // Try next candidate directory

@@ -26,6 +26,33 @@ async function getCurrentUserWabaAccounts(tenant: any) {
   }
 }
 
+function mapWabaAccountsForClient(accounts: any[]) {
+  return (accounts || []).map((acc: any) => {
+    const wabaId = String(acc?.wabaId || "").trim();
+    const displayName = String(
+      acc?.displayName ||
+        acc?.verifiedName ||
+        acc?.businessName ||
+        acc?.name ||
+        acc?.phoneNumber ||
+        wabaId ||
+        "WABA Channel"
+    ).trim();
+    const phoneNumber = String(
+      acc?.phoneNumber || acc?.displayPhoneNumber || ""
+    ).trim();
+
+    return {
+      id: String(acc?.id || wabaId),
+      wabaId,
+      phoneNumberId: acc?.phoneNumberId ? String(acc.phoneNumberId) : null,
+      displayName,
+      phoneNumber: phoneNumber || null,
+      status: String(acc?.status || "ACTIVE"),
+    };
+  });
+}
+
 export async function GET(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -38,12 +65,20 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const sync = searchParams.get("sync") === "true";
+    const filterWabaId = String(searchParams.get("wabaId") || "").trim();
     const uid = String((tenant as any)?.userId || (tenant as any)?.id || "");
     const accounts = await getCurrentUserWabaAccounts(tenant);
+    const wabaAccounts = mapWabaAccountsForClient(accounts);
     const flowModel = getFlowDelegate();
 
-    if (sync && accounts.length > 0 && flowModel) {
-      for (const acc of accounts as any[]) {
+    const targetAccounts = filterWabaId
+      ? (accounts as any[]).filter(
+          (a) => String(a.wabaId || "").trim() === filterWabaId
+        )
+      : (accounts as any[]);
+
+    if (sync && targetAccounts.length > 0 && flowModel) {
+      for (const acc of targetAccounts) {
         const wabaId = String(acc.wabaId || "").trim();
         const token = String(acc.accessToken || "").trim();
         if (!wabaId || !token) continue;
@@ -59,6 +94,8 @@ export async function GET(req: Request) {
               await flowModel.update({
                 where: { id: existing.id },
                 data: {
+                  wabaId: existing.wabaId || wabaId,
+                  phoneNumberId: existing.phoneNumberId || acc.phoneNumberId || null,
                   name: mf.name || existing.name,
                   status: mf.status || existing.status,
                   category:
@@ -97,12 +134,18 @@ export async function GET(req: Request) {
     if (flowModel) {
       try {
         flows = await flowModel.findMany({
-          where: { userId: uid },
+          where: {
+            userId: uid,
+            ...(filterWabaId ? { wabaId: filterWabaId } : {}),
+          },
           orderBy: { updatedAt: "desc" },
         });
       } catch {
         flows = await flowModel.findMany({
-          where: { userId: uid },
+          where: {
+            userId: uid,
+            ...(filterWabaId ? { wabaId: filterWabaId } : {}),
+          },
         });
       }
     }
@@ -110,6 +153,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       success: true,
       flows,
+      wabaAccounts,
     });
   } catch (error: any) {
     return NextResponse.json(
@@ -132,7 +176,13 @@ export async function POST(req: Request) {
     const body = await req.json();
     const uid = String((tenant as any)?.userId || (tenant as any)?.id || "");
     const accounts = await getCurrentUserWabaAccounts(tenant);
-    const primaryAcc = accounts[0] as any;
+    const requestedWabaId = String(body?.wabaId || "").trim();
+    const selectedAcc =
+      (requestedWabaId
+        ? (accounts as any[]).find(
+            (a) => String(a.wabaId || "").trim() === requestedWabaId
+          )
+        : null) || (accounts[0] as any);
     const flowModel = getFlowDelegate();
 
     // Endpoint configuration actions
@@ -202,15 +252,21 @@ export async function POST(req: Request) {
     const publish = Boolean(body?.publish);
     const screens = Array.isArray(body?.screens) ? body.screens : [];
     const endpointUri = body?.endpointUri ? String(body.endpointUri).trim() : null;
+    const targetWabaId = String(selectedAcc?.wabaId || requestedWabaId || "").trim() || null;
+    const targetPhoneNumberId = selectedAcc?.phoneNumberId
+      ? String(selectedAcc.phoneNumberId)
+      : body?.phoneNumberId
+      ? String(body.phoneNumberId)
+      : null;
 
     let metaFlowId: string | null = null;
-    let finalStatus = publish ? "PUBLISHED" : "DRAFT";
+    const finalStatus = publish ? "PUBLISHED" : "DRAFT";
 
-    if (publish && primaryAcc?.wabaId && primaryAcc?.accessToken) {
+    if (publish && selectedAcc?.wabaId && selectedAcc?.accessToken) {
       try {
         const metaCreated = await createOrPublishMetaFlow({
-          wabaId: String(primaryAcc.wabaId),
-          accessToken: String(primaryAcc.accessToken),
+          wabaId: String(selectedAcc.wabaId),
+          accessToken: String(selectedAcc.accessToken),
           name,
           categories: ["OTHER"],
           endpointUri: endpointUri || undefined,
@@ -233,8 +289,8 @@ export async function POST(req: Request) {
     let savedFlow: any = {
       id: body?.id || `flow_${Date.now()}`,
       userId: uid,
-      wabaId: primaryAcc?.wabaId || null,
-      phoneNumberId: primaryAcc?.phoneNumberId || null,
+      wabaId: targetWabaId,
+      phoneNumberId: targetPhoneNumberId,
       metaFlowId,
       name,
       category,
@@ -248,6 +304,8 @@ export async function POST(req: Request) {
         savedFlow = await flowModel.update({
           where: { id: body.id },
           data: {
+            wabaId: targetWabaId,
+            phoneNumberId: targetPhoneNumberId,
             name,
             category,
             status: finalStatus,
@@ -260,8 +318,8 @@ export async function POST(req: Request) {
         savedFlow = await flowModel.create({
           data: {
             userId: uid,
-            wabaId: primaryAcc?.wabaId || null,
-            phoneNumberId: primaryAcc?.phoneNumberId || null,
+            wabaId: targetWabaId,
+            phoneNumberId: targetPhoneNumberId,
             metaFlowId,
             name,
             category,

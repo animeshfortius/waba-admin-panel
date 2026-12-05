@@ -53,6 +53,15 @@ interface FlowRecord {
   updatedAt?: string;
 }
 
+interface WabaChannelOption {
+  id: string;
+  wabaId: string;
+  phoneNumberId?: string | null;
+  displayName: string;
+  phoneNumber?: string | null;
+  status?: string;
+}
+
 interface FlowResponseItem {
   id: string;
   phone?: string;
@@ -117,9 +126,19 @@ function createDefaultScreen(index = 1, title = "Screen 1"): FlowScreen {
   };
 }
 
+function formatChannelLabel(ch: WabaChannelOption): string {
+  const namePart = ch.displayName || "WABA Channel";
+  const wabaPart = ch.wabaId ? `WABA ID: ${ch.wabaId}` : "";
+  const phonePart = ch.phoneNumber ? ` (${ch.phoneNumber})` : "";
+  return wabaPart ? `${namePart} • ${wabaPart}${phonePart}` : `${namePart}${phonePart}`;
+}
+
 export default function WhatsAppFlowsPage() {
   const [viewMode, setViewMode] = useState<"list" | "editor">("list");
   const [activeTab, setActiveTab] = useState<"build" | "responses">("build");
+
+  const [wabaAccounts, setWabaAccounts] = useState<WabaChannelOption[]>([]);
+  const [selectedWabaId, setSelectedWabaId] = useState<string>("");
 
   const [flows, setFlows] = useState<FlowRecord[]>([]);
   const [loadingFlows, setLoadingFlows] = useState<boolean>(false);
@@ -143,7 +162,7 @@ export default function WhatsAppFlowsPage() {
   const [screenToDeleteId, setScreenToDeleteId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState<boolean>(false);
 
-  const [responses, setResponses] = useState<FlowResponseItem[]>([]);
+  const [responses] = useState<FlowResponseItem[]>([]);
   const [savingDraft, setSavingDraft] = useState<boolean>(false);
   const [publishing, setPublishing] = useState<boolean>(false);
   const [publishModalOpen, setPublishModalOpen] = useState<boolean>(false);
@@ -163,33 +182,68 @@ export default function WhatsAppFlowsPage() {
     return screens.find((s) => s.id === activeScreenId) || screens[0];
   }, [screens, activeScreenId]);
 
-  const fetchFlows = useCallback(async (syncMeta = false) => {
-    setLoadingFlows(true);
-    setBannerError("");
-    try {
-      const url = syncMeta
-        ? "/api/automation/flows?sync=true"
-        : "/api/automation/flows";
-      const res = await fetch(url, {
-        cache: "no-store",
-        credentials: "include",
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.success) {
-        setBannerError(data?.error || "Failed to load WhatsApp Flows.");
-        setFlows([]);
-        return;
-      }
-      setFlows(Array.isArray(data.flows) ? data.flows : []);
-      if (syncMeta) {
-        setBannerSuccess("Meta flows synced successfully.");
-      }
-    } catch {
-      setBannerError("Network error while loading WhatsApp Flows.");
-    } finally {
-      setLoadingFlows(false);
+  const channelMap = useMemo(() => {
+    const map = new Map<string, WabaChannelOption>();
+    for (const acc of wabaAccounts) {
+      if (acc.wabaId) map.set(acc.wabaId, acc);
     }
-  }, []);
+    return map;
+  }, [wabaAccounts]);
+
+  const activeChannel = useMemo(() => {
+    if (!selectedWabaId) return wabaAccounts[0] || null;
+    return channelMap.get(selectedWabaId) || wabaAccounts[0] || null;
+  }, [selectedWabaId, channelMap, wabaAccounts]);
+
+  const fetchFlows = useCallback(
+    async (syncMeta = false, explicitWabaId?: string) => {
+      setLoadingFlows(true);
+      setBannerError("");
+      try {
+        const params = new URLSearchParams();
+        if (syncMeta) params.set("sync", "true");
+        const wabaToUse = explicitWabaId ?? selectedWabaId;
+        if (wabaToUse) params.set("wabaId", wabaToUse);
+
+        const qs = params.toString();
+        const url = qs
+          ? `/api/automation/flows?${qs}`
+          : "/api/automation/flows";
+
+        const res = await fetch(url, {
+          cache: "no-store",
+          credentials: "include",
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.success) {
+          setBannerError(data?.error || "Failed to load WhatsApp Flows.");
+          setFlows([]);
+          return;
+        }
+
+        const loadedChannels: WabaChannelOption[] = Array.isArray(
+          data.wabaAccounts
+        )
+          ? data.wabaAccounts
+          : [];
+        setWabaAccounts(loadedChannels);
+
+        if (!selectedWabaId && loadedChannels[0]?.wabaId) {
+          setSelectedWabaId(loadedChannels[0].wabaId);
+        }
+
+        setFlows(Array.isArray(data.flows) ? data.flows : []);
+        if (syncMeta) {
+          setBannerSuccess("Meta flows synced successfully.");
+        }
+      } catch {
+        setBannerError("Network error while loading WhatsApp Flows.");
+      } finally {
+        setLoadingFlows(false);
+      }
+    },
+    [selectedWabaId]
+  );
 
   useEffect(() => {
     fetchFlows(false);
@@ -201,6 +255,9 @@ export default function WhatsAppFlowsPage() {
     setFlowName("New Flow");
     setFlowCategory("Customer support");
     setFlowStatus("DRAFT");
+    if (!selectedWabaId && wabaAccounts[0]?.wabaId) {
+      setSelectedWabaId(wabaAccounts[0].wabaId);
+    }
     setEndpointEnabled(false);
     setEndpointUri("");
     setScreens([first]);
@@ -208,7 +265,6 @@ export default function WhatsAppFlowsPage() {
     setActiveTab("build");
     setPickerOpen(false);
     setScreenToDeleteId(null);
-    setResponses([]);
     setBannerError("");
     setBannerSuccess("");
     setViewMode("editor");
@@ -223,6 +279,7 @@ export default function WhatsAppFlowsPage() {
     setFlowName(flow.name || "Untitled Flow");
     setFlowCategory(flow.category || "Customer support");
     setFlowStatus(flow.status || "DRAFT");
+    setSelectedWabaId(flow.wabaId || wabaAccounts[0]?.wabaId || "");
     setEndpointUri(flow.endpointUri || "");
     setEndpointEnabled(Boolean(flow.endpointUri));
     setScreens(loadedScreens);
@@ -370,6 +427,11 @@ export default function WhatsAppFlowsPage() {
 
     const finalName = (overrideName ?? flowName).trim() || "New Flow";
     const finalCat = overrideCategory ?? flowCategory;
+    const wabaToSave = selectedWabaId || wabaAccounts[0]?.wabaId || undefined;
+    const phoneIdToSave =
+      activeChannel?.wabaId === wabaToSave
+        ? activeChannel?.phoneNumberId || undefined
+        : undefined;
 
     try {
       const res = await fetch("/api/automation/flows", {
@@ -378,6 +440,8 @@ export default function WhatsAppFlowsPage() {
         credentials: "include",
         body: JSON.stringify({
           id: currentFlowId,
+          wabaId: wabaToSave,
+          phoneNumberId: phoneIdToSave,
           name: finalName,
           category: finalCat,
           status: "DRAFT",
@@ -422,6 +486,13 @@ export default function WhatsAppFlowsPage() {
     setBannerError("");
     setBannerSuccess("");
 
+    const wabaToPublish =
+      selectedWabaId || wabaAccounts[0]?.wabaId || undefined;
+    const phoneIdToPublish =
+      activeChannel?.wabaId === wabaToPublish
+        ? activeChannel?.phoneNumberId || undefined
+        : undefined;
+
     try {
       const res = await fetch("/api/automation/flows", {
         method: "POST",
@@ -429,6 +500,8 @@ export default function WhatsAppFlowsPage() {
         credentials: "include",
         body: JSON.stringify({
           id: currentFlowId,
+          wabaId: wabaToPublish,
+          phoneNumberId: phoneIdToPublish,
           name: cleanName,
           category: modalFlowCategory,
           status: "PUBLISHED",
@@ -479,6 +552,7 @@ export default function WhatsAppFlowsPage() {
         body: JSON.stringify({
           action,
           flowId: currentFlowId,
+          wabaId: selectedWabaId || wabaAccounts[0]?.wabaId || undefined,
           endpointUri: endpointUri.trim(),
           appName: selectedApp,
         }),
@@ -521,7 +595,7 @@ export default function WhatsAppFlowsPage() {
               3. WhatsApp Flows
             </h1>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Interactive WhatsApp forms & screens builder, Meta sync, endpoint configuration, aur responses.
+              Onboarded WABA channel select karke interactive WhatsApp forms & screens banayein, sync karein, aur publish karein.
             </p>
           </div>
 
@@ -564,24 +638,58 @@ export default function WhatsAppFlowsPage() {
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search flow name..."
-                className="border border-slate-300 rounded-xl px-3.5 py-2 w-64 bg-white text-slate-800 focus:outline-none focus:border-emerald-600"
-              />
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-semibold text-slate-700"
-              >
-                <option value="ALL">Status</option>
-                <option value="DRAFT">DRAFT</option>
-                <option value="PUBLISHED">PUBLISHED</option>
-                <option value="APPROVED">APPROVED</option>
-              </select>
+              <div className="flex flex-col gap-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase">
+                  Onboarded WABA Channel
+                </label>
+                <select
+                  value={selectedWabaId}
+                  onChange={(e) => {
+                    const nextWaba = e.target.value;
+                    setSelectedWabaId(nextWaba);
+                    fetchFlows(false, nextWaba);
+                  }}
+                  className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-semibold text-slate-800 min-w-[260px]"
+                >
+                  <option value="">All Onboarded WABA Channels</option>
+                  {wabaAccounts.map((acc) => (
+                    <option key={acc.id} value={acc.wabaId}>
+                      {formatChannelLabel(acc)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase">
+                  Search Flow
+                </label>
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search flow name..."
+                  className="border border-slate-300 rounded-xl px-3.5 py-2 w-60 bg-white text-slate-800 focus:outline-none focus:border-emerald-600"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase">
+                  Status
+                </label>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-semibold text-slate-700"
+                >
+                  <option value="ALL">Status</option>
+                  <option value="DRAFT">DRAFT</option>
+                  <option value="PUBLISHED">PUBLISHED</option>
+                  <option value="APPROVED">APPROVED</option>
+                </select>
+              </div>
             </div>
+
             <div className="text-[11px] font-semibold text-slate-500">
               Total Flows:{" "}
               <span className="text-slate-800 font-bold">
@@ -609,44 +717,58 @@ export default function WhatsAppFlowsPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredFlows.map((flow) => (
-                <div
-                  key={flow.id}
-                  className="border border-slate-200 rounded-2xl p-4 bg-slate-50/40 flex flex-col justify-between gap-3"
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-sm text-slate-900 truncate">
-                        {flow.name}
-                      </span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        {flow.status || "DRAFT"}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      Category:{" "}
-                      <span className="font-semibold text-slate-700">
-                        {flow.category || "OTHER"}
-                      </span>
-                    </div>
-                    {flow.metaFlowId && (
-                      <div className="text-[10px] font-mono text-slate-400">
-                        Meta ID: {flow.metaFlowId}
+              {filteredFlows.map((flow) => {
+                const matchedCh = flow.wabaId
+                  ? channelMap.get(flow.wabaId)
+                  : undefined;
+                return (
+                  <div
+                    key={flow.id}
+                    className="border border-slate-200 rounded-2xl p-4 bg-slate-50/40 flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-sm text-slate-900 truncate">
+                          {flow.name}
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          {flow.status || "DRAFT"}
+                        </span>
                       </div>
-                    )}
-                  </div>
+                      <div className="text-[11px] text-slate-500">
+                        Category:{" "}
+                        <span className="font-semibold text-slate-700">
+                          {flow.category || "OTHER"}
+                        </span>
+                      </div>
+                      {flow.wabaId && (
+                        <div className="text-[10px] text-slate-500">
+                          Channel:{" "}
+                          <span className="font-semibold text-slate-700">
+                            {matchedCh?.displayName || "WABA"}
+                          </span>{" "}
+                          • <span className="font-mono">{flow.wabaId}</span>
+                        </div>
+                      )}
+                      {flow.metaFlowId && (
+                        <div className="text-[10px] font-mono text-slate-400">
+                          Meta Flow ID: {flow.metaFlowId}
+                        </div>
+                      )}
+                    </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => openExistingFlow(flow)}
-                      className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                    >
-                      Open Builder
-                    </button>
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => openExistingFlow(flow)}
+                        className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                      >
+                        Open Builder
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -657,7 +779,7 @@ export default function WhatsAppFlowsPage() {
   return (
     <div className="space-y-4 max-w-7xl mx-auto text-xs font-sans">
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => setViewMode("list")}
@@ -696,6 +818,23 @@ export default function WhatsAppFlowsPage() {
           <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
             {flowStatus}
           </span>
+
+          <select
+            value={selectedWabaId}
+            onChange={(e) => setSelectedWabaId(e.target.value)}
+            aria-label="Select WABA Channel"
+            className="border border-slate-300 rounded-xl px-2.5 py-1.5 bg-slate-50 font-semibold text-slate-800 text-[11px] max-w-[300px]"
+          >
+            {wabaAccounts.length === 0 ? (
+              <option value="">No Onboarded WABA Channel Found</option>
+            ) : (
+              wabaAccounts.map((acc) => (
+                <option key={acc.id} value={acc.wabaId}>
+                  {formatChannelLabel(acc)}
+                </option>
+              ))
+            )}
+          </select>
         </div>
 
         <div className="flex items-center gap-6 font-bold text-slate-600">
@@ -1532,6 +1671,23 @@ export default function WhatsAppFlowsPage() {
             </div>
 
             <form onSubmit={handlePublishConfirm} className="p-5 space-y-4">
+              <div className="space-y-1.5">
+                <label className="block font-bold text-slate-800">
+                  Onboarded WABA Channel *
+                </label>
+                <select
+                  value={selectedWabaId}
+                  onChange={(e) => setSelectedWabaId(e.target.value)}
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white font-semibold text-slate-800"
+                >
+                  {wabaAccounts.map((acc) => (
+                    <option key={acc.id} value={acc.wabaId}>
+                      {formatChannelLabel(acc)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="space-y-1.5">
                 <label className="block font-bold text-slate-800">
                   Flow Name *

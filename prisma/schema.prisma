@@ -232,6 +232,7 @@ model ChatMessage {
   errorReason     String?
   status          String      @default("SENT")
   wabaMessageId   String?
+  rawJson         String?     @db.Text
   createdAt       DateTime    @default(now())
 
   @@index([chatSessionId])
@@ -368,19 +369,41 @@ model ChatbotNode {
 }
 
 model WhatsAppFlowRecord {
-  id            String   @id @default(cuid())
-  userId        String   @default("admin")
+  id            String                 @id @default(cuid())
+  userId        String                 @default("admin")
   wabaId        String
   phoneNumberId String?
-  metaFlowId    String?  @unique
+  metaFlowId    String?                @unique
   name          String
-  categories    String   @default("[\"OTHER\"]")
-  status        String   @default("DRAFT")
+  categories    String                 @default("[\"OTHER\"]")
+  status        String                 @default("DRAFT")
   endpointUri   String?
-  flowJson      String?  @db.Text
-  syncedAt      DateTime @default(now())
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  flowJson      String?                @db.Text
+  syncedAt      DateTime               @default(now())
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  responses     WhatsAppFlowResponse[]
+}
+
+model WhatsAppFlowResponse {
+  id            String              @id @default(cuid())
+  userId        String              @default("admin")
+  flowId        String?
+  flow          WhatsAppFlowRecord? @relation(fields: [flowId], references: [id], onDelete: SetNull)
+  metaFlowId    String?
+  wabaId        String?
+  phoneNumberId String?
+  customerPhone String
+  customerName  String?
+  flowToken     String?
+  rawJson       String              @db.Text
+  parsedData    Json?
+  createdAt     DateTime            @default(now())
+
+  @@index([flowId])
+  @@index([metaFlowId])
+  @@index([customerPhone])
+  @@index([createdAt])
 }
 
 model WhatsAppQrCode {

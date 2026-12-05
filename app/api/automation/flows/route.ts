@@ -20,6 +20,16 @@ function getFlowDelegate() {
   );
 }
 
+function getFlowResponseDelegate() {
+  const p = prisma as any;
+  return (
+    p.whatsAppFlowResponse ||
+    p.whatsappFlowResponse ||
+    p.flowResponse ||
+    null
+  );
+}
+
 async function getCurrentUserWabaAccounts(tenant: any) {
   const uid = String(tenant?.userId || tenant?.id || "").trim();
   if (!uid) return [];
@@ -367,6 +377,45 @@ function hydrateFlowForClient(record: any, fallbackScreens?: any[]) {
   };
 }
 
+async function fetchResponsesForFlow(params: {
+  uid: string;
+  flowId?: string;
+  metaFlowId?: string;
+  wabaId?: string;
+  latestOnly?: boolean;
+}) {
+  const respModel = getFlowResponseDelegate();
+  if (!respModel) return [];
+
+  const flowId = String(params.flowId || "").trim();
+  const metaFlowId = String(params.metaFlowId || "").trim();
+  const wabaId = String(params.wabaId || "").trim();
+
+  const conditions: any[] = [];
+  if (flowId) conditions.push({ flowId });
+  if (metaFlowId) conditions.push({ metaFlowId });
+
+  const whereClause: any =
+    conditions.length > 0
+      ? { OR: conditions }
+      : {
+          ...(wabaId ? { wabaId } : {}),
+        };
+
+  try {
+    return await respModel.findMany({
+      where: whereClause,
+      orderBy: { createdAt: "desc" },
+      take: params.latestOnly ? 20 : 200,
+    });
+  } catch {
+    return await respModel.findMany({
+      where: whereClause,
+      take: params.latestOnly ? 20 : 200,
+    });
+  }
+}
+
 async function syncFlowsFromMeta(
   uid: string,
   accounts: any[],
@@ -550,9 +599,28 @@ export async function GET(req: Request) {
     }
 
     const { searchParams } = new URL(req.url);
+    const uid = String((tenant as any)?.userId || (tenant as any)?.id || "");
+
+    // Fetch flow responses for Responses tab or sound alert polling
+    if (
+      searchParams.get("responses") === "true" ||
+      searchParams.get("latest") === "true"
+    ) {
+      const responses = await fetchResponsesForFlow({
+        uid,
+        flowId: searchParams.get("flowId") || "",
+        metaFlowId: searchParams.get("metaFlowId") || "",
+        wabaId: searchParams.get("wabaId") || "",
+        latestOnly: searchParams.get("latest") === "true",
+      });
+      return NextResponse.json({
+        success: true,
+        responses,
+      });
+    }
+
     const sync = searchParams.get("sync") === "true";
     const filterWabaId = String(searchParams.get("wabaId") || "").trim();
-    const uid = String((tenant as any)?.userId || (tenant as any)?.id || "");
     const accounts = await getCurrentUserWabaAccounts(tenant);
     const wabaAccounts = mapWabaAccountsForClient(accounts);
     const flowModel = getFlowDelegate();
@@ -636,6 +704,21 @@ export async function POST(req: Request) {
 
     const body = await req.json();
     const uid = String((tenant as any)?.userId || (tenant as any)?.id || "");
+
+    // Fetch responses for a specific flow
+    if (body?.action === "responses") {
+      const responses = await fetchResponsesForFlow({
+        uid,
+        flowId: body?.flowId || "",
+        metaFlowId: body?.metaFlowId || "",
+        wabaId: body?.wabaId || "",
+      });
+      return NextResponse.json({
+        success: true,
+        responses,
+      });
+    }
+
     const accounts = await getCurrentUserWabaAccounts(tenant);
     const requestedWabaId = String(body?.wabaId || "").trim();
     const selectedAcc =

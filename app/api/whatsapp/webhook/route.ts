@@ -35,6 +35,38 @@ function normalizeDownloadedMediaUrl(rawUrl?: string | null): string | null {
   return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 }
 
+function safeParseJson(input: any): any {
+  if (input === null || input === undefined) return null;
+  if (typeof input === "object") return input;
+  if (typeof input === "string") {
+    const trimmed = input.trim();
+    if (!trimmed) return null;
+    try {
+      return JSON.parse(trimmed);
+    } catch {
+      return { raw: trimmed };
+    }
+  }
+  return { value: input };
+}
+
+function formatReadableFlowAnswers(parsed: any): string {
+  if (!parsed || typeof parsed !== "object") return "";
+  const entries = Object.entries(parsed).filter(
+    ([k]) => !["flow_token", "version"].includes(String(k).toLowerCase())
+  );
+  if (entries.length === 0) return "";
+  return entries
+    .map(([key, val]) => {
+      const displayVal =
+        typeof val === "object" && val !== null
+          ? JSON.stringify(val)
+          : String(val ?? "");
+      return `${key}: ${displayVal}`;
+    })
+    .join(" | ");
+}
+
 function parseInboundPayload(msgObj: any) {
   const type = String(msgObj?.type || "text").toLowerCase();
 
@@ -50,6 +82,12 @@ function parseInboundPayload(msgObj: any) {
       locationName: null as string | null,
       locationAddress: null as string | null,
       isInteractiveOrText: Boolean(msgObj.text?.body),
+      flowReply: null as {
+        flowToken: string | null;
+        rawJson: string;
+        parsedData: any;
+        readableSummary: string;
+      } | null,
     };
   }
 
@@ -68,6 +106,7 @@ function parseInboundPayload(msgObj: any) {
       locationName: null,
       locationAddress: null,
       isInteractiveOrText: false,
+      flowReply: null,
     };
   }
 
@@ -86,6 +125,7 @@ function parseInboundPayload(msgObj: any) {
       locationName: null,
       locationAddress: null,
       isInteractiveOrText: false,
+      flowReply: null,
     };
   }
 
@@ -105,6 +145,7 @@ function parseInboundPayload(msgObj: any) {
       locationName: null,
       locationAddress: null,
       isInteractiveOrText: false,
+      flowReply: null,
     };
   }
 
@@ -131,6 +172,7 @@ function parseInboundPayload(msgObj: any) {
       locationName: null,
       locationAddress: null,
       isInteractiveOrText: false,
+      flowReply: null,
     };
   }
 
@@ -153,6 +195,52 @@ function parseInboundPayload(msgObj: any) {
       locationName: locName,
       locationAddress: loc.address || null,
       isInteractiveOrText: false,
+      flowReply: null,
+    };
+  }
+
+  // WhatsApp Flow Response (nfm_reply)
+  const nfmReply = msgObj?.interactive?.nfm_reply;
+  if (type === "interactive" && nfmReply) {
+    const rawResponseJson =
+      typeof nfmReply.response_json === "string"
+        ? nfmReply.response_json
+        : JSON.stringify(nfmReply.response_json ?? nfmReply ?? {}, null, 2);
+    const parsedData = safeParseJson(nfmReply.response_json ?? nfmReply);
+    const flowToken =
+      typeof parsedData?.flow_token === "string"
+        ? parsedData.flow_token
+        : typeof nfmReply.body === "string"
+        ? null
+        : null;
+
+    const prettyRaw =
+      typeof parsedData === "object" && parsedData !== null
+        ? JSON.stringify(parsedData, null, 2)
+        : rawResponseJson;
+
+    const readableSummary = formatReadableFlowAnswers(parsedData);
+    const messageBody = readableSummary
+      ? `Flow Submitted: ${readableSummary}`
+      : nfmReply.body || "Flow Submitted";
+
+    return {
+      messageType: "flow_response",
+      messageBody,
+      mediaId: undefined,
+      mimeType: "application/json",
+      fileName: "flow-response.json",
+      latitude: null,
+      longitude: null,
+      locationName: null,
+      locationAddress: null,
+      isInteractiveOrText: true,
+      flowReply: {
+        flowToken,
+        rawJson: prettyRaw,
+        parsedData,
+        readableSummary,
+      },
     };
   }
 
@@ -175,6 +263,7 @@ function parseInboundPayload(msgObj: any) {
     locationName: null,
     locationAddress: null,
     isInteractiveOrText: interactiveText !== "[Media / Interactive Message]",
+    flowReply: null,
   };
 }
 
@@ -315,6 +404,69 @@ export async function POST(req: Request) {
                       resolvedFileSize = downloaded.fileSize;
                     }
 
+                    let matchedFlow: any = null;
+                    if (parsed.flowReply) {
+                      const token = parsed.flowReply.flowToken || "";
+                      const allFlows = await prisma.whatsAppFlowRecord.findMany({
+                        where: {
+                          OR: [
+                            ...(wabaAccount?.wabaId
+                              ? [{ wabaId: wabaAccount.wabaId }]
+                              : []),
+                            ...(phoneNumberId ? [{ phoneNumberId }] : []),
+                            {},
+                          ],
+                        },
+                        orderBy: { updatedAt: "desc" },
+                      });
+
+                      matchedFlow =
+                        allFlows.find(
+                          (f) =>
+                            f.metaFlowId &&
+                            token &&
+                            (token.includes(f.metaFlowId) ||
+                              f.metaFlowId.includes(token))
+                        ) ||
+                        allFlows.find((f) => f.status === "PUBLISHED") ||
+                        allFlows[0] ||
+                        null;
+
+                      const createdResponse =
+                        await prisma.whatsAppFlowResponse.create({
+                          data: {
+                            userId: matchedFlow?.userId || resolvedOwnerId,
+                            flowId: matchedFlow?.id || null,
+                            metaFlowId: matchedFlow?.metaFlowId || null,
+                            wabaId:
+                              wabaAccount?.wabaId ||
+                              matchedFlow?.wabaId ||
+                              null,
+                            phoneNumberId:
+                              phoneNumberId ||
+                              wabaAccount?.phoneNumberId ||
+                              null,
+                            customerPhone,
+                            customerName: contactName,
+                            flowToken: parsed.flowReply.flowToken,
+                            rawJson: parsed.flowReply.rawJson,
+                            parsedData:
+                              parsed.flowReply.parsedData !== undefined
+                                ? parsed.flowReply.parsedData
+                                : null,
+                            createdAt: timestamp,
+                          },
+                        });
+
+                      resolvedMediaUrl = `/api/automation/flows/responses/${createdResponse.id}/download`;
+                      resolvedMimeType = "application/json";
+                      resolvedFileName = "flow-response.json";
+                      resolvedFileSize = Buffer.byteLength(
+                        parsed.flowReply.rawJson,
+                        "utf8"
+                      );
+                    }
+
                     let session = await prisma.chatSession.findFirst({
                       where: {
                         customerPhone,
@@ -385,6 +537,7 @@ export async function POST(req: Request) {
                         cost: 0,
                         status: "DELIVERED",
                         wabaMessageId: messageId || null,
+                        rawJson: parsed.flowReply?.rawJson || null,
                         createdAt: timestamp,
                       },
                     });

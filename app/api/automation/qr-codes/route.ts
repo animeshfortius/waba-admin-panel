@@ -27,13 +27,13 @@ async function resolveCurrentUserPhoneCredentials(
   phoneNumberId?: string
 ) {
   const cleanRequestedPhoneId = String(phoneNumberId || "")
-    .replace("PHONE_", "")
+    .replace(/^PHONE_/i, "")
     .trim();
 
   if (cleanRequestedPhoneId) {
     const matched = accounts.find((a: any) => {
       const cleanAccPhoneId = String(a.phoneNumberId || "")
-        .replace("PHONE_", "")
+        .replace(/^PHONE_/i, "")
         .trim();
       return (
         a.phoneNumberId === phoneNumberId ||
@@ -46,6 +46,7 @@ async function resolveCurrentUserPhoneCredentials(
       return {
         authorized: false,
         phoneNumberId: "",
+        displayPhone: "",
         wabaId: "",
         accessToken: "",
         ownerUserId: null as string | null,
@@ -55,8 +56,9 @@ async function resolveCurrentUserPhoneCredentials(
     return {
       authorized: true,
       phoneNumberId: String((matched as any).phoneNumberId || "")
-        .replace("PHONE_", "")
+        .replace(/^PHONE_/i, "")
         .trim(),
+      displayPhone: String((matched as any).displayPhone || "").trim(),
       wabaId: String((matched as any).wabaId || "").trim(),
       accessToken: String((matched as any).accessToken || "").trim(),
       ownerUserId: (matched as any).userId || null,
@@ -67,8 +69,9 @@ async function resolveCurrentUserPhoneCredentials(
   return {
     authorized: true,
     phoneNumberId: String(fallbackAccount?.phoneNumberId || "")
-      .replace("PHONE_", "")
+      .replace(/^PHONE_/i, "")
       .trim(),
+    displayPhone: String(fallbackAccount?.displayPhone || "").trim(),
     wabaId: String(fallbackAccount?.wabaId || "").trim(),
     accessToken: String(fallbackAccount?.accessToken || "").trim(),
     ownerUserId: fallbackAccount?.userId || null,
@@ -96,42 +99,50 @@ export async function GET(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Requested phoneNumberId does not belong to your logged-in account",
+          error:
+            "Requested phoneNumberId does not belong to your logged-in account",
         },
         { status: 403 }
       );
     }
 
-    const currentUserId = String((tenant as any)?.userId || (tenant as any)?.id || "");
+    const currentUserId = String(
+      (tenant as any)?.userId || (tenant as any)?.id || ""
+    );
     const qrOwnerUserId = creds.ownerUserId || currentUserId;
+    let metaWarning: string | null = null;
 
     if (sync && creds.phoneNumberId && creds.accessToken) {
-      const metaQrs = await fetchMetaQrCodes(
-        creds.phoneNumberId,
-        creds.accessToken
-      );
-      for (const q of metaQrs || []) {
-        if (!q?.code) continue;
-        await (prisma.whatsAppQrCode as any).upsert({
-          where: { code: String(q.code) },
-          update: {
-            userId: qrOwnerUserId,
-            phoneNumberId: creds.phoneNumberId,
-            prefilledText: q.prefilled_message || "",
-            qrImageUrl: q.qr_image_url || null,
-            deepLinkUrl: q.deep_link_url || null,
-            syncedAt: new Date(),
-          },
-          create: {
-            userId: qrOwnerUserId,
-            phoneNumberId: creds.phoneNumberId,
-            code: String(q.code),
-            prefilledText: q.prefilled_message || "",
-            qrImageUrl: q.qr_image_url || null,
-            deepLinkUrl: q.deep_link_url || null,
-            syncedAt: new Date(),
-          },
-        });
+      try {
+        const metaQrs = await fetchMetaQrCodes(
+          creds.phoneNumberId,
+          creds.accessToken
+        );
+        for (const q of metaQrs || []) {
+          if (!q?.code) continue;
+          await (prisma.whatsAppQrCode as any).upsert({
+            where: { code: String(q.code) },
+            update: {
+              userId: qrOwnerUserId,
+              phoneNumberId: creds.phoneNumberId,
+              prefilledText: q.prefilled_message || "",
+              qrImageUrl: q.qr_image_url || null,
+              deepLinkUrl: q.deep_link_url || null,
+              syncedAt: new Date(),
+            },
+            create: {
+              userId: qrOwnerUserId,
+              phoneNumberId: creds.phoneNumberId,
+              code: String(q.code),
+              prefilledText: q.prefilled_message || "",
+              qrImageUrl: q.qr_image_url || null,
+              deepLinkUrl: q.deep_link_url || null,
+              syncedAt: new Date(),
+            },
+          });
+        }
+      } catch (syncErr: any) {
+        metaWarning = syncErr?.message || "Meta QR sync warning";
       }
     }
 
@@ -155,7 +166,7 @@ export async function GET(req: Request) {
     const onboardedChannels = accounts.map((acc: any) => ({
       id: acc.id,
       phoneNumberId: String(acc.phoneNumberId || "")
-        .replace("PHONE_", "")
+        .replace(/^PHONE_/i, "")
         .trim(),
       wabaId: String(acc.wabaId || "").trim(),
       displayPhone: String(acc.displayPhone || "").trim(),
@@ -166,6 +177,7 @@ export async function GET(req: Request) {
       success: true,
       qrCodes,
       onboardedChannels,
+      metaWarning,
     });
   } catch (error: any) {
     return NextResponse.json(
@@ -202,7 +214,8 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Requested phoneNumberId does not belong to your logged-in account",
+          error:
+            "Requested phoneNumberId does not belong to your logged-in account",
         },
         { status: 403 }
       );
@@ -212,7 +225,8 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Phone Number ID or Meta Access Token missing for this account",
+          error:
+            "Phone Number ID or Meta Access Token missing for this account",
         },
         { status: 400 }
       );
@@ -220,19 +234,34 @@ export async function POST(req: Request) {
 
     const imgFormat = generateQrImg === "SVG" ? "SVG" : "PNG";
     const cleanText = String(prefilledText).trim();
-    const currentUserId = String((tenant as any)?.userId || (tenant as any)?.id || "");
+    const currentUserId = String(
+      (tenant as any)?.userId || (tenant as any)?.id || ""
+    );
 
-    const created = await createMetaQrCode({
-      phoneNumberId: creds.phoneNumberId,
-      accessToken: creds.accessToken,
-      prefilledMessage: cleanText,
-      generateQrImage: imgFormat,
-    });
+    let created: any = null;
+    let metaWarning: string | null = null;
 
+    try {
+      created = await createMetaQrCode({
+        phoneNumberId: creds.phoneNumberId,
+        accessToken: creds.accessToken,
+        prefilledMessage: cleanText,
+        generateQrImage: imgFormat,
+      });
+    } catch (metaErr: any) {
+      metaWarning = metaErr?.message || "Meta QR endpoint error";
+    }
+
+    const waPhoneDigits = creds.displayPhone.replace(/\D/g, "");
+    const fallbackNumber = waPhoneDigits || creds.phoneNumberId;
     const deepLink =
       created?.deep_link_url ||
-      `https://wa.me/${creds.phoneNumberId}?text=${encodeURIComponent(
-        cleanText
+      `https://wa.me/${fallbackNumber}?text=${encodeURIComponent(cleanText)}`;
+
+    const qrImageUrl =
+      created?.qr_image_url ||
+      `https://api.qrserver.com/v1/create-qr-code/?size=300x300&format=${imgFormat.toLowerCase()}&data=${encodeURIComponent(
+        deepLink
       )}`;
 
     const saved = await (prisma.whatsAppQrCode as any).create({
@@ -242,12 +271,16 @@ export async function POST(req: Request) {
         code: created?.code ? String(created.code) : `QR_${Date.now()}`,
         prefilledText: cleanText,
         generateQrImg: imgFormat,
-        qrImageUrl: created?.qr_image_url || null,
+        qrImageUrl,
         deepLinkUrl: deepLink,
       },
     });
 
-    return NextResponse.json({ success: true, qrCode: saved });
+    return NextResponse.json({
+      success: true,
+      qrCode: saved,
+      metaWarning,
+    });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error?.message || "Failed to create QR code" },

@@ -44,7 +44,8 @@ interface FlowRecord {
   id: string;
   metaFlowId?: string | null;
   name: string;
-  category: string;
+  category?: string;
+  categories?: string[];
   status: string;
   wabaId?: string | null;
   phoneNumberId?: string | null;
@@ -277,7 +278,7 @@ export default function WhatsAppFlowsPage() {
         : [createDefaultScreen(1, "Screen 1")];
     setCurrentFlowId(flow.id);
     setFlowName(flow.name || "Untitled Flow");
-    setFlowCategory(flow.category || "Customer support");
+    setFlowCategory(flow.category || flow.categories?.[0] || "Customer support");
     setFlowStatus(flow.status || "DRAFT");
     setSelectedWabaId(flow.wabaId || wabaAccounts[0]?.wabaId || "");
     setEndpointUri(flow.endpointUri || "");
@@ -738,7 +739,7 @@ export default function WhatsAppFlowsPage() {
                       <div className="text-[11px] text-slate-500">
                         Category:{" "}
                         <span className="font-semibold text-slate-700">
-                          {flow.category || "OTHER"}
+                          {flow.category || flow.categories?.[0] || "OTHER"}
                         </span>
                       </div>
                       {flow.wabaId && (

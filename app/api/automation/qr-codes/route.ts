@@ -3,14 +3,17 @@ import { prisma } from "@/lib/prisma";
 import { fetchMetaQrCodes, createMetaQrCode } from "@/lib/metaAutomation";
 import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
 
+async function getScopedAccounts(ownerWhere: Record<string, any>) {
+  return prisma.wabaAccount.findMany({
+    where: ownerWhere,
+    orderBy: { createdAt: "desc" },
+  });
+}
+
 async function resolveScopedPhoneCredentials(
-  ownerWhere: Record<string, any>,
+  accounts: any[],
   phoneNumberId?: string
 ) {
-  const accounts = await prisma.wabaAccount.findMany({
-    where: ownerWhere,
-  });
-
   const cleanRequestedPhoneId = String(phoneNumberId || "")
     .replace("PHONE_", "")
     .trim();
@@ -31,6 +34,7 @@ async function resolveScopedPhoneCredentials(
       return {
         authorized: false,
         phoneNumberId: "",
+        wabaId: "",
         accessToken: "",
         ownerUserId: null as string | null,
       };
@@ -41,6 +45,7 @@ async function resolveScopedPhoneCredentials(
       phoneNumberId: String((matched as any).phoneNumberId || "")
         .replace("PHONE_", "")
         .trim(),
+      wabaId: String((matched as any).wabaId || "").trim(),
       accessToken: String((matched as any).accessToken || "").trim(),
       ownerUserId: (matched as any).userId || null,
     };
@@ -52,6 +57,7 @@ async function resolveScopedPhoneCredentials(
     phoneNumberId: String(fallbackAccount?.phoneNumberId || "")
       .replace("PHONE_", "")
       .trim(),
+    wabaId: String(fallbackAccount?.wabaId || "").trim(),
     accessToken: String(fallbackAccount?.accessToken || "").trim(),
     ownerUserId: fallbackAccount?.userId || null,
   };
@@ -72,7 +78,8 @@ export async function GET(req: Request) {
     const sync = searchParams.get("sync") === "true";
 
     const ownerWhere = getOwnerWhere(tenant);
-    const creds = await resolveScopedPhoneCredentials(ownerWhere, phoneParam);
+    const accounts = await getScopedAccounts(ownerWhere);
+    const creds = await resolveScopedPhoneCredentials(accounts, phoneParam);
 
     if (!creds.authorized) {
       return NextResponse.json(
@@ -126,7 +133,21 @@ export async function GET(req: Request) {
       orderBy: { createdAt: "desc" },
     });
 
-    return NextResponse.json({ success: true, qrCodes });
+    const onboardedChannels = accounts.map((acc: any) => ({
+      id: acc.id,
+      phoneNumberId: String(acc.phoneNumberId || "")
+        .replace("PHONE_", "")
+        .trim(),
+      wabaId: String(acc.wabaId || "").trim(),
+      displayPhone: String(acc.displayPhone || "").trim(),
+      displayName: String(acc.displayName || "").trim(),
+    }));
+
+    return NextResponse.json({
+      success: true,
+      qrCodes,
+      onboardedChannels,
+    });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error?.message || "Failed to load QR codes" },
@@ -156,10 +177,8 @@ export async function POST(req: Request) {
     }
 
     const ownerWhere = getOwnerWhere(tenant);
-    const creds = await resolveScopedPhoneCredentials(
-      ownerWhere,
-      phoneNumberId
-    );
+    const accounts = await getScopedAccounts(ownerWhere);
+    const creds = await resolveScopedPhoneCredentials(accounts, phoneNumberId);
 
     if (!creds.authorized) {
       return NextResponse.json(

@@ -205,6 +205,14 @@ export default function WhatsAppFlowsPage() {
   const [modalFlowCategory, setModalFlowCategory] =
     useState<string>("Customer support");
 
+  // Direct Panel Test Send Modal State
+  const [testModalOpen, setTestModalOpen] = useState<boolean>(false);
+  const [testTargetFlow, setTestTargetFlow] = useState<FlowRecord | null>(null);
+  const [testPhoneNumber, setTestPhoneNumber] = useState<string>("917518900801");
+  const [testCtaText, setTestCtaText] = useState<string>("Open Form");
+  const [testScreenName, setTestScreenName] = useState<string>("WELCOME_SCREEN");
+  const [sendingTestFlow, setSendingTestFlow] = useState<boolean>(false);
+
   const [endpointModalOpen, setEndpointModalOpen] = useState<boolean>(false);
   const [keyStatusText, setKeyStatusText] = useState<string>("");
   const [endpointActionLoading, setEndpointActionLoading] =
@@ -322,6 +330,58 @@ export default function WhatsAppFlowsPage() {
     setBannerError("");
     setBannerSuccess("");
     setViewMode("editor");
+  };
+
+  const openTestFlowModal = (flow: FlowRecord) => {
+    setTestTargetFlow(flow);
+    setTestCtaText("Open Form");
+    setTestScreenName("WELCOME_SCREEN");
+    setBannerError("");
+    setBannerSuccess("");
+    setTestModalOpen(true);
+  };
+
+  const handleSendTestFlow = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!testTargetFlow) return;
+    if (!testPhoneNumber.trim()) {
+      setBannerError("Please enter a recipient WhatsApp number.");
+      return;
+    }
+
+    setSendingTestFlow(true);
+    setBannerError("");
+    setBannerSuccess("");
+
+    try {
+      const res = await fetch("/api/automation/flows/test-send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          flowId: testTargetFlow.id,
+          metaFlowId: testTargetFlow.metaFlowId,
+          wabaId: testTargetFlow.wabaId || selectedWabaId,
+          to: testPhoneNumber.trim(),
+          ctaText: testCtaText.trim() || "Open Form",
+          screen: testScreenName.trim() || "WELCOME_SCREEN",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        setBannerError(data?.error || "Failed to send test flow.");
+        return;
+      }
+
+      setTestModalOpen(false);
+      setBannerSuccess(
+        `Test flow sent to ${data.to} (Message ID: ${data.messageId || "queued"}).`
+      );
+    } catch {
+      setBannerError("Network error while sending test flow.");
+    } finally {
+      setSendingTestFlow(false);
+    }
   };
 
   const addNewScreen = () => {
@@ -627,7 +687,7 @@ export default function WhatsAppFlowsPage() {
               3. WhatsApp Flows
             </h1>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Onboarded WABA channel select karke interactive WhatsApp forms & screens banayein, sync karein, aur publish karein.
+              Onboarded WABA channel select karke interactive WhatsApp forms &amp; screens banayein, sync karein, aur publish karein.
             </p>
           </div>
 
@@ -753,6 +813,9 @@ export default function WhatsAppFlowsPage() {
                 const matchedCh = flow.wabaId
                   ? channelMap.get(flow.wabaId)
                   : undefined;
+                const isPublished =
+                  String(flow.status || "").toUpperCase() === "PUBLISHED" ||
+                  Boolean(flow.metaFlowId);
                 return (
                   <div
                     key={flow.id}
@@ -790,6 +853,15 @@ export default function WhatsAppFlowsPage() {
                     </div>
 
                     <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                      {isPublished && (
+                        <button
+                          type="button"
+                          onClick={() => openTestFlowModal(flow)}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                        >
+                          Test Send
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => openExistingFlow(flow)}
@@ -1171,7 +1243,7 @@ export default function WhatsAppFlowsPage() {
                           className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
                         />
                         <div className="text-[10px] text-slate-400">
-                          Accepted formats: JPG & PNG. Max size: 200KB. Image required.
+                          Accepted formats: JPG &amp; PNG. Max size: 200KB. Image required.
                         </div>
                       </div>
                     ) : (
@@ -1528,6 +1600,85 @@ export default function WhatsAppFlowsPage() {
         </div>
       )}
 
+      {/* Direct Panel Test Send Modal */}
+      {testModalOpen && testTargetFlow && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">
+                Test Flow — {testTargetFlow.name}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setTestModalOpen(false)}
+                className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSendTestFlow} className="p-5 space-y-4">
+              <div className="space-y-1.5">
+                <label className="block font-bold text-slate-800">
+                  Recipient WhatsApp Number *
+                </label>
+                <input
+                  type="text"
+                  value={testPhoneNumber}
+                  onChange={(e) => setTestPhoneNumber(e.target.value)}
+                  placeholder="917518900801"
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white text-slate-800"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block font-bold text-slate-800">
+                  Button CTA Text
+                </label>
+                <input
+                  type="text"
+                  value={testCtaText}
+                  maxLength={20}
+                  onChange={(e) => setTestCtaText(e.target.value)}
+                  placeholder="Open Form"
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white text-slate-800"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block font-bold text-slate-800">
+                  First Screen ID
+                </label>
+                <input
+                  type="text"
+                  value={testScreenName}
+                  onChange={(e) => setTestScreenName(e.target.value)}
+                  placeholder="WELCOME_SCREEN"
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white font-mono text-slate-800"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTestModalOpen(false)}
+                  className="border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={sendingTestFlow}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+                >
+                  {sendingTestFlow ? "Sending..." : "Send Test Flow"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Delete Screen Modal */}
       {screenToDeleteId && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
@@ -1582,7 +1733,7 @@ export default function WhatsAppFlowsPage() {
 
               <div className="space-y-1.5">
                 <div className="font-bold text-slate-800">
-                  1. Generate & Register Key Pair
+                  1. Generate &amp; Register Key Pair
                 </div>
                 <p className="text-[11px] text-slate-500">
                   Generate an RSA key pair and register the public key with Meta for encrypted communication.
@@ -1593,7 +1744,7 @@ export default function WhatsAppFlowsPage() {
                   onClick={() => handleEndpointAction("generate_key")}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
                 >
-                  Generate & Register Key Pair
+                  Generate &amp; Register Key Pair
                 </button>
               </div>
 

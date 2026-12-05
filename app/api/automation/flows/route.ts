@@ -378,7 +378,9 @@ export async function POST(req: Request) {
       ? String(body.phoneNumberId)
       : null;
 
-    let metaFlowId: string | null = null;
+    let metaFlowId: string | null = body?.metaFlowId
+      ? String(body.metaFlowId).trim()
+      : null;
     const finalStatus = publish ? "PUBLISHED" : "DRAFT";
 
     if (publish && selectedAcc?.wabaId && selectedAcc?.accessToken) {

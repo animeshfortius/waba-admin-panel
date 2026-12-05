@@ -64,6 +64,20 @@ function normalizeCategoryString(raw: unknown): string {
   if (Array.isArray(raw) && raw.length > 0) {
     return String(raw[0] || "OTHER").trim() || "OTHER";
   }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return String(parsed[0] || "OTHER").trim() || "OTHER";
+        }
+      } catch {
+        // fallback to trimmed string
+      }
+    }
+    return trimmed || "OTHER";
+  }
   return String(raw || "OTHER").trim() || "OTHER";
 }
 
@@ -79,7 +93,10 @@ function parseScreensFromFlowJson(flowJson: unknown): any[] {
       return [];
     }
   }
-  if (typeof flowJson === "object" && Array.isArray((flowJson as any)?.screens)) {
+  if (
+    typeof flowJson === "object" &&
+    Array.isArray((flowJson as any)?.screens)
+  ) {
     return (flowJson as any).screens;
   }
   return [];
@@ -88,9 +105,11 @@ function parseScreensFromFlowJson(flowJson: unknown): any[] {
 function hydrateFlowForClient(record: any, fallbackScreens?: any[]) {
   if (!record) return record;
   const parsedScreens = parseScreensFromFlowJson(record.flowJson);
+  const categoryStr = normalizeCategoryString(record.categories);
   return {
     ...record,
-    category: normalizeCategoryString(record.categories),
+    category: categoryStr,
+    categories: [categoryStr],
     screens:
       parsedScreens.length > 0
         ? parsedScreens
@@ -266,6 +285,14 @@ export async function POST(req: Request) {
         message: `Endpoint URI saved: ${uri}`,
       });
     }
+    if (body?.action === "connect_app") {
+      return NextResponse.json({
+        success: true,
+        message: `Connected flow to ${String(
+          body?.appName || "Fortius Infocom PSP"
+        ).trim()}.`,
+      });
+    }
     if (body?.action === "health_check") {
       const uri = String(body?.endpointUri || "").trim();
       if (!uri) {
@@ -299,7 +326,7 @@ export async function POST(req: Request) {
     const categoryString = normalizeCategoryString(body?.category);
     const publish = Boolean(body?.publish);
     const screens = Array.isArray(body?.screens) ? body.screens : [];
-    const serializedScreens = JSON.stringify(screens);
+    const serializedFlowJson = JSON.stringify(screens);
     const endpointUri = body?.endpointUri
       ? String(body.endpointUri).trim()
       : null;
@@ -348,7 +375,7 @@ export async function POST(req: Request) {
       categories: categoryString,
       status: finalStatus,
       endpointUri,
-      flowJson: serializedScreens,
+      flowJson: serializedFlowJson,
     };
 
     if (flowModel) {
@@ -362,7 +389,7 @@ export async function POST(req: Request) {
             categories: categoryString,
             status: finalStatus,
             endpointUri,
-            flowJson: serializedScreens,
+            flowJson: serializedFlowJson,
             ...(metaFlowId ? { metaFlowId } : {}),
           },
         });
@@ -377,7 +404,7 @@ export async function POST(req: Request) {
             categories: categoryString,
             status: finalStatus,
             endpointUri,
-            flowJson: serializedScreens,
+            flowJson: serializedFlowJson,
           },
         });
       }

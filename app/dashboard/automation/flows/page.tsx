@@ -45,11 +45,12 @@ interface FlowRecord {
   metaFlowId?: string | null;
   name: string;
   category?: string;
-  categories?: string[];
+  categories?: string[] | string;
   status: string;
   wabaId?: string | null;
   phoneNumberId?: string | null;
   endpointUri?: string | null;
+  flowJson?: string | null;
   screens?: FlowScreen[];
   updatedAt?: string;
 }
@@ -131,7 +132,40 @@ function formatChannelLabel(ch: WabaChannelOption): string {
   const namePart = ch.displayName || "WABA Channel";
   const wabaPart = ch.wabaId ? `WABA ID: ${ch.wabaId}` : "";
   const phonePart = ch.phoneNumber ? ` (${ch.phoneNumber})` : "";
-  return wabaPart ? `${namePart} • ${wabaPart}${phonePart}` : `${namePart}${phonePart}`;
+  return wabaPart
+    ? `${namePart} • ${wabaPart}${phonePart}`
+    : `${namePart}${phonePart}`;
+}
+
+function resolveFlowCategory(flow: FlowRecord): string {
+  if (flow.category && String(flow.category).trim()) {
+    return String(flow.category).trim();
+  }
+  if (Array.isArray(flow.categories) && flow.categories.length > 0) {
+    return String(flow.categories[0] || "OTHER").trim() || "OTHER";
+  }
+  if (typeof flow.categories === "string" && flow.categories.trim()) {
+    return flow.categories.trim();
+  }
+  return "OTHER";
+}
+
+function resolveFlowScreens(flow: FlowRecord): FlowScreen[] {
+  if (Array.isArray(flow.screens) && flow.screens.length > 0) {
+    return flow.screens;
+  }
+  if (typeof flow.flowJson === "string" && flow.flowJson.trim()) {
+    try {
+      const parsed = JSON.parse(flow.flowJson);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed?.screens) && parsed.screens.length > 0) {
+        return parsed.screens;
+      }
+    } catch {
+      // ignore invalid json
+    }
+  }
+  return [createDefaultScreen(1, "Screen 1")];
 }
 
 export default function WhatsAppFlowsPage() {
@@ -272,13 +306,10 @@ export default function WhatsAppFlowsPage() {
   };
 
   const openExistingFlow = (flow: FlowRecord) => {
-    const loadedScreens =
-      Array.isArray(flow.screens) && flow.screens.length > 0
-        ? flow.screens
-        : [createDefaultScreen(1, "Screen 1")];
+    const loadedScreens = resolveFlowScreens(flow);
     setCurrentFlowId(flow.id);
     setFlowName(flow.name || "Untitled Flow");
-    setFlowCategory(flow.category || flow.categories?.[0] || "Customer support");
+    setFlowCategory(resolveFlowCategory(flow));
     setFlowStatus(flow.status || "DRAFT");
     setSelectedWabaId(flow.wabaId || wabaAccounts[0]?.wabaId || "");
     setEndpointUri(flow.endpointUri || "");
@@ -739,7 +770,7 @@ export default function WhatsAppFlowsPage() {
                       <div className="text-[11px] text-slate-500">
                         Category:{" "}
                         <span className="font-semibold text-slate-700">
-                          {flow.category || flow.categories?.[0] || "OTHER"}
+                          {resolveFlowCategory(flow)}
                         </span>
                       </div>
                       {flow.wabaId && (

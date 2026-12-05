@@ -89,12 +89,12 @@ const COMPONENT_PALETTE: PaletteItem[] = [
 
 function createDefaultScreen(index = 1, title = "Screen 1"): FlowScreen {
   return {
-    id: `scr_${Date.now()}_${index}`,
+    id: `scr_${index}`,
     title,
     footerLabel: "Continue",
     components: [
       {
-        id: `cmp_${Date.now()}_${index}_1`,
+        id: `cmp_${index}_1`,
         type: "body",
         label: "Body",
         text: "Body",
@@ -120,8 +120,10 @@ export default function WhatsAppFlowsPage() {
   const [flowStatus, setFlowStatus] = useState<string>("DRAFT");
   const [endpointUri, setEndpointUri] = useState<string>("");
 
-  const [screens, setScreens] = useState<FlowScreen[]>([createDefaultScreen(1, "Screen 1")]);
-  const [activeScreenId, setActiveScreenId] = useState<string>("");
+  const [screens, setScreens] = useState<FlowScreen[]>([
+    createDefaultScreen(1, "Screen 1"),
+  ]);
+  const [activeScreenId, setActiveScreenId] = useState<string>("scr_1");
   const [editingScreenTitle, setEditingScreenTitle] = useState<boolean>(false);
   const [pickerOpen, setPickerOpen] = useState<boolean>(false);
 
@@ -130,11 +132,13 @@ export default function WhatsAppFlowsPage() {
   const [publishing, setPublishing] = useState<boolean>(false);
   const [publishModalOpen, setPublishModalOpen] = useState<boolean>(false);
   const [modalFlowName, setModalFlowName] = useState<string>("");
-  const [modalFlowCategory, setModalFlowCategory] = useState<string>("Customer support");
+  const [modalFlowCategory, setModalFlowCategory] =
+    useState<string>("Customer support");
 
   const [endpointModalOpen, setEndpointModalOpen] = useState<boolean>(false);
   const [keyStatusText, setKeyStatusText] = useState<string>("");
-  const [endpointActionLoading, setEndpointActionLoading] = useState<boolean>(false);
+  const [endpointActionLoading, setEndpointActionLoading] =
+    useState<boolean>(false);
 
   const [bannerError, setBannerError] = useState<string>("");
   const [bannerSuccess, setBannerSuccess] = useState<string>("");
@@ -147,8 +151,13 @@ export default function WhatsAppFlowsPage() {
     setLoadingFlows(true);
     setBannerError("");
     try {
-      const url = syncMeta ? "/api/automation/flows?sync=true" : "/api/automation/flows";
-      const res = await fetch(url, { cache: "no-store", credentials: "include" });
+      const url = syncMeta
+        ? "/api/automation/flows?sync=true"
+        : "/api/automation/flows";
+      const res = await fetch(url, {
+        cache: "no-store",
+        credentials: "include",
+      });
       const data = await res.json();
       if (!res.ok || !data?.success) {
         setBannerError(data?.error || "Failed to load WhatsApp Flows.");
@@ -208,7 +217,21 @@ export default function WhatsAppFlowsPage() {
 
   const addNewScreen = () => {
     const nextIdx = screens.length + 1;
-    const newScr = createDefaultScreen(nextIdx, `Untitled Screen ${nextIdx}`);
+    const uniqueSuffix = `${nextIdx}_${Math.random().toString(36).slice(2, 6)}`;
+    const newScr: FlowScreen = {
+      id: `scr_${uniqueSuffix}`,
+      title: `Untitled Screen ${nextIdx}`,
+      footerLabel: "Continue",
+      components: [
+        {
+          id: `cmp_${uniqueSuffix}_1`,
+          type: "body",
+          label: "Body",
+          text: "Body",
+          required: false,
+        },
+      ],
+    };
     setScreens((prev) => [...prev, newScr]);
     setActiveScreenId(newScr.id);
     setPickerOpen(false);
@@ -226,7 +249,9 @@ export default function WhatsAppFlowsPage() {
     if (!meta || !activeScreen) return;
 
     const newComp: FlowComponentItem = {
-      id: `cmp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: `cmp_${activeScreen.components.length + 1}_${Math.random()
+        .toString(36)
+        .slice(2, 6)}`,
       type,
       label: meta.defaultLabel,
       text: meta.defaultText,
@@ -261,7 +286,10 @@ export default function WhatsAppFlowsPage() {
     }));
   };
 
-  const handleSaveDraft = async (overrideName?: string, overrideCategory?: string) => {
+  const handleSaveDraft = async (
+    overrideName?: string,
+    overrideCategory?: string
+  ) => {
     setSavingDraft(true);
     setBannerError("");
     setBannerSuccess("");
@@ -704,7 +732,10 @@ export default function WhatsAppFlowsPage() {
                     type="text"
                     value={activeScreen.title}
                     onChange={(e) =>
-                      updateActiveScreen((s) => ({ ...s, title: e.target.value }))
+                      updateActiveScreen((s) => ({
+                        ...s,
+                        title: e.target.value,
+                      }))
                     }
                     className="border border-emerald-500 rounded-lg px-2.5 py-1 font-bold text-slate-900"
                   />

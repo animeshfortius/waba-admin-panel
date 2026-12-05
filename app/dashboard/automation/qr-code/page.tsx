@@ -70,7 +70,6 @@ export default function QrCodePage() {
   const [successMsg, setSuccessMsg] = useState<string>("");
   const [copiedId, setCopiedId] = useState<string>("");
 
-  // Add/Edit QR Code Modal State
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [modalChannelPhoneId, setModalChannelPhoneId] = useState<string>("");
   const [modalQrType, setModalQrType] = useState<"PNG" | "SVG">("PNG");
@@ -78,52 +77,57 @@ export default function QrCodePage() {
   const [savingQr, setSavingQr] = useState<boolean>(false);
   const [modalError, setModalError] = useState<string>("");
 
-  const fetchOnboardedChannels = useCallback(async (): Promise<OnboardedChannel[]> => {
-    setLoadingChannels(true);
-    try {
-      const endpoints = [
-        "/api/waba/accounts",
-        "/api/whatsapp/accounts",
-        "/api/waba",
-      ];
+  const fetchOnboardedChannels = useCallback(
+    async (): Promise<OnboardedChannel[]> => {
+      setLoadingChannels(true);
+      try {
+        const endpoints = [
+          "/api/waba/accounts",
+          "/api/whatsapp/accounts",
+          "/api/waba",
+        ];
 
-      for (const url of endpoints) {
-        try {
-          const res = await fetch(url, {
-            cache: "no-store",
-            credentials: "include",
-          });
-          if (!res.ok) continue;
-          const data = await res.json();
-          const rawList = Array.isArray(data?.accounts)
-            ? data.accounts
-            : Array.isArray(data?.wabaAccounts)
-            ? data.wabaAccounts
-            : Array.isArray(data?.channels)
-            ? data.channels
-            : Array.isArray(data?.numbers)
-            ? data.numbers
-            : [];
+        for (const url of endpoints) {
+          try {
+            const res = await fetch(url, {
+              cache: "no-store",
+              credentials: "include",
+            });
+            if (!res.ok) continue;
+            const data = await res.json();
+            const rawList = Array.isArray(data?.accounts)
+              ? data.accounts
+              : Array.isArray(data?.wabaAccounts)
+              ? data.wabaAccounts
+              : Array.isArray(data?.channels)
+              ? data.channels
+              : Array.isArray(data?.numbers)
+              ? data.numbers
+              : [];
 
-          const normalized = rawList
-            .map(normalizeChannel)
-            .filter(Boolean) as OnboardedChannel[];
+            const normalized = rawList
+              .map(normalizeChannel)
+              .filter(Boolean) as OnboardedChannel[];
 
-          if (normalized.length > 0) {
-            setChannels(normalized);
-            setSelectedChannelPhoneId((prev) => prev || normalized[0].phoneNumberId);
-            return normalized;
+            if (normalized.length > 0) {
+              setChannels(normalized);
+              setSelectedChannelPhoneId(
+                (prev) => prev || normalized[0].phoneNumberId
+              );
+              return normalized;
+            }
+          } catch {
+            // Try next fallback endpoint
           }
-        } catch {
-          // Try next fallback endpoint
         }
-      }
 
-      return [];
-    } finally {
-      setLoadingChannels(false);
-    }
-  }, []);
+        return [];
+      } finally {
+        setLoadingChannels(false);
+      }
+    },
+    []
+  );
 
   const fetchQrCodes = useCallback(
     async (phoneId?: string, syncFromMeta = false) => {
@@ -157,13 +161,18 @@ export default function QrCodePage() {
           return;
         }
 
-        if (Array.isArray(data.onboardedChannels) && data.onboardedChannels.length > 0) {
+        if (
+          Array.isArray(data.onboardedChannels) &&
+          data.onboardedChannels.length > 0
+        ) {
           const normalized = data.onboardedChannels
             .map(normalizeChannel)
             .filter(Boolean) as OnboardedChannel[];
           if (normalized.length > 0) {
             setChannels(normalized);
-            setSelectedChannelPhoneId((prev) => prev || normalized[0].phoneNumberId);
+            setSelectedChannelPhoneId(
+              (prev) => prev || normalized[0].phoneNumberId
+            );
           }
         }
 
@@ -268,7 +277,6 @@ export default function QrCodePage() {
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto text-xs font-sans">
-      {/* Top Bar */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="text-[11px] font-medium text-slate-400">
@@ -303,7 +311,7 @@ export default function QrCodePage() {
           </button>
 
           <Link
-            href="/dashboard/chatbot"
+            href="/dashboard/automation"
             className="border border-slate-200 px-3.5 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50"
           >
             ← Back
@@ -323,7 +331,6 @@ export default function QrCodePage() {
         </div>
       )}
 
-      {/* Channel Filter Strip */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="font-bold text-slate-800">
           Onboarded Channels ({channels.length})
@@ -354,7 +361,6 @@ export default function QrCodePage() {
         )}
       </div>
 
-      {/* QR Codes List */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 pb-2">
           <h2 className="font-bold text-sm text-slate-900">
@@ -450,7 +456,6 @@ export default function QrCodePage() {
         )}
       </div>
 
-      {/* Add/Edit QR Code Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">

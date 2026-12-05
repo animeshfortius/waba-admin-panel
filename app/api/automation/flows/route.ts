@@ -67,6 +67,39 @@ function normalizeCategoryString(raw: unknown): string {
   return String(raw || "OTHER").trim() || "OTHER";
 }
 
+function parseScreensFromFlowJson(flowJson: unknown): any[] {
+  if (!flowJson) return [];
+  if (Array.isArray(flowJson)) return flowJson;
+  if (typeof flowJson === "string") {
+    try {
+      const parsed = JSON.parse(flowJson);
+      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed?.screens)) return parsed.screens;
+    } catch {
+      return [];
+    }
+  }
+  if (typeof flowJson === "object" && Array.isArray((flowJson as any)?.screens)) {
+    return (flowJson as any).screens;
+  }
+  return [];
+}
+
+function hydrateFlowForClient(record: any, fallbackScreens?: any[]) {
+  if (!record) return record;
+  const parsedScreens = parseScreensFromFlowJson(record.flowJson);
+  return {
+    ...record,
+    category: normalizeCategoryString(record.categories),
+    screens:
+      parsedScreens.length > 0
+        ? parsedScreens
+        : Array.isArray(fallbackScreens)
+        ? fallbackScreens
+        : [],
+  };
+}
+
 export async function GET(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -117,6 +150,7 @@ export async function GET(req: Request) {
                   status: mf.status || existing.status,
                   categories: syncedCategory,
                   endpointUri: mf.endpoint_uri || existing.endpointUri,
+                  syncedAt: new Date(),
                 },
               });
             } else {
@@ -130,7 +164,8 @@ export async function GET(req: Request) {
                   categories: syncedCategory,
                   status: mf.status || "DRAFT",
                   endpointUri: mf.endpoint_uri || null,
-                  screens: [],
+                  flowJson: JSON.stringify([]),
+                  syncedAt: new Date(),
                 },
               });
             }
@@ -141,10 +176,10 @@ export async function GET(req: Request) {
       }
     }
 
-    let flows: any[] = [];
+    let rawFlows: any[] = [];
     if (flowModel) {
       try {
-        flows = await flowModel.findMany({
+        rawFlows = await flowModel.findMany({
           where: {
             userId: uid,
             ...(filterWabaId ? { wabaId: filterWabaId } : {}),
@@ -152,7 +187,7 @@ export async function GET(req: Request) {
           orderBy: { updatedAt: "desc" },
         });
       } catch {
-        flows = await flowModel.findMany({
+        rawFlows = await flowModel.findMany({
           where: {
             userId: uid,
             ...(filterWabaId ? { wabaId: filterWabaId } : {}),
@@ -160,6 +195,8 @@ export async function GET(req: Request) {
         });
       }
     }
+
+    const flows = (rawFlows || []).map((r) => hydrateFlowForClient(r));
 
     return NextResponse.json({
       success: true,
@@ -262,6 +299,7 @@ export async function POST(req: Request) {
     const categoryString = normalizeCategoryString(body?.category);
     const publish = Boolean(body?.publish);
     const screens = Array.isArray(body?.screens) ? body.screens : [];
+    const serializedScreens = JSON.stringify(screens);
     const endpointUri = body?.endpointUri
       ? String(body.endpointUri).trim()
       : null;
@@ -300,23 +338,22 @@ export async function POST(req: Request) {
       }
     }
 
-    let savedFlow: any = {
+    let savedRecord: any = {
       id: body?.id || `flow_${Date.now()}`,
       userId: uid,
       wabaId: targetWabaId,
       phoneNumberId: targetPhoneNumberId,
       metaFlowId,
       name,
-      category: categoryString,
       categories: categoryString,
       status: finalStatus,
       endpointUri,
-      screens,
+      flowJson: serializedScreens,
     };
 
     if (flowModel) {
       if (body?.id) {
-        savedFlow = await flowModel.update({
+        savedRecord = await flowModel.update({
           where: { id: body.id },
           data: {
             wabaId: targetWabaId,
@@ -325,12 +362,12 @@ export async function POST(req: Request) {
             categories: categoryString,
             status: finalStatus,
             endpointUri,
-            screens,
+            flowJson: serializedScreens,
             ...(metaFlowId ? { metaFlowId } : {}),
           },
         });
       } else {
-        savedFlow = await flowModel.create({
+        savedRecord = await flowModel.create({
           data: {
             userId: uid,
             wabaId: targetWabaId,
@@ -340,7 +377,7 @@ export async function POST(req: Request) {
             categories: categoryString,
             status: finalStatus,
             endpointUri,
-            screens,
+            flowJson: serializedScreens,
           },
         });
       }
@@ -348,7 +385,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      flow: savedFlow,
+      flow: hydrateFlowForClient(savedRecord, screens),
     });
   } catch (error: any) {
     return NextResponse.json(

@@ -58,14 +58,18 @@ interface FlowResponseItem {
   payload: Record<string, any>;
 }
 
-const COMPONENT_PALETTE: {
+interface PaletteItem {
   group: "TEXT" | "INPUT" | "SELECTION" | "MEDIA";
   type: ComponentType;
   title: string;
   badge: string;
   defaultLabel: string;
   defaultText: string;
-}[] = [
+  options?: string[];
+  imageUrl?: string;
+}
+
+const COMPONENT_PALETTE: PaletteItem[] = [
   { group: "TEXT", type: "large_heading", title: "Large heading", badge: "H1", defaultLabel: "Large heading", defaultText: "Large heading" },
   { group: "TEXT", type: "small_heading", title: "Small heading", badge: "H2", defaultLabel: "Small heading", defaultText: "Small heading" },
   { group: "TEXT", type: "caption", title: "Caption", badge: "T", defaultLabel: "Caption", defaultText: "Caption" },
@@ -351,7 +355,9 @@ export default function WhatsAppFlowsPage() {
     }
   };
 
-  const handleEndpointAction = async (action: "generate_key" | "check_key" | "save_uri" | "health_check") => {
+  const handleEndpointAction = async (
+    action: "generate_key" | "check_key" | "save_uri" | "health_check"
+  ) => {
     setEndpointActionLoading(true);
     setKeyStatusText("");
     try {
@@ -495,7 +501,10 @@ export default function WhatsAppFlowsPage() {
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-500">
-                      Category: <span className="font-semibold text-slate-700">{flow.category || "OTHER"}</span>
+                      Category:{" "}
+                      <span className="font-semibold text-slate-700">
+                        {flow.category || "OTHER"}
+                      </span>
                     </div>
                     {flow.metaFlowId && (
                       <div className="text-[10px] font-mono text-slate-400">
@@ -524,7 +533,6 @@ export default function WhatsAppFlowsPage() {
 
   return (
     <div className="space-y-4 max-w-7xl mx-auto text-xs font-sans">
-      {/* Top Flow Header Bar */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button
@@ -655,7 +663,6 @@ export default function WhatsAppFlowsPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          {/* Left: Screens Sidebar */}
           <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-3 space-y-2">
             <div className="flex items-center justify-between px-1">
               <span className="font-bold text-slate-700">Screens</span>
@@ -689,7 +696,6 @@ export default function WhatsAppFlowsPage() {
             </div>
           </div>
 
-          {/* Center: Screen Editor */}
           <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4 relative">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               {editingScreenTitle && activeScreen ? (
@@ -722,7 +728,6 @@ export default function WhatsAppFlowsPage() {
               )}
             </div>
 
-            {/* Components List */}
             <div className="space-y-3">
               {activeScreen?.components.map((comp) => (
                 <div
@@ -831,7 +836,6 @@ export default function WhatsAppFlowsPage() {
               ))}
             </div>
 
-            {/* Footer Button Config */}
             {activeScreen && (
               <div className="border border-slate-200 rounded-xl p-3 bg-slate-50 space-y-1">
                 <label className="block text-[11px] font-bold text-slate-600">
@@ -852,7 +856,6 @@ export default function WhatsAppFlowsPage() {
               </div>
             )}
 
-            {/* + Add content Button & Palette Popover */}
             <div className="pt-1 relative">
               <button
                 type="button"
@@ -910,7 +913,6 @@ export default function WhatsAppFlowsPage() {
             </div>
           </div>
 
-          {/* Right: Live WhatsApp Preview */}
           <div className="lg:col-span-4 flex flex-col items-center space-y-3">
             <div className="w-[290px] rounded-[34px] border-[6px] border-slate-900 bg-white shadow-lg overflow-hidden">
               <div className="bg-emerald-700 text-white px-4 py-2.5 flex items-center justify-between text-[11px] font-bold">
@@ -1070,7 +1072,6 @@ export default function WhatsAppFlowsPage() {
         </div>
       )}
 
-      {/* Configure Flow Endpoint Modal */}
       {endpointModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden">
@@ -1174,7 +1175,6 @@ export default function WhatsAppFlowsPage() {
         </div>
       )}
 
-      {/* WhatsApp Form / Publish Modal */}
       {publishModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">

@@ -5,6 +5,7 @@ import Link from "next/link";
 
 interface OnboardedChannel {
   id: string;
+  userId?: string | null;
   phoneNumberId: string;
   wabaId?: string | null;
   displayPhone?: string | null;
@@ -22,11 +23,8 @@ interface QrCodeRecord {
   createdAt?: string;
 }
 
-const QR_ENDPOINTS = ["/api/automation/qr-codes", "/api/chatbot/qr"];
-const CHANNEL_ENDPOINTS = [
-  "/api/configuration/channels",
-  "/api/waba/accounts",
-];
+const QR_API = "/api/automation/qr-codes";
+const CHANNELS_API = "/api/configuration/channels";
 
 function normalizeChannel(raw: any): OnboardedChannel | null {
   if (!raw) return null;
@@ -49,6 +47,7 @@ function normalizeChannel(raw: any): OnboardedChannel | null {
 
   return {
     id: String(raw.id || cleanPhoneId || displayPhone || wabaId),
+    userId: raw.userId || raw.user_id || null,
     phoneNumberId: cleanPhoneId,
     wabaId,
     displayPhone,
@@ -62,64 +61,6 @@ function formatChannelLabel(ch: OnboardedChannel): string {
   const name = ch.displayName || "N/A";
   const phoneId = ch.phoneNumberId || "N/A";
   return `${num} — WABA ID: ${waba} | Display Name: ${name} (Phone ID: ${phoneId})`;
-}
-
-async function fetchQrGet(query = "") {
-  let lastStatus = 404;
-  let lastData: any = null;
-
-  for (const base of QR_ENDPOINTS) {
-    const res = await fetch(`${base}${query}`, {
-      cache: "no-store",
-      credentials: "include",
-    });
-    lastStatus = res.status;
-
-    const raw = await res.text();
-    let parsed: any = null;
-    try {
-      parsed = raw ? JSON.parse(raw) : null;
-    } catch {
-      parsed = null;
-    }
-
-    if (res.status !== 404) {
-      return { ok: res.ok, status: res.status, data: parsed };
-    }
-    lastData = parsed;
-  }
-
-  return { ok: false, status: lastStatus, data: lastData };
-}
-
-async function fetchQrPost(payload: Record<string, any>) {
-  let lastStatus = 404;
-  let lastData: any = null;
-
-  for (const base of QR_ENDPOINTS) {
-    const res = await fetch(base, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify(payload),
-    });
-    lastStatus = res.status;
-
-    const raw = await res.text();
-    let parsed: any = null;
-    try {
-      parsed = raw ? JSON.parse(raw) : null;
-    } catch {
-      parsed = null;
-    }
-
-    if (res.status !== 404) {
-      return { ok: res.ok, status: res.status, data: parsed };
-    }
-    lastData = parsed;
-  }
-
-  return { ok: false, status: lastStatus, data: lastData };
 }
 
 export default function QrCodePage() {
@@ -139,91 +80,85 @@ export default function QrCodePage() {
   const [savingQr, setSavingQr] = useState<boolean>(false);
   const [modalError, setModalError] = useState<string>("");
 
-  const loadChannels = useCallback(async (): Promise<OnboardedChannel[]> => {
+  const fetchAccountChannels = useCallback(async (): Promise<OnboardedChannel[]> => {
     setLoadingChannels(true);
     try {
-      for (const url of CHANNEL_ENDPOINTS) {
-        try {
-          const res = await fetch(url, {
-            cache: "no-store",
-            credentials: "include",
-          });
-          if (!res.ok) continue;
-          const data = await res.json();
-          const rawList = Array.isArray(data?.channels)
-            ? data.channels
-            : Array.isArray(data?.accounts)
-            ? data.accounts
-            : Array.isArray(data?.wabaAccounts)
-            ? data.wabaAccounts
-            : Array.isArray(data?.numbers)
-            ? data.numbers
-            : [];
-
-          const normalized = rawList
+      // 1) First get scoped onboardedChannels directly from current logged-in account QR route
+      const qrRes = await fetch(QR_API, {
+        cache: "no-store",
+        credentials: "include",
+      });
+      if (qrRes.ok) {
+        const qrData = await qrRes.json();
+        if (Array.isArray(qrData?.onboardedChannels)) {
+          const scoped = qrData.onboardedChannels
             .map(normalizeChannel)
             .filter(Boolean) as OnboardedChannel[];
-
-          if (normalized.length > 0) {
-            setChannels(normalized);
-            return normalized;
-          }
-        } catch {
-          // Try next endpoint
+          setChannels(scoped);
+          return scoped;
         }
       }
 
-      const qrRes = await fetchQrGet("");
-      if (qrRes.ok && Array.isArray(qrRes.data?.onboardedChannels)) {
-        const normalized = qrRes.data.onboardedChannels
+      // 2) Fallback to /api/configuration/channels if needed
+      const chRes = await fetch(CHANNELS_API, {
+        cache: "no-store",
+        credentials: "include",
+      });
+      if (chRes.ok) {
+        const chData = await chRes.json();
+        const rawList = Array.isArray(chData?.channels)
+          ? chData.channels
+          : Array.isArray(chData?.accounts)
+          ? chData.accounts
+          : [];
+        const normalized = rawList
           .map(normalizeChannel)
           .filter(Boolean) as OnboardedChannel[];
-        if (normalized.length > 0) {
-          setChannels(normalized);
-          return normalized;
-        }
+        setChannels(normalized);
+        return normalized;
       }
 
+      setChannels([]);
+      return [];
+    } catch {
+      setChannels([]);
       return [];
     } finally {
       setLoadingChannels(false);
     }
   }, []);
 
-  const loadQrCodes = useCallback(async (syncFromMeta = false) => {
+  const fetchQrCodes = useCallback(async (syncFromMeta = false) => {
     setLoadingQrs(true);
     setErrorMsg("");
     try {
       const query = syncFromMeta ? "?sync=true" : "";
-      const { ok, status, data } = await fetchQrGet(query);
-
-      if (
-        Array.isArray(data?.onboardedChannels) &&
-        data.onboardedChannels.length > 0
-      ) {
-        const normalized = data.onboardedChannels
-          .map(normalizeChannel)
-          .filter(Boolean) as OnboardedChannel[];
-        if (normalized.length > 0) {
-          setChannels(normalized);
-        }
+      const res = await fetch(`${QR_API}${query}`, {
+        cache: "no-store",
+        credentials: "include",
+      });
+      const text = await res.text();
+      let data: any = null;
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch {
+        data = null;
       }
 
-      if (!ok || !data?.success) {
-        setErrorMsg(
-          data?.error || `QR API response error (${status}).`
-        );
+      if (!res.ok || !data?.success) {
+        setErrorMsg(data?.error || `QR API response error (${res.status}).`);
         setQrList([]);
         return;
       }
 
-      const list = Array.isArray(data.qrCodes)
-        ? data.qrCodes
-        : Array.isArray(data.data)
-        ? data.data
-        : [];
-      setQrList(list);
+      if (Array.isArray(data.onboardedChannels)) {
+        const scoped = data.onboardedChannels
+          .map(normalizeChannel)
+          .filter(Boolean) as OnboardedChannel[];
+        setChannels(scoped);
+      }
 
+      setQrList(Array.isArray(data.qrCodes) ? data.qrCodes : []);
       if (syncFromMeta) {
         setSuccessMsg("Meta QR codes sync ho gaye.");
       }
@@ -235,9 +170,9 @@ export default function QrCodePage() {
   }, []);
 
   useEffect(() => {
-    loadQrCodes(false);
-    loadChannels();
-  }, [loadQrCodes, loadChannels]);
+    fetchQrCodes(false);
+    fetchAccountChannels();
+  }, [fetchQrCodes, fetchAccountChannels]);
 
   const handleOpenAddModal = async () => {
     setModalError("");
@@ -245,9 +180,15 @@ export default function QrCodePage() {
     setModalQrType("PNG");
     setIsModalOpen(true);
 
-    const list = await loadChannels();
+    const list = await fetchAccountChannels();
     if (list.length > 0) {
-      setModalChannelPhoneId((prev) => prev || list[0].phoneNumberId);
+      setModalChannelPhoneId((prev) =>
+        list.some((item) => item.phoneNumberId === prev)
+          ? prev
+          : list[0].phoneNumberId
+      );
+    } else {
+      setModalChannelPhoneId("");
     }
   };
 
@@ -258,7 +199,7 @@ export default function QrCodePage() {
     setSuccessMsg("");
 
     if (!modalChannelPhoneId) {
-      setModalError("Please select a channel.");
+      setModalError("Please select your onboarded channel.");
       return;
     }
 
@@ -269,13 +210,19 @@ export default function QrCodePage() {
 
     setSavingQr(true);
     try {
-      const { ok, data } = await fetchQrPost({
-        phoneNumberId: modalChannelPhoneId,
-        prefilledText: modalMessageText.trim(),
-        generateQrImg: modalQrType,
+      const res = await fetch(QR_API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          phoneNumberId: modalChannelPhoneId,
+          prefilledText: modalMessageText.trim(),
+          generateQrImg: modalQrType,
+        }),
       });
+      const data = await res.json();
 
-      if (!ok || !data?.success) {
+      if (!res.ok || !data?.success) {
         setModalError(data?.error || "QR code create nahi ho saka.");
         return;
       }
@@ -283,11 +230,10 @@ export default function QrCodePage() {
       setIsModalOpen(false);
       setSuccessMsg("QR code successfully create ho gaya.");
 
-      const createdItem = data.qrCode || data.data;
-      if (createdItem) {
-        setQrList((prev) => [createdItem, ...prev]);
+      if (data.qrCode) {
+        setQrList((prev) => [data.qrCode, ...prev]);
       } else {
-        await loadQrCodes(false);
+        await fetchQrCodes(false);
       }
     } catch {
       setModalError("Network error while creating QR code.");
@@ -318,7 +264,7 @@ export default function QrCodePage() {
             4. WhatsApp QR Code
           </h1>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            Sirf aapke account/scope ke onboarded numbers ka QR code banega.
+            Sirf aapke logged-in account ke onboarded numbers ka QR code banega.
           </p>
         </div>
 
@@ -334,7 +280,7 @@ export default function QrCodePage() {
           <button
             type="button"
             disabled={loadingQrs}
-            onClick={() => loadQrCodes(true)}
+            onClick={() => fetchQrCodes(true)}
             className="border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold px-3.5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
           >
             {loadingQrs ? "Syncing..." : "🔄 Sync Meta QR"}
@@ -374,7 +320,7 @@ export default function QrCodePage() {
           </div>
         ) : qrList.length === 0 ? (
           <div className="py-10 text-center text-slate-400 space-y-2">
-            <div>Abhi koi QR code nahi hai.</div>
+            <div>Abhi is account ka koi QR code nahi hai.</div>
             <button
               type="button"
               onClick={handleOpenAddModal}
@@ -486,6 +432,8 @@ export default function QrCodePage() {
                   <option value="">
                     {loadingChannels
                       ? "Loading channels..."
+                      : channels.length === 0
+                      ? "No onboarded channel in this account"
                       : "Select Channel"}
                   </option>
                   {channels.map((ch) => (
@@ -528,7 +476,7 @@ export default function QrCodePage() {
               <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
                 <button
                   type="submit"
-                  disabled={savingQr}
+                  disabled={savingQr || channels.length === 0}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   {savingQr ? "Saving..." : "Save"}

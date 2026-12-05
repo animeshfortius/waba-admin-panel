@@ -1,22 +1,28 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { fetchMetaQrCodes, createMetaQrCode } from "@/lib/metaAutomation";
-import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
+import { getTenantContext } from "@/lib/tenant-auth";
 
-async function getScopedAccounts(ownerWhere: Record<string, any>) {
+function getDirectUserWhere(tenant: any) {
+  const uid = String(tenant?.userId || tenant?.id || "").trim();
+  return uid ? { userId: uid } : { id: "__none__" };
+}
+
+async function getCurrentUserAccounts(tenant: any) {
+  const whereClause = getDirectUserWhere(tenant);
   try {
     return await prisma.wabaAccount.findMany({
-      where: ownerWhere,
+      where: whereClause,
       orderBy: { createdAt: "desc" },
     });
   } catch {
     return await prisma.wabaAccount.findMany({
-      where: ownerWhere,
+      where: whereClause,
     });
   }
 }
 
-async function resolveScopedPhoneCredentials(
+async function resolveCurrentUserPhoneCredentials(
   accounts: any[],
   phoneNumberId?: string
 ) {
@@ -83,21 +89,21 @@ export async function GET(req: Request) {
     const phoneParam = searchParams.get("phoneNumberId") || undefined;
     const sync = searchParams.get("sync") === "true";
 
-    const ownerWhere = getOwnerWhere(tenant);
-    const accounts = await getScopedAccounts(ownerWhere);
-    const creds = await resolveScopedPhoneCredentials(accounts, phoneParam);
+    const accounts = await getCurrentUserAccounts(tenant);
+    const creds = await resolveCurrentUserPhoneCredentials(accounts, phoneParam);
 
     if (!creds.authorized) {
       return NextResponse.json(
         {
           success: false,
-          error: "Requested phoneNumberId does not belong to your account",
+          error: "Requested phoneNumberId does not belong to your logged-in account",
         },
         { status: 403 }
       );
     }
 
-    const qrOwnerUserId = creds.ownerUserId || tenant.userId;
+    const currentUserId = String((tenant as any)?.userId || (tenant as any)?.id || "");
+    const qrOwnerUserId = creds.ownerUserId || currentUserId;
 
     if (sync && creds.phoneNumberId && creds.accessToken) {
       const metaQrs = await fetchMetaQrCodes(
@@ -129,20 +135,20 @@ export async function GET(req: Request) {
       }
     }
 
-    const andConditions: any[] = [ownerWhere];
+    const whereQr: any = { userId: currentUserId };
     if (phoneParam && creds.phoneNumberId) {
-      andConditions.push({ phoneNumberId: creds.phoneNumberId });
+      whereQr.phoneNumberId = creds.phoneNumberId;
     }
 
     let qrCodes: any[] = [];
     try {
       qrCodes = await prisma.whatsAppQrCode.findMany({
-        where: { AND: andConditions },
+        where: whereQr,
         orderBy: { createdAt: "desc" },
       });
     } catch {
       qrCodes = await prisma.whatsAppQrCode.findMany({
-        where: { AND: andConditions },
+        where: whereQr,
       });
     }
 
@@ -189,15 +195,14 @@ export async function POST(req: Request) {
       );
     }
 
-    const ownerWhere = getOwnerWhere(tenant);
-    const accounts = await getScopedAccounts(ownerWhere);
-    const creds = await resolveScopedPhoneCredentials(accounts, phoneNumberId);
+    const accounts = await getCurrentUserAccounts(tenant);
+    const creds = await resolveCurrentUserPhoneCredentials(accounts, phoneNumberId);
 
     if (!creds.authorized) {
       return NextResponse.json(
         {
           success: false,
-          error: "Requested phoneNumberId does not belong to your account",
+          error: "Requested phoneNumberId does not belong to your logged-in account",
         },
         { status: 403 }
       );
@@ -207,7 +212,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Phone Number ID or Meta Access Token missing",
+          error: "Phone Number ID or Meta Access Token missing for this account",
         },
         { status: 400 }
       );
@@ -215,6 +220,7 @@ export async function POST(req: Request) {
 
     const imgFormat = generateQrImg === "SVG" ? "SVG" : "PNG";
     const cleanText = String(prefilledText).trim();
+    const currentUserId = String((tenant as any)?.userId || (tenant as any)?.id || "");
 
     const created = await createMetaQrCode({
       phoneNumberId: creds.phoneNumberId,
@@ -231,7 +237,7 @@ export async function POST(req: Request) {
 
     const saved = await (prisma.whatsAppQrCode as any).create({
       data: {
-        userId: creds.ownerUserId || tenant.userId,
+        userId: creds.ownerUserId || currentUserId,
         phoneNumberId: creds.phoneNumberId,
         code: created?.code ? String(created.code) : `QR_${Date.now()}`,
         prefilledText: cleanText,

@@ -6,6 +6,8 @@ import {
 } from "@/lib/metaAutomation";
 import { getTenantContext } from "@/lib/tenant-auth";
 
+const GRAPH_API_VERSION = process.env.META_GRAPH_VERSION || "v21.0";
+
 function getFlowDelegate() {
   const p = prisma as any;
   return (
@@ -158,6 +160,122 @@ function hydrateFlowForClient(record: any, fallbackScreens?: any[]) {
   };
 }
 
+async function syncFlowsFromMeta(
+  uid: string,
+  accounts: any[],
+  flowModel: any
+) {
+  if (!flowModel || !Array.isArray(accounts) || accounts.length === 0) {
+    return { syncedCount: 0, errors: [] as string[] };
+  }
+
+  let syncedCount = 0;
+  const errors: string[] = [];
+
+  for (const acc of accounts) {
+    const wabaId = String(acc?.wabaId || "").trim();
+    const token = String(acc?.accessToken || "").trim();
+    if (!wabaId || !token) continue;
+
+    try {
+      const metaFlows = await fetchMetaFlows(wabaId, token);
+      for (const mf of metaFlows || []) {
+        if (!mf?.id) continue;
+        const metaFlowId = String(mf.id).trim();
+        const syncedCategory = normalizeCategoryString(mf.categories);
+
+        const existing = await flowModel.findFirst({
+          where: { userId: uid, metaFlowId },
+        });
+
+        if (existing) {
+          await flowModel.update({
+            where: { id: existing.id },
+            data: {
+              wabaId: existing.wabaId || wabaId,
+              phoneNumberId:
+                existing.phoneNumberId || acc.phoneNumberId || null,
+              name: mf.name || existing.name,
+              status: mf.status || existing.status,
+              categories: syncedCategory,
+              endpointUri: mf.endpoint_uri || existing.endpointUri,
+              syncedAt: new Date(),
+            },
+          });
+        } else {
+          await flowModel.create({
+            data: {
+              userId: uid,
+              wabaId,
+              phoneNumberId: acc.phoneNumberId || null,
+              metaFlowId,
+              name: mf.name || `Flow_${metaFlowId}`,
+              categories: syncedCategory,
+              status: mf.status || "DRAFT",
+              endpointUri: mf.endpoint_uri || null,
+              flowJson: JSON.stringify([]),
+              syncedAt: new Date(),
+            },
+          });
+        }
+        syncedCount += 1;
+      }
+    } catch (err: any) {
+      errors.push(
+        `WABA ${wabaId}: ${err?.message || "Failed to fetch flows from Meta"}`
+      );
+    }
+  }
+
+  return { syncedCount, errors };
+}
+
+async function deleteFlowOnMeta(
+  metaFlowId: string,
+  accessToken: string
+): Promise<{ ok: boolean; error?: string }> {
+  const cleanId = String(metaFlowId || "").trim();
+  const cleanToken = String(accessToken || "").trim();
+  if (!cleanId) return { ok: true };
+  if (!cleanToken) {
+    return { ok: false, error: "Access token missing to delete flow on Meta." };
+  }
+
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
+        cleanId
+      )}`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${cleanToken}`,
+        },
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg =
+        data?.error?.message ||
+        `Meta rejected flow delete (HTTP ${res.status}).`;
+      // If flow already doesn't exist on Meta, treat as deleted so panel record can be cleaned up
+      if (
+        data?.error?.code === 100 ||
+        String(msg).toLowerCase().includes("does not exist")
+      ) {
+        return { ok: true };
+      }
+      return { ok: false, error: msg };
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: err?.message || "Network error while deleting flow on Meta.",
+    };
+  }
+}
+
 export async function GET(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -182,55 +300,27 @@ export async function GET(req: Request) {
         )
       : (accounts as any[]);
 
-    if (sync && targetAccounts.length > 0 && flowModel) {
-      for (const acc of targetAccounts) {
-        const wabaId = String(acc.wabaId || "").trim();
-        const token = String(acc.accessToken || "").trim();
-        if (!wabaId || !token) continue;
+    let syncErrors: string[] = [];
+    let syncedCount = 0;
 
-        try {
-          const metaFlows = await fetchMetaFlows(wabaId, token);
-          for (const mf of metaFlows || []) {
-            if (!mf?.id) continue;
-            const syncedCategory = normalizeCategoryString(mf.categories);
-
-            const existing = await flowModel.findFirst({
-              where: { userId: uid, metaFlowId: String(mf.id) },
-            });
-            if (existing) {
-              await flowModel.update({
-                where: { id: existing.id },
-                data: {
-                  wabaId: existing.wabaId || wabaId,
-                  phoneNumberId:
-                    existing.phoneNumberId || acc.phoneNumberId || null,
-                  name: mf.name || existing.name,
-                  status: mf.status || existing.status,
-                  categories: syncedCategory,
-                  endpointUri: mf.endpoint_uri || existing.endpointUri,
-                  syncedAt: new Date(),
-                },
-              });
-            } else {
-              await flowModel.create({
-                data: {
-                  userId: uid,
-                  wabaId,
-                  phoneNumberId: acc.phoneNumberId || null,
-                  metaFlowId: String(mf.id),
-                  name: mf.name || `Flow_${mf.id}`,
-                  categories: syncedCategory,
-                  status: mf.status || "DRAFT",
-                  endpointUri: mf.endpoint_uri || null,
-                  flowJson: JSON.stringify([]),
-                  syncedAt: new Date(),
-                },
-              });
-            }
-          }
-        } catch {
-          // Continue syncing remaining accounts
+    if (flowModel && targetAccounts.length > 0) {
+      let shouldSync = sync;
+      if (!shouldSync) {
+        const existingCount = await flowModel.count({
+          where: {
+            userId: uid,
+            ...(filterWabaId ? { wabaId: filterWabaId } : {}),
+          },
+        });
+        if (existingCount === 0) {
+          shouldSync = true;
         }
+      }
+
+      if (shouldSync) {
+        const synced = await syncFlowsFromMeta(uid, targetAccounts, flowModel);
+        syncedCount = synced.syncedCount;
+        syncErrors = synced.errors;
       }
     }
 
@@ -260,6 +350,8 @@ export async function GET(req: Request) {
       success: true,
       flows,
       wabaAccounts,
+      syncedCount,
+      syncErrors,
     });
   } catch (error: any) {
     return NextResponse.json(
@@ -460,6 +552,91 @@ export async function POST(req: Request) {
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error?.message || "Failed to save flow" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const tenant = await getTenantContext();
+    if (!tenant) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized session" },
+        { status: 401 }
+      );
+    }
+
+    const { searchParams } = new URL(req.url);
+    const id = String(searchParams.get("id") || "").trim();
+    const queryMetaFlowId = String(searchParams.get("metaFlowId") || "").trim();
+    const queryWabaId = String(searchParams.get("wabaId") || "").trim();
+    const uid = String((tenant as any)?.userId || (tenant as any)?.id || "");
+
+    const flowModel = getFlowDelegate();
+    const accounts = await getCurrentUserWabaAccounts(tenant);
+
+    let existingFlow: any = null;
+    if (flowModel && (id || queryMetaFlowId)) {
+      existingFlow = await flowModel.findFirst({
+        where: {
+          userId: uid,
+          OR: [
+            ...(id ? [{ id }] : []),
+            ...(queryMetaFlowId ? [{ metaFlowId: queryMetaFlowId }] : []),
+          ],
+        },
+      });
+    }
+
+    const metaFlowIdToDelete = String(
+      existingFlow?.metaFlowId || queryMetaFlowId || ""
+    ).trim();
+    const wabaIdToUse = String(
+      existingFlow?.wabaId || queryWabaId || ""
+    ).trim();
+
+    const matchedAccount =
+      (wabaIdToUse
+        ? (accounts as any[]).find(
+            (a) => String(a?.wabaId || "").trim() === wabaIdToUse
+          )
+        : null) || (accounts[0] as any);
+
+    if (metaFlowIdToDelete && matchedAccount?.accessToken) {
+      const metaRes = await deleteFlowOnMeta(
+        metaFlowIdToDelete,
+        String(matchedAccount.accessToken)
+      );
+      if (!metaRes.ok) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              metaRes.error ||
+              "Failed to delete flow on Meta Business Manager.",
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (flowModel) {
+      if (existingFlow?.id) {
+        await flowModel.delete({ where: { id: existingFlow.id } });
+      } else if (id) {
+        await flowModel.deleteMany({ where: { id, userId: uid } });
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      deletedId: existingFlow?.id || id || null,
+      deletedMetaFlowId: metaFlowIdToDelete || null,
+    });
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, error: error?.message || "Failed to delete flow" },
       { status: 500 }
     );
   }

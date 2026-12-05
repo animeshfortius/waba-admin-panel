@@ -177,10 +177,14 @@ export default function WhatsAppFlowsPage() {
 
   const [flows, setFlows] = useState<FlowRecord[]>([]);
   const [loadingFlows, setLoadingFlows] = useState<boolean>(false);
+  const [deletingFlowId, setDeletingFlowId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
 
   const [currentFlowId, setCurrentFlowId] = useState<string | null>(null);
+  const [currentMetaFlowId, setCurrentMetaFlowId] = useState<string | null>(
+    null
+  );
   const [flowName, setFlowName] = useState<string>("New Flow");
   const [editingFlowName, setEditingFlowName] = useState<boolean>(false);
   const [flowCategory, setFlowCategory] = useState<string>("Customer support");
@@ -276,8 +280,13 @@ export default function WhatsAppFlowsPage() {
         }
 
         setFlows(Array.isArray(data.flows) ? data.flows : []);
-        if (syncMeta) {
-          setBannerSuccess("Meta flows synced successfully.");
+
+        if (Array.isArray(data.syncErrors) && data.syncErrors.length > 0) {
+          setBannerError(data.syncErrors.join(" | "));
+        } else if (syncMeta) {
+          setBannerSuccess(
+            `Meta flows synced successfully (${data.syncedCount ?? 0} flow(s) checked).`
+          );
         }
       } catch {
         setBannerError("Network error while loading WhatsApp Flows.");
@@ -295,6 +304,7 @@ export default function WhatsAppFlowsPage() {
   const openNewFlowBuilder = () => {
     const first = createDefaultScreen(1, "Screen 1");
     setCurrentFlowId(null);
+    setCurrentMetaFlowId(null);
     setFlowName("New Flow");
     setFlowCategory("Customer support");
     setFlowStatus("DRAFT");
@@ -316,6 +326,7 @@ export default function WhatsAppFlowsPage() {
   const openExistingFlow = (flow: FlowRecord) => {
     const loadedScreens = resolveFlowScreens(flow);
     setCurrentFlowId(flow.id);
+    setCurrentMetaFlowId(flow.metaFlowId || null);
     setFlowName(flow.name || "Untitled Flow");
     setFlowCategory(resolveFlowCategory(flow));
     setFlowStatus(flow.status || "DRAFT");
@@ -330,6 +341,42 @@ export default function WhatsAppFlowsPage() {
     setBannerError("");
     setBannerSuccess("");
     setViewMode("editor");
+  };
+
+  const handleDeleteFlow = async (flow: FlowRecord) => {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete "${flow.name}"? This will delete it from Meta and your panel.`
+    );
+    if (!confirmed) return;
+
+    setDeletingFlowId(flow.id);
+    setBannerError("");
+    setBannerSuccess("");
+
+    try {
+      const params = new URLSearchParams({ id: flow.id });
+      if (flow.metaFlowId) params.set("metaFlowId", flow.metaFlowId);
+      if (flow.wabaId || selectedWabaId) {
+        params.set("wabaId", flow.wabaId || selectedWabaId);
+      }
+
+      const res = await fetch(`/api/automation/flows?${params.toString()}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        setBannerError(data?.error || "Failed to delete WhatsApp Flow.");
+        return;
+      }
+
+      setFlows((prev) => prev.filter((item) => item.id !== flow.id));
+      setBannerSuccess(`Flow "${flow.name}" deleted successfully.`);
+    } catch {
+      setBannerError("Network error while deleting WhatsApp Flow.");
+    } finally {
+      setDeletingFlowId(null);
+    }
   };
 
   const openTestFlowModal = (flow: FlowRecord) => {
@@ -532,6 +579,7 @@ export default function WhatsAppFlowsPage() {
         credentials: "include",
         body: JSON.stringify({
           id: currentFlowId,
+          metaFlowId: currentMetaFlowId,
           wabaId: wabaToSave,
           phoneNumberId: phoneIdToSave,
           name: finalName,
@@ -554,6 +602,9 @@ export default function WhatsAppFlowsPage() {
       setFlowStatus("DRAFT");
       if (data.flow?.id) {
         setCurrentFlowId(data.flow.id);
+      }
+      if (data.flow?.metaFlowId) {
+        setCurrentMetaFlowId(data.flow.metaFlowId);
       }
       setBannerSuccess("Flow draft saved successfully.");
       await fetchFlows(false);
@@ -592,6 +643,7 @@ export default function WhatsAppFlowsPage() {
         credentials: "include",
         body: JSON.stringify({
           id: currentFlowId,
+          metaFlowId: currentMetaFlowId,
           wabaId: wabaToPublish,
           phoneNumberId: phoneIdToPublish,
           name: cleanName,
@@ -616,8 +668,13 @@ export default function WhatsAppFlowsPage() {
       if (data.flow?.id) {
         setCurrentFlowId(data.flow.id);
       }
+      if (data.flow?.metaFlowId) {
+        setCurrentMetaFlowId(data.flow.metaFlowId);
+      }
       setPublishModalOpen(false);
-      setBannerSuccess("WhatsApp Flow published successfully.");
+      setBannerSuccess(
+        `WhatsApp Flow published on Meta (ID: ${data.flow?.metaFlowId || "synced"}).`
+      );
       await fetchFlows(false);
     } catch {
       setBannerError("Network error while publishing WhatsApp Flow.");
@@ -687,7 +744,7 @@ export default function WhatsAppFlowsPage() {
               3. WhatsApp Flows
             </h1>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Onboarded WABA channel select karke interactive WhatsApp forms &amp; screens banayein, sync karein, aur publish karein.
+              Onboarded WABA channel select karke interactive WhatsApp forms &amp; screens banayein, Meta se sync karein, publish karein, ya delete karein.
             </p>
           </div>
 
@@ -845,14 +902,26 @@ export default function WhatsAppFlowsPage() {
                           • <span className="font-mono">{flow.wabaId}</span>
                         </div>
                       )}
-                      {flow.metaFlowId && (
-                        <div className="text-[10px] font-mono text-slate-400">
+                      {flow.metaFlowId ? (
+                        <div className="text-[10px] font-mono text-emerald-700">
                           Meta Flow ID: {flow.metaFlowId}
+                        </div>
+                      ) : (
+                        <div className="text-[10px] font-semibold text-amber-700">
+                          Not yet synced/published on Meta
                         </div>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                      <button
+                        type="button"
+                        disabled={deletingFlowId === flow.id}
+                        onClick={() => handleDeleteFlow(flow)}
+                        className="border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                      >
+                        {deletingFlowId === flow.id ? "Deleting..." : "Delete"}
+                      </button>
                       {isPublished && (
                         <button
                           type="button"
@@ -922,6 +991,12 @@ export default function WhatsAppFlowsPage() {
           <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
             {flowStatus}
           </span>
+
+          {currentMetaFlowId && (
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+              Meta ID: {currentMetaFlowId}
+            </span>
+          )}
 
           <select
             value={selectedWabaId}

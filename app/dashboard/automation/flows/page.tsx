@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 
 type ComponentType =
@@ -175,20 +175,18 @@ export default function WhatsAppFlowsPage() {
 
   const [wabaAccounts, setWabaAccounts] = useState<WabaChannelOption[]>([]);
   const [selectedWabaId, setSelectedWabaId] = useState<string>("");
+  const selectedWabaRef = useRef<string>("");
+  selectedWabaRef.current = selectedWabaId;
 
   const [flows, setFlows] = useState<FlowRecord[]>([]);
   const [loadingFlows, setLoadingFlows] = useState<boolean>(false);
   const [deletingFlowId, setDeletingFlowId] = useState<string | null>(null);
-  const [unpublishingFlowId, setUnpublishingFlowId] = useState<string | null>(
-    null
-  );
+  const [unpublishingFlowId, setUnpublishingFlowId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
 
   const [currentFlowId, setCurrentFlowId] = useState<string | null>(null);
-  const [currentMetaFlowId, setCurrentMetaFlowId] = useState<string | null>(
-    null
-  );
+  const [currentMetaFlowId, setCurrentMetaFlowId] = useState<string | null>(null);
   const [flowName, setFlowName] = useState<string>("New Flow");
   const [editingFlowName, setEditingFlowName] = useState<boolean>(false);
   const [flowCategory, setFlowCategory] = useState<string>("Customer support");
@@ -210,8 +208,7 @@ export default function WhatsAppFlowsPage() {
   const [publishing, setPublishing] = useState<boolean>(false);
   const [publishModalOpen, setPublishModalOpen] = useState<boolean>(false);
   const [modalFlowName, setModalFlowName] = useState<string>("");
-  const [modalFlowCategory, setModalFlowCategory] =
-    useState<string>("Customer support");
+  const [modalFlowCategory, setModalFlowCategory] = useState<string>("Customer support");
 
   // View & Copy Publish JSON Modal State
   const [jsonModalOpen, setJsonModalOpen] = useState<boolean>(false);
@@ -230,8 +227,7 @@ export default function WhatsAppFlowsPage() {
 
   const [endpointModalOpen, setEndpointModalOpen] = useState<boolean>(false);
   const [keyStatusText, setKeyStatusText] = useState<string>("");
-  const [endpointActionLoading, setEndpointActionLoading] =
-    useState<boolean>(false);
+  const [endpointActionLoading, setEndpointActionLoading] = useState<boolean>(false);
 
   const [bannerError, setBannerError] = useState<string>("");
   const [bannerSuccess, setBannerSuccess] = useState<string>("");
@@ -260,13 +256,12 @@ export default function WhatsAppFlowsPage() {
       try {
         const params = new URLSearchParams();
         if (syncMeta) params.set("sync", "true");
-        const wabaToUse = explicitWabaId ?? selectedWabaId;
+        const wabaToUse =
+          explicitWabaId !== undefined ? explicitWabaId : selectedWabaRef.current;
         if (wabaToUse) params.set("wabaId", wabaToUse);
 
         const qs = params.toString();
-        const url = qs
-          ? `/api/automation/flows?${qs}`
-          : "/api/automation/flows";
+        const url = qs ? `/api/automation/flows?${qs}` : "/api/automation/flows";
 
         const res = await fetch(url, {
           cache: "no-store",
@@ -279,14 +274,12 @@ export default function WhatsAppFlowsPage() {
           return;
         }
 
-        const loadedChannels: WabaChannelOption[] = Array.isArray(
-          data.wabaAccounts
-        )
+        const loadedChannels: WabaChannelOption[] = Array.isArray(data.wabaAccounts)
           ? data.wabaAccounts
           : [];
         setWabaAccounts(loadedChannels);
 
-        if (!selectedWabaId && loadedChannels[0]?.wabaId) {
+        if (!selectedWabaRef.current && loadedChannels[0]?.wabaId) {
           setSelectedWabaId(loadedChannels[0].wabaId);
         }
 
@@ -305,7 +298,7 @@ export default function WhatsAppFlowsPage() {
         setLoadingFlows(false);
       }
     },
-    [selectedWabaId]
+    []
   );
 
   useEffect(() => {
@@ -326,20 +319,14 @@ export default function WhatsAppFlowsPage() {
           action: "preview_json",
           name: flowName,
           category: flowCategory,
-          endpointUri: endpointEnabled
-            ? endpointUri.trim() || undefined
-            : undefined,
+          endpointUri: endpointEnabled ? endpointUri.trim() || undefined : undefined,
           screens,
         }),
       });
       const data = await res.json();
       setJsonContent(
         JSON.stringify(
-          data?.metaPayload || {
-            name: flowName,
-            category: flowCategory,
-            screens,
-          },
+          data?.metaPayload || { name: flowName, category: flowCategory, screens },
           null,
           2
         )
@@ -624,10 +611,7 @@ export default function WhatsAppFlowsPage() {
     setPickerOpen(false);
   };
 
-  const updateComponent = (
-    compId: string,
-    patch: Partial<FlowComponentItem>
-  ) => {
+  const updateComponent = (compId: string, patch: Partial<FlowComponentItem>) => {
     updateActiveScreen((scr) => ({
       ...scr,
       components: scr.components.map((c) =>
@@ -709,9 +693,7 @@ export default function WhatsAppFlowsPage() {
           name: finalName,
           category: finalCat,
           status: "DRAFT",
-          endpointUri: endpointEnabled
-            ? endpointUri.trim() || undefined
-            : undefined,
+          endpointUri: endpointEnabled ? endpointUri.trim() || undefined : undefined,
           screens,
         }),
       });
@@ -724,12 +706,8 @@ export default function WhatsAppFlowsPage() {
       setFlowName(finalName);
       setFlowCategory(finalCat);
       setFlowStatus("DRAFT");
-      if (data.flow?.id) {
-        setCurrentFlowId(data.flow.id);
-      }
-      if (data.flow?.metaFlowId) {
-        setCurrentMetaFlowId(data.flow.metaFlowId);
-      }
+      if (data.flow?.id) setCurrentFlowId(data.flow.id);
+      if (data.flow?.metaFlowId) setCurrentMetaFlowId(data.flow.metaFlowId);
       setBannerSuccess("Flow draft saved successfully.");
       await fetchFlows(false);
       setViewMode("list");
@@ -754,8 +732,7 @@ export default function WhatsAppFlowsPage() {
     setBannerError("");
     setBannerSuccess("");
 
-    const wabaToPublish =
-      selectedWabaId || wabaAccounts[0]?.wabaId || undefined;
+    const wabaToPublish = selectedWabaId || wabaAccounts[0]?.wabaId || undefined;
     const phoneIdToPublish =
       activeChannel?.wabaId === wabaToPublish
         ? activeChannel?.phoneNumberId || undefined
@@ -775,9 +752,7 @@ export default function WhatsAppFlowsPage() {
           category: modalFlowCategory,
           status: "PUBLISHED",
           publish: true,
-          endpointUri: endpointEnabled
-            ? endpointUri.trim() || undefined
-            : undefined,
+          endpointUri: endpointEnabled ? endpointUri.trim() || undefined : undefined,
           screens,
         }),
       });
@@ -790,12 +765,8 @@ export default function WhatsAppFlowsPage() {
       setFlowName(cleanName);
       setFlowCategory(modalFlowCategory);
       setFlowStatus(data.flow?.status || "PUBLISHED");
-      if (data.flow?.id) {
-        setCurrentFlowId(data.flow.id);
-      }
-      if (data.flow?.metaFlowId) {
-        setCurrentMetaFlowId(data.flow.metaFlowId);
-      }
+      if (data.flow?.id) setCurrentFlowId(data.flow.id);
+      if (data.flow?.metaFlowId) setCurrentMetaFlowId(data.flow.metaFlowId);
       setPublishModalOpen(false);
       setBannerSuccess(
         `WhatsApp Flow published on Meta (ID: ${data.flow?.metaFlowId || "synced"}).`
@@ -858,131 +829,24 @@ export default function WhatsAppFlowsPage() {
     return matchesSearch && matchesStatus;
   });
 
-  if (viewMode === "list") {
-    return (
-      <div className="space-y-5 max-w-7xl mx-auto text-xs font-sans">
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="text-[11px] font-medium text-slate-400">
-              Dashboard › Automation › WhatsApp Flows
-            </div>
-            <h1 className="text-xl font-bold text-slate-900 mt-0.5">
-              3. WhatsApp Flows
-            </h1>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Onboarded WABA channel select karke interactive WhatsApp forms &amp; screens banayein, Meta se sync karein, publish/unpublish karein, ya delete karein.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={openNewFlowBuilder}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
-            >
-              + New Flow
-            </button>
-            <button
-              type="button"
-              disabled={loadingFlows}
-              onClick={() => fetchFlows(true)}
-              className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
-            >
-              {loadingFlows ? "Syncing..." : "Refresh Meta Flows"}
-            </button>
-            <Link
-              href="/dashboard/automation"
-              className="border border-slate-200 px-3.5 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50"
-            >
-              ← Back
-            </Link>
-          </div>
-        </div>
-
-        {bannerError && (
-          <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-3 font-medium">
-            {bannerError}
-          </div>
-        )}
-        {bannerSuccess && (
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-4 py-3 font-medium">
-            {bannerSuccess}
-          </div>
-        )}
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase">
-                  Onboarded WABA Channel
-                </label>
-                <select
-                  value={selectedWabaId}
-                  onChange={(e) => {
-                    const nextWaba = e.target.value;
-                    setSelectedWabaId(nextWaba);
-                    fetchFlows(false, nextWaba);
-                  }}
-                  className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-semibold text-slate-800 min-w-[260px]"
-                >
-                  <option value="">All Onboarded WABA Channels</option>
-                  {wabaAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.wabaId}>
-                      {formatChannelLabel(acc)}
-                    </option>
-                  ))}
-                </select>
+  return (
+    <>
+      {viewMode === "list" ? (
+        <div className="space-y-5 max-w-7xl mx-auto text-xs font-sans">
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="text-[11px] font-medium text-slate-400">
+                Dashboard › Automation › WhatsApp Flows
               </div>
-
-              <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase">
-                  Search Flow
-                </label>
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search flow name..."
-                  className="border border-slate-300 rounded-xl px-3.5 py-2 w-60 bg-white text-slate-800 focus:outline-none focus:border-emerald-600"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase">
-                  Status
-                </label>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-semibold text-slate-700"
-                >
-                  <option value="ALL">Status</option>
-                  <option value="DRAFT">DRAFT</option>
-                  <option value="PUBLISHED">PUBLISHED</option>
-                  <option value="DEPRECATED">DEPRECATED</option>
-                  <option value="APPROVED">APPROVED</option>
-                </select>
-              </div>
+              <h1 className="text-xl font-bold text-slate-900 mt-0.5">
+                3. WhatsApp Flows
+              </h1>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Onboarded WABA channel select karke interactive WhatsApp forms &amp; screens banayein, Meta se sync karein, publish/unpublish karein, ya delete karein.
+              </p>
             </div>
 
-            <div className="text-[11px] font-semibold text-slate-500">
-              Total Flows:{" "}
-              <span className="text-slate-800 font-bold">
-                {filteredFlows.length}
-              </span>
-            </div>
-          </div>
-
-          {loadingFlows ? (
-            <div className="py-12 text-center text-slate-400">
-              Loading WhatsApp Flows...
-            </div>
-          ) : filteredFlows.length === 0 ? (
-            <div className="py-14 text-center text-slate-400 space-y-3">
-              <div className="text-sm font-semibold text-slate-600">
-                No WhatsApp Flows found
-              </div>
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={openNewFlowBuilder}
@@ -990,413 +854,246 @@ export default function WhatsAppFlowsPage() {
               >
                 + New Flow
               </button>
+              <button
+                type="button"
+                disabled={loadingFlows}
+                onClick={() => fetchFlows(true)}
+                className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+              >
+                {loadingFlows ? "Syncing..." : "Refresh Meta Flows"}
+              </button>
+              <Link
+                href="/dashboard/automation"
+                className="border border-slate-200 px-3.5 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50"
+              >
+                ← Back
+              </Link>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredFlows.map((flow) => {
-                const matchedCh = flow.wabaId
-                  ? channelMap.get(flow.wabaId)
-                  : undefined;
-                const upperStatus = String(flow.status || "").toUpperCase();
-                const isPublished = upperStatus === "PUBLISHED";
-                const canTestSend =
-                  upperStatus === "PUBLISHED" || Boolean(flow.metaFlowId);
-                return (
-                  <div
-                    key={flow.id}
-                    className="border border-slate-200 rounded-2xl p-4 bg-slate-50/40 flex flex-col justify-between gap-3"
-                  >
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-sm text-slate-900 truncate">
-                          {flow.name}
-                        </span>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
-                            upperStatus === "DEPRECATED"
-                              ? "bg-amber-50 text-amber-800 border-amber-200"
-                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                          }`}
-                        >
-                          {flow.status || "DRAFT"}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        Category:{" "}
-                        <span className="font-semibold text-slate-700">
-                          {resolveFlowCategory(flow)}
-                        </span>
-                      </div>
-                      {flow.wabaId && (
-                        <div className="text-[10px] text-slate-500">
-                          Channel:{" "}
-                          <span className="font-semibold text-slate-700">
-                            {matchedCh?.displayName || "WABA"}
-                          </span>{" "}
-                          • <span className="font-mono">{flow.wabaId}</span>
-                        </div>
-                      )}
-                      {flow.metaFlowId ? (
-                        <div className="text-[10px] font-mono text-emerald-700">
-                          Meta Flow ID: {flow.metaFlowId}
-                        </div>
-                      ) : (
-                        <div className="text-[10px] font-semibold text-amber-700">
-                          Not yet synced/published on Meta
-                        </div>
-                      )}
-                    </div>
+          </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                      <button
-                        type="button"
-                        onClick={() => openJsonViewerFromCard(flow)}
-                        className="border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-bold px-2.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                      >
-                        JSON
-                      </button>
-                      {isPublished && flow.metaFlowId && (
-                        <button
-                          type="button"
-                          disabled={unpublishingFlowId === flow.id}
-                          onClick={() => handleUnpublishFlow(flow)}
-                          className="border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
-                        >
-                          {unpublishingFlowId === flow.id
-                            ? "Unpublishing..."
-                            : "Unpublish"}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={deletingFlowId === flow.id}
-                        onClick={() => handleDeleteFlow(flow)}
-                        className="border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
-                      >
-                        {deletingFlowId === flow.id ? "Deleting..." : "Delete"}
-                      </button>
-                      {canTestSend && (
-                        <button
-                          type="button"
-                          onClick={() => openTestFlowModal(flow)}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                        >
-                          Test Send
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => openExistingFlow(flow)}
-                        className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                      >
-                        Open Builder
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+          {bannerError && (
+            <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-3 font-medium">
+              {bannerError}
             </div>
           )}
-        </div>
+          {bannerSuccess && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-4 py-3 font-medium">
+              {bannerSuccess}
+            </div>
+          )}
 
-        {/* View & Copy JSON Modal (List View) */}
-        {jsonModalOpen && (
-          <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900">
-                  {jsonModalTitle}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setJsonModalOpen(false)}
-                  className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="p-5 space-y-3">
-                <pre className="bg-slate-950 text-emerald-300 rounded-xl p-4 text-[11px] font-mono max-h-[380px] overflow-auto">
-                  {jsonContent}
-                </pre>
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={handleCopyJson}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] font-bold text-slate-500 uppercase">
+                    Onboarded WABA Channel
+                  </label>
+                  <select
+                    value={selectedWabaId}
+                    onChange={(e) => {
+                      const nextWaba = e.target.value;
+                      setSelectedWabaId(nextWaba);
+                      fetchFlows(false, nextWaba);
+                    }}
+                    className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-semibold text-slate-800 min-w-[260px]"
                   >
-                    {copiedJson ? "Copied ✓" : "Copy JSON"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setJsonModalOpen(false)}
-                    className="border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
-                  >
-                    Close
-                  </button>
+                    <option value="">All Onboarded WABA Channels</option>
+                    {wabaAccounts.map((acc) => (
+                      <option key={acc.id} value={acc.wabaId}>
+                        {formatChannelLabel(acc)}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  }
 
-  return (
-    <div className="space-y-4 max-w-7xl mx-auto text-xs font-sans">
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setViewMode("list")}
-            className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold px-3 py-1.5 rounded-xl cursor-pointer"
-          >
-            ← Back
-          </button>
-
-          {editingFlowName ? (
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                value={flowName}
-                onChange={(e) => setFlowName(e.target.value)}
-                className="border border-emerald-500 rounded-lg px-2.5 py-1 font-bold text-slate-900"
-              />
-              <button
-                type="button"
-                onClick={() => setEditingFlowName(false)}
-                className="bg-emerald-600 text-white font-bold px-2.5 py-1 rounded-lg cursor-pointer"
-              >
-                ✓
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setEditingFlowName(true)}
-              className="text-sm font-bold text-slate-900 hover:text-emerald-700 flex items-center gap-1.5 cursor-pointer"
-            >
-              <span>{flowName}</span>
-              <span className="text-slate-400 text-[11px]">✎</span>
-            </button>
-          )}
-
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-            {flowStatus}
-          </span>
-
-          {currentMetaFlowId && (
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-              Meta ID: {currentMetaFlowId}
-            </span>
-          )}
-
-          <select
-            value={selectedWabaId}
-            onChange={(e) => setSelectedWabaId(e.target.value)}
-            aria-label="Select WABA Channel"
-            className="border border-slate-300 rounded-xl px-2.5 py-1.5 bg-slate-50 font-semibold text-slate-800 text-[11px] max-w-[300px]"
-          >
-            {wabaAccounts.length === 0 ? (
-              <option value="">No Onboarded WABA Channel Found</option>
-            ) : (
-              wabaAccounts.map((acc) => (
-                <option key={acc.id} value={acc.wabaId}>
-                  {formatChannelLabel(acc)}
-                </option>
-              ))
-            )}
-          </select>
-        </div>
-
-        <div className="flex items-center gap-6 font-bold text-slate-600">
-          <button
-            type="button"
-            onClick={() => setActiveTab("build")}
-            className={`pb-1 border-b-2 cursor-pointer ${
-              activeTab === "build"
-                ? "border-slate-900 text-slate-900"
-                : "border-transparent text-slate-400"
-            }`}
-          >
-            Build
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("responses")}
-            className={`pb-1 border-b-2 cursor-pointer ${
-              activeTab === "responses"
-                ? "border-slate-900 text-slate-900"
-                : "border-transparent text-slate-400"
-            }`}
-          >
-            Responses
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={openJsonViewerFromBuilder}
-            className="border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
-          >
-            View / Copy JSON
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setEndpointEnabled(false);
-              setEndpointModalOpen(true);
-            }}
-            className={`border font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] ${
-              !endpointEnabled
-                ? "border-amber-400 bg-amber-50 text-amber-800"
-                : "border-slate-200 bg-white text-slate-600"
-            }`}
-          >
-            Without endpoint
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setEndpointEnabled(true);
-              setEndpointModalOpen(true);
-            }}
-            className={`border font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] ${
-              endpointEnabled
-                ? "border-emerald-500 bg-emerald-50 text-emerald-800"
-                : "border-slate-200 bg-white text-slate-600"
-            }`}
-          >
-            With endpoint
-          </button>
-          <button
-            type="button"
-            disabled={savingDraft}
-            onClick={() => handleSaveDraft()}
-            className="border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-bold px-3.5 py-1.5 rounded-xl cursor-pointer disabled:opacity-50"
-          >
-            {savingDraft ? "Saving..." : "Save as draft"}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setModalFlowName(flowName === "New Flow" ? "" : flowName);
-              setModalFlowCategory(flowCategory || "Customer support");
-              setPublishModalOpen(true);
-            }}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-1.5 rounded-xl cursor-pointer"
-          >
-            Publish Flow
-          </button>
-        </div>
-      </div>
-
-      {bannerError && (
-        <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-2.5 font-medium">
-          {bannerError}
-        </div>
-      )}
-      {bannerSuccess && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-4 py-2.5 font-medium">
-          {bannerSuccess}
-        </div>
-      )}
-
-      {activeTab === "responses" ? (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-6 space-y-3">
-          <h2 className="font-bold text-sm text-slate-900">Responses</h2>
-          {responses.length === 0 ? (
-            <div className="py-10 text-center text-slate-400">
-              No responses submitted for this flow yet.
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {responses.map((r) => (
-                <pre
-                  key={r.id}
-                  className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] overflow-x-auto"
-                >
-                  {JSON.stringify(r, null, 2)}
-                </pre>
-              ))}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          {/* Screens Sidebar */}
-          <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-3 space-y-2">
-            <div className="flex items-center justify-between px-1">
-              <span className="font-bold text-slate-700">Screens</span>
-              <button
-                type="button"
-                onClick={addNewScreen}
-                className="text-emerald-700 hover:text-emerald-800 font-bold text-[11px] cursor-pointer"
-              >
-                + New Screen
-              </button>
-            </div>
-
-            <div className="space-y-1.5">
-              {screens.map((scr) => {
-                const isSelected = scr.id === activeScreen?.id;
-                return (
-                  <div
-                    key={scr.id}
-                    className={`flex items-center justify-between px-3 py-2 rounded-xl font-bold ${
-                      isSelected
-                        ? "bg-emerald-600 text-white"
-                        : "bg-slate-50 hover:bg-slate-100 text-slate-700"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setActiveScreenId(scr.id)}
-                      className="truncate text-left flex-1 cursor-pointer"
-                    >
-                      {scr.title}
-                    </button>
-                    {screens.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => setScreenToDeleteId(scr.id)}
-                        className={`ml-2 text-xs cursor-pointer ${
-                          isSelected
-                            ? "text-white/80 hover:text-white"
-                            : "text-rose-500 hover:text-rose-700"
-                        }`}
-                        title="Delete Screen"
-                      >
-                        🗑
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Center Builder */}
-          <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4 relative">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              {editingScreenTitle && activeScreen ? (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] font-bold text-slate-500 uppercase">
+                    Search Flow
+                  </label>
                   <input
                     type="text"
-                    value={activeScreen.title}
-                    onChange={(e) =>
-                      updateActiveScreen((s) => ({
-                        ...s,
-                        title: e.target.value,
-                      }))
-                    }
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search flow name..."
+                    className="border border-slate-300 rounded-xl px-3.5 py-2 w-60 bg-white text-slate-800 focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] font-bold text-slate-500 uppercase">
+                    Status
+                  </label>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-semibold text-slate-700"
+                  >
+                    <option value="ALL">Status</option>
+                    <option value="DRAFT">DRAFT</option>
+                    <option value="PUBLISHED">PUBLISHED</option>
+                    <option value="DEPRECATED">DEPRECATED</option>
+                    <option value="APPROVED">APPROVED</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="text-[11px] font-semibold text-slate-500">
+                Total Flows:{" "}
+                <span className="text-slate-800 font-bold">
+                  {filteredFlows.length}
+                </span>
+              </div>
+            </div>
+
+            {loadingFlows ? (
+              <div className="py-12 text-center text-slate-400">
+                Loading WhatsApp Flows...
+              </div>
+            ) : filteredFlows.length === 0 ? (
+              <div className="py-14 text-center text-slate-400 space-y-3">
+                <div className="text-sm font-semibold text-slate-600">
+                  No WhatsApp Flows found
+                </div>
+                <button
+                  type="button"
+                  onClick={openNewFlowBuilder}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
+                >
+                  + New Flow
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filteredFlows.map((flow) => {
+                  const matchedCh = flow.wabaId
+                    ? channelMap.get(flow.wabaId)
+                    : undefined;
+                  const upperStatus = String(flow.status || "").toUpperCase();
+                  const isPublished = upperStatus === "PUBLISHED";
+                  const canTestSend =
+                    upperStatus === "PUBLISHED" || Boolean(flow.metaFlowId);
+                  return (
+                    <div
+                      key={flow.id}
+                      className="border border-slate-200 rounded-2xl p-4 bg-slate-50/40 flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-sm text-slate-900 truncate">
+                            {flow.name}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                              upperStatus === "DEPRECATED"
+                                ? "bg-amber-50 text-amber-800 border-amber-200"
+                                : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            }`}
+                          >
+                            {flow.status || "DRAFT"}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          Category:{" "}
+                          <span className="font-semibold text-slate-700">
+                            {resolveFlowCategory(flow)}
+                          </span>
+                        </div>
+                        {flow.wabaId && (
+                          <div className="text-[10px] text-slate-500">
+                            Channel:{" "}
+                            <span className="font-semibold text-slate-700">
+                              {matchedCh?.displayName || "WABA"}
+                            </span>{" "}
+                            • <span className="font-mono">{flow.wabaId}</span>
+                          </div>
+                        )}
+                        {flow.metaFlowId ? (
+                          <div className="text-[10px] font-mono text-emerald-700">
+                            Meta Flow ID: {flow.metaFlowId}
+                          </div>
+                        ) : (
+                          <div className="text-[10px] font-semibold text-amber-700">
+                            Not yet synced/published on Meta
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => openJsonViewerFromCard(flow)}
+                          className="border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-bold px-2.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                        >
+                          JSON
+                        </button>
+                        {isPublished && flow.metaFlowId && (
+                          <button
+                            type="button"
+                            disabled={unpublishingFlowId === flow.id}
+                            onClick={() => handleUnpublishFlow(flow)}
+                            className="border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                          >
+                            {unpublishingFlowId === flow.id
+                              ? "Unpublishing..."
+                              : "Unpublish"}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={deletingFlowId === flow.id}
+                          onClick={() => handleDeleteFlow(flow)}
+                          className="border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                        >
+                          {deletingFlowId === flow.id ? "Deleting..." : "Delete"}
+                        </button>
+                        {canTestSend && (
+                          <button
+                            type="button"
+                            onClick={() => openTestFlowModal(flow)}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                          >
+                            Test Send
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openExistingFlow(flow)}
+                          className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                        >
+                          Open Builder
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4 max-w-7xl mx-auto text-xs font-sans">
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold px-3 py-1.5 rounded-xl cursor-pointer"
+              >
+                ← Back
+              </button>
+
+              {editingFlowName ? (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={flowName}
+                    onChange={(e) => setFlowName(e.target.value)}
                     className="border border-emerald-500 rounded-lg px-2.5 py-1 font-bold text-slate-900"
                   />
                   <button
                     type="button"
-                    onClick={() => setEditingScreenTitle(false)}
+                    onClick={() => setEditingFlowName(false)}
                     className="bg-emerald-600 text-white font-bold px-2.5 py-1 rounded-lg cursor-pointer"
                   >
                     ✓
@@ -1405,480 +1102,710 @@ export default function WhatsAppFlowsPage() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => setEditingScreenTitle(true)}
-                  className="font-bold text-sm text-slate-900 flex items-center gap-1.5 cursor-pointer"
+                  onClick={() => setEditingFlowName(true)}
+                  className="text-sm font-bold text-slate-900 hover:text-emerald-700 flex items-center gap-1.5 cursor-pointer"
                 >
-                  <span>{activeScreen?.title}</span>
-                  <span className="text-slate-400 text-xs">✎</span>
+                  <span>{flowName}</span>
+                  <span className="text-slate-400 text-[11px]">✎</span>
                 </button>
               )}
+
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                {flowStatus}
+              </span>
+
+              {currentMetaFlowId && (
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  Meta ID: {currentMetaFlowId}
+                </span>
+              )}
+
+              <select
+                value={selectedWabaId}
+                onChange={(e) => setSelectedWabaId(e.target.value)}
+                aria-label="Select WABA Channel"
+                className="border border-slate-300 rounded-xl px-2.5 py-1.5 bg-slate-50 font-semibold text-slate-800 text-[11px] max-w-[300px]"
+              >
+                {wabaAccounts.length === 0 ? (
+                  <option value="">No Onboarded WABA Channel Found</option>
+                ) : (
+                  wabaAccounts.map((acc) => (
+                    <option key={acc.id} value={acc.wabaId}>
+                      {formatChannelLabel(acc)}
+                    </option>
+                  ))
+                )}
+              </select>
             </div>
 
-            <div className="space-y-3">
-              {activeScreen?.components.map((comp) => {
-                const isTextBlock = [
-                  "large_heading",
-                  "small_heading",
-                  "caption",
-                  "body",
-                ].includes(comp.type);
-                const isSelectionWithOptions = [
-                  "single_choice",
-                  "multi_choice",
-                  "dropdown",
-                ].includes(comp.type);
-                const isInputField = [
-                  "text_input",
-                  "number_input",
-                  "password_input",
-                  "email_input",
-                  "phone_input",
-                  "paragraph_input",
-                  "date_picker",
-                ].includes(comp.type);
-
-                return (
-                  <div
-                    key={comp.id}
-                    className="border border-slate-200 rounded-xl p-3.5 bg-slate-50/40 space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 flex-1">
-                        <span className="text-slate-400 font-bold select-none">
-                          ⋮⋮
-                        </span>
-                        <select
-                          value={comp.type}
-                          onChange={(e) =>
-                            updateComponent(comp.id, {
-                              type: e.target.value as ComponentType,
-                            })
-                          }
-                          className="border border-slate-200 rounded-lg px-2 py-1 bg-white font-bold text-[11px] text-slate-700"
-                        >
-                          {COMPONENT_PALETTE.map((item) => (
-                            <option key={item.type} value={item.type}>
-                              {item.title}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        {!isTextBlock && comp.type !== "image" && (
-                          <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={Boolean(comp.required)}
-                              onChange={(e) =>
-                                updateComponent(comp.id, {
-                                  required: e.target.checked,
-                                })
-                              }
-                            />
-                            <span>Required</span>
-                          </label>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => deleteComponent(comp.id)}
-                          className="text-rose-600 hover:text-rose-700 font-bold text-xs cursor-pointer"
-                          title="Remove component"
-                        >
-                          🗑
-                        </button>
-                      </div>
-                    </div>
-
-                    {isTextBlock ? (
-                      <div className="space-y-1">
-                        <input
-                          type="text"
-                          value={comp.text}
-                          maxLength={80}
-                          onChange={(e) =>
-                            updateComponent(comp.id, { text: e.target.value })
-                          }
-                          className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
-                        />
-                        <div className="text-right text-[10px] text-slate-400">
-                          {comp.text.length}/80
-                        </div>
-                      </div>
-                    ) : comp.type === "image" ? (
-                      <div className="space-y-1.5">
-                        <input
-                          type="text"
-                          value={comp.imageUrl || ""}
-                          onChange={(e) =>
-                            updateComponent(comp.id, {
-                              imageUrl: e.target.value,
-                            })
-                          }
-                          placeholder="Choose Image (Upload) — Image URL"
-                          className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
-                        />
-                        <div className="text-[10px] text-slate-400">
-                          Accepted formats: JPG &amp; PNG. Max size: 200KB. Image required.
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        <div>
-                          <input
-                            type="text"
-                            value={comp.label}
-                            maxLength={20}
-                            onChange={(e) =>
-                              updateComponent(comp.id, { label: e.target.value })
-                            }
-                            placeholder="Label"
-                            className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
-                          />
-                          <div className="text-right text-[10px] text-slate-400">
-                            {comp.label.length}/20
-                          </div>
-                        </div>
-
-                        {isInputField && (
-                          <div>
-                            <input
-                              type="text"
-                              value={comp.helperText || ""}
-                              maxLength={30}
-                              onChange={(e) =>
-                                updateComponent(comp.id, {
-                                  helperText: e.target.value,
-                                })
-                              }
-                              placeholder="Helper text (optional)"
-                              className="w-full border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-[11px] text-slate-700"
-                            />
-                            <div className="text-right text-[10px] text-slate-400">
-                              {(comp.helperText || "").length}/30
-                            </div>
-                          </div>
-                        )}
-
-                        {isSelectionWithOptions && (
-                          <div className="space-y-1.5">
-                            {(comp.options || ["Option 1", "Option 2"]).map(
-                              (opt, idx) => (
-                                <div
-                                  key={idx}
-                                  className="flex items-center gap-2"
-                                >
-                                  <input
-                                    type="text"
-                                    value={opt}
-                                    maxLength={30}
-                                    onChange={(e) =>
-                                      updateOptionValue(
-                                        comp.id,
-                                        idx,
-                                        e.target.value
-                                      )
-                                    }
-                                    className="flex-1 border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-[11px] text-slate-700"
-                                  />
-                                  <span className="text-[10px] text-slate-400">
-                                    {opt.length}/30
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      deleteOptionValue(comp.id, idx)
-                                    }
-                                    className="text-slate-400 hover:text-rose-600 text-xs cursor-pointer"
-                                  >
-                                    🗑
-                                  </button>
-                                </div>
-                              )
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => addOptionToComponent(comp.id)}
-                              className="text-emerald-700 hover:text-emerald-800 font-bold text-[11px] cursor-pointer"
-                            >
-                              + Add option
-                            </button>
-                          </div>
-                        )}
-
-                        {comp.type === "opt_in" && (
-                          <div className="flex items-center justify-between pt-1">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateComponent(comp.id, {
-                                  readMoreEnabled: !comp.readMoreEnabled,
-                                })
-                              }
-                              className="text-slate-600 hover:text-slate-900 font-semibold text-[11px] cursor-pointer"
-                            >
-                              {comp.readMoreEnabled
-                                ? "✓ Read more screen enabled"
-                                : 'Add "Read more" screen'}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {activeScreen && (
-              <div className="border border-slate-200 rounded-xl p-3 bg-slate-50 space-y-1">
-                <label className="block text-[11px] font-bold text-slate-600">
-                  Footer Button
-                </label>
-                <input
-                  type="text"
-                  value={activeScreen.footerLabel}
-                  maxLength={35}
-                  onChange={(e) =>
-                    updateActiveScreen((scr) => ({
-                      ...scr,
-                      footerLabel: e.target.value,
-                    }))
-                  }
-                  className="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white text-slate-800"
-                />
-                <div className="text-right text-[10px] text-slate-400">
-                  {activeScreen.footerLabel.length}/35
-                </div>
-              </div>
-            )}
-
-            <div className="pt-1 relative">
+            <div className="flex items-center gap-6 font-bold text-slate-600">
               <button
                 type="button"
-                onClick={() => setPickerOpen((prev) => !prev)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
+                onClick={() => setActiveTab("build")}
+                className={`pb-1 border-b-2 cursor-pointer ${
+                  activeTab === "build"
+                    ? "border-slate-900 text-slate-900"
+                    : "border-transparent text-slate-400"
+                }`}
               >
-                + Add content
+                Build
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("responses")}
+                className={`pb-1 border-b-2 cursor-pointer ${
+                  activeTab === "responses"
+                    ? "border-slate-900 text-slate-900"
+                    : "border-transparent text-slate-400"
+                }`}
+              >
+                Responses
+              </button>
+            </div>
 
-              {pickerOpen && (
-                <div className="mt-2 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 space-y-3 z-30">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                    <span className="font-bold text-slate-800">
-                      Select Component
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setPickerOpen(false)}
-                      className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={openJsonViewerFromBuilder}
+                className="border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
+              >
+                View / Copy JSON
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEndpointEnabled(false);
+                  setEndpointModalOpen(true);
+                }}
+                className={`border font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] ${
+                  !endpointEnabled
+                    ? "border-amber-400 bg-amber-50 text-amber-800"
+                    : "border-slate-200 bg-white text-slate-600"
+                }`}
+              >
+                Without endpoint
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEndpointEnabled(true);
+                  setEndpointModalOpen(true);
+                }}
+                className={`border font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] ${
+                  endpointEnabled
+                    ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                    : "border-slate-200 bg-white text-slate-600"
+                }`}
+              >
+                With endpoint
+              </button>
+              <button
+                type="button"
+                disabled={savingDraft}
+                onClick={() => handleSaveDraft()}
+                className="border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-bold px-3.5 py-1.5 rounded-xl cursor-pointer disabled:opacity-50"
+              >
+                {savingDraft ? "Saving..." : "Save as draft"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setModalFlowName(flowName === "New Flow" ? "" : flowName);
+                  setModalFlowCategory(flowCategory || "Customer support");
+                  setPublishModalOpen(true);
+                }}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-1.5 rounded-xl cursor-pointer"
+              >
+                Publish Flow
+              </button>
+            </div>
+          </div>
+
+          {bannerError && (
+            <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-2.5 font-medium">
+              {bannerError}
+            </div>
+          )}
+          {bannerSuccess && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-4 py-2.5 font-medium">
+              {bannerSuccess}
+            </div>
+          )}
+
+          {activeTab === "responses" ? (
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-6 space-y-3">
+              <h2 className="font-bold text-sm text-slate-900">Responses</h2>
+              {responses.length === 0 ? (
+                <div className="py-10 text-center text-slate-400">
+                  No responses submitted for this flow yet.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {responses.map((r) => (
+                    <pre
+                      key={r.id}
+                      className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] overflow-x-auto"
                     >
-                      ✕
-                    </button>
-                  </div>
-
-                  {(
-                    ["TEXT", "TEXT ELEMENTS", "SELECTION", "MEDIA"] as const
-                  ).map((grp) => (
-                    <div key={grp} className="space-y-1.5">
-                      <div className="text-[10px] font-bold text-slate-400">
-                        {grp}
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        {COMPONENT_PALETTE.filter((p) => p.group === grp).map(
-                          (item) => (
-                            <button
-                              key={item.type}
-                              type="button"
-                              onClick={() => addComponentToScreen(item.type)}
-                              className="border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/40 rounded-xl p-2.5 text-center space-y-1 cursor-pointer"
-                            >
-                              <div className="text-sm font-bold text-slate-700">
-                                {item.badge}
-                              </div>
-                              <div className="text-[11px] font-semibold text-slate-700">
-                                {item.title}
-                              </div>
-                            </button>
-                          )
-                        )}
-                      </div>
-                    </div>
+                      {JSON.stringify(r, null, 2)}
+                    </pre>
                   ))}
                 </div>
               )}
             </div>
-          </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-3 space-y-2">
+                <div className="flex items-center justify-between px-1">
+                  <span className="font-bold text-slate-700">Screens</span>
+                  <button
+                    type="button"
+                    onClick={addNewScreen}
+                    className="text-emerald-700 hover:text-emerald-800 font-bold text-[11px] cursor-pointer"
+                  >
+                    + New Screen
+                  </button>
+                </div>
 
-          {/* Right Live Preview */}
-          <div className="lg:col-span-4 flex flex-col items-center space-y-3">
-            <div className="w-[290px] rounded-[34px] border-[6px] border-slate-900 bg-white shadow-lg overflow-hidden">
-              <div className="bg-emerald-700 text-white px-4 py-2.5 flex items-center justify-between text-[11px] font-bold">
-                <span>✕</span>
-                <span>{activeScreen?.title || "Screen 1"}</span>
-                <span>⋮</span>
+                <div className="space-y-1.5">
+                  {screens.map((scr) => {
+                    const isSelected = scr.id === activeScreen?.id;
+                    return (
+                      <div
+                        key={scr.id}
+                        className={`flex items-center justify-between px-3 py-2 rounded-xl font-bold ${
+                          isSelected
+                            ? "bg-emerald-600 text-white"
+                            : "bg-slate-50 hover:bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setActiveScreenId(scr.id)}
+                          className="truncate text-left flex-1 cursor-pointer"
+                        >
+                          {scr.title}
+                        </button>
+                        {screens.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setScreenToDeleteId(scr.id)}
+                            className={`ml-2 text-xs cursor-pointer ${
+                              isSelected
+                                ? "text-white/80 hover:text-white"
+                                : "text-rose-500 hover:text-rose-700"
+                            }`}
+                            title="Delete Screen"
+                          >
+                            🗑
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div className="p-3.5 min-h-[380px] flex flex-col justify-between bg-white">
-                <div className="space-y-2.5">
+              <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4 relative">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  {editingScreenTitle && activeScreen ? (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={activeScreen.title}
+                        onChange={(e) =>
+                          updateActiveScreen((s) => ({
+                            ...s,
+                            title: e.target.value,
+                          }))
+                        }
+                        className="border border-emerald-500 rounded-lg px-2.5 py-1 font-bold text-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEditingScreenTitle(false)}
+                        className="bg-emerald-600 text-white font-bold px-2.5 py-1 rounded-lg cursor-pointer"
+                      >
+                        ✓
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setEditingScreenTitle(true)}
+                      className="font-bold text-sm text-slate-900 flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>{activeScreen?.title}</span>
+                      <span className="text-slate-400 text-xs">✎</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-3">
                   {activeScreen?.components.map((comp) => {
-                    if (comp.type === "large_heading") {
-                      return (
-                        <div
-                          key={comp.id}
-                          className="text-base font-bold text-slate-900 break-words"
-                        >
-                          {comp.text || "Large heading"}
-                        </div>
-                      );
-                    }
-                    if (comp.type === "small_heading") {
-                      return (
-                        <div
-                          key={comp.id}
-                          className="text-sm font-bold text-slate-800 break-words"
-                        >
-                          {comp.text || "Small heading"}
-                        </div>
-                      );
-                    }
-                    if (comp.type === "caption") {
-                      return (
-                        <div
-                          key={comp.id}
-                          className="text-[11px] text-slate-500 break-words"
-                        >
-                          {comp.text || "Caption"}
-                        </div>
-                      );
-                    }
-                    if (comp.type === "body") {
-                      return (
-                        <div
-                          key={comp.id}
-                          className="text-xs text-slate-700 break-words"
-                        >
-                          {comp.text || "Body"}
-                        </div>
-                      );
-                    }
-                    if (comp.type === "image") {
-                      return (
-                        <div
-                          key={comp.id}
-                          className="border border-slate-200 rounded-xl p-2 bg-slate-50 text-center"
-                        >
-                          {comp.imageUrl ? (
-                            <img
-                              src={comp.imageUrl}
-                              alt={comp.label}
-                              className="w-full h-28 object-cover rounded-lg"
-                            />
-                          ) : (
-                            <div className="h-24 flex items-center justify-center text-[11px] text-slate-400">
-                              Image Preview
-                            </div>
-                          )}
-                        </div>
-                      );
-                    }
-                    if (comp.type === "dropdown") {
-                      return (
-                        <div key={comp.id} className="space-y-1">
-                          <div className="text-[11px] font-semibold text-slate-700">
-                            {comp.label}
-                          </div>
-                          <div className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-500 flex justify-between">
-                            <span>Select</span>
-                            <span>▾</span>
-                          </div>
-                        </div>
-                      );
-                    }
-                    if (
-                      comp.type === "single_choice" ||
-                      comp.type === "multi_choice"
-                    ) {
-                      return (
-                        <div key={comp.id} className="space-y-1">
-                          <div className="text-[11px] font-semibold text-slate-700">
-                            {comp.label}
-                          </div>
-                          {(comp.options || ["Option 1", "Option 2"]).map(
-                            (opt, idx) => (
-                              <div
-                                key={idx}
-                                className="flex items-center gap-2 text-[11px] text-slate-600"
-                              >
-                                <span>
-                                  {comp.type === "single_choice" ? "○" : "☐"}
-                                </span>
-                                <span>{opt}</span>
-                              </div>
-                            )
-                          )}
-                        </div>
-                      );
-                    }
-                    if (comp.type === "opt_in") {
-                      return (
-                        <div
-                          key={comp.id}
-                          className="flex items-center gap-2 text-[11px] text-slate-700"
-                        >
-                          <span>☐</span>
-                          <span>{comp.label || "Opt-in"}</span>
-                        </div>
-                      );
-                    }
+                    const isTextBlock = [
+                      "large_heading",
+                      "small_heading",
+                      "caption",
+                      "body",
+                    ].includes(comp.type);
+                    const isSelectionWithOptions = [
+                      "single_choice",
+                      "multi_choice",
+                      "dropdown",
+                    ].includes(comp.type);
+                    const isInputField = [
+                      "text_input",
+                      "number_input",
+                      "password_input",
+                      "email_input",
+                      "phone_input",
+                      "paragraph_input",
+                      "date_picker",
+                    ].includes(comp.type);
+
                     return (
-                      <div key={comp.id} className="space-y-1">
-                        <div className="text-[11px] font-semibold text-slate-700">
-                          {comp.label || "Label"}
-                          {!comp.required && (
-                            <span className="text-slate-400 font-normal">
-                              {" "}
-                              (optional)
+                      <div
+                        key={comp.id}
+                        className="border border-slate-200 rounded-xl p-3.5 bg-slate-50/40 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-1">
+                            <span className="text-slate-400 font-bold select-none">
+                              ⋮⋮
                             </span>
-                          )}
+                            <select
+                              value={comp.type}
+                              onChange={(e) =>
+                                updateComponent(comp.id, {
+                                  type: e.target.value as ComponentType,
+                                })
+                              }
+                              className="border border-slate-200 rounded-lg px-2 py-1 bg-white font-bold text-[11px] text-slate-700"
+                            >
+                              {COMPONENT_PALETTE.map((item) => (
+                                <option key={item.type} value={item.type}>
+                                  {item.title}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="flex items-center gap-3">
+                            {!isTextBlock && comp.type !== "image" && (
+                              <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(comp.required)}
+                                  onChange={(e) =>
+                                    updateComponent(comp.id, {
+                                      required: e.target.checked,
+                                    })
+                                  }
+                                />
+                                <span>Required</span>
+                              </label>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => deleteComponent(comp.id)}
+                              className="text-rose-600 hover:text-rose-700 font-bold text-xs cursor-pointer"
+                              title="Remove component"
+                            >
+                              🗑
+                            </button>
+                          </div>
                         </div>
-                        <div className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-400">
-                          {comp.helperText || comp.label || "Enter value"}
-                        </div>
+
+                        {isTextBlock ? (
+                          <div className="space-y-1">
+                            <input
+                              type="text"
+                              value={comp.text}
+                              maxLength={80}
+                              onChange={(e) =>
+                                updateComponent(comp.id, { text: e.target.value })
+                              }
+                              className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
+                            />
+                            <div className="text-right text-[10px] text-slate-400">
+                              {comp.text.length}/80
+                            </div>
+                          </div>
+                        ) : comp.type === "image" ? (
+                          <div className="space-y-1.5">
+                            <input
+                              type="text"
+                              value={comp.imageUrl || ""}
+                              onChange={(e) =>
+                                updateComponent(comp.id, {
+                                  imageUrl: e.target.value,
+                                })
+                              }
+                              placeholder="Choose Image (Upload) — Image URL"
+                              className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
+                            />
+                            <div className="text-[10px] text-slate-400">
+                              Accepted formats: JPG &amp; PNG. Max size: 200KB. Image required.
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <div>
+                              <input
+                                type="text"
+                                value={comp.label}
+                                maxLength={20}
+                                onChange={(e) =>
+                                  updateComponent(comp.id, { label: e.target.value })
+                                }
+                                placeholder="Label"
+                                className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
+                              />
+                              <div className="text-right text-[10px] text-slate-400">
+                                {comp.label.length}/20
+                              </div>
+                            </div>
+
+                            {isInputField && (
+                              <div>
+                                <input
+                                  type="text"
+                                  value={comp.helperText || ""}
+                                  maxLength={30}
+                                  onChange={(e) =>
+                                    updateComponent(comp.id, {
+                                      helperText: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Helper text (optional)"
+                                  className="w-full border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-[11px] text-slate-700"
+                                />
+                                <div className="text-right text-[10px] text-slate-400">
+                                  {(comp.helperText || "").length}/30
+                                </div>
+                              </div>
+                            )}
+
+                            {isSelectionWithOptions && (
+                              <div className="space-y-1.5">
+                                {(comp.options || ["Option 1", "Option 2"]).map(
+                                  (opt, idx) => (
+                                    <div
+                                      key={idx}
+                                      className="flex items-center gap-2"
+                                    >
+                                      <input
+                                        type="text"
+                                        value={opt}
+                                        maxLength={30}
+                                        onChange={(e) =>
+                                          updateOptionValue(
+                                            comp.id,
+                                            idx,
+                                            e.target.value
+                                          )
+                                        }
+                                        className="flex-1 border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-[11px] text-slate-700"
+                                      />
+                                      <span className="text-[10px] text-slate-400">
+                                        {opt.length}/30
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          deleteOptionValue(comp.id, idx)
+                                        }
+                                        className="text-slate-400 hover:text-rose-600 text-xs cursor-pointer"
+                                      >
+                                        🗑
+                                      </button>
+                                    </div>
+                                  )
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => addOptionToComponent(comp.id)}
+                                  className="text-emerald-700 hover:text-emerald-800 font-bold text-[11px] cursor-pointer"
+                                >
+                                  + Add option
+                                </button>
+                              </div>
+                            )}
+
+                            {comp.type === "opt_in" && (
+                              <div className="flex items-center justify-between pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateComponent(comp.id, {
+                                      readMoreEnabled: !comp.readMoreEnabled,
+                                    })
+                                  }
+                                  className="text-slate-600 hover:text-slate-900 font-semibold text-[11px] cursor-pointer"
+                                >
+                                  {comp.readMoreEnabled
+                                    ? "✓ Read more screen enabled"
+                                    : 'Add "Read more" screen'}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
                 </div>
 
-                <div className="pt-3 space-y-2">
+                {activeScreen && (
+                  <div className="border border-slate-200 rounded-xl p-3 bg-slate-50 space-y-1">
+                    <label className="block text-[11px] font-bold text-slate-600">
+                      Footer Button
+                    </label>
+                    <input
+                      type="text"
+                      value={activeScreen.footerLabel}
+                      maxLength={35}
+                      onChange={(e) =>
+                        updateActiveScreen((scr) => ({
+                          ...scr,
+                          footerLabel: e.target.value,
+                        }))
+                      }
+                      className="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white text-slate-800"
+                    />
+                    <div className="text-right text-[10px] text-slate-400">
+                      {activeScreen.footerLabel.length}/35
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-1 relative">
                   <button
                     type="button"
-                    className="w-full bg-emerald-600 text-white font-bold py-2 rounded-xl text-xs"
+                    onClick={() => setPickerOpen((prev) => !prev)}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
                   >
-                    {activeScreen?.footerLabel || "Continue"}
+                    + Add content
                   </button>
-                  <div className="text-center text-[10px] text-slate-400">
-                    Managed by WhatsApp
-                  </div>
+
+                  {pickerOpen && (
+                    <div className="mt-2 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 space-y-3 z-30">
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                        <span className="font-bold text-slate-800">
+                          Select Component
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setPickerOpen(false)}
+                          className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      {(["TEXT", "TEXT ELEMENTS", "SELECTION", "MEDIA"] as const).map(
+                        (grp) => (
+                          <div key={grp} className="space-y-1.5">
+                            <div className="text-[10px] font-bold text-slate-400">
+                              {grp}
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                              {COMPONENT_PALETTE.filter(
+                                (p) => p.group === grp
+                              ).map((item) => (
+                                <button
+                                  key={item.type}
+                                  type="button"
+                                  onClick={() => addComponentToScreen(item.type)}
+                                  className="border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/40 rounded-xl p-2.5 text-center space-y-1 cursor-pointer"
+                                >
+                                  <div className="text-sm font-bold text-slate-700">
+                                    {item.badge}
+                                  </div>
+                                  <div className="text-[11px] font-semibold text-slate-700">
+                                    {item.title}
+                                  </div>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
-            </div>
 
-            <button
-              type="button"
-              disabled={savingDraft}
-              onClick={() => handleSaveDraft()}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
-            >
-              {savingDraft ? "Saving..." : "Save as draft"}
-            </button>
-          </div>
+              <div className="lg:col-span-4 flex flex-col items-center space-y-3">
+                <div className="w-[290px] rounded-[34px] border-[6px] border-slate-900 bg-white shadow-lg overflow-hidden">
+                  <div className="bg-emerald-700 text-white px-4 py-2.5 flex items-center justify-between text-[11px] font-bold">
+                    <span>✕</span>
+                    <span>{activeScreen?.title || "Screen 1"}</span>
+                    <span>⋮</span>
+                  </div>
+
+                  <div className="p-3.5 min-h-[380px] flex flex-col justify-between bg-white">
+                    <div className="space-y-2.5">
+                      {activeScreen?.components.map((comp) => {
+                        if (comp.type === "large_heading") {
+                          return (
+                            <div
+                              key={comp.id}
+                              className="text-base font-bold text-slate-900 break-words"
+                            >
+                              {comp.text || "Large heading"}
+                            </div>
+                          );
+                        }
+                        if (comp.type === "small_heading") {
+                          return (
+                            <div
+                              key={comp.id}
+                              className="text-sm font-bold text-slate-800 break-words"
+                            >
+                              {comp.text || "Small heading"}
+                            </div>
+                          );
+                        }
+                        if (comp.type === "caption") {
+                          return (
+                            <div
+                              key={comp.id}
+                              className="text-[11px] text-slate-500 break-words"
+                            >
+                              {comp.text || "Caption"}
+                            </div>
+                          );
+                        }
+                        if (comp.type === "body") {
+                          return (
+                            <div
+                              key={comp.id}
+                              className="text-xs text-slate-700 break-words"
+                            >
+                              {comp.text || "Body"}
+                            </div>
+                          );
+                        }
+                        if (comp.type === "image") {
+                          return (
+                            <div
+                              key={comp.id}
+                              className="border border-slate-200 rounded-xl p-2 bg-slate-50 text-center"
+                            >
+                              {comp.imageUrl ? (
+                                <img
+                                  src={comp.imageUrl}
+                                  alt={comp.label}
+                                  className="w-full h-28 object-cover rounded-lg"
+                                />
+                              ) : (
+                                <div className="h-24 flex items-center justify-center text-[11px] text-slate-400">
+                                  Image Preview
+                                </div>
+                              )}
+                            </div>
+                          );
+                        }
+                        if (comp.type === "dropdown") {
+                          return (
+                            <div key={comp.id} className="space-y-1">
+                              <div className="text-[11px] font-semibold text-slate-700">
+                                {comp.label}
+                              </div>
+                              <div className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-500 flex justify-between">
+                                <span>Select</span>
+                                <span>▾</span>
+                              </div>
+                            </div>
+                          );
+                        }
+                        if (
+                          comp.type === "single_choice" ||
+                          comp.type === "multi_choice"
+                        ) {
+                          return (
+                            <div key={comp.id} className="space-y-1">
+                              <div className="text-[11px] font-semibold text-slate-700">
+                                {comp.label}
+                              </div>
+                              {(comp.options || ["Option 1", "Option 2"]).map(
+                                (opt, idx) => (
+                                  <div
+                                    key={idx}
+                                    className="flex items-center gap-2 text-[11px] text-slate-600"
+                                  >
+                                    <span>
+                                      {comp.type === "single_choice" ? "○" : "☐"}
+                                    </span>
+                                    <span>{opt}</span>
+                                  </div>
+                                )
+                              )}
+                            </div>
+                          );
+                        }
+                        if (comp.type === "opt_in") {
+                          return (
+                            <div
+                              key={comp.id}
+                              className="flex items-center gap-2 text-[11px] text-slate-700"
+                            >
+                              <span>☐</span>
+                              <span>{comp.label || "Opt-in"}</span>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div key={comp.id} className="space-y-1">
+                            <div className="text-[11px] font-semibold text-slate-700">
+                              {comp.label || "Label"}
+                              {!comp.required && (
+                                <span className="text-slate-400 font-normal">
+                                  {" "}
+                                  (optional)
+                                </span>
+                              )}
+                            </div>
+                            <div className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-400">
+                              {comp.helperText || comp.label || "Enter value"}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="pt-3 space-y-2">
+                      <button
+                        type="button"
+                        className="w-full bg-emerald-600 text-white font-bold py-2 rounded-xl text-xs"
+                      >
+                        {activeScreen?.footerLabel || "Continue"}
+                      </button>
+                      <div className="text-center text-[10px] text-slate-400">
+                        Managed by WhatsApp
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={savingDraft}
+                  onClick={() => handleSaveDraft()}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+                >
+                  {savingDraft ? "Saving..." : "Save as draft"}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* View & Copy JSON Modal (Builder View) */}
+      {/* View & Copy JSON Modal (Available in both List & Editor) */}
       {jsonModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">
@@ -1923,9 +1850,9 @@ export default function WhatsAppFlowsPage() {
         </div>
       )}
 
-      {/* Direct Panel Test Send Modal */}
+      {/* Direct Panel Test Send Modal (Available in both List & Editor) */}
       {testModalOpen && testTargetFlow && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">
@@ -2004,7 +1931,7 @@ export default function WhatsAppFlowsPage() {
 
       {/* Delete Screen Modal */}
       {screenToDeleteId && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-sm p-5 space-y-4">
             <h3 className="text-sm font-bold text-slate-900">Delete Screen</h3>
             <p className="text-xs text-slate-600">
@@ -2032,7 +1959,7 @@ export default function WhatsAppFlowsPage() {
 
       {/* Configure Flow Endpoint Modal */}
       {endpointModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">
@@ -2161,7 +2088,7 @@ export default function WhatsAppFlowsPage() {
 
       {/* WhatsApp Form / Publish Modal */}
       {publishModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">
@@ -2248,6 +2175,6 @@ export default function WhatsAppFlowsPage() {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

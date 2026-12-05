@@ -81,6 +81,45 @@ function normalizeCategoryString(raw: unknown): string {
   return String(raw || "OTHER").trim() || "OTHER";
 }
 
+const META_FLOW_CATEGORY_MAP: Record<string, string> = {
+  "customer support": "CUSTOMER_SUPPORT",
+  "lead generation": "LEAD_GENERATION",
+  "appointment booking": "APPOINTMENT_BOOKING",
+  "contact us": "CONTACT_US",
+  "sign up": "SIGN_UP",
+  "sign in": "SIGN_IN",
+  shopping: "SHOPPING",
+  survey: "SURVEY",
+  other: "OTHER",
+};
+
+const VALID_META_FLOW_CATEGORIES = new Set([
+  "SIGN_UP",
+  "SIGN_IN",
+  "APPOINTMENT_BOOKING",
+  "LEAD_GENERATION",
+  "SHOPPING",
+  "CONTACT_US",
+  "CUSTOMER_SUPPORT",
+  "SURVEY",
+  "OTHER",
+]);
+
+function toMetaFlowCategory(rawCategory: string): string {
+  const cleaned = normalizeCategoryString(rawCategory);
+  const byLabel = META_FLOW_CATEGORY_MAP[cleaned.toLowerCase()];
+  if (byLabel) return byLabel;
+
+  const normalizedEnum = cleaned
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+  return VALID_META_FLOW_CATEGORIES.has(normalizedEnum)
+    ? normalizedEnum
+    : "OTHER";
+}
+
 function parseScreensFromFlowJson(flowJson: unknown): any[] {
   if (!flowJson) return [];
   if (Array.isArray(flowJson)) return flowJson;
@@ -305,7 +344,7 @@ export async function POST(req: Request) {
         const ping = await fetch(uri, { method: "GET" });
         return NextResponse.json({
           success: true,
-          message: `Health check completed (HTTP ${ping.status}) for ${uri}.`,
+          message: `Health check completed (HTTP ${ping.status}) for${uri}.`,
         });
       } catch {
         return NextResponse.json({
@@ -324,6 +363,7 @@ export async function POST(req: Request) {
     }
 
     const categoryString = normalizeCategoryString(body?.category);
+    const metaCategory = toMetaFlowCategory(categoryString);
     const publish = Boolean(body?.publish);
     const screens = Array.isArray(body?.screens) ? body.screens : [];
     const serializedFlowJson = JSON.stringify(screens);
@@ -347,7 +387,7 @@ export async function POST(req: Request) {
           wabaId: String(selectedAcc.wabaId),
           accessToken: String(selectedAcc.accessToken),
           name,
-          categories: [categoryString],
+          categories: [metaCategory],
           endpointUri: endpointUri || undefined,
           publish: true,
         });

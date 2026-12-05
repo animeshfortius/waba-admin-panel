@@ -1748,7 +1748,7 @@ export default function WhatsAppFlowsPage() {
                 >
                   {FLOW_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
-                      {cat} (Free available)
+                      {cat}
                     </option>
                   ))}
                 </select>

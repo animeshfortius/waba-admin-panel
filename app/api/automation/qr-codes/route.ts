@@ -4,10 +4,16 @@ import { fetchMetaQrCodes, createMetaQrCode } from "@/lib/metaAutomation";
 import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
 
 async function getScopedAccounts(ownerWhere: Record<string, any>) {
-  return prisma.wabaAccount.findMany({
-    where: ownerWhere,
-    orderBy: { createdAt: "desc" },
-  });
+  try {
+    return await prisma.wabaAccount.findMany({
+      where: ownerWhere,
+      orderBy: { createdAt: "desc" },
+    });
+  } catch {
+    return await prisma.wabaAccount.findMany({
+      where: ownerWhere,
+    });
+  }
 }
 
 async function resolveScopedPhoneCredentials(
@@ -128,10 +134,17 @@ export async function GET(req: Request) {
       andConditions.push({ phoneNumberId: creds.phoneNumberId });
     }
 
-    const qrCodes = await prisma.whatsAppQrCode.findMany({
-      where: { AND: andConditions },
-      orderBy: { createdAt: "desc" },
-    });
+    let qrCodes: any[] = [];
+    try {
+      qrCodes = await prisma.whatsAppQrCode.findMany({
+        where: { AND: andConditions },
+        orderBy: { createdAt: "desc" },
+      });
+    } catch {
+      qrCodes = await prisma.whatsAppQrCode.findMany({
+        where: { AND: andConditions },
+      });
+    }
 
     const onboardedChannels = accounts.map((acc: any) => ({
       id: acc.id,

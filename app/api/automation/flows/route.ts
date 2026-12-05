@@ -8,7 +8,14 @@ import { getTenantContext } from "@/lib/tenant-auth";
 
 function getFlowDelegate() {
   const p = prisma as any;
-  return p.whatsAppFlow || p.whatsappFlow || p.flow || null;
+  return (
+    p.whatsAppFlowRecord ||
+    p.whatsappFlowRecord ||
+    p.whatsAppFlow ||
+    p.whatsappFlow ||
+    p.flow ||
+    null
+  );
 }
 
 async function getCurrentUserWabaAccounts(tenant: any) {
@@ -95,7 +102,8 @@ export async function GET(req: Request) {
                 where: { id: existing.id },
                 data: {
                   wabaId: existing.wabaId || wabaId,
-                  phoneNumberId: existing.phoneNumberId || acc.phoneNumberId || null,
+                  phoneNumberId:
+                    existing.phoneNumberId || acc.phoneNumberId || null,
                   name: mf.name || existing.name,
                   status: mf.status || existing.status,
                   category:
@@ -251,8 +259,11 @@ export async function POST(req: Request) {
     const category = String(body?.category || "OTHER").trim();
     const publish = Boolean(body?.publish);
     const screens = Array.isArray(body?.screens) ? body.screens : [];
-    const endpointUri = body?.endpointUri ? String(body.endpointUri).trim() : null;
-    const targetWabaId = String(selectedAcc?.wabaId || requestedWabaId || "").trim() || null;
+    const endpointUri = body?.endpointUri
+      ? String(body.endpointUri).trim()
+      : null;
+    const targetWabaId =
+      String(selectedAcc?.wabaId || requestedWabaId || "").trim() || null;
     const targetPhoneNumberId = selectedAcc?.phoneNumberId
       ? String(selectedAcc.phoneNumberId)
       : body?.phoneNumberId

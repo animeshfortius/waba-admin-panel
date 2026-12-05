@@ -60,6 +60,13 @@ function mapWabaAccountsForClient(accounts: any[]) {
   });
 }
 
+function normalizeCategoryString(raw: unknown): string {
+  if (Array.isArray(raw) && raw.length > 0) {
+    return String(raw[0] || "OTHER").trim() || "OTHER";
+  }
+  return String(raw || "OTHER").trim() || "OTHER";
+}
+
 export async function GET(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -94,10 +101,7 @@ export async function GET(req: Request) {
           const metaFlows = await fetchMetaFlows(wabaId, token);
           for (const mf of metaFlows || []) {
             if (!mf?.id) continue;
-            const syncedCategories =
-              Array.isArray(mf.categories) && mf.categories.length > 0
-                ? mf.categories
-                : ["OTHER"];
+            const syncedCategory = normalizeCategoryString(mf.categories);
 
             const existing = await flowModel.findFirst({
               where: { userId: uid, metaFlowId: String(mf.id) },
@@ -111,7 +115,7 @@ export async function GET(req: Request) {
                     existing.phoneNumberId || acc.phoneNumberId || null,
                   name: mf.name || existing.name,
                   status: mf.status || existing.status,
-                  categories: syncedCategories,
+                  categories: syncedCategory,
                   endpointUri: mf.endpoint_uri || existing.endpointUri,
                 },
               });
@@ -123,7 +127,7 @@ export async function GET(req: Request) {
                   phoneNumberId: acc.phoneNumberId || null,
                   metaFlowId: String(mf.id),
                   name: mf.name || `Flow_${mf.id}`,
-                  categories: syncedCategories,
+                  categories: syncedCategory,
                   status: mf.status || "DRAFT",
                   endpointUri: mf.endpoint_uri || null,
                   screens: [],
@@ -255,8 +259,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const category = String(body?.category || "OTHER").trim();
-    const categoriesList = [category || "OTHER"];
+    const categoryString = normalizeCategoryString(body?.category);
     const publish = Boolean(body?.publish);
     const screens = Array.isArray(body?.screens) ? body.screens : [];
     const endpointUri = body?.endpointUri
@@ -279,7 +282,7 @@ export async function POST(req: Request) {
           wabaId: String(selectedAcc.wabaId),
           accessToken: String(selectedAcc.accessToken),
           name,
-          categories: categoriesList,
+          categories: [categoryString],
           endpointUri: endpointUri || undefined,
           publish: true,
         });
@@ -304,8 +307,8 @@ export async function POST(req: Request) {
       phoneNumberId: targetPhoneNumberId,
       metaFlowId,
       name,
-      category,
-      categories: categoriesList,
+      category: categoryString,
+      categories: categoryString,
       status: finalStatus,
       endpointUri,
       screens,
@@ -319,7 +322,7 @@ export async function POST(req: Request) {
             wabaId: targetWabaId,
             phoneNumberId: targetPhoneNumberId,
             name,
-            categories: categoriesList,
+            categories: categoryString,
             status: finalStatus,
             endpointUri,
             screens,
@@ -334,7 +337,7 @@ export async function POST(req: Request) {
             phoneNumberId: targetPhoneNumberId,
             metaFlowId,
             name,
-            categories: categoriesList,
+            categories: categoryString,
             status: finalStatus,
             endpointUri,
             screens,

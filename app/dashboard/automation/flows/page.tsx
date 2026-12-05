@@ -13,6 +13,7 @@ type ComponentType =
   | "password_input"
   | "email_input"
   | "phone_input"
+  | "paragraph_input"
   | "date_picker"
   | "single_choice"
   | "multi_choice"
@@ -29,6 +30,7 @@ interface FlowComponentItem {
   required?: boolean;
   options?: string[];
   imageUrl?: string;
+  readMoreEnabled?: boolean;
 }
 
 interface FlowScreen {
@@ -59,12 +61,13 @@ interface FlowResponseItem {
 }
 
 interface PaletteItem {
-  group: "TEXT" | "INPUT" | "SELECTION" | "MEDIA";
+  group: "TEXT" | "TEXT ELEMENTS" | "SELECTION" | "MEDIA";
   type: ComponentType;
   title: string;
   badge: string;
   defaultLabel: string;
   defaultText: string;
+  defaultHelperText?: string;
   options?: string[];
   imageUrl?: string;
 }
@@ -74,17 +77,26 @@ const COMPONENT_PALETTE: PaletteItem[] = [
   { group: "TEXT", type: "small_heading", title: "Small heading", badge: "H2", defaultLabel: "Small heading", defaultText: "Small heading" },
   { group: "TEXT", type: "caption", title: "Caption", badge: "T", defaultLabel: "Caption", defaultText: "Caption" },
   { group: "TEXT", type: "body", title: "Body", badge: "¶", defaultLabel: "Body", defaultText: "Body" },
-  { group: "INPUT", type: "text_input", title: "Text", badge: "Aa", defaultLabel: "Label", defaultText: "" },
-  { group: "INPUT", type: "number_input", title: "Number", badge: "#", defaultLabel: "Number", defaultText: "" },
-  { group: "INPUT", type: "password_input", title: "Password", badge: "**", defaultLabel: "Password", defaultText: "" },
-  { group: "INPUT", type: "email_input", title: "Email", badge: "@", defaultLabel: "Email", defaultText: "" },
-  { group: "INPUT", type: "phone_input", title: "Phone", badge: "☎", defaultLabel: "Phone", defaultText: "" },
-  { group: "INPUT", type: "date_picker", title: "Date Picker", badge: "📅", defaultLabel: "Select Date", defaultText: "" },
-  { group: "SELECTION", type: "single_choice", title: "Single Choice", badge: "◉", defaultLabel: "Single Choice", defaultText: "", options: ["Option 1", "Option 2"] },
-  { group: "SELECTION", type: "multi_choice", title: "Multi Choice", badge: "☑", defaultLabel: "Multi Choice", defaultText: "", options: ["Option 1", "Option 2"] },
-  { group: "SELECTION", type: "dropdown", title: "Dropdown", badge: "▾", defaultLabel: "Dropdown", defaultText: "", options: ["Option 1", "Option 2"] },
-  { group: "SELECTION", type: "opt_in", title: "Opt-in", badge: "✓", defaultLabel: "Read terms & conditions", defaultText: "" },
+  { group: "TEXT ELEMENTS", type: "text_input", title: "Text", badge: "Aa", defaultLabel: "Label", defaultText: "", defaultHelperText: "" },
+  { group: "TEXT ELEMENTS", type: "number_input", title: "Number", badge: "#", defaultLabel: "Label", defaultText: "", defaultHelperText: "" },
+  { group: "TEXT ELEMENTS", type: "password_input", title: "Password", badge: "**", defaultLabel: "Label", defaultText: "", defaultHelperText: "" },
+  { group: "TEXT ELEMENTS", type: "email_input", title: "Email", badge: "@", defaultLabel: "Label", defaultText: "", defaultHelperText: "" },
+  { group: "TEXT ELEMENTS", type: "phone_input", title: "Phone", badge: "☎", defaultLabel: "Label", defaultText: "", defaultHelperText: "" },
+  { group: "TEXT ELEMENTS", type: "paragraph_input", title: "Paragraph", badge: "≡", defaultLabel: "Label", defaultText: "", defaultHelperText: "" },
+  { group: "TEXT ELEMENTS", type: "date_picker", title: "Date Picker", badge: "📅", defaultLabel: "Label", defaultText: "", defaultHelperText: "" },
+  { group: "SELECTION", type: "single_choice", title: "Single Choice", badge: "◉", defaultLabel: "Label", defaultText: "", options: ["Option 1", "Option 2"] },
+  { group: "SELECTION", type: "multi_choice", title: "Multi Choice", badge: "☑", defaultLabel: "Label", defaultText: "", options: ["Option 1", "Option 2"] },
+  { group: "SELECTION", type: "dropdown", title: "Dropdown", badge: "▾", defaultLabel: "Label", defaultText: "", options: ["Option 1", "Option 2"] },
+  { group: "SELECTION", type: "opt_in", title: "Opt-in", badge: "✓", defaultLabel: "Label", defaultText: "", readMoreEnabled: false },
   { group: "MEDIA", type: "image", title: "Image", badge: "🖼", defaultLabel: "Image", defaultText: "", imageUrl: "" },
+];
+
+const FLOW_CATEGORIES = [
+  "Customer support",
+  "Lead generation",
+  "Appointment booking",
+  "Contact us",
+  "OTHER",
 ];
 
 function createDefaultScreen(index = 1, title = "Screen 1"): FlowScreen {
@@ -118,13 +130,16 @@ export default function WhatsAppFlowsPage() {
   const [editingFlowName, setEditingFlowName] = useState<boolean>(false);
   const [flowCategory, setFlowCategory] = useState<string>("Customer support");
   const [flowStatus, setFlowStatus] = useState<string>("DRAFT");
+  const [endpointEnabled, setEndpointEnabled] = useState<boolean>(false);
   const [endpointUri, setEndpointUri] = useState<string>("");
+  const [selectedApp, setSelectedApp] = useState<string>("Fortius Infocom PSP");
 
   const [screens, setScreens] = useState<FlowScreen[]>([
     createDefaultScreen(1, "Screen 1"),
   ]);
   const [activeScreenId, setActiveScreenId] = useState<string>("scr_1");
   const [editingScreenTitle, setEditingScreenTitle] = useState<boolean>(false);
+  const [screenToDeleteId, setScreenToDeleteId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState<boolean>(false);
 
   const [responses, setResponses] = useState<FlowResponseItem[]>([]);
@@ -185,11 +200,13 @@ export default function WhatsAppFlowsPage() {
     setFlowName("New Flow");
     setFlowCategory("Customer support");
     setFlowStatus("DRAFT");
+    setEndpointEnabled(false);
     setEndpointUri("");
     setScreens([first]);
     setActiveScreenId(first.id);
     setActiveTab("build");
     setPickerOpen(false);
+    setScreenToDeleteId(null);
     setResponses([]);
     setBannerError("");
     setBannerSuccess("");
@@ -206,10 +223,12 @@ export default function WhatsAppFlowsPage() {
     setFlowCategory(flow.category || "Customer support");
     setFlowStatus(flow.status || "DRAFT");
     setEndpointUri(flow.endpointUri || "");
+    setEndpointEnabled(Boolean(flow.endpointUri));
     setScreens(loadedScreens);
     setActiveScreenId(loadedScreens[0].id);
     setActiveTab("build");
     setPickerOpen(false);
+    setScreenToDeleteId(null);
     setBannerError("");
     setBannerSuccess("");
     setViewMode("editor");
@@ -237,6 +256,21 @@ export default function WhatsAppFlowsPage() {
     setPickerOpen(false);
   };
 
+  const confirmDeleteScreen = () => {
+    if (!screenToDeleteId) return;
+    if (screens.length <= 1) {
+      setBannerError("At least one screen is required in a Flow.");
+      setScreenToDeleteId(null);
+      return;
+    }
+    const remaining = screens.filter((s) => s.id !== screenToDeleteId);
+    setScreens(remaining);
+    if (activeScreenId === screenToDeleteId) {
+      setActiveScreenId(remaining[0].id);
+    }
+    setScreenToDeleteId(null);
+  };
+
   const updateActiveScreen = (updater: (scr: FlowScreen) => FlowScreen) => {
     if (!activeScreen) return;
     setScreens((prev) =>
@@ -255,9 +289,11 @@ export default function WhatsAppFlowsPage() {
       type,
       label: meta.defaultLabel,
       text: meta.defaultText,
+      helperText: meta.defaultHelperText ?? "",
       required: false,
       options: meta.options ? [...meta.options] : undefined,
       imageUrl: meta.imageUrl,
+      readMoreEnabled: false,
     };
 
     updateActiveScreen((scr) => ({
@@ -276,6 +312,40 @@ export default function WhatsAppFlowsPage() {
       components: scr.components.map((c) =>
         c.id === compId ? { ...c, ...patch } : c
       ),
+    }));
+  };
+
+  const addOptionToComponent = (compId: string) => {
+    updateActiveScreen((scr) => ({
+      ...scr,
+      components: scr.components.map((c) => {
+        if (c.id !== compId) return c;
+        const nextList = [...(c.options || []), `Option ${(c.options?.length || 0) + 1}`];
+        return { ...c, options: nextList };
+      }),
+    }));
+  };
+
+  const updateOptionValue = (compId: string, idx: number, val: string) => {
+    updateActiveScreen((scr) => ({
+      ...scr,
+      components: scr.components.map((c) => {
+        if (c.id !== compId) return c;
+        const nextList = [...(c.options || [])];
+        nextList[idx] = val;
+        return { ...c, options: nextList };
+      }),
+    }));
+  };
+
+  const deleteOptionValue = (compId: string, idx: number) => {
+    updateActiveScreen((scr) => ({
+      ...scr,
+      components: scr.components.map((c) => {
+        if (c.id !== compId) return c;
+        const nextList = (c.options || []).filter((_, i) => i !== idx);
+        return { ...c, options: nextList };
+      }),
     }));
   };
 
@@ -307,7 +377,7 @@ export default function WhatsAppFlowsPage() {
           name: finalName,
           category: finalCat,
           status: "DRAFT",
-          endpointUri: endpointUri.trim() || undefined,
+          endpointUri: endpointEnabled ? endpointUri.trim() || undefined : undefined,
           screens,
         }),
       });
@@ -357,7 +427,7 @@ export default function WhatsAppFlowsPage() {
           category: modalFlowCategory,
           status: "PUBLISHED",
           publish: true,
-          endpointUri: endpointUri.trim() || undefined,
+          endpointUri: endpointEnabled ? endpointUri.trim() || undefined : undefined,
           screens,
         }),
       });
@@ -384,7 +454,12 @@ export default function WhatsAppFlowsPage() {
   };
 
   const handleEndpointAction = async (
-    action: "generate_key" | "check_key" | "save_uri" | "health_check"
+    action:
+      | "generate_key"
+      | "check_key"
+      | "save_uri"
+      | "connect_app"
+      | "health_check"
   ) => {
     setEndpointActionLoading(true);
     setKeyStatusText("");
@@ -397,12 +472,16 @@ export default function WhatsAppFlowsPage() {
           action,
           flowId: currentFlowId,
           endpointUri: endpointUri.trim(),
+          appName: selectedApp,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data?.success) {
         setKeyStatusText(data?.error || "Endpoint action failed.");
       } else {
+        if (action === "save_uri" && endpointUri.trim()) {
+          setEndpointEnabled(true);
+        }
         setKeyStatusText(data?.message || "Endpoint action completed.");
       }
     } catch {
@@ -475,24 +554,29 @@ export default function WhatsAppFlowsPage() {
         )}
 
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search flow name..."
-              className="border border-slate-300 rounded-xl px-3.5 py-2 w-64 bg-white text-slate-800 focus:outline-none focus:border-emerald-600"
-            />
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-semibold text-slate-700"
-            >
-              <option value="ALL">Status: All</option>
-              <option value="DRAFT">DRAFT</option>
-              <option value="PUBLISHED">PUBLISHED</option>
-              <option value="APPROVED">APPROVED</option>
-            </select>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search flow name..."
+                className="border border-slate-300 rounded-xl px-3.5 py-2 w-64 bg-white text-slate-800 focus:outline-none focus:border-emerald-600"
+              />
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-semibold text-slate-700"
+              >
+                <option value="ALL">Status</option>
+                <option value="DRAFT">DRAFT</option>
+                <option value="PUBLISHED">PUBLISHED</option>
+                <option value="APPROVED">APPROVED</option>
+              </select>
+            </div>
+            <div className="text-[11px] font-semibold text-slate-500">
+              Total Flows: <span className="text-slate-800 font-bold">{filteredFlows.length}</span>
+            </div>
           </div>
 
           {loadingFlows ? (
@@ -631,10 +715,31 @@ export default function WhatsAppFlowsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setEndpointModalOpen(true)}
-            className="border border-slate-300 hover:bg-slate-50 text-slate-800 font-bold px-3.5 py-1.5 rounded-xl cursor-pointer"
+            onClick={() => {
+              setEndpointEnabled(false);
+              setEndpointModalOpen(true);
+            }}
+            className={`border font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] ${
+              !endpointEnabled
+                ? "border-amber-400 bg-amber-50 text-amber-800"
+                : "border-slate-200 bg-white text-slate-600"
+            }`}
           >
-            Flow endpoint
+            Without endpoint
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEndpointEnabled(true);
+              setEndpointModalOpen(true);
+            }}
+            className={`border font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] ${
+              endpointEnabled
+                ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                : "border-slate-200 bg-white text-slate-600"
+            }`}
+          >
+            With endpoint
           </button>
           <button
             type="button"
@@ -691,6 +796,7 @@ export default function WhatsAppFlowsPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          {/* Screens Sidebar */}
           <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-3 space-y-2">
             <div className="flex items-center justify-between px-1">
               <span className="font-bold text-slate-700">Screens</span>
@@ -707,23 +813,42 @@ export default function WhatsAppFlowsPage() {
               {screens.map((scr) => {
                 const isSelected = scr.id === activeScreen?.id;
                 return (
-                  <button
+                  <div
                     key={scr.id}
-                    type="button"
-                    onClick={() => setActiveScreenId(scr.id)}
-                    className={`w-full text-left px-3 py-2 rounded-xl font-bold truncate cursor-pointer ${
+                    className={`flex items-center justify-between px-3 py-2 rounded-xl font-bold ${
                       isSelected
                         ? "bg-emerald-600 text-white"
                         : "bg-slate-50 hover:bg-slate-100 text-slate-700"
                     }`}
                   >
-                    {scr.title}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveScreenId(scr.id)}
+                      className="truncate text-left flex-1 cursor-pointer"
+                    >
+                      {scr.title}
+                    </button>
+                    {screens.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setScreenToDeleteId(scr.id)}
+                        className={`ml-2 text-xs cursor-pointer ${
+                          isSelected
+                            ? "text-white/80 hover:text-white"
+                            : "text-rose-500 hover:text-rose-700"
+                        }`}
+                        title="Delete Screen"
+                      >
+                        🗑
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>
           </div>
 
+          {/* Center Builder */}
           <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4 relative">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               {editingScreenTitle && activeScreen ? (
@@ -760,111 +885,217 @@ export default function WhatsAppFlowsPage() {
             </div>
 
             <div className="space-y-3">
-              {activeScreen?.components.map((comp) => (
-                <div
-                  key={comp.id}
-                  className="border border-slate-200 rounded-xl p-3.5 bg-slate-50/40 space-y-2.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-[11px] uppercase tracking-wide text-slate-500">
-                      {comp.type.replace("_", " ")}
-                    </span>
+              {activeScreen?.components.map((comp) => {
+                const isTextBlock = [
+                  "large_heading",
+                  "small_heading",
+                  "caption",
+                  "body",
+                ].includes(comp.type);
+                const isSelectionWithOptions = [
+                  "single_choice",
+                  "multi_choice",
+                  "dropdown",
+                ].includes(comp.type);
+                const isInputField = [
+                  "text_input",
+                  "number_input",
+                  "password_input",
+                  "email_input",
+                  "phone_input",
+                  "paragraph_input",
+                  "date_picker",
+                ].includes(comp.type);
 
-                    <div className="flex items-center gap-3">
-                      {![
-                        "large_heading",
-                        "small_heading",
-                        "caption",
-                        "body",
-                        "image",
-                      ].includes(comp.type) && (
-                        <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
-                          <span>Required</span>
-                          <input
-                            type="checkbox"
-                            checked={Boolean(comp.required)}
-                            onChange={(e) =>
-                              updateComponent(comp.id, {
-                                required: e.target.checked,
-                              })
-                            }
-                          />
-                        </label>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => deleteComponent(comp.id)}
-                        className="text-rose-600 hover:text-rose-700 font-bold text-xs cursor-pointer"
-                        title="Remove component"
-                      >
-                        🗑
-                      </button>
-                    </div>
-                  </div>
-
-                  {["large_heading", "small_heading", "caption", "body"].includes(
-                    comp.type
-                  ) ? (
-                    <div className="space-y-1">
-                      <input
-                        type="text"
-                        value={comp.text}
-                        maxLength={80}
-                        onChange={(e) =>
-                          updateComponent(comp.id, { text: e.target.value })
-                        }
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
-                      />
-                      <div className="text-right text-[10px] text-slate-400">
-                        {comp.text.length}/80
-                      </div>
-                    </div>
-                  ) : comp.type === "image" ? (
-                    <div className="space-y-1.5">
-                      <input
-                        type="text"
-                        value={comp.imageUrl || ""}
-                        onChange={(e) =>
-                          updateComponent(comp.id, { imageUrl: e.target.value })
-                        }
-                        placeholder="Image URL (Accepted formats: JPG & PNG, Max 200KB)"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
-                      />
-                      <div className="text-[10px] text-slate-400">
-                        Accepted formats: JPG & PNG. Max size: 200KB.
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      <input
-                        type="text"
-                        value={comp.label}
-                        onChange={(e) =>
-                          updateComponent(comp.id, { label: e.target.value })
-                        }
-                        placeholder="Field Label"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
-                      />
-                      {Array.isArray(comp.options) && (
-                        <input
-                          type="text"
-                          value={comp.options.join(", ")}
+                return (
+                  <div
+                    key={comp.id}
+                    className="border border-slate-200 rounded-xl p-3.5 bg-slate-50/40 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-1">
+                        <span className="text-slate-400 font-bold select-none">
+                          ⋮⋮
+                        </span>
+                        <select
+                          value={comp.type}
                           onChange={(e) =>
                             updateComponent(comp.id, {
-                              options: e.target.value
-                                .split(",")
-                                .map((o) => o.trim())
-                                .filter(Boolean),
+                              type: e.target.value as ComponentType,
                             })
                           }
-                          placeholder="Options separated by comma"
-                          className="w-full border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-[11px] text-slate-700"
-                        />
-                      )}
+                          className="border border-slate-200 rounded-lg px-2 py-1 bg-white font-bold text-[11px] text-slate-700"
+                        >
+                          {COMPONENT_PALETTE.map((item) => (
+                            <option key={item.type} value={item.type}>
+                              {item.title}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        {!isTextBlock && comp.type !== "image" && (
+                          <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(comp.required)}
+                              onChange={(e) =>
+                                updateComponent(comp.id, {
+                                  required: e.target.checked,
+                                })
+                              }
+                            />
+                            <span>Required</span>
+                          </label>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => deleteComponent(comp.id)}
+                          className="text-rose-600 hover:text-rose-700 font-bold text-xs cursor-pointer"
+                          title="Remove component"
+                        >
+                          🗑
+                        </button>
+                      </div>
                     </div>
-                  )}
-                </div>
-              ))}
+
+                    {isTextBlock ? (
+                      <div className="space-y-1">
+                        <input
+                          type="text"
+                          value={comp.text}
+                          maxLength={80}
+                          onChange={(e) =>
+                            updateComponent(comp.id, { text: e.target.value })
+                          }
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
+                        />
+                        <div className="text-right text-[10px] text-slate-400">
+                          {comp.text.length}/80
+                        </div>
+                      </div>
+                    ) : comp.type === "image" ? (
+                      <div className="space-y-1.5">
+                        <input
+                          type="text"
+                          value={comp.imageUrl || ""}
+                          onChange={(e) =>
+                            updateComponent(comp.id, {
+                              imageUrl: e.target.value,
+                            })
+                          }
+                          placeholder="Choose Image (Upload) — Image URL"
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
+                        />
+                        <div className="text-[10px] text-slate-400">
+                          Accepted formats: JPG & PNG. Max size: 200KB. Image required.
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <div>
+                          <input
+                            type="text"
+                            value={comp.label}
+                            maxLength={20}
+                            onChange={(e) =>
+                              updateComponent(comp.id, { label: e.target.value })
+                            }
+                            placeholder="Label"
+                            className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
+                          />
+                          <div className="text-right text-[10px] text-slate-400">
+                            {comp.label.length}/20
+                          </div>
+                        </div>
+
+                        {isInputField && (
+                          <div>
+                            <input
+                              type="text"
+                              value={comp.helperText || ""}
+                              maxLength={30}
+                              onChange={(e) =>
+                                updateComponent(comp.id, {
+                                  helperText: e.target.value,
+                                })
+                              }
+                              placeholder="Helper text (optional)"
+                              className="w-full border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-[11px] text-slate-700"
+                            />
+                            <div className="text-right text-[10px] text-slate-400">
+                              {(comp.helperText || "").length}/30
+                            </div>
+                          </div>
+                        )}
+
+                        {isSelectionWithOptions && (
+                          <div className="space-y-1.5">
+                            {(comp.options || ["Option 1", "Option 2"]).map(
+                              (opt, idx) => (
+                                <div
+                                  key={idx}
+                                  className="flex items-center gap-2"
+                                >
+                                  <input
+                                    type="text"
+                                    value={opt}
+                                    maxLength={30}
+                                    onChange={(e) =>
+                                      updateOptionValue(
+                                        comp.id,
+                                        idx,
+                                        e.target.value
+                                      )
+                                    }
+                                    className="flex-1 border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-[11px] text-slate-700"
+                                  />
+                                  <span className="text-[10px] text-slate-400">
+                                    {opt.length}/30
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteOptionValue(comp.id, idx)}
+                                    className="text-slate-400 hover:text-rose-600 text-xs cursor-pointer"
+                                  >
+                                    🗑
+                                  </button>
+                                </div>
+                              )
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => addOptionToComponent(comp.id)}
+                              className="text-emerald-700 hover:text-emerald-800 font-bold text-[11px] cursor-pointer"
+                            >
+                              + Add option
+                            </button>
+                          </div>
+                        )}
+
+                        {comp.type === "opt_in" && (
+                          <div className="flex items-center justify-between pt-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateComponent(comp.id, {
+                                  readMoreEnabled: !comp.readMoreEnabled,
+                                })
+                              }
+                              className="text-slate-600 hover:text-slate-900 font-semibold text-[11px] cursor-pointer"
+                            >
+                              {comp.readMoreEnabled
+                                ? "✓ Read more screen enabled"
+                                : 'Add "Read more" screen'}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             {activeScreen && (
@@ -875,7 +1106,7 @@ export default function WhatsAppFlowsPage() {
                 <input
                   type="text"
                   value={activeScreen.footerLabel}
-                  maxLength={25}
+                  maxLength={35}
                   onChange={(e) =>
                     updateActiveScreen((scr) => ({
                       ...scr,
@@ -884,6 +1115,9 @@ export default function WhatsAppFlowsPage() {
                   }
                   className="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white text-slate-800"
                 />
+                <div className="text-right text-[10px] text-slate-400">
+                  {activeScreen.footerLabel.length}/35
+                </div>
               </div>
             )}
 
@@ -911,39 +1145,40 @@ export default function WhatsAppFlowsPage() {
                     </button>
                   </div>
 
-                  {(["TEXT", "INPUT", "SELECTION", "MEDIA"] as const).map(
-                    (grp) => (
-                      <div key={grp} className="space-y-1.5">
-                        <div className="text-[10px] font-bold text-slate-400">
-                          {grp}
-                        </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                          {COMPONENT_PALETTE.filter((p) => p.group === grp).map(
-                            (item) => (
-                              <button
-                                key={item.type}
-                                type="button"
-                                onClick={() => addComponentToScreen(item.type)}
-                                className="border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/40 rounded-xl p-2.5 text-center space-y-1 cursor-pointer"
-                              >
-                                <div className="text-sm font-bold text-slate-700">
-                                  {item.badge}
-                                </div>
-                                <div className="text-[11px] font-semibold text-slate-700">
-                                  {item.title}
-                                </div>
-                              </button>
-                            )
-                          )}
-                        </div>
+                  {(
+                    ["TEXT", "TEXT ELEMENTS", "SELECTION", "MEDIA"] as const
+                  ).map((grp) => (
+                    <div key={grp} className="space-y-1.5">
+                      <div className="text-[10px] font-bold text-slate-400">
+                        {grp}
                       </div>
-                    )
-                  )}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {COMPONENT_PALETTE.filter((p) => p.group === grp).map(
+                          (item) => (
+                            <button
+                              key={item.type}
+                              type="button"
+                              onClick={() => addComponentToScreen(item.type)}
+                              className="border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/40 rounded-xl p-2.5 text-center space-y-1 cursor-pointer"
+                            >
+                              <div className="text-sm font-bold text-slate-700">
+                                {item.badge}
+                              </div>
+                              <div className="text-[11px] font-semibold text-slate-700">
+                                {item.title}
+                              </div>
+                            </button>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
           </div>
 
+          {/* Right Live Preview */}
           <div className="lg:col-span-4 flex flex-col items-center space-y-3">
             <div className="w-[290px] rounded-[34px] border-[6px] border-slate-900 bg-white shadow-lg overflow-hidden">
               <div className="bg-emerald-700 text-white px-4 py-2.5 flex items-center justify-between text-[11px] font-bold">
@@ -1068,9 +1303,15 @@ export default function WhatsAppFlowsPage() {
                       <div key={comp.id} className="space-y-1">
                         <div className="text-[11px] font-semibold text-slate-700">
                           {comp.label || "Label"}
+                          {!comp.required && (
+                            <span className="text-slate-400 font-normal">
+                              {" "}
+                              (optional)
+                            </span>
+                          )}
                         </div>
                         <div className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-400">
-                          {comp.label || "Enter value"}
+                          {comp.helperText || comp.label || "Enter value"}
                         </div>
                       </div>
                     );
@@ -1103,9 +1344,38 @@ export default function WhatsAppFlowsPage() {
         </div>
       )}
 
+      {/* Delete Screen Modal */}
+      {screenToDeleteId && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-sm p-5 space-y-4">
+            <h3 className="text-sm font-bold text-slate-900">Delete Screen</h3>
+            <p className="text-xs text-slate-600">
+              Are you sure? Once deleted this action cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setScreenToDeleteId(null)}
+                className="border border-slate-200 px-3.5 py-1.5 rounded-xl font-bold text-slate-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteScreen}
+                className="bg-rose-600 hover:bg-rose-700 text-white px-4 py-1.5 rounded-xl font-bold cursor-pointer"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Configure Flow Endpoint Modal */}
       {endpointModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">
                 Configure Flow Endpoint
@@ -1121,7 +1391,7 @@ export default function WhatsAppFlowsPage() {
 
             <div className="p-5 space-y-4">
               {keyStatusText && (
-                <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-[11px] font-medium text-slate-800">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 text-[11px] font-semibold text-emerald-900">
                   {keyStatusText}
                 </div>
               )}
@@ -1147,6 +1417,9 @@ export default function WhatsAppFlowsPage() {
                 <div className="font-bold text-slate-800">
                   2. Verify Public Key
                 </div>
+                <p className="text-[11px] text-slate-500">
+                  Check Meta&apos;s current status for the signature of your public key.
+                </p>
                 <button
                   type="button"
                   disabled={endpointActionLoading}
@@ -1180,7 +1453,29 @@ export default function WhatsAppFlowsPage() {
 
               <div className="space-y-1.5 pt-2 border-t border-slate-100">
                 <div className="font-bold text-slate-800">
-                  4. Health Check
+                  4. Connect WhatsApp App
+                </div>
+                <select
+                  value={selectedApp}
+                  onChange={(e) => setSelectedApp(e.target.value)}
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white font-semibold text-slate-800"
+                >
+                  <option value="Fortius Infocom PSP">Fortius Infocom PSP</option>
+                  <option value="Fortius WABA App">Fortius WABA App</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={endpointActionLoading}
+                  onClick={() => handleEndpointAction("connect_app")}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                >
+                  Connect to App
+                </button>
+              </div>
+
+              <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                <div className="font-bold text-slate-800">
+                  5. Health Check
                 </div>
                 <button
                   type="button"
@@ -1206,6 +1501,7 @@ export default function WhatsAppFlowsPage() {
         </div>
       )}
 
+      {/* WhatsApp Form / Publish Modal */}
       {publishModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
@@ -1249,11 +1545,11 @@ export default function WhatsAppFlowsPage() {
                   onChange={(e) => setModalFlowCategory(e.target.value)}
                   className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white font-semibold text-slate-800"
                 >
-                  <option value="Customer support">Customer support</option>
-                  <option value="Lead generation">Lead generation</option>
-                  <option value="Appointment booking">Appointment booking</option>
-                  <option value="Contact us">Contact us</option>
-                  <option value="OTHER">OTHER</option>
+                  {FLOW_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat} (Free available)
+                    </option>
+                  ))}
                 </select>
               </div>
 

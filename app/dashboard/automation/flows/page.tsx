@@ -418,7 +418,11 @@ export default function WhatsAppFlowsPage() {
       }
 
       setFlows((prev) => prev.filter((item) => item.id !== flow.id));
-      setBannerSuccess(`Flow "${flow.name}" deleted successfully.`);
+      setBannerSuccess(
+        data?.warning
+          ? `Flow "${flow.name}" removed from panel. (${data.warning})`
+          : `Flow "${flow.name}" deleted successfully.`
+      );
     } catch {
       setBannerError("Network error while deleting WhatsApp Flow.");
     } finally {

@@ -722,22 +722,31 @@ export async function DELETE(req: Request) {
           )
         : null) || (accounts[0] as any);
 
-    if (metaFlowIdToDelete && matchedAccount?.accessToken) {
+    let metaWarning: string | null = null;
+    const currentStatus = String(existingFlow?.status || "").toUpperCase();
+
+    // Meta allows deleting DRAFT flows; flows that were PUBLISHED/DEPRECATED cannot be hard-deleted on Meta
+    if (
+      metaFlowIdToDelete &&
+      matchedAccount?.accessToken &&
+      currentStatus !== "PUBLISHED" &&
+      currentStatus !== "DEPRECATED"
+    ) {
       const metaRes = await deleteFlowOnMeta(
         metaFlowIdToDelete,
         String(matchedAccount.accessToken)
       );
       if (!metaRes.ok) {
-        return NextResponse.json(
-          {
-            success: false,
-            error:
-              metaRes.error ||
-              "Failed to delete flow on Meta Business Manager.",
-          },
-          { status: 400 }
-        );
+        metaWarning =
+          metaRes.error ||
+          "Meta did not delete the flow remotely; removed from panel.";
       }
+    } else if (
+      metaFlowIdToDelete &&
+      (currentStatus === "PUBLISHED" || currentStatus === "DEPRECATED")
+    ) {
+      metaWarning =
+        "Meta does not allow hard-deleting published/deprecated flows; removed from your panel list.";
     }
 
     if (flowModel) {
@@ -752,6 +761,7 @@ export async function DELETE(req: Request) {
       success: true,
       deletedId: existingFlow?.id || id || null,
       deletedMetaFlowId: metaFlowIdToDelete || null,
+      warning: metaWarning,
     });
   } catch (error: any) {
     return NextResponse.json(

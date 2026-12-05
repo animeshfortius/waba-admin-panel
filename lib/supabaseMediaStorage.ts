@@ -117,9 +117,12 @@ export async function cleanupExpiredMedia30Days(prismaClient: any) {
     for (const fname of candidates) {
       for (const dir of dirs) {
         try {
-          const full = path.join(dir, fname);
-          if (fs.existsSync(full) && fs.statSync(full).isFile()) {
-            fs.unlinkSync(full);
+          const full = path.join(/*turbopackIgnore: true*/ dir, fname);
+          if (
+            fs.existsSync(/*turbopackIgnore: true*/ full) &&
+            fs.statSync(/*turbopackIgnore: true*/ full).isFile()
+          ) {
+            fs.unlinkSync(/*turbopackIgnore: true*/ full);
           }
         } catch {
           // Ignore file removal error

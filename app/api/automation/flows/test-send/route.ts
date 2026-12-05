@@ -16,7 +16,11 @@ function getFlowDelegate() {
 }
 
 function cleanPhone(raw: string): string {
-  return String(raw || "").replace(/[^0-9]/g, "").trim();
+  const digits = String(raw || "").replace(/[^0-9]/g, "").trim();
+  if (digits.length === 10) {
+    return `91${digits}`;
+  }
+  return digits;
 }
 
 export async function POST(req: Request) {
@@ -35,12 +39,17 @@ export async function POST(req: Request) {
     const flowId = String(body?.flowId || "").trim();
     const requestedMetaFlowId = String(body?.metaFlowId || "").trim();
     const requestedWabaId = String(body?.wabaId || "").trim();
-    const ctaText = String(body?.ctaText || "Open Form").trim().slice(0, 20) || "Open Form";
-    const screen = String(body?.screen || "WELCOME_SCREEN").trim() || "WELCOME_SCREEN";
+    const ctaText =
+      String(body?.ctaText || "Open Form").trim().slice(0, 20) || "Open Form";
+    const screen =
+      String(body?.screen || "WELCOME_SCREEN").trim() || "WELCOME_SCREEN";
 
     if (!to || to.length < 10) {
       return NextResponse.json(
-        { success: false, error: "Please enter a valid 10+ digit recipient WhatsApp number." },
+        {
+          success: false,
+          error: "Please enter a valid 10+ digit recipient WhatsApp number.",
+        },
         { status: 400 }
       );
     }
@@ -60,15 +69,22 @@ export async function POST(req: Request) {
       });
     }
 
-    const metaFlowId = String(flowRecord?.metaFlowId || requestedMetaFlowId || "").trim();
+    const metaFlowId = String(
+      flowRecord?.metaFlowId || requestedMetaFlowId || ""
+    ).trim();
     if (!metaFlowId) {
       return NextResponse.json(
-        { success: false, error: "Meta Flow ID is missing. Publish the flow first." },
+        {
+          success: false,
+          error: "Meta Flow ID is missing. Publish the flow first.",
+        },
         { status: 400 }
       );
     }
 
-    const wabaIdToMatch = String(flowRecord?.wabaId || requestedWabaId || "").trim();
+    const wabaIdToMatch = String(
+      flowRecord?.wabaId || requestedWabaId || ""
+    ).trim();
     const accounts = await prisma.wabaAccount.findMany({
       where: { userId: uid },
       orderBy: { createdAt: "desc" },
@@ -76,7 +92,9 @@ export async function POST(req: Request) {
 
     const matchedAcc: any =
       (wabaIdToMatch
-        ? accounts.find((a: any) => String(a?.wabaId || "").trim() === wabaIdToMatch)
+        ? accounts.find(
+            (a: any) => String(a?.wabaId || "").trim() === wabaIdToMatch
+          )
         : null) || accounts[0];
 
     const phoneNumberId = String(
@@ -86,7 +104,11 @@ export async function POST(req: Request) {
 
     if (!phoneNumberId || !accessToken) {
       return NextResponse.json(
-        { success: false, error: "Onboarded WABA Phone Number ID or Access Token missing." },
+        {
+          success: false,
+          error:
+            "Onboarded WABA Phone Number ID or Access Token missing.",
+        },
         { status: 400 }
       );
     }
@@ -126,6 +148,18 @@ export async function POST(req: Request) {
     const messageId =
       metaResponse?.messages?.[0]?.id || metaResponse?.id || null;
 
+    if (!messageId && metaResponse?.error) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            metaResponse.error?.message ||
+            "Meta rejected test flow message.",
+        },
+        { status: 400 }
+      );
+    }
+
     return NextResponse.json({
       success: true,
       to,
@@ -133,8 +167,12 @@ export async function POST(req: Request) {
       flowToken,
     });
   } catch (error: any) {
+    console.error("Flow Test Send Error:", error);
     return NextResponse.json(
-      { success: false, error: error?.message || "Failed to send test flow." },
+      {
+        success: false,
+        error: error?.message || "Failed to send test flow.",
+      },
       { status: 500 }
     );
   }

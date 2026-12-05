@@ -91,8 +91,8 @@ export async function GET(req: Request) {
         creds.phoneNumberId,
         creds.accessToken
       );
-      for (const q of metaQrs) {
-        if (!q.code) continue;
+      for (const q of metaQrs || []) {
+        if (!q?.code) continue;
         await (prisma.whatsAppQrCode as any).upsert({
           where: { code: String(q.code) },
           update: {
@@ -116,22 +116,20 @@ export async function GET(req: Request) {
       }
     }
 
-    const whereClause: any = {
-      ...ownerWhere,
-    };
-    if (creds.phoneNumberId) {
-      whereClause.phoneNumberId = creds.phoneNumberId;
+    const andConditions: any[] = [ownerWhere];
+    if (phoneParam && creds.phoneNumberId) {
+      andConditions.push({ phoneNumberId: creds.phoneNumberId });
     }
 
     const qrCodes = await prisma.whatsAppQrCode.findMany({
-      where: whereClause,
+      where: { AND: andConditions },
       orderBy: { createdAt: "desc" },
     });
 
     return NextResponse.json({ success: true, qrCodes });
   } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: error.message },
+      { success: false, error: error?.message || "Failed to load QR codes" },
       { status: 500 }
     );
   }
@@ -148,7 +146,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { phoneNumberId, prefilledText, generateQrImg = "PNG" } = body;
+    const { phoneNumberId, prefilledText, generateQrImg = "PNG" } = body || {};
 
     if (!prefilledText || !String(prefilledText).trim()) {
       return NextResponse.json(
@@ -183,27 +181,30 @@ export async function POST(req: Request) {
       );
     }
 
+    const imgFormat = generateQrImg === "SVG" ? "SVG" : "PNG";
+    const cleanText = String(prefilledText).trim();
+
     const created = await createMetaQrCode({
       phoneNumberId: creds.phoneNumberId,
       accessToken: creds.accessToken,
-      prefilledMessage: String(prefilledText).trim(),
-      generateQrImage: generateQrImg === "SVG" ? "SVG" : "PNG",
+      prefilledMessage: cleanText,
+      generateQrImage: imgFormat,
     });
 
     const deepLink =
-      created.deep_link_url ||
+      created?.deep_link_url ||
       `https://wa.me/${creds.phoneNumberId}?text=${encodeURIComponent(
-        String(prefilledText).trim()
+        cleanText
       )}`;
 
     const saved = await (prisma.whatsAppQrCode as any).create({
       data: {
         userId: creds.ownerUserId || tenant.userId,
         phoneNumberId: creds.phoneNumberId,
-        code: created.code ? String(created.code) : `QR_${Date.now()}`,
-        prefilledText: String(prefilledText).trim(),
-        generateQrImg: generateQrImg === "SVG" ? "SVG" : "PNG",
-        qrImageUrl: created.qr_image_url || null,
+        code: created?.code ? String(created.code) : `QR_${Date.now()}`,
+        prefilledText: cleanText,
+        generateQrImg: imgFormat,
+        qrImageUrl: created?.qr_image_url || null,
         deepLinkUrl: deepLink,
       },
     });
@@ -211,7 +212,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ success: true, qrCode: saved });
   } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: error.message },
+      { success: false, error: error?.message || "Failed to create QR code" },
       { status: 500 }
     );
   }

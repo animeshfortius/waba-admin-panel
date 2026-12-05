@@ -143,20 +143,227 @@ function parseScreensFromFlowJson(flowJson: unknown): any[] {
   return [];
 }
 
+function buildMetaFlowPayload(params: {
+  name: string;
+  category: string;
+  screens: any[];
+  endpointUri?: string | null;
+}) {
+  const metaCategory = toMetaFlowCategory(params.category);
+  const safeScreens =
+    Array.isArray(params.screens) && params.screens.length > 0
+      ? params.screens
+      : [];
+
+  const metaScreens = safeScreens.map((scr: any, idx: number) => {
+    const screenId =
+      idx === 0
+        ? "WELCOME_SCREEN"
+        : String(scr?.id || `SCREEN_${idx + 1}`)
+            .toUpperCase()
+            .replace(/[^A-Z0-9_]+/g, "_");
+    const comps = Array.isArray(scr?.components) ? scr.components : [];
+    const formChildren: any[] = [];
+    const topChildren: any[] = [];
+    const payloadRef: Record<string, any> = {};
+
+    comps.forEach((c: any, cIdx: number) => {
+      const fieldName = String(c?.id || `field_${cIdx + 1}`).replace(
+        /[^a-zA-Z0-9_]+/g,
+        "_"
+      );
+      if (c?.type === "large_heading") {
+        topChildren.push({
+          type: "TextHeading",
+          text: String(c?.text || c?.label || "Heading"),
+        });
+      } else if (c?.type === "small_heading") {
+        topChildren.push({
+          type: "TextSubheading",
+          text: String(c?.text || c?.label || "Subheading"),
+        });
+      } else if (c?.type === "caption") {
+        topChildren.push({
+          type: "TextCaption",
+          text: String(c?.text || c?.label || "Caption"),
+        });
+      } else if (c?.type === "body") {
+        topChildren.push({
+          type: "TextBody",
+          text: String(c?.text || c?.label || "Body"),
+        });
+      } else if (c?.type === "image") {
+        topChildren.push({
+          type: "Image",
+          src: String(c?.imageUrl || ""),
+          alt: String(c?.label || "Image"),
+        });
+      } else if (c?.type === "dropdown") {
+        payloadRef[fieldName] = `\${form.${fieldName}}`;
+        formChildren.push({
+          type: "Dropdown",
+          name: fieldName,
+          label: String(c?.label || "Select"),
+          required: Boolean(c?.required),
+          "data-source": (c?.options || ["Option 1"]).map(
+            (opt: string, oIdx: number) => ({
+              id: `opt_${oIdx + 1}`,
+              title: String(opt),
+            })
+          ),
+        });
+      } else if (c?.type === "single_choice") {
+        payloadRef[fieldName] = `\${form.${fieldName}}`;
+        formChildren.push({
+          type: "RadioButtonsGroup",
+          name: fieldName,
+          label: String(c?.label || "Choose"),
+          required: Boolean(c?.required),
+          "data-source": (c?.options || ["Option 1"]).map(
+            (opt: string, oIdx: number) => ({
+              id: `opt_${oIdx + 1}`,
+              title: String(opt),
+            })
+          ),
+        });
+      } else if (c?.type === "multi_choice") {
+        payloadRef[fieldName] = `\${form.${fieldName}}`;
+        formChildren.push({
+          type: "CheckboxGroup",
+          name: fieldName,
+          label: String(c?.label || "Select options"),
+          required: Boolean(c?.required),
+          "data-source": (c?.options || ["Option 1"]).map(
+            (opt: string, oIdx: number) => ({
+              id: `opt_${oIdx + 1}`,
+              title: String(opt),
+            })
+          ),
+        });
+      } else if (c?.type === "opt_in") {
+        payloadRef[fieldName] = `\${form.${fieldName}}`;
+        formChildren.push({
+          type: "OptIn",
+          name: fieldName,
+          label: String(c?.label || "Opt-in"),
+          required: Boolean(c?.required),
+        });
+      } else if (c?.type === "date_picker") {
+        payloadRef[fieldName] = `\${form.${fieldName}}`;
+        formChildren.push({
+          type: "DatePicker",
+          name: fieldName,
+          label: String(c?.label || "Date"),
+          required: Boolean(c?.required),
+          ...(c?.helperText ? { "helper-text": String(c.helperText) } : {}),
+        });
+      } else {
+        payloadRef[fieldName] = `\${form.${fieldName}}`;
+        formChildren.push({
+          type: "TextInput",
+          name: fieldName,
+          label: String(c?.label || "Input"),
+          "input-type":
+            c?.type === "number_input" || c?.type === "phone_input"
+              ? "number"
+              : c?.type === "email_input"
+              ? "email"
+              : c?.type === "password_input"
+              ? "password"
+              : "text",
+          required: Boolean(c?.required),
+          ...(c?.helperText ? { "helper-text": String(c.helperText) } : {}),
+        });
+      }
+    });
+
+    const isLast = idx === safeScreens.length - 1;
+    const nextScreenId =
+      !isLast
+        ? String(safeScreens[idx + 1]?.id || `SCREEN_${idx + 2}`)
+            .toUpperCase()
+            .replace(/[^A-Z0-9_]+/g, "_")
+        : null;
+
+    const footerAction = isLast
+      ? {
+          name: "complete",
+          payload: payloadRef,
+        }
+      : {
+          name: "navigate",
+          next: { type: "screen", name: nextScreenId },
+          payload: payloadRef,
+        };
+
+    const layoutChildren: any[] = [...topChildren];
+    if (formChildren.length > 0) {
+      layoutChildren.push({
+        type: "Form",
+        name: `form_${idx + 1}`,
+        children: [
+          ...formChildren,
+          {
+            type: "Footer",
+            label: String(scr?.footerLabel || "Continue"),
+            "on-click-action": footerAction,
+          },
+        ],
+      });
+    } else {
+      layoutChildren.push({
+        type: "Footer",
+        label: String(scr?.footerLabel || "Continue"),
+        "on-click-action": footerAction,
+      });
+    }
+
+    return {
+      id: screenId,
+      title: String(scr?.title || `Screen ${idx + 1}`),
+      ...(isLast ? { terminal: true } : {}),
+      layout: {
+        type: "SingleColumnLayout",
+        children: layoutChildren,
+      },
+    };
+  });
+
+  return {
+    publish_request: {
+      name: params.name,
+      categories: [metaCategory],
+      publish: true,
+      ...(params.endpointUri ? { endpoint_uri: params.endpointUri } : {}),
+    },
+    flow_json: {
+      version: "6.0",
+      screens: metaScreens,
+    },
+  };
+}
+
 function hydrateFlowForClient(record: any, fallbackScreens?: any[]) {
   if (!record) return record;
   const parsedScreens = parseScreensFromFlowJson(record.flowJson);
   const categoryStr = normalizeCategoryString(record.categories);
+  const screens =
+    parsedScreens.length > 0
+      ? parsedScreens
+      : Array.isArray(fallbackScreens)
+      ? fallbackScreens
+      : [];
   return {
     ...record,
     category: categoryStr,
     categories: [categoryStr],
-    screens:
-      parsedScreens.length > 0
-        ? parsedScreens
-        : Array.isArray(fallbackScreens)
-        ? fallbackScreens
-        : [],
+    screens,
+    metaPayload: buildMetaFlowPayload({
+      name: record.name || "Untitled Flow",
+      category: categoryStr,
+      screens,
+      endpointUri: record.endpointUri,
+    }),
   };
 }
 
@@ -438,6 +645,25 @@ export async function POST(req: Request) {
           )
         : null) || (accounts[0] as any);
     const flowModel = getFlowDelegate();
+
+    // Preview / export publish JSON payload
+    if (body?.action === "preview_json") {
+      const previewName = String(body?.name || "New Flow").trim() || "New Flow";
+      const previewCategory = normalizeCategoryString(body?.category);
+      const previewScreens = Array.isArray(body?.screens) ? body.screens : [];
+      const previewUri = body?.endpointUri
+        ? String(body.endpointUri).trim()
+        : null;
+      return NextResponse.json({
+        success: true,
+        metaPayload: buildMetaFlowPayload({
+          name: previewName,
+          category: previewCategory,
+          screens: previewScreens,
+          endpointUri: previewUri,
+        }),
+      });
+    }
 
     // Unpublish flow action (sets status to DEPRECATED on Meta)
     if (body?.action === "unpublish") {
@@ -725,7 +951,6 @@ export async function DELETE(req: Request) {
     let metaWarning: string | null = null;
     const currentStatus = String(existingFlow?.status || "").toUpperCase();
 
-    // Meta allows deleting DRAFT flows; flows that were PUBLISHED/DEPRECATED cannot be hard-deleted on Meta
     if (
       metaFlowIdToDelete &&
       matchedAccount?.accessToken &&

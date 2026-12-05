@@ -52,6 +52,7 @@ interface FlowRecord {
   endpointUri?: string | null;
   flowJson?: string | null;
   screens?: FlowScreen[];
+  metaPayload?: Record<string, any>;
   updatedAt?: string;
 }
 
@@ -212,6 +213,13 @@ export default function WhatsAppFlowsPage() {
   const [modalFlowCategory, setModalFlowCategory] =
     useState<string>("Customer support");
 
+  // View & Copy Publish JSON Modal State
+  const [jsonModalOpen, setJsonModalOpen] = useState<boolean>(false);
+  const [jsonModalTitle, setJsonModalTitle] = useState<string>("Publish Flow JSON");
+  const [jsonContent, setJsonContent] = useState<string>("");
+  const [loadingJson, setLoadingJson] = useState<boolean>(false);
+  const [copiedJson, setCopiedJson] = useState<boolean>(false);
+
   // Direct Panel Test Send Modal State
   const [testModalOpen, setTestModalOpen] = useState<boolean>(false);
   const [testTargetFlow, setTestTargetFlow] = useState<FlowRecord | null>(null);
@@ -303,6 +311,71 @@ export default function WhatsAppFlowsPage() {
   useEffect(() => {
     fetchFlows(false);
   }, [fetchFlows]);
+
+  const openJsonViewerFromBuilder = async () => {
+    setCopiedJson(false);
+    setJsonModalTitle(`${flowName || "New Flow"} — Publish JSON`);
+    setJsonModalOpen(true);
+    setLoadingJson(true);
+    try {
+      const res = await fetch("/api/automation/flows", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          action: "preview_json",
+          name: flowName,
+          category: flowCategory,
+          endpointUri: endpointEnabled
+            ? endpointUri.trim() || undefined
+            : undefined,
+          screens,
+        }),
+      });
+      const data = await res.json();
+      setJsonContent(
+        JSON.stringify(
+          data?.metaPayload || {
+            name: flowName,
+            category: flowCategory,
+            screens,
+          },
+          null,
+          2
+        )
+      );
+    } catch {
+      setJsonContent(
+        JSON.stringify({ name: flowName, category: flowCategory, screens }, null, 2)
+      );
+    } finally {
+      setLoadingJson(false);
+    }
+  };
+
+  const openJsonViewerFromCard = (flow: FlowRecord) => {
+    setCopiedJson(false);
+    setJsonModalTitle(`${flow.name} — Publish JSON`);
+    const payload = flow.metaPayload || {
+      name: flow.name,
+      categories: [resolveFlowCategory(flow)],
+      status: flow.status,
+      metaFlowId: flow.metaFlowId || null,
+      screens: resolveFlowScreens(flow),
+    };
+    setJsonContent(JSON.stringify(payload, null, 2));
+    setJsonModalOpen(true);
+  };
+
+  const handleCopyJson = async () => {
+    try {
+      await navigator.clipboard.writeText(jsonContent);
+      setCopiedJson(true);
+      setTimeout(() => setCopiedJson(false), 2000);
+    } catch {
+      setBannerError("Clipboard copy failed. Please select and copy manually.");
+    }
+  };
 
   const openNewFlowBuilder = () => {
     const first = createDefaultScreen(1, "Screen 1");
@@ -973,6 +1046,13 @@ export default function WhatsAppFlowsPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => openJsonViewerFromCard(flow)}
+                        className="border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-bold px-2.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                      >
+                        JSON
+                      </button>
                       {isPublished && flow.metaFlowId && (
                         <button
                           type="button"
@@ -1016,6 +1096,47 @@ export default function WhatsAppFlowsPage() {
             </div>
           )}
         </div>
+
+        {/* View & Copy JSON Modal (List View) */}
+        {jsonModalOpen && (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900">
+                  {jsonModalTitle}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setJsonModalOpen(false)}
+                  className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="p-5 space-y-3">
+                <pre className="bg-slate-950 text-emerald-300 rounded-xl p-4 text-[11px] font-mono max-h-[380px] overflow-auto">
+                  {jsonContent}
+                </pre>
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={handleCopyJson}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
+                  >
+                    {copiedJson ? "Copied ✓" : "Copy JSON"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setJsonModalOpen(false)}
+                    className="border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1113,6 +1234,13 @@ export default function WhatsAppFlowsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={openJsonViewerFromBuilder}
+            className="border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
+          >
+            View / Copy JSON
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -1742,6 +1870,53 @@ export default function WhatsAppFlowsPage() {
             >
               {savingDraft ? "Saving..." : "Save as draft"}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* View & Copy JSON Modal (Builder View) */}
+      {jsonModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">
+                {jsonModalTitle}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setJsonModalOpen(false)}
+                className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-5 space-y-3">
+              {loadingJson ? (
+                <div className="py-10 text-center text-slate-400">
+                  Generating Publish Flow JSON...
+                </div>
+              ) : (
+                <pre className="bg-slate-950 text-emerald-300 rounded-xl p-4 text-[11px] font-mono max-h-[380px] overflow-auto">
+                  {jsonContent}
+                </pre>
+              )}
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={handleCopyJson}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
+                >
+                  {copiedJson ? "Copied ✓" : "Copy JSON"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setJsonModalOpen(false)}
+                  className="border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

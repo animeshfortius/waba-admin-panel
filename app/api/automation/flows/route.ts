@@ -830,6 +830,7 @@ export async function POST(req: Request) {
           endpointUri: endpointUri || undefined,
           screens,
           publish: true,
+          existingMetaFlowId: metaFlowId,
         });
         if (metaCreated?.id) {
           metaFlowId = String(metaCreated.id);

@@ -40,7 +40,7 @@ export function buildMetaFlowJsonFromScreens(
         ];
 
   const metaScreens = sourceScreens.map((scr: any, sIdx: number) => {
-    const screenId = `SCREEN_${sIdx + 1}`;
+    const screenId = sIdx === 0 ? "WELCOME_SCREEN" : `SCREEN_${sIdx + 1}`;
     const isLastScreen = sIdx === sourceScreens.length - 1;
     const nextScreenId = `SCREEN_${sIdx + 2}`;
     const components = Array.isArray(scr?.components) ? scr.components : [];
@@ -153,9 +153,7 @@ export function buildMetaFlowJsonFromScreens(
       const inputType =
         type === "email_input"
           ? "email"
-          : type === "phone_input"
-          ? "phone"
-          : type === "number_input"
+          : type === "phone_input" || type === "number_input"
           ? "number"
           : type === "password_input"
           ? "password"
@@ -299,40 +297,79 @@ export async function createOrPublishMetaFlow(params: {
   endpointUri?: string;
   screens?: any[];
   publish?: boolean;
+  existingMetaFlowId?: string | null;
 }) {
   const cleanWabaId = cleanId(params.wabaId);
-  const createRes = await fetch(`${GRAPH_BASE}/${cleanWabaId}/flows`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${params.accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      name: params.name,
-      categories: params.categories || ["OTHER"],
-      ...(params.endpointUri ? { endpoint_uri: params.endpointUri } : {}),
-    }),
-  });
-  const created = await createRes.json();
-  if (!createRes.ok) {
-    throw new Error(
-      created?.error?.error_user_msg ||
-        created?.error?.message ||
-        "Failed to create Flow on Meta"
-    );
+  const existingId = cleanId(params.existingMetaFlowId || "");
+  let targetFlowId = existingId;
+
+  if (existingId) {
+    // Update metadata on existing Meta flow (best-effort if already published)
+    const updateRes = await fetch(`${GRAPH_BASE}/${existingId}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${params.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: params.name,
+        categories: params.categories || ["OTHER"],
+        ...(params.endpointUri ? { endpoint_uri: params.endpointUri } : {}),
+      }),
+    });
+    const updatedData = await updateRes.json().catch(() => ({}));
+    if (!updateRes.ok) {
+      const msg = String(
+        updatedData?.error?.error_user_msg || updatedData?.error?.message || ""
+      ).toLowerCase();
+      // If flow is already published/deprecated, create a fresh flow with the chosen name
+      if (msg.includes("published") || msg.includes("deprecated")) {
+        targetFlowId = "";
+      } else {
+        throw new Error(
+          updatedData?.error?.error_user_msg ||
+            updatedData?.error?.message ||
+            "Failed to update Flow on Meta"
+        );
+      }
+    }
   }
 
-  if (created.id) {
+  if (!targetFlowId) {
+    const createRes = await fetch(`${GRAPH_BASE}/${cleanWabaId}/flows`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${params.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: params.name,
+        categories: params.categories || ["OTHER"],
+        ...(params.endpointUri ? { endpoint_uri: params.endpointUri } : {}),
+      }),
+    });
+    const created = await createRes.json();
+    if (!createRes.ok) {
+      throw new Error(
+        created?.error?.error_user_msg ||
+          created?.error?.message ||
+          "Failed to create Flow on Meta"
+      );
+    }
+    targetFlowId = String(created.id || "").trim();
+  }
+
+  if (targetFlowId) {
     const flowJson = buildMetaFlowJsonFromScreens(params.name, params.screens);
     await uploadMetaFlowJsonAsset({
-      flowId: String(created.id),
+      flowId: targetFlowId,
       accessToken: params.accessToken,
       flowJson,
     });
   }
 
-  if (params.publish && created.id) {
-    const pubRes = await fetch(`${GRAPH_BASE}/${created.id}/publish`, {
+  if (params.publish && targetFlowId) {
+    const pubRes = await fetch(`${GRAPH_BASE}/${targetFlowId}/publish`, {
       method: "POST",
       headers: { Authorization: `Bearer ${params.accessToken}` },
     });
@@ -346,7 +383,7 @@ export async function createOrPublishMetaFlow(params: {
     }
   }
 
-  return created;
+  return { id: targetFlowId };
 }
 
 export async function fetchMetaQrCodes(

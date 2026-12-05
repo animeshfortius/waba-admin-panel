@@ -732,6 +732,7 @@ export default function WhatsAppFlowsPage() {
       }
       setBannerSuccess("Flow draft saved successfully.");
       await fetchFlows(false);
+      setViewMode("list");
       return data.flow;
     } catch {
       setBannerError("Network error while saving draft.");
@@ -800,6 +801,7 @@ export default function WhatsAppFlowsPage() {
         `WhatsApp Flow published on Meta (ID: ${data.flow?.metaFlowId || "synced"}).`
       );
       await fetchFlows(false);
+      setViewMode("list");
     } catch {
       setBannerError("Network error while publishing WhatsApp Flow.");
     } finally {

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
 import { Prisma, Role } from "@prisma/client";
@@ -215,11 +215,12 @@ export async function GET(req: Request) {
         let metaRead = 0;
         const wabaDetails: any[] = [];
 
-        for (const waba of u.wabaAccounts) {
+        for (const rawWaba of u.wabaAccounts) {
+          const waba: any = rawWaba;
           let phoneStatus = waba.status || "UNKNOWN";
           let qualityRating = waba.qualityRating || "UNKNOWN";
           let messagingLimit = waba.messagingLimit || "TIER_NOT_FOUND";
-          let verifiedName = waba.displayName || waba.displayPhone;
+          let verifiedName = waba.displayName || waba.displayPhone || "";
           let metaSyncError: string | null = null;
 
           if (liveFetch && waba.accessToken && waba.phoneNumberId) {
@@ -241,9 +242,7 @@ export async function GET(req: Request) {
                   where: { id: waba.id },
                   data: {
                     status: phoneStatus,
-                    qualityRating,
-                    messagingLimit,
-                    displayName: verifiedName,
+                    displayName: verifiedName || waba.displayName || null,
                   },
                 });
               } else if (phoneData.error) {

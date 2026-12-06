@@ -305,14 +305,18 @@ export async function refundMessageBalance(params: {
   userId: string;
   amount: number;
   resellerAmount?: number;
+  category?: string | null;
+  units?: number;
   balanceType?: "VIRTUAL" | "ACTUAL" | "BOTH" | string | null;
   description?: string;
   referenceId?: string;
 }) {
   const refundAmount = roundMoney(params.amount || 0);
-  const resellerRefund = roundMoney(params.resellerAmount || 0);
+  const explicitResellerRefund = roundMoney(params.resellerAmount || 0);
+  const units = Math.max(1, Math.floor(Number(params.units ?? 1) || 1));
+  const categoryLabel = String(params.category || "MARKETING").toUpperCase();
 
-  if (refundAmount <= 0 && resellerRefund <= 0) {
+  if (refundAmount <= 0 && explicitResellerRefund <= 0) {
     return { success: true, refunded: 0, user: null, transaction: null };
   }
 
@@ -327,6 +331,10 @@ export async function refundMessageBalance(params: {
         actualBalance: true,
         virtualBalance: true,
         walletBalance: true,
+        perMsgRate: true,
+        utilityRate: true,
+        serviceRate: true,
+        authRate: true,
       },
     })) as ActorUser | null;
 
@@ -397,36 +405,47 @@ export async function refundMessageBalance(params: {
       }
     }
 
-    if (resellerRefund > 0) {
-      let nextParentId = actor.createdById;
-      const visited = new Set<string>([actor.id]);
+    let nextParentId = actor.createdById;
+    const visited = new Set<string>([actor.id]);
 
-      while (nextParentId && !visited.has(nextParentId)) {
-        visited.add(nextParentId);
-        const parent = (await tx.user.findUnique({
-          where: { id: nextParentId },
-          select: {
-            id: true,
-            role: true,
-            username: true,
-            createdById: true,
-            actualBalance: true,
-            virtualBalance: true,
-            walletBalance: true,
-          },
-        })) as ActorUser | null;
+    while (nextParentId && !visited.has(nextParentId)) {
+      visited.add(nextParentId);
+      const parent = (await tx.user.findUnique({
+        where: { id: nextParentId },
+        select: {
+          id: true,
+          role: true,
+          username: true,
+          createdById: true,
+          actualBalance: true,
+          virtualBalance: true,
+          walletBalance: true,
+          perMsgRate: true,
+          utilityRate: true,
+          serviceRate: true,
+          authRate: true,
+        },
+      })) as ActorUser | null;
 
-        if (!parent) break;
+      if (!parent) break;
 
-        if (isReseller(parent.role)) {
+      if (isReseller(parent.role)) {
+        const computedParentRefund =
+          explicitResellerRefund > 0
+            ? explicitResellerRefund
+            : refundAmount > 0
+            ? roundMoney(resolveCategoryRate(parent, categoryLabel) * units)
+            : 0;
+
+        if (computedParentRefund > 0) {
           await tx.user.update({
             where: { id: parent.id },
             data: {
               actualBalance: roundMoney(
-                Number(parent.actualBalance ?? 0) + resellerRefund
+                Number(parent.actualBalance ?? 0) + computedParentRefund
               ),
               walletBalance: roundMoney(
-                Number(parent.walletBalance ?? 0) + resellerRefund
+                Number(parent.walletBalance ?? 0) + computedParentRefund
               ),
             },
           });
@@ -434,19 +453,19 @@ export async function refundMessageBalance(params: {
           await tx.walletTransaction.create({
             data: {
               userId: parent.id,
-              amount: resellerRefund,
+              amount: computedParentRefund,
               type: "Actual Refund",
               balanceType: "ACTUAL",
               referenceId: params.referenceId || null,
               description:
                 params.description ||
-                "Refund for failed/undelivered sub-user WhatsApp message (Reseller Actual)",
+                `Refund for failed/undelivered sub-user WhatsApp message via ${actor.username || actor.id} (Reseller Actual)`,
             },
           });
         }
-
-        nextParentId = parent.createdById;
       }
+
+      nextParentId = parent.createdById;
     }
 
     return {

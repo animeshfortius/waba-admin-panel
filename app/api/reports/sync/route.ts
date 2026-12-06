@@ -4,6 +4,35 @@ import { getTenantContext } from "@/lib/tenant-auth";
 
 const META_GRAPH_VERSION = "v21.0";
 
+function formatMetaSyncError(metaData: any, fallbackMessage: string): string {
+  const errObj = metaData?.error || metaData || {};
+  const code = errObj?.code ?? errObj?.error_code ?? "";
+  const message =
+    String(
+      errObj?.message || errObj?.error_data?.details || fallbackMessage || ""
+    ).trim() || "Meta insights API error";
+
+  const cleanCode = String(code || "").trim();
+  return cleanCode && !message.includes(cleanCode)
+    ? `[Error ${cleanCode}] ${message}`
+    : message;
+}
+
+function extractLifetimeMetric(metaData: any, metricName: string): number {
+  const list = Array.isArray(metaData?.data) ? metaData.data : [];
+  const item = list.find((m: any) => String(m?.name || "") === metricName);
+  if (!item) return 0;
+
+  if (Array.isArray(item.values) && item.values.length > 0) {
+    const lastVal = item.values[item.values.length - 1]?.value;
+    const num = Number(lastVal ?? 0);
+    return Number.isFinite(num) ? num : 0;
+  }
+
+  const directVal = Number(item?.value ?? 0);
+  return Number.isFinite(directVal) ? directVal : 0;
+}
+
 export async function POST(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -32,7 +61,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // 1. Fetch scoped user's WABA accounts
     const wabaAccounts = await prisma.wabaAccount.findMany({
       where: { userId: targetUserId },
       orderBy: { createdAt: "desc" },
@@ -46,7 +74,15 @@ export async function POST(req: Request) {
     }
 
     let syncedCount = 0;
-    const errors: { wabaId: string; error: string }[] = [];
+    const errors: { wabaId: string; errorCode?: string; error: string }[] = [];
+    const syncedInsights: {
+      wabaId: string;
+      phoneNumberId?: string | null;
+      sent: number;
+      delivered: number;
+      read: number;
+      updatedLogs: number;
+    }[] = [];
 
     for (const acc of wabaAccounts) {
       const token = String(acc.accessToken || "").trim();
@@ -57,7 +93,8 @@ export async function POST(req: Request) {
       if (!cleanWabaId || !token || token.startsWith("mock_token")) {
         errors.push({
           wabaId: acc.wabaId,
-          error: "Missing valid Meta access token or WABA ID",
+          errorCode: "MISSING_CREDENTIALS",
+          error: "[Error MISSING_CREDENTIALS] Missing valid Meta access token or WABA ID",
         });
         continue;
       }
@@ -75,29 +112,92 @@ export async function POST(req: Request) {
         const metaData = await metaRes.json().catch(() => ({}));
 
         if (!metaRes.ok || metaData?.error) {
+          const errCode = String(
+            metaData?.error?.code ?? metaData?.error?.error_code ?? ""
+          ).trim();
           errors.push({
             wabaId: acc.wabaId,
-            error: metaData?.error?.message || "Meta insights API error",
+            errorCode: errCode || undefined,
+            error: formatMetaSyncError(metaData, "Meta insights API error"),
           });
           continue;
         }
 
+        const sent = extractLifetimeMetric(metaData, "messages_sent");
+        const delivered = extractLifetimeMetric(metaData, "messages_delivered");
+        const read = extractLifetimeMetric(metaData, "messages_read");
+
+        let updatedLogs = 0;
+        if (acc.phoneNumberId) {
+          const cleanPhoneId = String(acc.phoneNumberId).replace(/^PHONE_/, "");
+          const logWhere: any = {
+            userId: targetUserId,
+            phoneNumberId: { in: [acc.phoneNumberId, cleanPhoneId] },
+          };
+
+          if (read > 0) {
+            const resRead = await prisma.campaignLog.updateMany({
+              where: {
+                ...logWhere,
+                status: { in: ["SENT", "DELIVERED", "sent", "delivered"] },
+                readAt: null,
+              },
+              data: { readAt: new Date() },
+            });
+            updatedLogs += resRead.count;
+          }
+
+          if (delivered > 0) {
+            const resDel = await prisma.campaignLog.updateMany({
+              where: {
+                ...logWhere,
+                status: { in: ["SENT", "sent"] },
+                deliveredAt: null,
+              },
+              data: { deliveredAt: new Date() },
+            });
+            updatedLogs += resDel.count;
+          }
+        }
+
+        syncedInsights.push({
+          wabaId: acc.wabaId,
+          phoneNumberId: acc.phoneNumberId,
+          sent,
+          delivered,
+          read,
+          updatedLogs,
+        });
+
         syncedCount++;
       } catch (metaErr: any) {
         console.error(`Meta sync error for WABA ${acc.wabaId}:`, metaErr);
+        const errCode = String(metaErr?.code || "").trim();
         errors.push({
           wabaId: acc.wabaId,
-          error: metaErr?.message || "Network error during Meta sync",
+          errorCode: errCode || undefined,
+          error: formatMetaSyncError(
+            { error: { code: errCode, message: metaErr?.message } },
+            "Network error during Meta sync"
+          ),
         });
       }
     }
 
-    return NextResponse.json({
-      success: syncedCount > 0 || errors.length === 0,
-      syncedCount,
-      errors,
-      message: `Successfully synced live reports from Meta for ${syncedCount} accounts!`,
-    });
+    const isSuccess = syncedCount > 0;
+
+    return NextResponse.json(
+      {
+        success: isSuccess,
+        syncedCount,
+        insights: syncedInsights,
+        errors,
+        message: isSuccess
+          ? `Successfully synced live reports from Meta for ${syncedCount} account(s)!`
+          : errors[0]?.error || "Failed to sync reports from Meta",
+      },
+      { status: isSuccess ? 200 : 207 }
+    );
   } catch (error: any) {
     console.error("Report Sync Error:", error);
     return NextResponse.json(

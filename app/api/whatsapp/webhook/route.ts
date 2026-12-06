@@ -12,6 +12,11 @@ import {
   WINDOW_DURATION_MS,
 } from "@/lib/liveChatService";
 
+function roundCost4(val: unknown): number {
+  const num = Number(val ?? 0);
+  return Number.isFinite(num) ? Number(num.toFixed(4)) : 0;
+}
+
 function serializeMetaError(firstErr: any) {
   if (!firstErr) return "Message delivery failed by Meta";
   return JSON.stringify({
@@ -719,6 +724,28 @@ export async function POST(req: Request) {
             }
 
             if (value.statuses) {
+              const cleanChannelDigits = channelNumber
+                .replace(/\D/g, "")
+                .slice(-10);
+
+              const matchedWaba = await prisma.wabaAccount.findFirst({
+                where: {
+                  OR: [
+                    ...(phoneNumberId ? [{ phoneNumberId }] : []),
+                    ...(cleanChannelDigits
+                      ? [
+                          {
+                            displayPhone: {
+                              contains: cleanChannelDigits,
+                            },
+                          },
+                        ]
+                      : []),
+                  ],
+                },
+                select: { userId: true },
+              });
+
               for (const statusObj of value.statuses) {
                 const messageId = statusObj.id?.trim();
                 const recipientId = statusObj.recipient_id?.trim();
@@ -745,9 +772,6 @@ export async function POST(req: Request) {
                       where: { wabaMessageId: messageId },
                       data: {
                         status,
-                        ...(status === "FAILED"
-                          ? { errorReason: serializedErr }
-                          : {}),
                       },
                     });
                   }
@@ -769,7 +793,12 @@ export async function POST(req: Request) {
 
                   if (matchedLogs.length === 0 && cleanWebhook.length >= 10) {
                     const recentLogs = await prisma.campaignLog.findMany({
-                      where: { status: { not: "READ" } },
+                      where: {
+                        status: { not: "READ" },
+                        ...(matchedWaba?.userId
+                          ? { userId: matchedWaba.userId }
+                          : {}),
+                      },
                       orderBy: { createdAt: "desc" },
                       take: 300,
                     });
@@ -788,7 +817,7 @@ export async function POST(req: Request) {
 
                   if (matchedLogs.length > 0) {
                     for (const log of matchedLogs) {
-                      const prevCost = Number(log.cost || 0);
+                      const prevCost = roundCost4(log.cost);
                       const wasDeliveredBefore = Boolean(log.deliveredAt);
                       let nextCost = prevCost;
 
@@ -815,7 +844,7 @@ export async function POST(req: Request) {
                             description: `Delivered (${status}) - ${log.campaignName} (${log.recipient})`,
                             referenceId: log.id,
                           });
-                          nextCost = Number(ded?.cost ?? 0);
+                          nextCost = roundCost4(ded?.cost ?? prevCost);
                         } catch (billErr: any) {
                           console.error(
                             `Billing Deduction Error for log ${log.id}:`,
@@ -872,27 +901,6 @@ export async function POST(req: Request) {
                       `STATUS UPDATE -> Phone: ${cleanWebhook} | Updated ${matchedLogs.length} rows to ${status}`
                     );
                   } else if (messageId) {
-                    const cleanChannelDigits = channelNumber
-                      .replace(/\D/g, "")
-                      .slice(-10);
-                    const matchedWaba = await prisma.wabaAccount.findFirst({
-                      where: {
-                        OR: [
-                          ...(phoneNumberId ? [{ phoneNumberId }] : []),
-                          ...(cleanChannelDigits
-                            ? [
-                                {
-                                  displayPhone: {
-                                    contains: cleanChannelDigits,
-                                  },
-                                },
-                              ]
-                            : []),
-                        ],
-                      },
-                      select: { userId: true },
-                    });
-
                     await prisma.campaignLog.create({
                       data: {
                         userId: matchedWaba?.userId || "admin",

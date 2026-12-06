@@ -2,6 +2,43 @@
 
 import { useState, useEffect, useMemo } from "react";
 
+function formatCost4(val: unknown): string {
+  const num = Number(val ?? 0);
+  return Number.isFinite(num) ? num.toFixed(4) : "0.0000";
+}
+
+function extractErrorParts(item: any): { code: string; reason: string } {
+  const rawCode = String(item?.errorCode || "").trim();
+  const rawReason = String(
+    item?.errorReason || item?.errorDetails || item?.error || ""
+  ).trim();
+
+  let code = rawCode;
+  let reason = rawReason;
+
+  if (!code && rawReason) {
+    const bracketMatch = rawReason.match(/\[Error\s+([^\]]+)\]/i);
+    if (bracketMatch?.[1]) {
+      code = bracketMatch[1].trim();
+      reason = rawReason.replace(bracketMatch[0], "").trim();
+    } else {
+      const codeMatch = rawReason.match(/\b(13\d{3}|10\d{2}|200|368|80007)\b/);
+      if (codeMatch?.[1]) {
+        code = codeMatch[1];
+      }
+    }
+  }
+
+  if (code && reason.startsWith(`[Error ${code}]`)) {
+    reason = reason.replace(`[Error ${code}]`, "").trim();
+  }
+
+  return {
+    code,
+    reason: reason || "Failed by Meta",
+  };
+}
+
 export default function ReportsPage() {
   const [activeTab, setActiveTab] = useState<
     "campaign" | "delivery" | "schedule" | "fallback" | "api" | "service"
@@ -154,6 +191,7 @@ export default function ReportsPage() {
   };
 
   const handleDownloadCSV = (item: any) => {
+    const errParts = extractErrorParts(item);
     const csvContent =
       "data:text/csv;charset=utf-8," +
       [
@@ -162,11 +200,12 @@ export default function ReportsPage() {
           item.campaignInfo || item.campaignName || item.number || "N/A"
         }","${item.templateName || item.templateInfo || "N/A"}","${
           item.status || "READ"
-        }","${item.errorCode || ""}","${String(
-          item.errorReason || item.errorDetails || item.error || ""
-        ).replace(/"/g, '""')}","${
-          item.createdAt || item.date || "N/A"
-        }","${item.cost || "0.00"}"`,
+        }","${errParts.code}","${String(errParts.reason).replace(
+          /"/g,
+          '""'
+        )}","${item.createdAt || item.date || "N/A"}","${formatCost4(
+          item.cost
+        )}"`,
       ].join("\n");
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
@@ -421,13 +460,13 @@ export default function ReportsPage() {
   const renderFailureBadge = (item: any) => {
     const isFailed = String(item.status || "").toUpperCase() === "FAILED";
     if (!isFailed) return null;
-    const code = item.errorCode ? `Code: ${item.errorCode}` : "";
-    const reason =
-      item.errorReason || item.errorDetails || item.error || "Failed by Meta";
+    const { code, reason } = extractErrorParts(item);
     return (
-      <div className="mt-1 text-[10px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1 font-sans leading-snug max-w-[220px]">
-        {code && <div className="font-bold font-mono">{code}</div>}
-        <div>{reason}</div>
+      <div className="mt-1 text-[10px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1 font-sans leading-snug max-w-[240px]">
+        {code && (
+          <div className="font-bold font-mono">Error Code: {code}</div>
+        )}
+        <div>Reason: {reason}</div>
       </div>
     );
   };
@@ -442,7 +481,7 @@ export default function ReportsPage() {
           <th className="p-3">Number</th>
           <th className="p-3">Status</th>
           <th className="p-3">Message ID</th>
-          <th className="p-3 w-[190px]">Acknowledgement</th>
+          <th className="p-3 w-[210px]">Acknowledgement</th>
           <th className="p-3">Cost</th>
           <th className="p-3 w-[230px]">TIMESTAMP</th>
           <th className="p-3 text-center">Action</th>
@@ -499,12 +538,11 @@ export default function ReportsPage() {
                 >
                   {item.messageId || "N/A"}
                 </td>
-                <td className="p-3 font-mono text-[10px] text-gray-600 w-[190px] break-words leading-tight">
+                <td className="p-3 font-mono text-[10px] text-gray-600 w-[210px] break-words leading-tight">
                   <div>{item.acknowledgement || "N/A"}</div>
-                  {renderFailureBadge(item)}
                 </td>
-                <td className="p-3 font-bold text-emerald-600">
-                  ₹{item.cost ?? "0.000"}
+                <td className="p-3 font-mono font-bold text-emerald-600">
+                  ₹{formatCost4(item.cost)}
                 </td>
                 <td className="p-3 font-mono text-[11px] text-gray-700 w-[230px]">
                   {item.createdAt
@@ -956,7 +994,7 @@ export default function ReportsPage() {
                             </td>
                             <td className="p-4 font-mono">{item.channel}</td>
                             <td className="p-4 font-mono font-bold text-gray-800">
-                              ₹{item.cost}
+                              ₹{formatCost4(item.cost)}
                             </td>
                             <td className="p-4 font-bold">{item.totalCount}</td>
                             <td className="p-4 font-mono text-[11px] text-gray-700 w-[230px]">
@@ -980,6 +1018,9 @@ export default function ReportsPage() {
                                   String(item.status || "").toUpperCase() ===
                                   "SCHEDULED"
                                     ? "bg-amber-100 text-amber-800"
+                                    : String(item.status || "").toUpperCase() ===
+                                      "FAILED"
+                                    ? "bg-red-100 text-red-800"
                                     : "bg-emerald-100 text-emerald-800"
                                 }`}
                               >
@@ -1092,8 +1133,18 @@ export default function ReportsPage() {
                           </a>
                         </div>
                       )}
-                      <div className="text-[9px] text-right text-indigo-600 font-bold font-mono mt-1">
-                        ✓✓ {selectedItem.status}
+                      <div
+                        className={`text-[9px] text-right font-bold font-mono mt-1 ${
+                          String(selectedItem.status || "").toUpperCase() ===
+                          "FAILED"
+                            ? "text-red-600"
+                            : "text-indigo-600"
+                        }`}
+                      >
+                        {String(selectedItem.status || "").toUpperCase() ===
+                        "FAILED"
+                          ? "✕ FAILED"
+                          : `✓✓ ${selectedItem.status}`}
                       </div>
                     </div>
                   </div>
@@ -1120,17 +1171,13 @@ export default function ReportsPage() {
                 {String(selectedItem.status || "").toUpperCase() ===
                   "FAILED" && (
                   <div className="bg-red-50 border border-red-200 text-red-700 p-2 rounded-lg font-sans text-[10px]">
-                    {selectedItem.errorCode && (
+                    {extractErrorParts(selectedItem).code && (
                       <div className="font-bold font-mono">
-                        Error Code: {selectedItem.errorCode}
+                        Error Code: {extractErrorParts(selectedItem).code}
                       </div>
                     )}
                     <div>
-                      Reason:{" "}
-                      {selectedItem.errorReason ||
-                        selectedItem.errorDetails ||
-                        selectedItem.error ||
-                        "Failed by Meta"}
+                      Reason: {extractErrorParts(selectedItem).reason}
                     </div>
                   </div>
                 )}
@@ -1143,7 +1190,7 @@ export default function ReportsPage() {
                   </span>
                 </div>
                 <div>
-                  <strong>Cost:</strong> ₹{selectedItem.cost}
+                  <strong>Cost:</strong> ₹{formatCost4(selectedItem.cost)}
                 </div>
               </div>
             </div>

@@ -19,9 +19,13 @@ function formatIST(dateInput: Date | string | null) {
   });
 }
 
-function formatCost4(val: unknown): string {
+function normalizeCost(val: unknown): { numeric: number; formatted: string } {
   const num = Number(val ?? 0);
-  return Number.isFinite(num) ? num.toFixed(4) : "0.0000";
+  const safeNum = Number.isFinite(num) ? Number(num.toFixed(4)) : 0;
+  return {
+    numeric: safeNum,
+    formatted: safeNum.toFixed(4),
+  };
 }
 
 function parseMetaError(rawError: unknown, status?: string | null) {
@@ -70,15 +74,18 @@ function parseMetaError(rawError: unknown, status?: string | null) {
     }
   }
 
-  const cleanCode = String(code || "").trim();
+  const cleanCode =
+    String(code || "").trim() || (isFailed ? "META_FAILED" : "");
   const cleanReason =
     String(reason || "").trim() ||
     (isFailed ? "Meta delivery failed" : "N/A");
 
   const errorDisplay =
-    cleanCode && !cleanReason.includes(cleanCode)
-      ? `[Error ${cleanCode}] ${cleanReason}`
-      : cleanReason;
+    !isFailed && !rawError
+      ? "N/A"
+      : cleanCode && !cleanReason.includes(cleanCode)
+        ? `[Error ${cleanCode}] ${cleanReason}`
+        : cleanReason;
 
   return {
     errorCode: cleanCode,
@@ -265,6 +272,7 @@ export async function GET(req: Request) {
       const readStr = log.readAt ? formatIST(log.readAt) : "N/A";
       const errInfo = parseMetaError(log.errorDetails, log.status);
       const isFailed = String(log.status || "").toUpperCase() === "FAILED";
+      const costInfo = normalizeCost(log.cost);
 
       const ackBase = `Sent On: ${sentStr} | Delivery On: ${deliveredStr} | Read On: ${readStr}`;
       const acknowledgement = isFailed
@@ -287,10 +295,12 @@ export async function GET(req: Request) {
         templateName: log.templateName,
         bodyText: log.bodyText || `Campaign: ${log.campaignName}`,
         mediaUrl: log.mediaUrl || null,
-        cost: formatCost4(log.cost),
+        cost: costInfo.formatted,
+        costValue: costInfo.numeric,
         errorCode: errInfo.errorCode,
         errorReason: errInfo.errorReason,
         errorDetails: errInfo.errorDisplay,
+        error: errInfo.errorDisplay,
         createdAt: log.createdAt,
       };
     };
@@ -333,7 +343,6 @@ export async function GET(req: Request) {
       }
     }
 
-    // Merge Live Chat outbound Direct Chat & Service messages into Service Activity Report
     try {
       const chatWhere: any = {
         direction: "OUTBOUND",
@@ -437,6 +446,7 @@ export async function GET(req: Request) {
           bodyText: cm.messageBody || `[${msgTypeLabel}]`,
           mediaUrl: cm.mediaUrl || null,
           cost: typeof cm.cost === "number" ? cm.cost : 0,
+          errorDetails: (cm as any).errorDetails || null,
           sentAt: cm.createdAt,
           createdAt: cm.createdAt,
         });
@@ -489,17 +499,22 @@ export async function GET(req: Request) {
           errorCode: errInfo.errorCode,
           errorReason: errInfo.errorReason,
           errorDetails: errInfo.errorDisplay,
+          error: errInfo.errorDisplay,
           createdAt: log.sentAt || log.createdAt,
         };
       }
       scheduleMap[key].totalCount += 1;
-      scheduleMap[key].cost += Number(log.cost || 0);
+      scheduleMap[key].cost += normalizeCost(log.cost).numeric;
     });
 
-    const scheduleReports = Object.values(scheduleMap).map((s) => ({
-      ...s,
-      cost: formatCost4(s.cost),
-    }));
+    const scheduleReports = Object.values(scheduleMap).map((s) => {
+      const costInfo = normalizeCost(s.cost);
+      return {
+        ...s,
+        cost: costInfo.formatted,
+        costValue: costInfo.numeric,
+      };
+    });
 
     const campaignMap: Record<string, any> = {};
     campaignRaw.forEach((log) => {
@@ -521,17 +536,22 @@ export async function GET(req: Request) {
           errorCode: errInfo.errorCode,
           errorReason: errInfo.errorReason,
           error: errInfo.errorDisplay,
+          errorDetails: errInfo.errorDisplay,
           createdAt: log.createdAt,
         };
       }
       campaignMap[key].totalCount += 1;
-      campaignMap[key].cost += Number(log.cost || 0);
+      campaignMap[key].cost += normalizeCost(log.cost).numeric;
     });
 
-    const campaignReports = Object.values(campaignMap).map((c) => ({
-      ...c,
-      cost: formatCost4(c.cost),
-    }));
+    const campaignReports = Object.values(campaignMap).map((c) => {
+      const costInfo = normalizeCost(c.cost);
+      return {
+        ...c,
+        cost: costInfo.formatted,
+        costValue: costInfo.numeric,
+      };
+    });
 
     const buildStats = (rows: any[]) => ({
       total: rows.length,

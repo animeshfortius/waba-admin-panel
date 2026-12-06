@@ -50,6 +50,34 @@ function safeParseJson(input: any): any {
   return { value: input };
 }
 
+function normalizeFlowResponseData(parsed: any): Record<string, any> | null {
+  if (!parsed || typeof parsed !== "object") return null;
+  const flat: Record<string, any> = {};
+
+  const walk = (obj: any, prefix = "") => {
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return;
+    for (const [key, val] of Object.entries(obj)) {
+      const cleanKey = prefix ? `${prefix}_${key}` : key;
+      if (
+        val !== null &&
+        typeof val === "object" &&
+        !Array.isArray(val) &&
+        !(val instanceof Date)
+      ) {
+        walk(val, cleanKey);
+      } else {
+        flat[cleanKey] = val;
+        if (!flat[key]) {
+          flat[key] = val;
+        }
+      }
+    }
+  };
+
+  walk(parsed);
+  return Object.keys(flat).length > 0 ? flat : parsed;
+}
+
 function formatReadableFlowAnswers(parsed: any): string {
   if (!parsed || typeof parsed !== "object") return "";
   const entries = Object.entries(parsed).filter(
@@ -206,17 +234,18 @@ function parseInboundPayload(msgObj: any) {
       typeof nfmReply.response_json === "string"
         ? nfmReply.response_json
         : JSON.stringify(nfmReply.response_json ?? nfmReply ?? {}, null, 2);
-    const parsedData = safeParseJson(nfmReply.response_json ?? nfmReply);
+    const rawParsed = safeParseJson(nfmReply.response_json ?? nfmReply);
+    const parsedData = normalizeFlowResponseData(rawParsed) ?? rawParsed;
     const flowToken =
       typeof parsedData?.flow_token === "string"
         ? parsedData.flow_token
-        : typeof nfmReply.body === "string"
-        ? null
+        : typeof rawParsed?.flow_token === "string"
+        ? rawParsed.flow_token
         : null;
 
     const prettyRaw =
-      typeof parsedData === "object" && parsedData !== null
-        ? JSON.stringify(parsedData, null, 2)
+      typeof rawParsed === "object" && rawParsed !== null
+        ? JSON.stringify(rawParsed, null, 2)
         : rawResponseJson;
 
     const readableSummary = formatReadableFlowAnswers(parsedData);
@@ -406,30 +435,35 @@ export async function POST(req: Request) {
 
                     let matchedFlow: any = null;
                     if (parsed.flowReply) {
-                      const token = parsed.flowReply.flowToken || "";
-                      const allFlows = await prisma.whatsAppFlowRecord.findMany({
-                        where: {
-                          OR: [
-                            ...(wabaAccount?.wabaId
-                              ? [{ wabaId: wabaAccount.wabaId }]
-                              : []),
-                            ...(phoneNumberId ? [{ phoneNumberId }] : []),
-                            {},
-                          ],
-                        },
+                      const token = String(parsed.flowReply.flowToken || "");
+                      const flowFilters: any[] = [];
+                      if (wabaAccount?.wabaId) {
+                        flowFilters.push({ wabaId: wabaAccount.wabaId });
+                      }
+                      if (phoneNumberId) {
+                        flowFilters.push({ phoneNumberId });
+                      }
+                      if (wabaAccount?.userId) {
+                        flowFilters.push({ userId: wabaAccount.userId });
+                      }
+
+                      const scopedFlows = await prisma.whatsAppFlowRecord.findMany({
+                        where:
+                          flowFilters.length > 0 ? { OR: flowFilters } : undefined,
                         orderBy: { updatedAt: "desc" },
                       });
 
                       matchedFlow =
-                        allFlows.find(
+                        scopedFlows.find(
                           (f) =>
                             f.metaFlowId &&
                             token &&
                             (token.includes(f.metaFlowId) ||
                               f.metaFlowId.includes(token))
                         ) ||
-                        allFlows.find((f) => f.status === "PUBLISHED") ||
-                        allFlows[0] ||
+                        scopedFlows.find((f) => f.id && token && token.includes(f.id)) ||
+                        scopedFlows.find((f) => f.status === "PUBLISHED") ||
+                        scopedFlows[0] ||
                         null;
 
                       const createdResponse =

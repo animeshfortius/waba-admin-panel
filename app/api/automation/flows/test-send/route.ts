@@ -177,7 +177,6 @@ export async function POST(req: Request) {
           userId: uid,
           campaignName: campaignLabel,
           channel: channelLabel,
-          phoneNumberId: cleanPhoneId,
           recipient: to,
           status: "SENT",
           messageId,

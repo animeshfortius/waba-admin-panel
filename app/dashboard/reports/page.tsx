@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 
 export default function ReportsPage() {
   const [activeTab, setActiveTab] = useState<
-    "campaign" | "delivery" | "schedule" | "fallback" | "api" | "service"
+    "campaign" | "delivery" | "schedule" | "fallback" | "api" | "service" | "flows"
   >("campaign");
   const [dateRange, setDateRange] = useState("All");
 
@@ -52,6 +52,8 @@ export default function ReportsPage() {
   const [fallbackData, setFallbackData] = useState<any[]>([]);
   const [apiData, setApiData] = useState<any[]>([]);
   const [serviceData, setServiceData] = useState<any[]>([]);
+  const [flowData, setFlowData] = useState<any[]>([]);
+  const [totalFlowCost, setTotalFlowCost] = useState<number>(0);
 
   const [selectedItem, setSelectedItem] = useState<any>(null);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
@@ -89,7 +91,7 @@ export default function ReportsPage() {
     try {
       const queryParams = new URLSearchParams({
         userId,
-        tab: activeTab,
+        tab: activeTab === "flows" ? "campaign" : activeTab,
         dateRange: appliedDateRange,
         ...(appliedDateRange === "Custom" &&
           customStartDate && { startDate: customStartDate }),
@@ -98,9 +100,17 @@ export default function ReportsPage() {
         ...(appliedCampaignStatus && { status: appliedCampaignStatus }),
       });
 
-      const res = await fetch(`/api/reports?${queryParams.toString()}`, {
-        cache: "no-store",
-      });
+      const [res, flowRes] = await Promise.all([
+        fetch(`/api/reports?${queryParams.toString()}`, {
+          cache: "no-store",
+          credentials: "include",
+        }),
+        fetch(`/api/automation/flows/report`, {
+          cache: "no-store",
+          credentials: "include",
+        }),
+      ]);
+
       const data = await res.json();
       if (data.success) {
         setCampaignData(data.campaigns || []);
@@ -113,6 +123,14 @@ export default function ReportsPage() {
         if (data.wabaAccounts) setWabaChannels(data.wabaAccounts);
         if (data.stats) setApiStats(data.stats);
         if (data.tabStats) setTabStatsMap(data.tabStats);
+      }
+
+      if (flowRes.ok) {
+        const flowJson = await flowRes.json();
+        if (flowJson?.success) {
+          setFlowData(Array.isArray(flowJson.responses) ? flowJson.responses : []);
+          setTotalFlowCost(Number(flowJson.totalFlowCost || 0));
+        }
       }
     } catch (err) {
       console.error("Failed to fetch live reports:", err);
@@ -319,6 +337,32 @@ export default function ReportsPage() {
     appliedIsJourney,
   ]);
 
+  const filteredFlows = useMemo(() => {
+    return flowData.filter((item) => {
+      if (appliedChannel) {
+        const cleanSelected = appliedChannel.replace(/\D/g, "");
+        const cleanWaba = String(item.wabaNumber || "").replace(/\D/g, "");
+        const matchesDigits =
+          cleanSelected &&
+          cleanWaba &&
+          (cleanWaba.includes(cleanSelected) || cleanSelected.includes(cleanWaba));
+        const matchesText = String(item.wabaNumber || item.wabaId || "")
+          .toLowerCase()
+          .includes(appliedChannel.toLowerCase());
+        if (!matchesDigits && !matchesText) return false;
+      }
+      if (appliedTemplateSearch) {
+        const q = appliedTemplateSearch.toLowerCase();
+        const objStr = JSON.stringify(item.parsedData || {}).toLowerCase();
+        const haystack = `${item.flowName || ""} ${item.customerPhone || ""} ${
+          item.lastRevertText || ""
+        } ${objStr}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [flowData, appliedChannel, appliedTemplateSearch]);
+
   const activeDataset = useMemo(() => {
     switch (activeTab) {
       case "campaign":
@@ -333,6 +377,8 @@ export default function ReportsPage() {
         return filteredApis;
       case "service":
         return filteredServices;
+      case "flows":
+        return filteredFlows;
       default:
         return filteredCampaigns;
     }
@@ -344,6 +390,7 @@ export default function ReportsPage() {
     filteredFallbacks,
     filteredApis,
     filteredServices,
+    filteredFlows,
   ]);
 
   const totalPages = Math.ceil(activeDataset.length / rowsPerPage) || 1;
@@ -353,6 +400,16 @@ export default function ReportsPage() {
   }, [activeDataset, currentPage, rowsPerPage]);
 
   const stats = useMemo(() => {
+    if (activeTab === "flows") {
+      return {
+        total: filteredFlows.length,
+        sent: filteredFlows.length,
+        delivered: filteredFlows.filter((f) => Boolean(f.lastRevertText)).length,
+        read: 0,
+        failed: 0,
+      };
+    }
+
     if (
       tabStatsMap[activeTab] &&
       !campaignFilter &&
@@ -407,6 +464,7 @@ export default function ReportsPage() {
     };
   }, [
     activeTab,
+    filteredFlows,
     filteredCampaigns,
     activeDataset,
     campaignFilter,
@@ -610,6 +668,7 @@ export default function ReportsPage() {
             { id: "fallback", label: "🔀 Fallback Report" },
             { id: "api", label: "🔌 API Report" },
             { id: "service", label: "🛠️ Service Report" },
+            { id: "flows", label: "📋 Flow Report" },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -764,7 +823,7 @@ export default function ReportsPage() {
       </div>
 
       {/* METRIC SUMMARY CARDS */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
         <div className="bg-white p-4 rounded-2xl border shadow-xs text-center">
           <div className="text-gray-400 font-semibold text-[10px]">TOTAL</div>
           <div className="text-lg font-bold text-gray-800 mt-1">
@@ -795,6 +854,14 @@ export default function ReportsPage() {
           <div className="text-gray-400 font-semibold text-[10px]">FAILED</div>
           <div className="text-lg font-bold text-red-600 mt-1">
             {stats.failed}
+          </div>
+        </div>
+        <div className="bg-white p-4 rounded-2xl border shadow-xs text-center">
+          <div className="text-rose-600 font-semibold text-[10px]">
+            FLOW COST
+          </div>
+          <div className="text-lg font-bold text-gray-900 mt-1">
+            ₹{totalFlowCost.toFixed(2)}
           </div>
         </div>
       </div>
@@ -1044,6 +1111,99 @@ export default function ReportsPage() {
                     paginatedData,
                     "No service or direct chat reports found."
                   )}
+
+                {/* FLOW REPORT TAB */}
+                {activeTab === "flows" && (
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 text-gray-500 uppercase tracking-wider border-b font-bold text-[11px]">
+                        <th className="p-3">Submitted At</th>
+                        <th className="p-3">Flow Name</th>
+                        <th className="p-3">WABA Number</th>
+                        <th className="p-3">Customer Number</th>
+                        <th className="p-3">Inputs / Options</th>
+                        <th className="p-3">Flow Cost</th>
+                        <th className="p-3">Customer Revert</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {paginatedData.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={7}
+                            className="p-8 text-center text-gray-400"
+                          >
+                            No flow submissions found for this account.
+                          </td>
+                        </tr>
+                      ) : (
+                        paginatedData.map((row: any) => {
+                          const obj =
+                            row.parsedData && typeof row.parsedData === "object"
+                              ? row.parsedData
+                              : {};
+                          const summary = Object.entries(obj)
+                            .filter(
+                              ([, v]) =>
+                                v !== undefined &&
+                                v !== null &&
+                                String(v).trim() !== ""
+                            )
+                            .map(
+                              ([k, v]) =>
+                                `${k}: ${
+                                  typeof v === "object"
+                                    ? JSON.stringify(v)
+                                    : v
+                                }`
+                            )
+                            .join(" | ");
+
+                          return (
+                            <tr
+                              key={row.id}
+                              className="hover:bg-gray-50 transition"
+                            >
+                              <td className="p-3 font-mono">
+                                {row.createdAt
+                                  ? new Date(row.createdAt).toLocaleString(
+                                      "en-IN"
+                                    )
+                                  : "N/A"}
+                              </td>
+                              <td className="p-3 font-bold text-gray-900">
+                                {row.flowName || "WhatsApp Flow"}
+                              </td>
+                              <td className="p-3 font-mono">
+                                {row.wabaNumber || "-"}
+                              </td>
+                              <td className="p-3 font-mono font-bold">
+                                {row.customerPhone || "-"}
+                              </td>
+                              <td className="p-3 max-w-[260px] break-words">
+                                {summary || "No field data captured"}
+                              </td>
+                              <td className="p-3 font-mono font-bold text-rose-700">
+                                ₹{Number(row.cost || 0).toFixed(4)}
+                              </td>
+                              <td className="p-3">
+                                {row.lastRevertText ? (
+                                  <span className="text-emerald-700 font-semibold">
+                                    {row.lastRevertText}
+                                  </span>
+                                ) : (
+                                  <span className="text-gray-400">
+                                    No revert yet
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                )}
               </>
             )}
           </div>

@@ -43,7 +43,6 @@ interface FlowResponseItem {
   customerName?: string | null;
   rawJson?: string;
   parsedData?: Record<string, any> | null;
-  cost?: number;
   revertCount?: number;
   lastRevertText?: string | null;
   lastRevertAt?: string | null;
@@ -393,15 +392,6 @@ function FlowReportContent() {
   const totalSubmissions = responses.length;
   const revertedCount = responses.filter((r) => Boolean(r.lastRevertText)).length;
   const pendingRevertCount = totalSubmissions - revertedCount;
-  const totalFlowCost = useMemo(
-    () =>
-      Number(
-        responses
-          .reduce((sum, r) => sum + Number(r.cost || 0), 0)
-          .toFixed(4)
-      ),
-    [responses]
-  );
 
   const buildExportDataset = () => {
     const headers = [
@@ -413,7 +403,6 @@ function FlowReportContent() {
       "Customer Number",
       "Customer Input & Selected Options",
       ...reportColumns.map((c) => c.label),
-      "Flow Cost (INR)",
       "Submitted At",
       "Customer Revert",
       "Revert Time",
@@ -440,7 +429,6 @@ function FlowReportContent() {
         r.customerPhone || "-",
         summaryText,
         ...filledCols,
-        Number(r.cost || 0).toFixed(4),
         new Date(r.createdAt).toLocaleString(),
         r.lastRevertText || "No revert yet",
         r.lastRevertAt ? new Date(r.lastRevertAt).toLocaleString() : "-",
@@ -499,7 +487,6 @@ function FlowReportContent() {
       templateName: r.templateName,
       customerPhone: r.customerPhone,
       submittedAt: r.createdAt,
-      flowCost: Number(r.cost || 0),
       customerInputsAndOptions: r.parsedData || {},
       customerRevert: r.lastRevertText || null,
       revertAt: r.lastRevertAt || null,
@@ -530,7 +517,7 @@ function FlowReportContent() {
             WhatsApp Flow Detailed Report
           </h1>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            WABA Number, WABA ID, flow cost, customer inputs/options aur customer revert — Excel, CSV ya API JSON mein download karein.
+            WABA Number, WABA ID, customer ne kis field/option mein kya likha/chuna aur customer revert — Excel, CSV ya API JSON mein download karein.
           </p>
         </div>
 
@@ -593,7 +580,7 @@ function FlowReportContent() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4">
           <div className="text-[11px] font-bold text-slate-400 uppercase">
             Total Flow Responses
@@ -616,14 +603,6 @@ function FlowReportContent() {
           </div>
           <div className="text-2xl font-bold text-amber-700 mt-1">
             {pendingRevertCount}
-          </div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4">
-          <div className="text-[11px] font-bold text-rose-600 uppercase">
-            Total Flow Cost
-          </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">
-            ₹{totalFlowCost.toFixed(2)}
           </div>
         </div>
       </div>
@@ -760,7 +739,6 @@ function FlowReportContent() {
                       {col.label}
                     </th>
                   ))}
-                  <th className="py-2.5 px-3 font-bold">Flow Cost</th>
                   <th className="py-2.5 px-3 font-bold">Submitted At</th>
                   <th className="py-2.5 px-3 font-bold">Customer Revert</th>
                   <th className="py-2.5 px-3 font-bold text-right">API / JSON</th>
@@ -778,7 +756,6 @@ function FlowReportContent() {
                   const wabaCode = resolveRowWabaId(r);
                   const entries = getCustomerEntries(parsedObj);
                   const hasFormInputs = entries.some((e) => !e.isTrace);
-                  const rowCost = Number(r.cost || 0);
 
                   return (
                     <tr key={r.id} className="hover:bg-slate-50/80 align-top">
@@ -846,9 +823,6 @@ function FlowReportContent() {
                           {getFilledValue(parsedObj, col)}
                         </td>
                       ))}
-                      <td className="py-2.5 px-3 font-mono font-bold text-rose-700 whitespace-nowrap">
-                        ₹{rowCost.toFixed(4)}
-                      </td>
                       <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
                         {new Date(r.createdAt).toLocaleString()}
                       </td>

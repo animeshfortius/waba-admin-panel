@@ -49,10 +49,7 @@ interface FlowResponseItem {
   createdAt: string;
 }
 
-const META_SYSTEM_KEYS = new Set([
-  "flow_token",
-  "version",
-  "screen",
+const DB_META_KEYS = new Set([
   "id",
   "flowid",
   "metaflowid",
@@ -63,7 +60,10 @@ const META_SYSTEM_KEYS = new Set([
   "flowname",
   "templatename",
   "createdat",
+  "version",
 ]);
+
+const FLOW_TRACE_KEYS = new Set(["screen", "flow_token"]);
 
 function formatKeyLabel(key: string): string {
   return key
@@ -259,12 +259,13 @@ function FlowReportContent() {
       const obj =
         r.parsedData && typeof r.parsedData === "object" ? r.parsedData : {};
       for (const k of Object.keys(obj)) {
-        if (META_SYSTEM_KEYS.has(k.toLowerCase())) continue;
+        const lk = k.toLowerCase();
+        if (DB_META_KEYS.has(lk) || FLOW_TRACE_KEYS.has(lk)) continue;
         const alreadyCovered = cols.some((c) =>
-          c.aliases.some((a) => a.toLowerCase() === k.toLowerCase())
+          c.aliases.some((a) => a.toLowerCase() === lk)
         );
-        if (!alreadyCovered && !seen.has(k.toLowerCase())) {
-          seen.add(k.toLowerCase());
+        if (!alreadyCovered && !seen.has(lk)) {
+          seen.add(lk);
           cols.push({
             key: k,
             label: formatKeyLabel(k),
@@ -311,28 +312,29 @@ function FlowReportContent() {
     return "-";
   };
 
-  // Build readable "Field: Value" summary for each response row
   const getCustomerEntries = (
     parsedObj: Record<string, any>
-  ): { field: string; value: string }[] => {
-    const entries: { field: string; value: string }[] = [];
+  ): { field: string; value: string; isTrace: boolean }[] => {
+    const entries: { field: string; value: string; isTrace: boolean }[] = [];
     const usedKeys = new Set<string>();
 
     for (const col of reportColumns) {
       const val = getFilledValue(parsedObj, col);
       if (val !== "-") {
-        entries.push({ field: col.label, value: val });
+        entries.push({ field: col.label, value: val, isTrace: false });
         for (const a of col.aliases) usedKeys.add(a.toLowerCase());
       }
     }
 
     for (const [k, v] of Object.entries(parsedObj)) {
-      if (META_SYSTEM_KEYS.has(k.toLowerCase())) continue;
-      if (usedKeys.has(k.toLowerCase())) continue;
+      const lk = k.toLowerCase();
+      if (DB_META_KEYS.has(lk)) continue;
+      if (usedKeys.has(lk)) continue;
       if (v === undefined || v === null || String(v).trim() === "") continue;
       entries.push({
         field: formatKeyLabel(k),
         value: typeof v === "object" ? JSON.stringify(v) : String(v),
+        isTrace: FLOW_TRACE_KEYS.has(lk),
       });
     }
 
@@ -753,6 +755,7 @@ function FlowReportContent() {
                   const wabaNum = resolveRowWabaNumber(r);
                   const wabaCode = resolveRowWabaId(r);
                   const entries = getCustomerEntries(parsedObj);
+                  const hasFormInputs = entries.some((e) => !e.isTrace);
 
                   return (
                     <tr key={r.id} className="hover:bg-slate-50/80 align-top">
@@ -780,20 +783,31 @@ function FlowReportContent() {
                       </td>
                       <td className="py-2.5 px-3 min-w-[240px] max-w-[320px]">
                         {entries.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            {entries.map((item, i) => (
-                              <span
-                                key={i}
-                                className="inline-block bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-[10px] text-slate-800"
-                              >
-                                <span className="font-bold text-slate-600">
-                                  {item.field}:
-                                </span>{" "}
-                                <span className="font-semibold text-slate-900">
-                                  {item.value}
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap gap-1.5">
+                              {entries.map((item, i) => (
+                                <span
+                                  key={i}
+                                  className={`inline-block border rounded-lg px-2 py-1 text-[10px] ${
+                                    item.isTrace
+                                      ? "bg-amber-50 border-amber-200 text-amber-900"
+                                      : "bg-emerald-50 border-emerald-200 text-slate-900"
+                                  }`}
+                                >
+                                  <span className="font-bold opacity-80">
+                                    {item.field}:
+                                  </span>{" "}
+                                  <span className="font-semibold">
+                                    {item.value}
+                                  </span>
                                 </span>
-                              </span>
-                            ))}
+                              ))}
+                            </div>
+                            {!hasFormInputs && (
+                              <div className="text-[10px] text-amber-700 font-medium">
+                                Flow footer payload mein form fields attach nahi hain — sirf screen/token aaya hai.
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <span className="text-slate-400">

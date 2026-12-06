@@ -35,25 +35,22 @@ function normalizeDownloadedMediaUrl(rawUrl?: string | null): string | null {
   return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 }
 
-function safeParseJson(input: any): any {
+function safeParseJson(input: any, depth = 0): any {
   if (input === null || input === undefined) return null;
   if (typeof input === "object") return input;
   if (typeof input === "string") {
-    let current = input.trim();
-    if (!current) return null;
-    for (let i = 0; i < 3; i++) {
-      try {
-        const parsed = JSON.parse(current);
-        if (typeof parsed === "string") {
-          current = parsed.trim();
-          continue;
-        }
-        return parsed;
-      } catch {
-        return i === 0 ? { raw: current } : null;
+    const trimmed = input.trim();
+    if (!trimmed) return null;
+    if (depth >= 3) return { raw: trimmed };
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (typeof parsed === "string") {
+        return safeParseJson(parsed, depth + 1);
       }
+      return parsed;
+    } catch {
+      return depth === 0 ? { raw: trimmed } : null;
     }
-    return { raw: current };
   }
   return { value: input };
 }
@@ -64,9 +61,13 @@ function normalizeFlowResponseData(parsed: any): Record<string, any> | null {
   }
 
   const flat: Record<string, any> = {};
+  const visited = new WeakSet<object>();
 
-  const walk = (obj: any, prefix = "") => {
-    if (!obj || typeof obj !== "object") return;
+  const walk = (obj: any, prefix = "", depth = 0) => {
+    if (!obj || typeof obj !== "object" || depth > 10) return;
+    if (visited.has(obj)) return;
+    visited.add(obj);
+
     if (Array.isArray(obj)) {
       const targetKey = prefix || "selection";
       flat[targetKey] = obj
@@ -84,25 +85,23 @@ function normalizeFlowResponseData(parsed: any): Record<string, any> | null {
       const cleanKey = prefix ? `${prefix}_${key}` : key;
 
       if (typeof val === "string") {
-        const maybeNested = safeParseJson(val);
+        const trimmed = val.trim();
         if (
-          maybeNested &&
-          typeof maybeNested === "object" &&
-          !Array.isArray(maybeNested)
+          (trimmed.startsWith("{") || trimmed.startsWith("[")) &&
+          depth < 4
         ) {
-          walk(maybeNested, prefix);
-          continue;
+          const maybeNested = safeParseJson(trimmed, depth + 1);
+          if (maybeNested && typeof maybeNested === "object") {
+            walk(maybeNested, prefix, depth + 1);
+            continue;
+          }
         }
       }
 
-      if (
-        val !== null &&
-        typeof val === "object" &&
-        !(val instanceof Date)
-      ) {
-        walk(val, cleanKey);
+      if (typeof val === "object" && !(val instanceof Date)) {
+        walk(val, cleanKey, depth + 1);
       } else {
-        flat[cleanKey] = val;
+        if (flat[cleanKey] === undefined) flat[cleanKey] = val;
         if (flat[key] === undefined) {
           flat[key] = val;
         }
@@ -110,7 +109,7 @@ function normalizeFlowResponseData(parsed: any): Record<string, any> | null {
     }
   };
 
-  walk(parsed);
+  walk(parsed, "", 0);
   return Object.keys(flat).length > 0 ? flat : parsed;
 }
 
@@ -263,14 +262,13 @@ function parseInboundPayload(msgObj: any) {
     };
   }
 
-  // WhatsApp Flow Response (nfm_reply)
   const nfmReply = msgObj?.interactive?.nfm_reply;
   if (type === "interactive" && nfmReply) {
     const rawResponseJson =
       typeof nfmReply.response_json === "string"
         ? nfmReply.response_json
         : JSON.stringify(nfmReply.response_json ?? nfmReply ?? {}, null, 2);
-    const rawParsed = safeParseJson(nfmReply.response_json ?? nfmReply);
+    const rawParsed = safeParseJson(nfmReply.response_json ?? nfmReply, 0);
     const parsedData = normalizeFlowResponseData(rawParsed) ?? rawParsed;
     const flowToken =
       typeof parsedData?.flow_token === "string"
@@ -279,10 +277,14 @@ function parseInboundPayload(msgObj: any) {
         ? rawParsed.flow_token
         : null;
 
-    const prettyRaw =
-      typeof rawParsed === "object" && rawParsed !== null
-        ? JSON.stringify(rawParsed, null, 2)
-        : rawResponseJson;
+    let prettyRaw = rawResponseJson;
+    try {
+      if (typeof rawParsed === "object" && rawParsed !== null) {
+        prettyRaw = JSON.stringify(rawParsed, null, 2);
+      }
+    } catch {
+      prettyRaw = rawResponseJson;
+    }
 
     const readableSummary = formatReadableFlowAnswers(parsedData);
     const messageBody = readableSummary
@@ -347,7 +349,7 @@ export async function GET(req: Request) {
       });
     }
     return new NextResponse("Forbidden", { status: 403 });
-  } catch (error) {
+  } catch {
     return new NextResponse("Internal Error", { status: 500 });
   }
 }
@@ -366,7 +368,6 @@ export async function POST(req: Request) {
             const channelNumber =
               metadata?.display_phone_number || phoneNumberId || "Unknown";
 
-            // 1. HANDLE INCOMING MESSAGES FOR LIVE AGENT CHAT + AUTOMATION ENGINE + AI CHAT
             if (value.messages) {
               for (const msgObj of value.messages) {
                 const customerPhone = msgObj.from?.trim();
@@ -675,7 +676,6 @@ export async function POST(req: Request) {
               }
             }
 
-            // 2. HANDLE MESSAGE STATUS UPDATES + BILLING / REFUND
             if (value.statuses) {
               for (const statusObj of value.statuses) {
                 const messageId = statusObj.id?.trim();

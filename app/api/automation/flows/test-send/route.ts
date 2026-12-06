@@ -181,7 +181,6 @@ export async function POST(req: Request) {
           status: "SENT",
           messageId,
           templateName: `FLOW_${metaFlowId}`,
-          bodyText: messageBodyText,
           cost: 0,
           sentAt: new Date(),
         },

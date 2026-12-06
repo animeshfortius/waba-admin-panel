@@ -107,13 +107,21 @@ function safeParseObj(input: any): Record<string, any> | null {
   if (!input) return null;
   if (typeof input === "object" && !Array.isArray(input)) return input;
   if (typeof input === "string") {
-    try {
-      const parsed = JSON.parse(input);
-      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-        ? parsed
-        : null;
-    } catch {
-      return null;
+    let current = input.trim();
+    for (let i = 0; i < 3; i++) {
+      try {
+        const parsed = JSON.parse(current);
+        if (typeof parsed === "string") {
+          current = parsed.trim();
+          continue;
+        }
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          return parsed;
+        }
+        return null;
+      } catch {
+        return null;
+      }
     }
   }
   return null;
@@ -129,7 +137,7 @@ function extractSubmittedFields(rawInput: any): Record<string, any> {
   if (!root && typeof rawInput === "string") {
     for (const line of rawInput.split(/\r?\n/)) {
       const idx = line.indexOf(":");
-      if (idx > 0 && idx < 50) {
+      if (idx > 0 && idx < 60) {
         const k = line.slice(0, idx).trim();
         const v = line.slice(idx + 1).trim();
         if (k && v) merged[k] = v;
@@ -156,7 +164,7 @@ function extractSubmittedFields(rawInput: any): Record<string, any> {
         merged[k] = v
           .map((item) =>
             typeof item === "object" && item !== null
-              ? item.title || item.label || item.id || JSON.stringify(item)
+              ? item.title || item.label || item.name || item.id || JSON.stringify(item)
               : String(item)
           )
           .join(", ");
@@ -168,10 +176,20 @@ function extractSubmittedFields(rawInput: any): Record<string, any> {
     }
   };
 
-  if (root.nfm_reply) absorb(root.nfm_reply);
-  if (root.response_json) absorb(root.response_json);
-  if (root.parsedData) absorb(root.parsedData);
-  if (root.data) absorb(root.data);
+  const priorityKeys = [
+    "nfm_reply",
+    "response_json",
+    "parsedData",
+    "fields",
+    "values",
+    "answers",
+    "data",
+    "body",
+    "payload",
+  ];
+  for (const pk of priorityKeys) {
+    if ((root as any)[pk]) absorb((root as any)[pk]);
+  }
   absorb(root);
 
   return merged;
@@ -565,7 +583,6 @@ export async function GET(req: Request) {
           item.templateName || item.campaignName || null;
 
         if (cleanDigits.length >= 10) {
-          // Find customer's chatSession (prefer matching wabaId, fallback to any session for this number)
           const session =
             (await prisma.chatSession.findFirst({
               where: {
@@ -628,6 +645,8 @@ export async function GET(req: Request) {
         }
 
         const fieldsData: Record<string, any> = {
+          ...extractSubmittedFields(item.messageBody),
+          ...extractSubmittedFields(item.responsePayload),
           ...extractSubmittedFields(item.rawJson),
           ...extractSubmittedFields(item.parsedData),
         };

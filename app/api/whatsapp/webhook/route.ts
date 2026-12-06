@@ -39,35 +39,71 @@ function safeParseJson(input: any): any {
   if (input === null || input === undefined) return null;
   if (typeof input === "object") return input;
   if (typeof input === "string") {
-    const trimmed = input.trim();
-    if (!trimmed) return null;
-    try {
-      return JSON.parse(trimmed);
-    } catch {
-      return { raw: trimmed };
+    let current = input.trim();
+    if (!current) return null;
+    for (let i = 0; i < 3; i++) {
+      try {
+        const parsed = JSON.parse(current);
+        if (typeof parsed === "string") {
+          current = parsed.trim();
+          continue;
+        }
+        return parsed;
+      } catch {
+        return i === 0 ? { raw: current } : null;
+      }
     }
+    return { raw: current };
   }
   return { value: input };
 }
 
 function normalizeFlowResponseData(parsed: any): Record<string, any> | null {
-  if (!parsed || typeof parsed !== "object") return null;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return null;
+  }
+
   const flat: Record<string, any> = {};
 
   const walk = (obj: any, prefix = "") => {
-    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return;
+    if (!obj || typeof obj !== "object") return;
+    if (Array.isArray(obj)) {
+      const targetKey = prefix || "selection";
+      flat[targetKey] = obj
+        .map((item) =>
+          typeof item === "object" && item !== null
+            ? item.title || item.label || item.name || item.id || JSON.stringify(item)
+            : String(item)
+        )
+        .join(", ");
+      return;
+    }
+
     for (const [key, val] of Object.entries(obj)) {
+      if (val === undefined || val === null) continue;
       const cleanKey = prefix ? `${prefix}_${key}` : key;
+
+      if (typeof val === "string") {
+        const maybeNested = safeParseJson(val);
+        if (
+          maybeNested &&
+          typeof maybeNested === "object" &&
+          !Array.isArray(maybeNested)
+        ) {
+          walk(maybeNested, prefix);
+          continue;
+        }
+      }
+
       if (
         val !== null &&
         typeof val === "object" &&
-        !Array.isArray(val) &&
         !(val instanceof Date)
       ) {
         walk(val, cleanKey);
       } else {
         flat[cleanKey] = val;
-        if (!flat[key]) {
+        if (flat[key] === undefined) {
           flat[key] = val;
         }
       }
@@ -435,6 +471,12 @@ export async function POST(req: Request) {
 
                     let matchedFlow: any = null;
                     if (parsed.flowReply) {
+                      console.log("FLOW REPLY PARSED:", {
+                        customerPhone,
+                        flowToken: parsed.flowReply.flowToken,
+                        parsedData: parsed.flowReply.parsedData,
+                      });
+
                       const token = String(parsed.flowReply.flowToken || "");
                       const flowFilters: any[] = [];
                       if (wabaAccount?.wabaId) {
@@ -461,44 +503,53 @@ export async function POST(req: Request) {
                             (token.includes(f.metaFlowId) ||
                               f.metaFlowId.includes(token))
                         ) ||
-                        scopedFlows.find((f) => f.id && token && token.includes(f.id)) ||
+                        scopedFlows.find(
+                          (f) => f.id && token && token.includes(f.id)
+                        ) ||
                         scopedFlows.find((f) => f.status === "PUBLISHED") ||
                         scopedFlows[0] ||
                         null;
 
-                      const createdResponse =
-                        await prisma.whatsAppFlowResponse.create({
-                          data: {
-                            userId: matchedFlow?.userId || resolvedOwnerId,
-                            flowId: matchedFlow?.id || null,
-                            metaFlowId: matchedFlow?.metaFlowId || null,
-                            wabaId:
-                              wabaAccount?.wabaId ||
-                              matchedFlow?.wabaId ||
-                              null,
-                            phoneNumberId:
-                              phoneNumberId ||
-                              wabaAccount?.phoneNumberId ||
-                              null,
-                            customerPhone,
-                            customerName: contactName,
-                            flowToken: parsed.flowReply.flowToken,
-                            rawJson: parsed.flowReply.rawJson,
-                            parsedData:
-                              parsed.flowReply.parsedData !== undefined
-                                ? parsed.flowReply.parsedData
-                                : null,
-                            createdAt: timestamp,
-                          },
-                        });
+                      try {
+                        const createdResponse =
+                          await prisma.whatsAppFlowResponse.create({
+                            data: {
+                              userId: matchedFlow?.userId || resolvedOwnerId,
+                              flowId: matchedFlow?.id || null,
+                              metaFlowId: matchedFlow?.metaFlowId || null,
+                              wabaId:
+                                wabaAccount?.wabaId ||
+                                matchedFlow?.wabaId ||
+                                null,
+                              phoneNumberId:
+                                phoneNumberId ||
+                                wabaAccount?.phoneNumberId ||
+                                null,
+                              customerPhone,
+                              customerName: contactName,
+                              flowToken: parsed.flowReply.flowToken,
+                              rawJson: parsed.flowReply.rawJson,
+                              parsedData:
+                                parsed.flowReply.parsedData !== undefined
+                                  ? parsed.flowReply.parsedData
+                                  : null,
+                              createdAt: timestamp,
+                            },
+                          });
 
-                      resolvedMediaUrl = `/api/automation/flows/responses/${createdResponse.id}/download`;
-                      resolvedMimeType = "application/json";
-                      resolvedFileName = "flow-response.json";
-                      resolvedFileSize = Buffer.byteLength(
-                        parsed.flowReply.rawJson,
-                        "utf8"
-                      );
+                        resolvedMediaUrl = `/api/automation/flows/responses/${createdResponse.id}/download`;
+                        resolvedMimeType = "application/json";
+                        resolvedFileName = "flow-response.json";
+                        resolvedFileSize = Buffer.byteLength(
+                          parsed.flowReply.rawJson,
+                          "utf8"
+                        );
+                      } catch (flowDbErr: any) {
+                        console.error(
+                          "WhatsAppFlowResponse Create Error:",
+                          flowDbErr.message
+                        );
+                      }
                     }
 
                     let session = await prisma.chatSession.findFirst({

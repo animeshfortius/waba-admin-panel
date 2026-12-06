@@ -28,7 +28,6 @@ export async function processAutomationReply(
 ): Promise<AutomationReplyResult> {
   const text = String(params.incomingText || "").trim();
 
-  // Temporary default: automation disabled until full flow is wired
   if (!text) {
     return {
       handled: false,
@@ -66,8 +65,8 @@ export async function billAutomatedServiceReply(params: {
 
   const quotaResult = await consumeServiceReplyQuota({
     userId: params.userId,
-    wabaId: params.wabaId || null,
-    phoneNumberId: params.phoneNumberId || null,
+    wabaId: params.wabaId || undefined,
+    phoneNumberId: params.phoneNumberId || undefined,
     serviceRate: ownerUser?.serviceRate ?? 0.155,
   });
 
@@ -79,12 +78,12 @@ export async function billAutomatedServiceReply(params: {
       category: "SERVICE",
       units: 1,
       customCost: Number(quotaResult.cost),
-      wabaId: params.wabaId || null,
-      phoneNumberId: params.phoneNumberId || null,
+      wabaId: params.wabaId || undefined,
+      phoneNumberId: params.phoneNumberId || undefined,
       bypassFreeServiceQuota: true,
       description:
         params.description || "Paid Automation SERVICE reply",
-      referenceId: params.referenceId || null,
+      referenceId: params.referenceId || undefined,
     });
     finalCost = Number(ded?.cost ?? quotaResult.cost ?? 0);
   }

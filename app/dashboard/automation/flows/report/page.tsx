@@ -35,7 +35,9 @@ interface FlowResponseItem {
   metaFlowId?: string | null;
   flowName?: string;
   templateName?: string;
+  wabaNumber?: string;
   wabaId?: string | null;
+  wabaDisplayName?: string;
   phoneNumberId?: string | null;
   customerPhone?: string;
   customerName?: string | null;
@@ -47,6 +49,22 @@ interface FlowResponseItem {
   createdAt: string;
 }
 
+const META_SYSTEM_KEYS = new Set([
+  "flow_token",
+  "version",
+  "screen",
+  "id",
+  "flowid",
+  "metaflowid",
+  "wabaid",
+  "phonenumberid",
+  "customerphone",
+  "customername",
+  "flowname",
+  "templatename",
+  "createdat",
+]);
+
 function escapeXml(val: unknown): string {
   return String(val ?? "")
     .replace(/&/g, "&amp;")
@@ -56,10 +74,6 @@ function escapeXml(val: unknown): string {
     .replace(/'/g, "&apos;");
 }
 
-/**
- * Generates an instant Excel (.xls / SpreadsheetML) file that opens cleanly in MS Excel,
- * Google Sheets, and WPS Office without needing any external package.
- */
 function downloadExcelReportFile(
   filename: string,
   sheetName: string,
@@ -136,11 +150,11 @@ function FlowReportContent() {
   const [activeFlowId, setActiveFlowId] = useState<string>(initialFlowId);
   const [responses, setResponses] = useState<FlowResponseItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [autoRefresh, setAutoRefresh] = useState<boolean>(false);
   const [searchText, setSearchText] = useState<string>("");
   const [revertFilter, setRevertFilter] = useState<"ALL" | "REVERTED" | "PENDING">("ALL");
   const [errorMsg, setErrorMsg] = useState<string>("");
 
-  // Optional JSON modal for API / Webhook developers
   const [jsonModalOpen, setJsonModalOpen] = useState<boolean>(false);
   const [jsonModalTitle, setJsonModalTitle] = useState<string>("");
   const [jsonModalBody, setJsonModalBody] = useState<string>("");
@@ -156,8 +170,8 @@ function FlowReportContent() {
   }, [onboardedNumbers, selectedNumberKey]);
 
   const loadReport = useCallback(
-    async (opts?: { flowId?: string; numberKey?: string }) => {
-      setLoading(true);
+    async (opts?: { flowId?: string; numberKey?: string; silent?: boolean }) => {
+      if (!opts?.silent) setLoading(true);
       setErrorMsg("");
       try {
         const params = new URLSearchParams();
@@ -211,47 +225,47 @@ function FlowReportContent() {
       } catch {
         setErrorMsg("Network error while loading flow report.");
       } finally {
-        setLoading(false);
+        if (!opts?.silent) setLoading(false);
       }
     },
     [activeFlowId, selectedNumberKey, onboardedNumbers, initialMetaFlowId, initialWabaId]
   );
 
+  // Initial load once
   useEffect(() => {
-    loadReport();
-    const interval = setInterval(() => {
-      loadReport();
-    }, 8000);
-    return () => clearInterval(interval);
-  }, [loadReport]);
+    loadReport({ silent: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  // Combine flow schema columns + any extra dynamic keys found in responses
+  // Optional background polling (off by default so page doesn't keep refreshing)
+  useEffect(() => {
+    if (!autoRefresh) return;
+    const interval = setInterval(() => {
+      loadReport({ silent: true });
+    }, 10000);
+    return () => clearInterval(interval);
+  }, [autoRefresh, loadReport]);
+
+  // Build dynamic columns from flow schema AND actual submitted fields in responses
   const reportColumns = useMemo(() => {
     const cols: SchemaColumn[] = [...schemaColumns];
-    const seen = new Set(cols.map((c) => c.key));
-    const ignored = new Set([
-      "flow_token",
-      "version",
-      "screen",
-      "id",
-      "flowId",
-      "metaFlowId",
-    ]);
+    const seen = new Set(cols.map((c) => c.key.toLowerCase()));
 
     for (const r of responses) {
       const obj =
         r.parsedData && typeof r.parsedData === "object" ? r.parsedData : {};
       for (const k of Object.keys(obj)) {
-        if (ignored.has(k) || ignored.has(k.toLowerCase())) continue;
+        if (META_SYSTEM_KEYS.has(k.toLowerCase())) continue;
         const alreadyCovered = cols.some((c) =>
           c.aliases.some((a) => a.toLowerCase() === k.toLowerCase())
         );
-        if (!alreadyCovered && !seen.has(k)) {
-          seen.add(k);
+        if (!alreadyCovered && !seen.has(k.toLowerCase())) {
+          seen.add(k.toLowerCase());
           cols.push({
             key: k,
             label: k
               .replace(/_/g, " ")
+              .replace(/([a-z])([A-Z])/g, "$1 $2")
               .replace(/\b\w/g, (ch) => ch.toUpperCase()),
             aliases: [k],
           });
@@ -296,6 +310,26 @@ function FlowReportContent() {
     return "-";
   };
 
+  const resolveRowWabaNumber = (r: FlowResponseItem) => {
+    if (r.wabaNumber && r.wabaNumber !== "-") return r.wabaNumber;
+    const match = onboardedNumbers.find(
+      (n) =>
+        (r.phoneNumberId && n.phoneNumberId === r.phoneNumberId) ||
+        (r.wabaId && n.wabaId === r.wabaId)
+    );
+    return match?.displayPhone || activeNumberObj?.displayPhone || "-";
+  };
+
+  const resolveRowWabaId = (r: FlowResponseItem) => {
+    if (r.wabaId && r.wabaId !== "-") return r.wabaId;
+    const match = onboardedNumbers.find(
+      (n) =>
+        (r.phoneNumberId && n.phoneNumberId === r.phoneNumberId) ||
+        (r.wabaId && n.wabaId === r.wabaId)
+    );
+    return match?.wabaId || activeNumberObj?.wabaId || initialWabaId || "-";
+  };
+
   const filteredResponses = useMemo(() => {
     return responses.filter((r) => {
       const q = searchText.trim().toLowerCase();
@@ -307,6 +341,8 @@ function FlowReportContent() {
         String(r.flowName || "").toLowerCase().includes(q) ||
         String(r.templateName || "").toLowerCase().includes(q) ||
         String(r.customerPhone || "").toLowerCase().includes(q) ||
+        String(resolveRowWabaNumber(r)).toLowerCase().includes(q) ||
+        String(resolveRowWabaId(r)).toLowerCase().includes(q) ||
         String(r.lastRevertText || "").toLowerCase().includes(q) ||
         Object.values(obj).some((v) =>
           String(v ?? "").toLowerCase().includes(q)
@@ -320,7 +356,7 @@ function FlowReportContent() {
 
       return matchesSearch && matchesRevert;
     });
-  }, [responses, searchText, revertFilter]);
+  }, [responses, searchText, revertFilter, onboardedNumbers, activeNumberObj, initialWabaId]);
 
   const totalSubmissions = responses.length;
   const revertedCount = responses.filter((r) => Boolean(r.lastRevertText)).length;
@@ -329,10 +365,12 @@ function FlowReportContent() {
   const buildExportDataset = () => {
     const headers = [
       "Sr No",
+      "WABA Number",
+      "WABA ID",
       "Flow Name",
       "Published Template",
+      "Customer Number",
       ...reportColumns.map((c) => c.label),
-      "Customer WhatsApp Number",
       "Submitted At",
       "Customer Revert",
       "Revert Time",
@@ -346,13 +384,15 @@ function FlowReportContent() {
       );
       return [
         String(index + 1),
+        resolveRowWabaNumber(r),
+        resolveRowWabaId(r),
         r.flowName || selectedFlow?.name || "WhatsApp Flow",
         r.templateName || "Flow Template",
+        r.customerPhone || "-",
         ...filledCols,
-        r.customerPhone || "",
         new Date(r.createdAt).toLocaleString(),
         r.lastRevertText || "No revert yet",
-        r.lastRevertAt ? new Date(r.lastRevertAt).toLocaleString() : "",
+        r.lastRevertAt ? new Date(r.lastRevertAt).toLocaleString() : "-",
       ];
     });
 
@@ -402,11 +442,13 @@ function FlowReportContent() {
     if (filteredResponses.length === 0) return;
     const payload = filteredResponses.map((r) => ({
       id: r.id,
+      wabaNumber: resolveRowWabaNumber(r),
+      wabaId: resolveRowWabaId(r),
       flowName: r.flowName,
       templateName: r.templateName,
       customerPhone: r.customerPhone,
       submittedAt: r.createdAt,
-      submittedFields: r.parsedData || {},
+      submittedData: r.parsedData || {},
       customerRevert: r.lastRevertText || null,
       revertAt: r.lastRevertAt || null,
     }));
@@ -437,7 +479,7 @@ function FlowReportContent() {
             WhatsApp Flow Detailed Report
           </h1>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            Har flow ke structure ke according user ki bhari hui details aur customer reverts — Excel, CSV ya API JSON mein download karein.
+            WABA Number, WABA ID, flow ke according sender ki bhari hui details aur customer reverts — Excel, CSV ya API JSON mein download karein.
           </p>
         </div>
 
@@ -468,7 +510,18 @@ function FlowReportContent() {
           </button>
           <button
             type="button"
-            onClick={() => loadReport()}
+            onClick={() => setAutoRefresh((prev) => !prev)}
+            className={`border font-bold px-3.5 py-2 rounded-xl cursor-pointer ${
+              autoRefresh
+                ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                : "border-slate-200 bg-white text-slate-600"
+            }`}
+          >
+            {autoRefresh ? "Auto-Refresh: ON" : "Auto-Refresh: OFF"}
+          </button>
+          <button
+            type="button"
+            onClick={() => loadReport({ silent: false })}
             disabled={loading}
             className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
           >
@@ -531,9 +584,9 @@ function FlowReportContent() {
                   const nextKey = e.target.value;
                   setSelectedNumberKey(nextKey);
                   setActiveFlowId("");
-                  loadReport({ flowId: "", numberKey: nextKey });
+                  loadReport({ flowId: "", numberKey: nextKey, silent: false });
                 }}
-                className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-bold text-slate-800 min-w-[240px]"
+                className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-bold text-slate-800 min-w-[260px]"
               >
                 <option value="">All Onboarded Numbers</option>
                 {onboardedNumbers.map((num) => {
@@ -565,7 +618,11 @@ function FlowReportContent() {
                         : ""
                     }`
                   );
-                  loadReport({ flowId: nextId, numberKey: selectedNumberKey });
+                  loadReport({
+                    flowId: nextId,
+                    numberKey: selectedNumberKey,
+                    silent: false,
+                  });
                 }}
                 className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-bold text-slate-800 min-w-[220px]"
               >
@@ -583,13 +640,13 @@ function FlowReportContent() {
 
             <div className="flex flex-col gap-1">
               <label className="text-[10px] font-bold text-slate-500 uppercase">
-                Search Filled Details / Template / Revert
+                Search Filled Details / WABA / Revert
               </label>
               <input
                 type="text"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                placeholder="Name, mobile, template, revert..."
+                placeholder="Name, number, WABA, revert..."
                 className="border border-slate-300 rounded-xl px-3.5 py-2 w-60 bg-white text-slate-800"
               />
             </div>
@@ -635,7 +692,9 @@ function FlowReportContent() {
               <thead>
                 <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
                   <th className="py-2.5 px-3 font-bold">#</th>
+                  <th className="py-2.5 px-3 font-bold">WABA Number &amp; ID</th>
                   <th className="py-2.5 px-3 font-bold">Flow &amp; Template</th>
+                  <th className="py-2.5 px-3 font-bold">Sender Number</th>
                   {reportColumns.map((col) => (
                     <th key={col.key} className="py-2.5 px-3 font-bold">
                       <div>{col.label}</div>
@@ -646,7 +705,6 @@ function FlowReportContent() {
                       )}
                     </th>
                   ))}
-                  <th className="py-2.5 px-3 font-bold">Sender Number</th>
                   <th className="py-2.5 px-3 font-bold">Submitted At</th>
                   <th className="py-2.5 px-3 font-bold">Customer Revert</th>
                   <th className="py-2.5 px-3 font-bold text-right">API / JSON</th>
@@ -660,11 +718,21 @@ function FlowReportContent() {
                       : {};
                   const rawFormatted =
                     r.rawJson || JSON.stringify(parsedObj, null, 2);
+                  const wabaNum = resolveRowWabaNumber(r);
+                  const wabaCode = resolveRowWabaId(r);
 
                   return (
                     <tr key={r.id} className="hover:bg-slate-50/80 align-top">
                       <td className="py-2.5 px-3 font-semibold text-slate-500">
                         {idx + 1}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <div className="font-bold text-slate-900 font-mono">
+                          {wabaNum}
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-500">
+                          WABA ID: {wabaCode}
+                        </div>
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <div className="font-bold text-slate-900">
@@ -674,6 +742,9 @@ function FlowReportContent() {
                           Template: {r.templateName || "Flow Template"}
                         </div>
                       </td>
+                      <td className="py-2.5 px-3 font-mono font-bold text-slate-800 whitespace-nowrap">
+                        {r.customerPhone || "-"}
+                      </td>
                       {reportColumns.map((col) => (
                         <td
                           key={col.key}
@@ -682,9 +753,6 @@ function FlowReportContent() {
                           {getFilledValue(parsedObj, col)}
                         </td>
                       ))}
-                      <td className="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap">
-                        {r.customerPhone || "-"}
-                      </td>
                       <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
                         {new Date(r.createdAt).toLocaleString()}
                       </td>

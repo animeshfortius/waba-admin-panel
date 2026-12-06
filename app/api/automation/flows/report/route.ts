@@ -120,14 +120,31 @@ function safeParseObj(input: any): Record<string, any> | null {
 }
 
 /**
- * Extracts all nested fields from Meta nfm_reply / response_json / Meta Flow JSON v3-v6
- * so any dynamic flow structure (1 screen or 10 screens) is flattened cleanly.
+ * Deeply extracts all user-submitted fields from rawJson, parsedData, nfm_reply,
+ * response_json, or plain text summary.
  */
 function extractSubmittedFields(rawInput: any): Record<string, any> {
-  const root = safeParseObj(rawInput);
-  if (!root) return {};
-
   const merged: Record<string, any> = {};
+
+  if (!rawInput) return merged;
+
+  const root =
+    typeof rawInput === "string" ? safeParseObj(rawInput) : rawInput;
+
+  // If rawInput is plain text (not JSON), parse "Key: Value" lines if present
+  if (!root && typeof rawInput === "string") {
+    for (const line of rawInput.split(/\r?\n/)) {
+      const idx = line.indexOf(":");
+      if (idx > 0 && idx < 40) {
+        const k = line.slice(0, idx).trim();
+        const v = line.slice(idx + 1).trim();
+        if (k && v) merged[k] = v;
+      }
+    }
+    return merged;
+  }
+
+  if (!root || typeof root !== "object") return merged;
 
   const absorb = (obj: any) => {
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return;
@@ -166,11 +183,6 @@ function extractSubmittedFields(rawInput: any): Record<string, any> {
   return merged;
 }
 
-/**
- * Extracts field schema (key, human label, options map) from ANY flow definition:
- * - Panel builder format (screens[].components[])
- * - Official Meta Flow JSON format (screens[].layout.children[])
- */
 function extractFlowSchemaFields(flow: any): {
   key: string;
   label: string;
@@ -244,7 +256,6 @@ function extractFlowSchemaFields(flow: any): {
         if (primaryKey && !seen.has(primaryKey)) {
           seen.add(primaryKey);
 
-          // Map option IDs to human-readable titles if dropdown/radio/checkbox
           const optionsMap: Record<string, string> = {};
           const dataSource =
             node["data-source"] || node.dataSource || node.options || [];
@@ -298,13 +309,17 @@ function extractFlowSchemaFields(flow: any): {
   return result;
 }
 
-function formatOnboardedNumberLabel(acc: any): string {
-  const phone = String(
+function buildWabaInfo(acc: any, fallbackWabaId?: string, fallbackPhoneId?: string) {
+  const phoneNumber = String(
     acc?.displayPhone ||
       acc?.phoneNumber ||
       acc?.whatsappNumber ||
       acc?.phone ||
       ""
+  ).trim();
+  const wabaId = String(acc?.wabaId || acc?.waba_id || fallbackWabaId || "").trim();
+  const phoneNumberId = String(
+    acc?.phoneNumberId || acc?.phone_number_id || fallbackPhoneId || ""
   ).trim();
   const displayName = String(
     acc?.displayName ||
@@ -313,12 +328,20 @@ function formatOnboardedNumberLabel(acc: any): string {
       acc?.name ||
       ""
   ).trim();
-  const wabaId = String(acc?.wabaId || acc?.waba_id || "").trim();
 
-  if (phone && displayName) return `${phone} (${displayName})`;
-  if (phone) return phone;
-  if (displayName && wabaId) return `${displayName} • ${wabaId}`;
-  return displayName || wabaId || "Onboarded Number";
+  const labelParts = [
+    phoneNumber || (phoneNumberId ? `Phone ID: ${phoneNumberId}` : ""),
+    wabaId ? `WABA: ${wabaId}` : "",
+    displayName,
+  ].filter(Boolean);
+
+  return {
+    phoneNumber: phoneNumber || phoneNumberId || "-",
+    wabaId: wabaId || "-",
+    phoneNumberId: phoneNumberId || null,
+    displayName: displayName || "WABA Account",
+    label: labelParts.length > 0 ? labelParts.join(" | ") : "WABA Account",
+  };
 }
 
 export async function GET(req: Request) {
@@ -341,7 +364,7 @@ export async function GET(req: Request) {
     const flowDelegate = getFlowDelegate();
     const responseDelegate = getFlowResponseDelegate();
 
-    // 1. Strictly fetch onboarded numbers belonging ONLY to current logged-in account
+    // 1. Fetch onboarded WABA numbers/accounts for current user
     let rawOnboarded: any[] = [];
     const channelModels = [
       dbAny.wabaAccount,
@@ -366,36 +389,31 @@ export async function GET(req: Request) {
     }
 
     const uniqueNumbersMap = new Map<string, any>();
+    const channelByWaba = new Map<string, any>();
+    const channelByPhoneId = new Map<string, any>();
+
     for (const acc of rawOnboarded) {
-      const pNumber = String(
-        acc?.displayPhone ||
-          acc?.phoneNumber ||
-          acc?.whatsappNumber ||
-          acc?.phone ||
-          ""
-      ).trim();
-      const pId = String(
-        acc?.phoneNumberId || acc?.phone_number_id || ""
-      ).trim();
-      const wId = String(acc?.wabaId || acc?.waba_id || "").trim();
-      const uniqueKey = pId || pNumber || wId || String(acc?.id || "");
+      const info = buildWabaInfo(acc);
+      const uniqueKey = info.phoneNumberId || info.wabaId || String(acc?.id || "");
       if (!uniqueKey) continue;
 
+      const entry = {
+        id: String(acc.id || uniqueKey),
+        wabaId: info.wabaId !== "-" ? info.wabaId : "",
+        phoneNumberId: info.phoneNumberId,
+        displayPhone: info.phoneNumber,
+        displayName: info.displayName,
+        label: info.label,
+      };
+
       if (!uniqueNumbersMap.has(uniqueKey)) {
-        uniqueNumbersMap.set(uniqueKey, {
-          id: String(acc.id || uniqueKey),
-          wabaId: wId,
-          phoneNumberId: pId || null,
-          displayPhone: pNumber,
-          displayName: String(
-            acc?.displayName ||
-              acc?.verifiedName ||
-              acc?.businessName ||
-              acc?.name ||
-              ""
-          ).trim(),
-          label: formatOnboardedNumberLabel(acc),
-        });
+        uniqueNumbersMap.set(uniqueKey, entry);
+      }
+      if (entry.wabaId && !channelByWaba.has(entry.wabaId)) {
+        channelByWaba.set(entry.wabaId, entry);
+      }
+      if (entry.phoneNumberId && !channelByPhoneId.has(entry.phoneNumberId)) {
+        channelByPhoneId.set(entry.phoneNumberId, entry);
       }
     }
 
@@ -407,17 +425,14 @@ export async function GET(req: Request) {
       onboardedNumbers.map((n) => n.phoneNumberId).filter(Boolean)
     );
 
-    const activeWabaFilter = wabaId || "";
-    const activePhoneFilter = phoneNumberId || "";
-
-    // 2. Fetch flows strictly for current user
+    // 2. Fetch flows
     let flows: any[] = [];
     if (flowDelegate?.findMany) {
       try {
         flows = await flowDelegate.findMany({
           where: {
             userId: user.userId,
-            ...(activeWabaFilter ? { wabaId: activeWabaFilter } : {}),
+            ...(wabaId ? { wabaId } : {}),
           },
           orderBy: { updatedAt: "desc" },
         });
@@ -426,15 +441,15 @@ export async function GET(req: Request) {
       }
     }
 
-    // 3. Fetch responses strictly for current user
+    // 3. Fetch responses
     let allResponses: any[] = [];
     if (responseDelegate?.findMany) {
       try {
         allResponses = await responseDelegate.findMany({
           where: {
             userId: user.userId,
-            ...(activeWabaFilter ? { wabaId: activeWabaFilter } : {}),
-            ...(activePhoneFilter ? { phoneNumberId: activePhoneFilter } : {}),
+            ...(wabaId ? { wabaId } : {}),
+            ...(phoneNumberId ? { phoneNumberId } : {}),
           },
           orderBy: { createdAt: "desc" },
           take: 500,
@@ -511,8 +526,8 @@ export async function GET(req: Request) {
           messageType: "flow_response",
           chatSession: {
             userId: user.userId,
-            ...(activeWabaFilter ? { wabaId: activeWabaFilter } : {}),
-            ...(activePhoneFilter ? { phoneNumberId: activePhoneFilter } : {}),
+            ...(wabaId ? { wabaId } : {}),
+            ...(phoneNumberId ? { phoneNumberId } : {}),
           },
         },
         include: {
@@ -534,8 +549,8 @@ export async function GET(req: Request) {
         id: m.id,
         flowId: effectiveFlowId || null,
         metaFlowId: effectiveMetaFlowId || null,
-        wabaId: m.chatSession?.wabaId || activeWabaFilter || null,
-        phoneNumberId: m.chatSession?.phoneNumberId || activePhoneFilter || null,
+        wabaId: m.chatSession?.wabaId || wabaId || null,
+        phoneNumberId: m.chatSession?.phoneNumberId || phoneNumberId || null,
         customerPhone: m.chatSession?.customerPhone || "",
         customerName: m.chatSession?.customerName || m.senderName || null,
         rawJson: m.rawJson || m.messageBody,
@@ -544,10 +559,8 @@ export async function GET(req: Request) {
       }));
     }
 
-    // Extract schema columns directly from the selected flow's published definition
     const schemaColumns = extractFlowSchemaFields(selectedFlow);
 
-    // Enrich responses with readable values, template name used, and customer revert
     const enrichedResponses = await Promise.all(
       matchedResponses.map(async (item: any) => {
         const cleanDigits = String(item.customerPhone || "")
@@ -572,7 +585,6 @@ export async function GET(req: Request) {
           });
 
           if (session) {
-            // Find the outbound template message sent just before this flow submission
             if (!templateName) {
               const priorOutbound = await prisma.chatMessage.findFirst({
                 where: {
@@ -583,8 +595,6 @@ export async function GET(req: Request) {
                 orderBy: { createdAt: "desc" },
                 select: {
                   templateName: true,
-                  messageType: true,
-                  messageBody: true,
                 },
               });
               if (priorOutbound?.templateName) {
@@ -618,12 +628,11 @@ export async function GET(req: Request) {
           }
         }
 
-        const fieldsData = {
+        const fieldsData: Record<string, any> = {
           ...extractSubmittedFields(item.rawJson),
           ...extractSubmittedFields(item.parsedData),
         };
 
-        // Map option IDs to human-readable labels if available in schema
         for (const col of schemaColumns) {
           if (Object.keys(col.optionsMap).length === 0) continue;
           for (const alias of col.aliases) {
@@ -647,10 +656,24 @@ export async function GET(req: Request) {
           selectedFlow?.name ||
           "WhatsApp Flow";
 
+        const matchedChannel =
+          (item.phoneNumberId && channelByPhoneId.get(String(item.phoneNumberId))) ||
+          (item.wabaId && channelByWaba.get(String(item.wabaId))) ||
+          null;
+
+        const wabaInfo = buildWabaInfo(
+          matchedChannel,
+          item.wabaId || wabaId,
+          item.phoneNumberId || phoneNumberId
+        );
+
         return {
           ...item,
           flowName: resolvedFlowName,
-          templateName: templateName || "Direct / Flow Template",
+          templateName: templateName || "Flow Template",
+          wabaNumber: wabaInfo.phoneNumber,
+          wabaId: wabaInfo.wabaId,
+          wabaDisplayName: wabaInfo.displayName,
           parsedData: fieldsData,
           revertCount,
           lastRevertText,

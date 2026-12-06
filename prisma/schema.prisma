@@ -446,3 +446,50 @@ model Transaction {
   @@index([userId])
   @@index([createdAt])
 }
+model MonthlyResellerRefund {
+  id              String             @id @default(cuid())
+  monthKey        String
+  periodStart     DateTime
+  periodEnd       DateTime
+  resellerId      String
+  resellerRole    Role
+  parentId        String?
+  totalUsers      Int                @default(0)
+  totalUnits      Int                @default(0)
+  totalRefund     Float              @default(0.0)
+  status          String             @default("CREDITED")
+  creditedAt      DateTime?
+  notes           String?            @db.Text
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  items           ResellerRefundItem[]
+
+  @@unique([monthKey, resellerId])
+  @@index([monthKey])
+  @@index([resellerId])
+  @@index([createdAt])
+}
+
+model ResellerRefundItem {
+  id                  String                @id @default(cuid())
+  settlementId        String
+  settlement          MonthlyResellerRefund @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+  monthKey            String
+  beneficiaryId       String
+  sourceUserId        String
+  sourceUserName      String?
+  sourceUserEmail     String?
+  sourceUserRole      Role?
+  category            String                @default("MARKETING")
+  billableUnits       Int                   @default(0)
+  childRate           Float                 @default(0.0)
+  parentRate          Float                 @default(0.0)
+  marginPerUnit       Float                 @default(0.0)
+  refundAmount        Float                 @default(0.0)
+  createdAt           DateTime              @default(now())
+
+  @@unique([monthKey, beneficiaryId, sourceUserId, category])
+  @@index([settlementId])
+  @@index([beneficiaryId])
+  @@index([sourceUserId])
+}

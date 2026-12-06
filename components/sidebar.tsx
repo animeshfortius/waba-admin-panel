@@ -364,6 +364,18 @@ export default function Sidebar({
                     <span>{"\uD83D\uDCC8"}</span>
                     <span>Meta User Reports</span>
                   </Link>
+
+                  <Link
+                    href="/dashboard/refund-status"
+                    className={`flex items-center space-x-3 px-4 py-2.5 rounded-lg transition ${
+                      pathname === "/dashboard/refund-status"
+                        ? "bg-emerald-600 text-white font-bold"
+                        : "hover:bg-slate-800 text-emerald-300"
+                    }`}
+                  >
+                    <span>{"\uD83D\uDCB8"}</span>
+                    <span>Refund Status</span>
+                  </Link>
                 </>
               )}
 

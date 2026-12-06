@@ -402,18 +402,60 @@ async function fetchResponsesForFlow(params: {
           ...(wabaId ? { wabaId } : {}),
         };
 
+  let list: any[] = [];
   try {
-    return await respModel.findMany({
+    list = await respModel.findMany({
       where: whereClause,
       orderBy: { createdAt: "desc" },
       take: params.latestOnly ? 20 : 200,
     });
   } catch {
-    return await respModel.findMany({
+    list = await respModel.findMany({
       where: whereClause,
       take: params.latestOnly ? 20 : 200,
     });
   }
+
+  const enriched = await Promise.all(
+    list.map(async (item: any) => {
+      try {
+        const cleanDigits = String(item.customerPhone || "")
+          .replace(/\D/g, "")
+          .slice(-10);
+        if (!cleanDigits) return item;
+
+        const session = await prisma.chatSession.findFirst({
+          where: {
+            customerPhone: { contains: cleanDigits },
+          },
+          orderBy: { lastMessageAt: "desc" },
+        });
+
+        if (!session) return item;
+
+        const revertMsg = await prisma.chatMessage.findFirst({
+          where: {
+            chatSessionId: session.id,
+            direction: "INBOUND",
+            messageType: { not: "flow_response" },
+            createdAt: { gt: new Date(item.createdAt) },
+          },
+          orderBy: { createdAt: "desc" },
+        });
+
+        return {
+          ...item,
+          chatSessionId: session.id,
+          lastRevertText: revertMsg?.messageBody || null,
+          lastRevertAt: revertMsg?.createdAt || null,
+        };
+      } catch {
+        return item;
+      }
+    })
+  );
+
+  return enriched;
 }
 
 async function syncFlowsFromMeta(
@@ -601,7 +643,6 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const uid = String((tenant as any)?.userId || (tenant as any)?.id || "");
 
-    // Fetch flow responses for Responses tab or sound alert polling
     if (
       searchParams.get("responses") === "true" ||
       searchParams.get("latest") === "true"
@@ -705,7 +746,6 @@ export async function POST(req: Request) {
     const body = await req.json();
     const uid = String((tenant as any)?.userId || (tenant as any)?.id || "");
 
-    // Fetch responses for a specific flow
     if (body?.action === "responses") {
       const responses = await fetchResponsesForFlow({
         uid,
@@ -729,7 +769,6 @@ export async function POST(req: Request) {
         : null) || (accounts[0] as any);
     const flowModel = getFlowDelegate();
 
-    // Preview / export publish JSON payload
     if (body?.action === "preview_json") {
       const previewName = String(body?.name || "New Flow").trim() || "New Flow";
       const previewCategory = normalizeCategoryString(body?.category);
@@ -748,7 +787,6 @@ export async function POST(req: Request) {
       });
     }
 
-    // Unpublish flow action (sets status to DEPRECATED on Meta)
     if (body?.action === "unpublish") {
       const flowId = String(body?.flowId || "").trim();
       let existingFlow: any = null;
@@ -811,7 +849,6 @@ export async function POST(req: Request) {
       });
     }
 
-    // Endpoint configuration actions
     if (body?.action === "generate_key") {
       return NextResponse.json({
         success: true,

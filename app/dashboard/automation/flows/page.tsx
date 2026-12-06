@@ -75,6 +75,9 @@ interface FlowResponseItem {
   flowToken?: string | null;
   rawJson?: string;
   parsedData?: Record<string, any> | null;
+  chatSessionId?: string | null;
+  lastRevertText?: string | null;
+  lastRevertAt?: string | null;
   createdAt: string;
 }
 
@@ -282,6 +285,112 @@ export default function WhatsAppFlowsPage() {
     if (!selectedWabaId) return wabaAccounts[0] || null;
     return channelMap.get(selectedWabaId) || wabaAccounts[0] || null;
   }, [selectedWabaId, channelMap, wabaAccounts]);
+
+  // Flow ke fields/labels ke according dynamic report columns
+  const flowReportColumns = useMemo(() => {
+    const cols: { key: string; label: string }[] = [];
+    const seen = new Set<string>();
+
+    for (const scr of screens) {
+      for (const comp of scr.components || []) {
+        if (
+          ["large_heading", "small_heading", "caption", "body", "image"].includes(
+            comp.type
+          )
+        ) {
+          continue;
+        }
+        const fieldKey = String(comp.id || "").replace(/[^a-zA-Z0-9_]+/g, "_");
+        if (fieldKey && !seen.has(fieldKey)) {
+          seen.add(fieldKey);
+          cols.push({
+            key: fieldKey,
+            label: String(comp.label || fieldKey).trim(),
+          });
+        }
+      }
+    }
+
+    for (const r of responses) {
+      let obj: Record<string, any> | null =
+        r.parsedData && typeof r.parsedData === "object" ? r.parsedData : null;
+      if (!obj && r.rawJson) {
+        try {
+          obj = JSON.parse(r.rawJson);
+        } catch {
+          obj = null;
+        }
+      }
+      if (obj && typeof obj === "object") {
+        for (const k of Object.keys(obj)) {
+          if (["flow_token", "version"].includes(k.toLowerCase())) continue;
+          if (!seen.has(k)) {
+            seen.add(k);
+            cols.push({
+              key: k,
+              label: k.replace(/_/g, " "),
+            });
+          }
+        }
+      }
+    }
+
+    return cols;
+  }, [screens, responses]);
+
+  const handleExportFlowReportCsv = () => {
+    if (responses.length === 0) return;
+    const headers = [
+      "Customer Name",
+      "Phone",
+      "Submitted At",
+      ...flowReportColumns.map((c) => c.label),
+      "Customer Revert",
+      "Revert Time",
+    ];
+
+    const escapeCsv = (val: unknown) => {
+      const str = String(val ?? "").replace(/"/g, '""');
+      return `"${str}"`;
+    };
+
+    const rows = responses.map((r) => {
+      let obj: Record<string, any> =
+        r.parsedData && typeof r.parsedData === "object" ? r.parsedData : {};
+      if (Object.keys(obj).length === 0 && r.rawJson) {
+        try {
+          obj = JSON.parse(r.rawJson) || {};
+        } catch {
+          obj = {};
+        }
+      }
+
+      const dynamicVals = flowReportColumns.map((col) => {
+        const v = obj[col.key];
+        return typeof v === "object" && v !== null ? JSON.stringify(v) : v ?? "";
+      });
+
+      return [
+        r.customerName || "",
+        r.customerPhone || "",
+        new Date(r.createdAt).toLocaleString(),
+        ...dynamicVals,
+        r.lastRevertText || "No revert yet",
+        r.lastRevertAt ? new Date(r.lastRevertAt).toLocaleString() : "",
+      ]
+        .map(escapeCsv)
+        .join(",");
+    });
+
+    const csvContent = [headers.map(escapeCsv).join(","), ...rows].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${(flowName || "flow").replace(/\s+/g, "_")}_report.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const fetchFlowResponses = useCallback(
     async (playSoundOnNew: boolean) => {
@@ -1376,18 +1485,35 @@ export default function WhatsAppFlowsPage() {
 
           {activeTab === "responses" ? (
             <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-6 space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-bold text-sm text-slate-900">
-                  Responses ({responses.length})
-                </h2>
-                <button
-                  type="button"
-                  disabled={loadingResponses}
-                  onClick={() => fetchFlowResponses(false)}
-                  className="border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                >
-                  {loadingResponses ? "Refreshing..." : "Refresh Responses"}
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-bold text-sm text-slate-900">
+                    {flowName} — Flow Response Report ({responses.length})
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Flow ke fields ke according customer details, revert status aur CSV/JSON export.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {responses.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleExportFlowReportCsv}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                    >
+                      Export CSV Report
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={loadingResponses}
+                    onClick={() => fetchFlowResponses(false)}
+                    className="border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                  >
+                    {loadingResponses ? "Refreshing..." : "Refresh Responses"}
+                  </button>
+                </div>
               </div>
 
               {loadingResponses && responses.length === 0 ? (
@@ -1399,102 +1525,126 @@ export default function WhatsAppFlowsPage() {
                   No responses submitted for this flow yet.
                 </div>
               ) : (
-                <div className="space-y-3">
-                  {responses.map((r) => {
-                    let parsedObj: Record<string, any> | null =
-                      r.parsedData && typeof r.parsedData === "object"
-                        ? r.parsedData
-                        : null;
+                <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                  <table className="w-full text-left border-collapse text-[11px]">
+                    <thead>
+                      <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
+                        <th className="py-2.5 px-3 font-bold">#</th>
+                        <th className="py-2.5 px-3 font-bold">Customer</th>
+                        <th className="py-2.5 px-3 font-bold">Submitted At</th>
+                        {flowReportColumns.map((col) => (
+                          <th key={col.key} className="py-2.5 px-3 font-bold">
+                            {col.label}
+                          </th>
+                        ))}
+                        <th className="py-2.5 px-3 font-bold">Customer Revert</th>
+                        <th className="py-2.5 px-3 font-bold text-right">
+                          Actions
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {responses.map((r, idx) => {
+                        let parsedObj: Record<string, any> =
+                          r.parsedData && typeof r.parsedData === "object"
+                            ? r.parsedData
+                            : {};
 
-                    if (!parsedObj && r.rawJson) {
-                      try {
-                        const p = JSON.parse(r.rawJson);
-                        if (p && typeof p === "object") parsedObj = p;
-                      } catch {
-                        parsedObj = null;
-                      }
-                    }
+                        if (Object.keys(parsedObj).length === 0 && r.rawJson) {
+                          try {
+                            parsedObj = JSON.parse(r.rawJson) || {};
+                          } catch {
+                            parsedObj = {};
+                          }
+                        }
 
-                    const entries = parsedObj
-                      ? Object.entries(parsedObj).filter(
-                          ([k]) =>
-                            !["flow_token", "version"].includes(
-                              String(k).toLowerCase()
-                            )
-                        )
-                      : [];
+                        const formattedRaw =
+                          r.rawJson || JSON.stringify(r, null, 2);
 
-                    const formattedRaw =
-                      r.rawJson || JSON.stringify(r, null, 2);
-
-                    return (
-                      <div
-                        key={r.id}
-                        className="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-3"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-2">
-                          <div>
-                            <div className="font-bold text-slate-900 text-xs">
-                              {r.customerName
-                                ? `${r.customerName} (${r.customerPhone || "Unknown"})`
-                                : r.customerPhone || "Customer"}
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              {new Date(r.createdAt).toLocaleString()}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCopiedJson(false);
-                                setJsonModalTitle(
-                                  `Response JSON — ${r.customerPhone || r.id}`
-                                );
-                                setJsonContent(formattedRaw);
-                                setJsonModalOpen(true);
-                              }}
-                              className="border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                            >
-                              View JSON
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadFlowResponse(r)}
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                            >
-                              Download JSON
-                            </button>
-                          </div>
-                        </div>
-
-                        {entries.length > 0 ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {entries.map(([key, val]) => (
-                              <div
-                                key={key}
-                                className="bg-white border border-slate-200/80 rounded-lg px-3 py-2 text-[11px]"
-                              >
-                                <span className="font-bold text-slate-500">
-                                  {key}:{" "}
-                                </span>
-                                <span className="font-semibold text-slate-800 break-all">
-                                  {typeof val === "object" && val !== null
-                                    ? JSON.stringify(val)
-                                    : String(val ?? "")}
-                                </span>
+                        return (
+                          <tr
+                            key={r.id}
+                            className="hover:bg-slate-50/80 align-top"
+                          >
+                            <td className="py-2.5 px-3 font-semibold text-slate-500">
+                              {idx + 1}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="font-bold text-slate-900">
+                                {r.customerName || "Customer"}
                               </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <pre className="bg-white border border-slate-200 rounded-xl p-3 text-[11px] overflow-x-auto">
-                            {formattedRaw}
-                          </pre>
-                        )}
-                      </div>
-                    );
-                  })}
+                              <div className="font-mono text-slate-500">
+                                {r.customerPhone || "-"}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                              {new Date(r.createdAt).toLocaleString()}
+                            </td>
+                            {flowReportColumns.map((col) => {
+                              const rawVal = parsedObj?.[col.key];
+                              const displayVal =
+                                rawVal === undefined || rawVal === null || rawVal === ""
+                                  ? "-"
+                                  : typeof rawVal === "object"
+                                  ? JSON.stringify(rawVal)
+                                  : String(rawVal);
+                              return (
+                                <td
+                                  key={col.key}
+                                  className="py-2.5 px-3 font-semibold text-slate-800 max-w-[200px] break-words"
+                                >
+                                  {displayVal}
+                                </td>
+                              );
+                            })}
+                            <td className="py-2.5 px-3 max-w-[220px]">
+                              {r.lastRevertText ? (
+                                <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 text-emerald-900">
+                                  <div className="font-semibold break-words">
+                                    {r.lastRevertText}
+                                  </div>
+                                  {r.lastRevertAt && (
+                                    <div className="text-[10px] text-emerald-700 mt-0.5">
+                                      {new Date(r.lastRevertAt).toLocaleString()}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-slate-400">
+                                  No revert yet
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCopiedJson(false);
+                                    setJsonModalTitle(
+                                      `Response JSON — ${r.customerPhone || r.id}`
+                                    );
+                                    setJsonContent(formattedRaw);
+                                    setJsonModalOpen(true);
+                                  }}
+                                  className="border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-bold px-2.5 py-1 rounded-lg cursor-pointer"
+                                >
+                                  JSON
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadFlowResponse(r)}
+                                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded-lg cursor-pointer"
+                                >
+                                  Download
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </div>

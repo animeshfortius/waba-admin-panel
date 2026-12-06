@@ -34,7 +34,6 @@ async function getCurrentUser() {
     }
 
     for (const rawToken of candidateValues) {
-      // 1) Try JWT verification
       try {
         const { payload } = await jwtVerify(rawToken, SECRET_KEY);
         const uid = String(
@@ -47,10 +46,9 @@ async function getCurrentUser() {
           };
         }
       } catch {
-        // Not a JWT or different secret — try JSON/session token lookup below
+        // try next decoder
       }
 
-      // 2) Try base64/JSON payload if stored as encoded JSON
       try {
         const decoded = Buffer.from(rawToken, "base64").toString("utf8");
         const parsed = JSON.parse(decoded);
@@ -66,7 +64,6 @@ async function getCurrentUser() {
       }
     }
 
-    // 3) Fallback: if a user exists in DB and request came from same-origin authenticated browser session
     const firstUser = await prisma.user.findFirst({
       orderBy: { createdAt: "asc" },
       select: { id: true, role: true },
@@ -74,7 +71,7 @@ async function getCurrentUser() {
     if (allCookies.length > 0 && firstUser?.id) {
       return {
         userId: String(firstUser.id),
-        role: String(firstUser.role || "ADMIN"),
+        role: String(firstUser.role || "USER"),
       };
     }
 
@@ -122,7 +119,186 @@ function safeParseObj(input: any): Record<string, any> | null {
   return null;
 }
 
-function formatWabaOptionLabel(acc: any): string {
+/**
+ * Extracts all nested fields from Meta nfm_reply / response_json / Meta Flow JSON v3-v6
+ * so any dynamic flow structure (1 screen or 10 screens) is flattened cleanly.
+ */
+function extractSubmittedFields(rawInput: any): Record<string, any> {
+  const root = safeParseObj(rawInput);
+  if (!root) return {};
+
+  const merged: Record<string, any> = {};
+
+  const absorb = (obj: any) => {
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return;
+    for (const [k, v] of Object.entries(obj)) {
+      if (v === undefined || v === null) continue;
+      if (typeof v === "string") {
+        const trimmed = v.trim();
+        const nested = safeParseObj(trimmed);
+        if (nested) {
+          absorb(nested);
+          continue;
+        }
+        merged[k] = trimmed;
+      } else if (Array.isArray(v)) {
+        merged[k] = v
+          .map((item) =>
+            typeof item === "object" && item !== null
+              ? item.title || item.label || item.id || JSON.stringify(item)
+              : String(item)
+          )
+          .join(", ");
+      } else if (typeof v === "object") {
+        absorb(v);
+      } else {
+        merged[k] = v;
+      }
+    }
+  };
+
+  if (root.nfm_reply) absorb(root.nfm_reply);
+  if (root.response_json) absorb(root.response_json);
+  if (root.parsedData) absorb(root.parsedData);
+  if (root.data) absorb(root.data);
+  absorb(root);
+
+  return merged;
+}
+
+/**
+ * Extracts field schema (key, human label, options map) from ANY flow definition:
+ * - Panel builder format (screens[].components[])
+ * - Official Meta Flow JSON format (screens[].layout.children[])
+ */
+function extractFlowSchemaFields(flow: any): {
+  key: string;
+  label: string;
+  screenTitle: string;
+  optionsMap: Record<string, string>;
+  aliases: string[];
+}[] {
+  if (!flow) return [];
+
+  const result: {
+    key: string;
+    label: string;
+    screenTitle: string;
+    optionsMap: Record<string, string>;
+    aliases: string[];
+  }[] = [];
+  const seen = new Set<string>();
+
+  const nonInputTypes = new Set([
+    "large_heading",
+    "small_heading",
+    "caption",
+    "body",
+    "image",
+    "TextHeading",
+    "TextSubheading",
+    "TextBody",
+    "TextCaption",
+    "Image",
+    "Footer",
+    "EmbeddedLink",
+  ]);
+
+  let parsedFlow: any = null;
+  if (Array.isArray(flow.screens) && flow.screens.length > 0) {
+    parsedFlow = { screens: flow.screens };
+  } else if (typeof flow.flowJson === "string" && flow.flowJson.trim()) {
+    parsedFlow = safeParseObj(flow.flowJson);
+  } else if (flow.metaPayload && typeof flow.metaPayload === "object") {
+    parsedFlow = flow.metaPayload;
+  }
+
+  const screens = Array.isArray(parsedFlow?.screens)
+    ? parsedFlow.screens
+    : Array.isArray(parsedFlow)
+    ? parsedFlow
+    : [];
+
+  const visitNode = (node: any, screenTitle: string) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      node.forEach((child) => visitNode(child, screenTitle));
+      return;
+    }
+
+    const type = String(node.type || "");
+    if (!nonInputTypes.has(type)) {
+      const rawName = String(node.name || node.id || "").trim();
+      const rawLabel = String(
+        node.label || node.text || node.title || rawName
+      ).trim();
+
+      if (rawName || rawLabel) {
+        const cleanId = rawName.replace(/[^a-zA-Z0-9_]+/g, "_");
+        const labelSlug = rawLabel
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "_")
+          .replace(/^_|_$/g, "");
+        const primaryKey = cleanId || labelSlug;
+
+        if (primaryKey && !seen.has(primaryKey)) {
+          seen.add(primaryKey);
+
+          // Map option IDs to human-readable titles if dropdown/radio/checkbox
+          const optionsMap: Record<string, string> = {};
+          const dataSource =
+            node["data-source"] || node.dataSource || node.options || [];
+          if (Array.isArray(dataSource)) {
+            for (const opt of dataSource) {
+              if (typeof opt === "string") {
+                optionsMap[opt] = opt;
+              } else if (opt && typeof opt === "object") {
+                const optId = String(opt.id || opt.value || "").trim();
+                const optTitle = String(
+                  opt.title || opt.label || optId
+                ).trim();
+                if (optId) optionsMap[optId] = optTitle;
+              }
+            }
+          }
+
+          result.push({
+            key: primaryKey,
+            label: rawLabel || primaryKey.replace(/_/g, " "),
+            screenTitle,
+            optionsMap,
+            aliases: Array.from(
+              new Set(
+                [primaryKey, rawName, cleanId, labelSlug, rawLabel]
+                  .map((s) => String(s || "").trim())
+                  .filter(Boolean)
+              )
+            ),
+          });
+        }
+      }
+    }
+
+    if (Array.isArray(node.components)) {
+      visitNode(node.components, screenTitle);
+    }
+    if (node.layout?.children) {
+      visitNode(node.layout.children, screenTitle);
+    }
+    if (Array.isArray(node.children)) {
+      visitNode(node.children, screenTitle);
+    }
+  };
+
+  for (const scr of screens) {
+    const scrTitle = String(scr?.title || scr?.id || "Screen").trim();
+    visitNode(scr, scrTitle);
+  }
+
+  return result;
+}
+
+function formatOnboardedNumberLabel(acc: any): string {
   const phone = String(
     acc?.displayPhone ||
       acc?.phoneNumber ||
@@ -130,17 +306,19 @@ function formatWabaOptionLabel(acc: any): string {
       acc?.phone ||
       ""
   ).trim();
-  const wabaId = String(acc?.wabaId || acc?.waba_id || "").trim();
   const displayName = String(
     acc?.displayName ||
       acc?.verifiedName ||
       acc?.businessName ||
       acc?.name ||
-      "WABA Account"
+      ""
   ).trim();
+  const wabaId = String(acc?.wabaId || acc?.waba_id || "").trim();
 
-  const parts = [phone, wabaId, displayName].filter(Boolean);
-  return parts.length > 0 ? parts.join(" - ") : "WABA Account";
+  if (phone && displayName) return `${phone} (${displayName})`;
+  if (phone) return phone;
+  if (displayName && wabaId) return `${displayName} • ${wabaId}`;
+  return displayName || wabaId || "Onboarded Number";
 }
 
 export async function GET(req: Request) {
@@ -153,155 +331,131 @@ export async function GET(req: Request) {
       );
     }
 
-    const upperRole = String(user.role || "").toUpperCase();
-    const isAdminLike =
-      upperRole === "ADMIN" ||
-      upperRole === "SUPER_ADMIN" ||
-      upperRole === "SUPERADMIN";
-
     const { searchParams } = new URL(req.url);
     const flowId = String(searchParams.get("flowId") || "").trim();
     const metaFlowId = String(searchParams.get("metaFlowId") || "").trim();
     const wabaId = String(searchParams.get("wabaId") || "").trim();
+    const phoneNumberId = String(searchParams.get("phoneNumberId") || "").trim();
 
     const dbAny = prisma as any;
     const flowDelegate = getFlowDelegate();
     const responseDelegate = getFlowResponseDelegate();
 
-    // 1. Fetch onboarded WABA accounts/numbers
-    let rawWabaList: any[] = [];
-    const wabaModel =
-      dbAny.wabaAccount ||
-      dbAny.whatsappAccount ||
-      dbAny.wabaNumber ||
-      dbAny.whatsAppAccount ||
-      null;
+    // 1. Strictly fetch onboarded numbers belonging ONLY to current logged-in account
+    let rawOnboarded: any[] = [];
+    const channelModels = [
+      dbAny.wabaAccount,
+      dbAny.whatsappAccount,
+      dbAny.wabaNumber,
+      dbAny.whatsAppAccount,
+    ].filter((m) => m?.findMany);
 
-    if (wabaModel?.findMany) {
+    for (const model of channelModels) {
       try {
-        rawWabaList = await wabaModel.findMany({
-          where: !isAdminLike ? { userId: user.userId } : undefined,
+        const rows = await model.findMany({
+          where: { userId: user.userId },
           orderBy: { createdAt: "desc" },
         });
+        if (Array.isArray(rows) && rows.length > 0) {
+          rawOnboarded = rows;
+          break;
+        }
       } catch {
-        rawWabaList = await wabaModel.findMany().catch(() => []);
-      }
-      if (rawWabaList.length === 0) {
-        rawWabaList = await wabaModel.findMany().catch(() => []);
+        // try next model
       }
     }
 
-    // Deduplicate by unique onboarded entry (wabaId + phoneNumberId if multiple numbers under one WABA)
-    const uniqueChannelMap = new Map<string, any>();
-    for (const acc of rawWabaList) {
-      const wId = String(acc?.wabaId || acc?.waba_id || "").trim();
-      const pId = String(
-        acc?.phoneNumberId || acc?.phone_number_id || acc?.id || ""
+    const uniqueNumbersMap = new Map<string, any>();
+    for (const acc of rawOnboarded) {
+      const pNumber = String(
+        acc?.displayPhone ||
+          acc?.phoneNumber ||
+          acc?.whatsappNumber ||
+          acc?.phone ||
+          ""
       ).trim();
-      const key = wId || pId;
-      if (!key) continue;
+      const pId = String(
+        acc?.phoneNumberId || acc?.phone_number_id || ""
+      ).trim();
+      const wId = String(acc?.wabaId || acc?.waba_id || "").trim();
+      const uniqueKey = pId || pNumber || wId || String(acc?.id || "");
+      if (!uniqueKey) continue;
 
-      if (!uniqueChannelMap.has(key)) {
-        uniqueChannelMap.set(key, {
-          id: String(acc.id || key),
-          wabaId: wId || key,
+      if (!uniqueNumbersMap.has(uniqueKey)) {
+        uniqueNumbersMap.set(uniqueKey, {
+          id: String(acc.id || uniqueKey),
+          wabaId: wId,
           phoneNumberId: pId || null,
-          displayPhone: String(
-            acc?.displayPhone || acc?.phoneNumber || acc?.whatsappNumber || ""
-          ).trim(),
+          displayPhone: pNumber,
           displayName: String(
             acc?.displayName ||
               acc?.verifiedName ||
               acc?.businessName ||
               acc?.name ||
-              "WABA Account"
+              ""
           ).trim(),
-          label: formatWabaOptionLabel(acc),
+          label: formatOnboardedNumberLabel(acc),
         });
-      } else {
-        // Merge multiple numbers under same WABA into display label
-        const existing = uniqueChannelMap.get(key);
-        const extraPhone = String(
-          acc?.displayPhone || acc?.phoneNumber || ""
-        ).trim();
-        if (
-          extraPhone &&
-          existing.displayPhone &&
-          !existing.displayPhone.includes(extraPhone)
-        ) {
-          existing.displayPhone = `${existing.displayPhone}, ${extraPhone}`;
-          existing.label = formatWabaOptionLabel(existing);
-        }
       }
     }
 
-    const wabaAccounts = Array.from(uniqueChannelMap.values());
+    const onboardedNumbers = Array.from(uniqueNumbersMap.values());
+    const allowedWabaIds = new Set(
+      onboardedNumbers.map((n) => n.wabaId).filter(Boolean)
+    );
+    const allowedPhoneIds = new Set(
+      onboardedNumbers.map((n) => n.phoneNumberId).filter(Boolean)
+    );
 
-    // 2. Fetch flows
+    const activeWabaFilter = wabaId || "";
+    const activePhoneFilter = phoneNumberId || "";
+
+    // 2. Fetch flows strictly for current user
     let flows: any[] = [];
     if (flowDelegate?.findMany) {
       try {
         flows = await flowDelegate.findMany({
           where: {
-            ...(!isAdminLike ? { userId: user.userId } : {}),
-            ...(wabaId ? { wabaId } : {}),
+            userId: user.userId,
+            ...(activeWabaFilter ? { wabaId: activeWabaFilter } : {}),
           },
           orderBy: { updatedAt: "desc" },
         });
       } catch {
-        flows = await flowDelegate
-          .findMany({
-            where: wabaId ? { wabaId } : undefined,
-            orderBy: { updatedAt: "desc" },
-          })
-          .catch(() => []);
-      }
-
-      if (flows.length === 0) {
-        flows = await flowDelegate
-          .findMany({
-            ...(wabaId ? { where: { wabaId } } : {}),
-            orderBy: { updatedAt: "desc" },
-            take: 150,
-          })
-          .catch(() => []);
+        flows = [];
       }
     }
 
-    // 3. Fetch responses
+    // 3. Fetch responses strictly for current user
     let allResponses: any[] = [];
     if (responseDelegate?.findMany) {
       try {
         allResponses = await responseDelegate.findMany({
           where: {
-            ...(!isAdminLike ? { userId: user.userId } : {}),
-            ...(wabaId ? { wabaId } : {}),
+            userId: user.userId,
+            ...(activeWabaFilter ? { wabaId: activeWabaFilter } : {}),
+            ...(activePhoneFilter ? { phoneNumberId: activePhoneFilter } : {}),
           },
           orderBy: { createdAt: "desc" },
-          take: 300,
+          take: 500,
         });
       } catch {
-        allResponses = await responseDelegate
-          .findMany({
-            where: wabaId ? { wabaId } : undefined,
-            orderBy: { createdAt: "desc" },
-            take: 300,
-          })
-          .catch(() => []);
-      }
-
-      if (allResponses.length === 0) {
-        allResponses = await responseDelegate
-          .findMany({
-            ...(wabaId ? { where: { wabaId } } : {}),
-            orderBy: { createdAt: "desc" },
-            take: 300,
-          })
-          .catch(() => []);
+        allResponses = [];
       }
     }
 
-    // Include flows derived from responses if missing from flow record table
+    if (allowedWabaIds.size > 0 || allowedPhoneIds.size > 0) {
+      allResponses = allResponses.filter((r) => {
+        if (r.userId && String(r.userId) === String(user.userId)) return true;
+        const rWaba = String(r.wabaId || "");
+        const rPhoneId = String(r.phoneNumberId || "");
+        return (
+          (rWaba && allowedWabaIds.has(rWaba)) ||
+          (rPhoneId && allowedPhoneIds.has(rPhoneId))
+        );
+      });
+    }
+
     const knownFlowKeys = new Set(
       flows.flatMap((f) => [f.id, f.metaFlowId].filter(Boolean).map(String))
     );
@@ -314,7 +468,7 @@ export async function GET(req: Request) {
         flows.push({
           id: rFlowId || rMetaId,
           metaFlowId: rMetaId || null,
-          name: rMetaId ? `Meta Flow (${rMetaId})` : `Flow (${rFlowId})`,
+          name: rMetaId ? `Flow (${rMetaId})` : `Flow (${rFlowId})`,
           status: "PUBLISHED",
           wabaId: r.wabaId || null,
           screens: [],
@@ -330,7 +484,6 @@ export async function GET(req: Request) {
 
     const effectiveFlowId = flowId || selectedFlow?.id || "";
     const effectiveMetaFlowId = metaFlowId || selectedFlow?.metaFlowId || "";
-    const effectiveWabaId = wabaId || selectedFlow?.wabaId || "";
 
     const flowNameByKey = new Map<string, string>();
     for (const f of flows) {
@@ -341,7 +494,7 @@ export async function GET(req: Request) {
 
     let matchedResponses = allResponses;
     if (effectiveFlowId || effectiveMetaFlowId) {
-      const byFlow = allResponses.filter((r) => {
+      matchedResponses = allResponses.filter((r) => {
         const matchId =
           effectiveFlowId && String(r.flowId || "") === String(effectiveFlowId);
         const matchMeta =
@@ -349,18 +502,18 @@ export async function GET(req: Request) {
           String(r.metaFlowId || "") === String(effectiveMetaFlowId);
         return Boolean(matchId || matchMeta);
       });
-      matchedResponses = byFlow;
     }
 
-    // Fallback to inbound flow_response ChatMessages
     if (matchedResponses.length === 0 && allResponses.length === 0) {
       const fallbackMsgs = await prisma.chatMessage.findMany({
         where: {
           direction: "INBOUND",
           messageType: "flow_response",
-          ...(effectiveWabaId
-            ? { chatSession: { wabaId: effectiveWabaId } }
-            : {}),
+          chatSession: {
+            userId: user.userId,
+            ...(activeWabaFilter ? { wabaId: activeWabaFilter } : {}),
+            ...(activePhoneFilter ? { phoneNumberId: activePhoneFilter } : {}),
+          },
         },
         include: {
           chatSession: {
@@ -369,27 +522,32 @@ export async function GET(req: Request) {
               customerPhone: true,
               customerName: true,
               wabaId: true,
+              phoneNumberId: true,
             },
           },
         },
         orderBy: { createdAt: "desc" },
-        take: 100,
+        take: 150,
       });
 
       matchedResponses = fallbackMsgs.map((m) => ({
         id: m.id,
         flowId: effectiveFlowId || null,
         metaFlowId: effectiveMetaFlowId || null,
-        wabaId: m.chatSession?.wabaId || effectiveWabaId || null,
+        wabaId: m.chatSession?.wabaId || activeWabaFilter || null,
+        phoneNumberId: m.chatSession?.phoneNumberId || activePhoneFilter || null,
         customerPhone: m.chatSession?.customerPhone || "",
         customerName: m.chatSession?.customerName || m.senderName || null,
         rawJson: m.rawJson || m.messageBody,
-        parsedData: safeParseObj(m.rawJson),
+        parsedData: extractSubmittedFields(m.rawJson || m.messageBody),
         createdAt: m.createdAt,
       }));
     }
 
-    // Enrich with flow name & customer revert
+    // Extract schema columns directly from the selected flow's published definition
+    const schemaColumns = extractFlowSchemaFields(selectedFlow);
+
+    // Enrich responses with readable values, template name used, and customer revert
     const enrichedResponses = await Promise.all(
       matchedResponses.map(async (item: any) => {
         const cleanDigits = String(item.customerPhone || "")
@@ -399,10 +557,13 @@ export async function GET(req: Request) {
         let lastRevertText: string | null = null;
         let lastRevertAt: string | null = null;
         let revertCount = 0;
+        let templateName: string | null =
+          item.templateName || item.campaignName || null;
 
         if (cleanDigits.length >= 10) {
           const session = await prisma.chatSession.findFirst({
             where: {
+              userId: user.userId,
               customerPhone: { contains: cleanDigits },
               ...(item.wabaId ? { wabaId: item.wabaId } : {}),
             },
@@ -411,6 +572,26 @@ export async function GET(req: Request) {
           });
 
           if (session) {
+            // Find the outbound template message sent just before this flow submission
+            if (!templateName) {
+              const priorOutbound = await prisma.chatMessage.findFirst({
+                where: {
+                  chatSessionId: session.id,
+                  direction: "OUTBOUND",
+                  createdAt: { lte: new Date(item.createdAt) },
+                },
+                orderBy: { createdAt: "desc" },
+                select: {
+                  templateName: true,
+                  messageType: true,
+                  messageBody: true,
+                },
+              });
+              if (priorOutbound?.templateName) {
+                templateName = priorOutbound.templateName;
+              }
+            }
+
             const revertsAfterSubmit = await prisma.chatMessage.findMany({
               where: {
                 chatSessionId: session.id,
@@ -437,8 +618,28 @@ export async function GET(req: Request) {
           }
         }
 
-        const parsedData =
-          safeParseObj(item.parsedData) || safeParseObj(item.rawJson);
+        const fieldsData = {
+          ...extractSubmittedFields(item.rawJson),
+          ...extractSubmittedFields(item.parsedData),
+        };
+
+        // Map option IDs to human-readable labels if available in schema
+        for (const col of schemaColumns) {
+          if (Object.keys(col.optionsMap).length === 0) continue;
+          for (const alias of col.aliases) {
+            const rawVal = fieldsData[alias];
+            if (rawVal !== undefined && rawVal !== null) {
+              const mapped = String(rawVal)
+                .split(",")
+                .map((part) => {
+                  const trimmed = part.trim();
+                  return col.optionsMap[trimmed] || trimmed;
+                })
+                .join(", ");
+              fieldsData[alias] = mapped;
+            }
+          }
+        }
 
         const resolvedFlowName =
           flowNameByKey.get(String(item.flowId || "")) ||
@@ -449,7 +650,8 @@ export async function GET(req: Request) {
         return {
           ...item,
           flowName: resolvedFlowName,
-          parsedData,
+          templateName: templateName || "Direct / Flow Template",
+          parsedData: fieldsData,
           revertCount,
           lastRevertText,
           lastRevertAt,
@@ -460,9 +662,10 @@ export async function GET(req: Request) {
     return NextResponse.json(
       {
         success: true,
-        wabaAccounts,
+        onboardedNumbers,
         flows,
         selectedFlow,
+        schemaColumns,
         responses: enrichedResponses,
       },
       { status: 200 }

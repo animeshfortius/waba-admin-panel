@@ -115,6 +115,10 @@ export async function POST(req: Request) {
 
     const flowToken = `flow_test_${Date.now()}`;
     const isDraft = String(flowRecord?.status || "").toUpperCase() === "DRAFT";
+    const campaignLabel = String(
+      body?.campaignName || flowRecord?.name || "WhatsApp Flow"
+    ).trim();
+    const messageBodyText = `Please complete: ${flowRecord?.name || "WhatsApp Flow"}`;
 
     const metaResponse = await sendWhatsAppMessage({
       phoneNumberId,
@@ -125,7 +129,7 @@ export async function POST(req: Request) {
         interactive: {
           type: "flow",
           body: {
-            text: `Please complete: ${flowRecord?.name || "WhatsApp Flow"}`,
+            text: messageBodyText,
           },
           action: {
             name: "flow",
@@ -160,11 +164,39 @@ export async function POST(req: Request) {
       );
     }
 
+    const cleanPhoneId = String(phoneNumberId).replace(/^PHONE_/, "").trim();
+    const channelLabel =
+      matchedAcc?.displayName ||
+      matchedAcc?.displayPhone ||
+      cleanPhoneId ||
+      "WhatsApp Channel";
+
+    try {
+      await prisma.campaignLog.create({
+        data: {
+          userId: uid,
+          campaignName: campaignLabel,
+          channel: channelLabel,
+          phoneNumberId: cleanPhoneId,
+          recipient: to,
+          status: "SENT",
+          messageId,
+          templateName: `FLOW_${metaFlowId}`,
+          bodyText: messageBodyText,
+          cost: 0,
+          sentAt: new Date(),
+        },
+      });
+    } catch (logErr) {
+      console.error("Flow Test Send campaignLog error:", logErr);
+    }
+
     return NextResponse.json({
       success: true,
       to,
       messageId,
       flowToken,
+      campaignName: campaignLabel,
     });
   } catch (error: any) {
     console.error("Flow Test Send Error:", error);

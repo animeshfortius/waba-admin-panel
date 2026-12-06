@@ -564,6 +564,7 @@ export async function GET(req: Request) {
         customerName: m.chatSession?.customerName || m.senderName || null,
         rawJson: m.rawJson || m.messageBody,
         parsedData: extractSubmittedFields(m.rawJson || m.messageBody),
+        cost: Number(m.cost || 0),
         createdAt: m.createdAt,
       }));
     }
@@ -581,6 +582,7 @@ export async function GET(req: Request) {
         let revertCount = 0;
         let templateName: string | null =
           item.templateName || item.campaignName || null;
+        let resolvedCost = Number(item.cost ?? item.amount ?? item.charge ?? 0);
 
         if (cleanDigits.length >= 10) {
           const session =
@@ -601,7 +603,7 @@ export async function GET(req: Request) {
             }));
 
           if (session) {
-            if (!templateName) {
+            if (!templateName || resolvedCost <= 0) {
               const priorOutbound = await prisma.chatMessage.findFirst({
                 where: {
                   chatSessionId: session.id,
@@ -611,10 +613,14 @@ export async function GET(req: Request) {
                 orderBy: { createdAt: "desc" },
                 select: {
                   templateName: true,
+                  cost: true,
                 },
               });
-              if (priorOutbound?.templateName) {
+              if (!templateName && priorOutbound?.templateName) {
                 templateName = priorOutbound.templateName;
+              }
+              if (resolvedCost <= 0 && Number(priorOutbound?.cost || 0) > 0) {
+                resolvedCost = Number(priorOutbound?.cost || 0);
               }
             }
 
@@ -694,11 +700,18 @@ export async function GET(req: Request) {
           wabaId: wabaInfo.wabaId,
           wabaDisplayName: wabaInfo.displayName,
           parsedData: fieldsData,
+          cost: Number.isFinite(resolvedCost) ? resolvedCost : 0,
           revertCount,
           lastRevertText,
           lastRevertAt,
         };
       })
+    );
+
+    const totalFlowCost = Number(
+      enrichedResponses
+        .reduce((acc, row) => acc + Number(row.cost || 0), 0)
+        .toFixed(4)
     );
 
     return NextResponse.json(
@@ -708,6 +721,7 @@ export async function GET(req: Request) {
         flows,
         selectedFlow,
         schemaColumns,
+        totalFlowCost,
         responses: enrichedResponses,
       },
       { status: 200 }

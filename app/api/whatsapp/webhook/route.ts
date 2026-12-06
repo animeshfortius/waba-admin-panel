@@ -5,6 +5,7 @@ import { handleAiLiveChatReply } from "@/lib/aiChatAutoReply";
 import {
   deductMessageBalance,
   refundMessageBalance,
+  resolveCategoryRate,
 } from "@/lib/billingDeduction";
 import {
   downloadMetaMediaToLocal,
@@ -379,6 +380,23 @@ async function resolveScopedTemplateCategory(params: {
   }
 
   return "MARKETING";
+}
+
+async function resolveUserRateForLog(params: {
+  userId: string;
+  category: string;
+}): Promise<number> {
+  const account = await prisma.user.findUnique({
+    where: { id: params.userId },
+    select: {
+      perMsgRate: true,
+      utilityRate: true,
+      serviceRate: true,
+      authRate: true,
+    },
+  });
+  if (!account) return 0;
+  return roundCost4(resolveCategoryRate(account, params.category));
 }
 
 export async function GET(req: Request) {
@@ -825,8 +843,7 @@ export async function POST(req: Request) {
                         (status === "DELIVERED" || status === "READ") &&
                         !wasDeliveredBefore &&
                         prevCost <= 0 &&
-                        log.userId &&
-                        log.userId !== "admin"
+                        log.userId
                       ) {
                         try {
                           const resolvedCategory =
@@ -836,15 +853,22 @@ export async function POST(req: Request) {
                               userId: log.userId,
                             });
 
-                          const ded = await deductMessageBalance({
-                            userId: log.userId,
-                            category: resolvedCategory,
-                            units: 1,
-                            phoneNumberId: phoneNumberId || null,
-                            description: `Delivered (${status}) - ${log.campaignName} (${log.recipient})`,
-                            referenceId: log.id,
-                          });
-                          nextCost = roundCost4(ded?.cost ?? prevCost);
+                          if (log.userId !== "admin") {
+                            const ded = await deductMessageBalance({
+                              userId: log.userId,
+                              category: resolvedCategory,
+                              units: 1,
+                              phoneNumberId: phoneNumberId || null,
+                              description: `Delivered (${status}) - ${log.campaignName} (${log.recipient})`,
+                              referenceId: log.id,
+                            });
+                            nextCost = roundCost4(ded?.cost ?? prevCost);
+                          } else {
+                            nextCost = await resolveUserRateForLog({
+                              userId: log.userId,
+                              category: resolvedCategory,
+                            });
+                          }
                         } catch (billErr: any) {
                           console.error(
                             `Billing Deduction Error for log ${log.id}:`,
@@ -853,19 +877,16 @@ export async function POST(req: Request) {
                         }
                       }
 
-                      if (
-                        status === "FAILED" &&
-                        prevCost > 0 &&
-                        log.userId &&
-                        log.userId !== "admin"
-                      ) {
+                      if (status === "FAILED" && prevCost > 0 && log.userId) {
                         try {
-                          await refundMessageBalance({
-                            userId: log.userId,
-                            amount: prevCost,
-                            description: `Failed Delivery Refund - ${log.campaignName} (${log.recipient})`,
-                            referenceId: log.id,
-                          });
+                          if (log.userId !== "admin") {
+                            await refundMessageBalance({
+                              userId: log.userId,
+                              amount: prevCost,
+                              description: `Failed Delivery Refund - ${log.campaignName} (${log.recipient})`,
+                              referenceId: log.id,
+                            });
+                          }
                           nextCost = 0;
                         } catch (refErr: any) {
                           console.error(

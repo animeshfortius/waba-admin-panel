@@ -191,7 +191,10 @@ export default function ReportsPage() {
   };
 
   const handleDownloadCSV = (item: any) => {
-    const errParts = extractErrorParts(item);
+    const isFailed = String(item?.status || "").toUpperCase() === "FAILED";
+    const errParts = isFailed
+      ? extractErrorParts(item)
+      : { code: "", reason: "" };
     const csvContent =
       "data:text/csv;charset=utf-8," +
       [
@@ -457,15 +460,15 @@ export default function ReportsPage() {
     appliedIsJourney,
   ]);
 
-  const renderFailureBadge = (item: any) => {
+  const renderErrorColumnCell = (item: any) => {
     const isFailed = String(item.status || "").toUpperCase() === "FAILED";
-    if (!isFailed) return null;
+    if (!isFailed) {
+      return <span className="text-gray-400 font-mono text-[10px]">—</span>;
+    }
     const { code, reason } = extractErrorParts(item);
     return (
-      <div className="mt-1 text-[10px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1 font-sans leading-snug max-w-[240px]">
-        {code && (
-          <div className="font-bold font-mono">Error Code: {code}</div>
-        )}
+      <div className="text-[10px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1 font-sans leading-snug max-w-[240px]">
+        {code && <div className="font-bold font-mono">Error Code: {code}</div>}
         <div>Reason: {reason}</div>
       </div>
     );
@@ -480,6 +483,7 @@ export default function ReportsPage() {
           <th className="p-3">Channel</th>
           <th className="p-3">Number</th>
           <th className="p-3">Status</th>
+          <th className="p-3 w-[230px]">Error / Reason</th>
           <th className="p-3">Message ID</th>
           <th className="p-3 w-[210px]">Acknowledgement</th>
           <th className="p-3">Cost</th>
@@ -490,7 +494,7 @@ export default function ReportsPage() {
       <tbody className="divide-y divide-gray-100">
         {rows.length === 0 ? (
           <tr>
-            <td colSpan={10} className="p-8 text-center text-gray-400">
+            <td colSpan={11} className="p-8 text-center text-gray-400">
               {emptyText}
             </td>
           </tr>
@@ -530,8 +534,8 @@ export default function ReportsPage() {
                   >
                     {item.status} {statusUpper === "READ" && "✓✓"}
                   </span>
-                  {renderFailureBadge(item)}
                 </td>
+                <td className="p-3 w-[230px]">{renderErrorColumnCell(item)}</td>
                 <td
                   className="p-3 font-mono text-gray-400 truncate max-w-[100px]"
                   title={item.messageId}
@@ -964,6 +968,7 @@ export default function ReportsPage() {
                         <th className="p-4">Total Count</th>
                         <th className="p-4 w-[230px]">TIMESTAMP</th>
                         <th className="p-4">Status</th>
+                        <th className="p-4 w-[230px]">Error / Reason</th>
                         <th className="p-4 text-center">Action</th>
                       </tr>
                     </thead>
@@ -971,7 +976,7 @@ export default function ReportsPage() {
                       {paginatedData.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={9}
+                            colSpan={10}
                             className="p-8 text-center text-gray-400"
                           >
                             No campaign reports found.
@@ -1026,7 +1031,9 @@ export default function ReportsPage() {
                               >
                                 {item.status}
                               </span>
-                              {renderFailureBadge(item)}
+                            </td>
+                            <td className="p-4 w-[230px]">
+                              {renderErrorColumnCell(item)}
                             </td>
                             <td className="p-4 text-center space-x-1.5">
                               <button

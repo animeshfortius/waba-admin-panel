@@ -1063,6 +1063,16 @@ export default function WhatsAppFlowsPage() {
               >
                 + New Flow
               </button>
+              <Link
+                href={`/dashboard/automation/flows/report${
+                  selectedWabaId
+                    ? `?wabaId=${encodeURIComponent(selectedWabaId)}`
+                    : ""
+                }`}
+                className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-4 py-2 rounded-xl"
+              >
+                Flow Report
+              </Link>
               <button
                 type="button"
                 disabled={loadingFlows}
@@ -1229,6 +1239,18 @@ export default function WhatsAppFlowsPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                        <Link
+                          href={`/dashboard/automation/flows/report?flowId=${encodeURIComponent(
+                            flow.id
+                          )}${
+                            flow.metaFlowId
+                              ? `&metaFlowId=${encodeURIComponent(flow.metaFlowId)}`
+                              : ""
+                          }`}
+                          className="border border-emerald-600 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold px-3 py-1.5 rounded-xl text-[11px]"
+                        >
+                          Flow Report
+                        </Link>
                         <button
                           type="button"
                           onClick={() => openJsonViewerFromCard(flow)}
@@ -1496,6 +1518,20 @@ export default function WhatsAppFlowsPage() {
                 </div>
 
                 <div className="flex items-center gap-2">
+                  <Link
+                    href={`/dashboard/automation/flows/report${
+                      currentFlowId
+                        ? `?flowId=${encodeURIComponent(currentFlowId)}${
+                            currentMetaFlowId
+                              ? `&metaFlowId=${encodeURIComponent(currentMetaFlowId)}`
+                              : ""
+                          }`
+                        : ""
+                    }`}
+                    className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3 py-1.5 rounded-xl text-[11px]"
+                  >
+                    Open Full Flow Report
+                  </Link>
                   {responses.length > 0 && (
                     <button
                       type="button"

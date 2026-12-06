@@ -58,19 +58,32 @@ export async function getOrCreateMonthlyQuota(params: {
 
   if (existing) return existing;
 
-  return prisma.monthlyServiceQuota.create({
-    data: {
-      userId: params.userId,
-      wabaId: params.wabaId || null,
-      phoneNumberId: params.phoneNumberId || null,
-      monthKey,
-      freeLimit: SERVICE_FREE_QUOTA_PER_MONTH,
-      serviceRepliesUsed: 0,
-      paidServiceCount: 0,
-      inboundFreeCount: 0,
-      totalServiceCost: 0,
-    },
-  });
+  try {
+    return await prisma.monthlyServiceQuota.create({
+      data: {
+        userId: params.userId,
+        wabaId: params.wabaId || null,
+        phoneNumberId: params.phoneNumberId || null,
+        monthKey,
+        freeLimit: SERVICE_FREE_QUOTA_PER_MONTH,
+        serviceRepliesUsed: 0,
+        paidServiceCount: 0,
+        inboundFreeCount: 0,
+        totalServiceCost: 0,
+      },
+    });
+  } catch {
+    const retryExisting = await prisma.monthlyServiceQuota.findUnique({
+      where: {
+        userId_monthKey: {
+          userId: params.userId,
+          monthKey,
+        },
+      },
+    });
+    if (retryExisting) return retryExisting;
+    throw new Error("Failed to initialize monthly service quota");
+  }
 }
 
 export async function recordInboundServiceMessage(params: {
@@ -79,7 +92,7 @@ export async function recordInboundServiceMessage(params: {
   phoneNumberId?: string | null;
 }) {
   const monthKey = getCurrentMonthKey();
-  const quota = await getOrCreateMonthlyQuota(params);
+  const quota = await getOrCreateMonthlyQuota({ ...params, monthKey });
 
   const updated = await prisma.monthlyServiceQuota.update({
     where: {
@@ -108,13 +121,47 @@ export async function consumeServiceReplyQuota(params: {
   serviceRate?: number;
 }) {
   const monthKey = getCurrentMonthKey();
-  const quota = await getOrCreateMonthlyQuota(params);
+  const quota = await getOrCreateMonthlyQuota({ ...params, monthKey });
+  const freeLimit = Math.max(
+    0,
+    Number(quota.freeLimit ?? SERVICE_FREE_QUOTA_PER_MONTH)
+  );
+  const unitCost = Number(Number(params.serviceRate ?? 0.155).toFixed(4));
 
-  const nextUsed = quota.serviceRepliesUsed + 1;
-  const isFree = nextUsed <= quota.freeLimit;
-  const unitCost = isFree ? 0 : Number(params.serviceRate ?? 0.155);
+  // Atomic check: agar freeLimit se kam replies use hue hain to free slot consume karo
+  const claimedFree = await prisma.monthlyServiceQuota.updateMany({
+    where: {
+      userId: params.userId,
+      monthKey,
+      serviceRepliesUsed: { lt: freeLimit },
+    },
+    data: {
+      serviceRepliesUsed: { increment: 1 },
+      wabaId: params.wabaId || quota.wabaId,
+      phoneNumberId: params.phoneNumberId || quota.phoneNumberId,
+    },
+  });
 
-  const updated = await prisma.monthlyServiceQuota.update({
+  if (claimedFree.count > 0) {
+    const updatedFreeQuota = await prisma.monthlyServiceQuota.findUnique({
+      where: {
+        userId_monthKey: {
+          userId: params.userId,
+          monthKey,
+        },
+      },
+    });
+
+    return {
+      quota: updatedFreeQuota || quota,
+      isFreeService: true,
+      isOverMonthlyQuota: false,
+      cost: 0,
+    };
+  }
+
+  // Free quota exhaust ho chuka hai -> paid service reply increment karo
+  const updatedPaidQuota = await prisma.monthlyServiceQuota.update({
     where: {
       userId_monthKey: {
         userId: params.userId,
@@ -123,17 +170,17 @@ export async function consumeServiceReplyQuota(params: {
     },
     data: {
       serviceRepliesUsed: { increment: 1 },
-      paidServiceCount: isFree ? undefined : { increment: 1 },
-      totalServiceCost: isFree ? undefined : { increment: unitCost },
+      paidServiceCount: { increment: 1 },
+      totalServiceCost: { increment: unitCost },
       wabaId: params.wabaId || quota.wabaId,
       phoneNumberId: params.phoneNumberId || quota.phoneNumberId,
     },
   });
 
   return {
-    quota: updated,
-    isFreeService: isFree,
-    isOverMonthlyQuota: !isFree,
+    quota: updatedPaidQuota,
+    isFreeService: false,
+    isOverMonthlyQuota: true,
     cost: unitCost,
   };
 }
@@ -142,7 +189,11 @@ export async function downloadMetaMediaToLocal(params: {
   mediaId?: string;
   accessToken?: string;
   fallbackExt?: string;
-}): Promise<{ url: string | null; mimeType: string | null; fileSize: number | null }> {
+}): Promise<{
+  url: string | null;
+  mimeType: string | null;
+  fileSize: number | null;
+}> {
   const { mediaId, accessToken, fallbackExt = "bin" } = params;
   if (!mediaId || !accessToken) {
     return { url: null, mimeType: null, fileSize: null };
@@ -179,7 +230,10 @@ export async function downloadMetaMediaToLocal(params: {
     const arrayBuffer = await binRes.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    const extFromMime = mimeType?.split("/")?.[1]?.split(";")?.[0]?.replace(/[^a-zA-Z0-9]/g, "");
+    const extFromMime = mimeType
+      ?.split("/")?.[1]
+      ?.split(";")?.[0]
+      ?.replace(/[^a-zA-Z0-9]/g, "");
     const ext = extFromMime || fallbackExt;
     const uploadDir = path.join(process.cwd(), "public", "uploads", "live-chat");
     fs.mkdirSync(uploadDir, { recursive: true });

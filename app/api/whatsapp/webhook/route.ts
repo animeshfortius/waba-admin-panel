@@ -334,6 +334,48 @@ function parseInboundPayload(msgObj: any) {
   };
 }
 
+async function resolveScopedTemplateCategory(params: {
+  templateName?: string | null;
+  campaignName?: string | null;
+  userId?: string | null;
+}) {
+  const tplName = String(params.templateName || "").trim();
+  const cmpName = String(params.campaignName || "").toUpperCase();
+
+  if (tplName) {
+    const userScopedTpl = params.userId
+      ? await prisma.whatsAppTemplate.findFirst({
+          where: {
+            name: tplName,
+            userId: params.userId,
+          },
+          select: { category: true },
+        })
+      : null;
+
+    const tpl =
+      userScopedTpl ||
+      (await prisma.whatsAppTemplate.findFirst({
+        where: { name: tplName },
+        select: { category: true },
+      }));
+
+    if (tpl?.category) {
+      const upperCat = String(tpl.category).toUpperCase();
+      if (upperCat === "SERVICE" || tplName.toUpperCase().includes("SERVICE")) {
+        return "SERVICE";
+      }
+      return upperCat;
+    }
+  }
+
+  if (tplName.toUpperCase().includes("SERVICE") || cmpName.includes("SERVICE")) {
+    return "SERVICE";
+  }
+
+  return "MARKETING";
+}
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
@@ -680,7 +722,7 @@ export async function POST(req: Request) {
               for (const statusObj of value.statuses) {
                 const messageId = statusObj.id?.trim();
                 const recipientId = statusObj.recipient_id?.trim();
-                const rawStatus = statusObj.status?.toUpperCase();
+                const rawStatus = String(statusObj.status || "").toUpperCase();
                 const timestamp = statusObj.timestamp
                   ? new Date(Number(statusObj.timestamp) * 1000)
                   : new Date();
@@ -758,26 +800,12 @@ export async function POST(req: Request) {
                         log.userId !== "admin"
                       ) {
                         try {
-                          const tpl = log.templateName
-                            ? await prisma.whatsAppTemplate.findFirst({
-                                where: { name: log.templateName },
-                                select: { category: true },
-                              })
-                            : null;
-
-                          const isServiceLog =
-                            String(tpl?.category || "").toUpperCase() ===
-                              "SERVICE" ||
-                            String(log.templateName || "")
-                              .toUpperCase()
-                              .includes("SERVICE") ||
-                            String(log.campaignName || "")
-                              .toUpperCase()
-                              .includes("SERVICE");
-
-                          const resolvedCategory = isServiceLog
-                            ? "SERVICE"
-                            : tpl?.category || "MARKETING";
+                          const resolvedCategory =
+                            await resolveScopedTemplateCategory({
+                              templateName: log.templateName,
+                              campaignName: log.campaignName,
+                              userId: log.userId,
+                            });
 
                           const ded = await deductMessageBalance({
                             userId: log.userId,
@@ -787,7 +815,7 @@ export async function POST(req: Request) {
                             description: `Delivered (${status}) - ${log.campaignName} (${log.recipient})`,
                             referenceId: log.id,
                           });
-                          nextCost = ded.cost;
+                          nextCost = Number(ded?.cost ?? 0);
                         } catch (billErr: any) {
                           console.error(
                             `Billing Deduction Error for log ${log.id}:`,
@@ -843,16 +871,37 @@ export async function POST(req: Request) {
                     console.log(
                       `STATUS UPDATE -> Phone: ${cleanWebhook} | Updated ${matchedLogs.length} rows to ${status}`
                     );
-                  } else {
+                  } else if (messageId) {
+                    const cleanChannelDigits = channelNumber
+                      .replace(/\D/g, "")
+                      .slice(-10);
+                    const matchedWaba = await prisma.wabaAccount.findFirst({
+                      where: {
+                        OR: [
+                          ...(phoneNumberId ? [{ phoneNumberId }] : []),
+                          ...(cleanChannelDigits
+                            ? [
+                                {
+                                  displayPhone: {
+                                    contains: cleanChannelDigits,
+                                  },
+                                },
+                              ]
+                            : []),
+                        ],
+                      },
+                      select: { userId: true },
+                    });
+
                     await prisma.campaignLog.create({
                       data: {
-                        userId: "admin",
+                        userId: matchedWaba?.userId || "admin",
                         campaignName: "Direct_Chat_Campaign",
                         templateName: "Direct_Message",
                         channel: channelNumber,
                         recipient: recipientId || "Unknown",
                         status: status,
-                        messageId: messageId || null,
+                        messageId,
                         cost: 0,
                         sentAt: timestamp,
                         deliveredAt:

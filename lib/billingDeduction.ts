@@ -18,6 +18,10 @@ function isSuperAdmin(role?: string | null): boolean {
   return SUPER_ADMIN_ROLES.has(String(role || "").toUpperCase());
 }
 
+function roundMoney(val: number): number {
+  return Number(Number(val || 0).toFixed(4));
+}
+
 export function resolveCategoryRate(
   user: {
     perMsgRate?: number | null;
@@ -61,7 +65,7 @@ export async function deductMessageBalance(params: {
   phoneNumberId?: string | null;
   bypassFreeServiceQuota?: boolean;
 }) {
-  const units = Math.max(1, Number(params.units ?? 1));
+  const units = Math.max(1, Math.floor(Number(params.units ?? 1) || 1));
   const categoryLabel = String(params.category || "MARKETING").toUpperCase();
 
   return prisma.$transaction(async (tx) => {
@@ -99,6 +103,7 @@ export async function deductMessageBalance(params: {
     }
 
     const actorRate = resolveCategoryRate(actor, categoryLabel);
+    let billableUnits = units;
 
     // 1000 Free Service Quota check for SERVICE messages
     if (categoryLabel === "SERVICE" && !params.bypassFreeServiceQuota) {
@@ -110,7 +115,7 @@ export async function deductMessageBalance(params: {
           phoneNumberId: params.phoneNumberId || null,
           serviceRate: actorRate,
         });
-        if (!qRes.isFreeService) {
+        if (!qRes?.isFreeService) {
           paidUnits += 1;
         }
       }
@@ -126,21 +131,18 @@ export async function deductMessageBalance(params: {
           transaction: null,
         };
       }
-    }
 
-    const billableUnits =
-      categoryLabel === "SERVICE" && !params.bypassFreeServiceQuota
-        ? 1
-        : units;
+      billableUnits = paidUnits;
+    }
 
     const actorCost =
       typeof params.customCost === "number" && !Number.isNaN(params.customCost)
-        ? Number(params.customCost.toFixed(4))
-        : Number((actorRate * billableUnits).toFixed(4));
+        ? roundMoney(params.customCost)
+        : roundMoney(actorRate * billableUnits);
 
     const actorIsReseller = isReseller(actor.role);
 
-    // Parent chain collect karein (e.g. B -> A, ya C -> A)
+    // Parent reseller chain collect karein (e.g. C -> B -> A)
     const resellerAncestors: { user: ActorUser; cost: number }[] = [];
     let nextParentId = actor.createdById;
     const visited = new Set<string>([actor.id]);
@@ -168,7 +170,7 @@ export async function deductMessageBalance(params: {
 
       if (isReseller(parent.role)) {
         const pRate = resolveCategoryRate(parent, categoryLabel);
-        const pCost = Number((pRate * billableUnits).toFixed(4));
+        const pCost = roundMoney(pRate * billableUnits);
         resellerAncestors.push({ user: parent, cost: pCost });
       }
 
@@ -193,15 +195,13 @@ export async function deductMessageBalance(params: {
       }
     }
 
-    let updatedActor = actor;
+    let updatedActor: any = actor;
     let actorTransaction: any = null;
 
     if (actorIsReseller) {
-      const nextActual = Number(
-        (Number(actor.actualBalance ?? 0) - actorCost).toFixed(4)
-      );
-      const nextWallet = Number(
-        Math.max(0, Number(actor.walletBalance ?? 0) - actorCost).toFixed(4)
+      const nextActual = roundMoney(Number(actor.actualBalance ?? 0) - actorCost);
+      const nextWallet = roundMoney(
+        Math.max(0, Number(actor.walletBalance ?? 0) - actorCost)
       );
 
       updatedActor = await tx.user.update({
@@ -227,8 +227,8 @@ export async function deductMessageBalance(params: {
         });
       }
     } else {
-      const nextVirtual = Number(
-        (Number(actor.virtualBalance ?? 0) - actorCost).toFixed(4)
+      const nextVirtual = roundMoney(
+        Number(actor.virtualBalance ?? 0) - actorCost
       );
 
       updatedActor = await tx.user.update({
@@ -257,12 +257,12 @@ export async function deductMessageBalance(params: {
     let totalResellerCost = 0;
     for (const anc of resellerAncestors) {
       if (anc.cost > 0) {
-        totalResellerCost = Number((totalResellerCost + anc.cost).toFixed(4));
-        const nextParentActual = Number(
-          (Number(anc.user.actualBalance ?? 0) - anc.cost).toFixed(4)
+        totalResellerCost = roundMoney(totalResellerCost + anc.cost);
+        const nextParentActual = roundMoney(
+          Number(anc.user.actualBalance ?? 0) - anc.cost
         );
-        const nextParentWallet = Number(
-          Math.max(0, Number(anc.user.walletBalance ?? 0) - anc.cost).toFixed(4)
+        const nextParentWallet = roundMoney(
+          Math.max(0, Number(anc.user.walletBalance ?? 0) - anc.cost)
         );
 
         await tx.user.update({
@@ -309,8 +309,8 @@ export async function refundMessageBalance(params: {
   description?: string;
   referenceId?: string;
 }) {
-  const refundAmount = Number(Number(params.amount || 0).toFixed(4));
-  const resellerRefund = Number(Number(params.resellerAmount || 0).toFixed(4));
+  const refundAmount = roundMoney(params.amount || 0);
+  const resellerRefund = roundMoney(params.resellerAmount || 0);
 
   if (refundAmount <= 0 && resellerRefund <= 0) {
     return { success: true, refunded: 0, user: null, transaction: null };
@@ -338,16 +338,16 @@ export async function refundMessageBalance(params: {
       return { success: true, refunded: 0, user: actor, transaction: null };
     }
 
-    let updatedActor = actor;
+    let updatedActor: any = actor;
     let transaction: any = null;
 
     if (refundAmount > 0) {
       if (isReseller(actor.role)) {
-        const nextActual = Number(
-          (Number(actor.actualBalance ?? 0) + refundAmount).toFixed(4)
+        const nextActual = roundMoney(
+          Number(actor.actualBalance ?? 0) + refundAmount
         );
-        const nextWallet = Number(
-          (Number(actor.walletBalance ?? 0) + refundAmount).toFixed(4)
+        const nextWallet = roundMoney(
+          Number(actor.walletBalance ?? 0) + refundAmount
         );
 
         updatedActor = await tx.user.update({
@@ -371,8 +371,8 @@ export async function refundMessageBalance(params: {
           },
         });
       } else {
-        const nextVirtual = Number(
-          (Number(actor.virtualBalance ?? 0) + refundAmount).toFixed(4)
+        const nextVirtual = roundMoney(
+          Number(actor.virtualBalance ?? 0) + refundAmount
         );
 
         updatedActor = await tx.user.update({
@@ -397,45 +397,55 @@ export async function refundMessageBalance(params: {
       }
     }
 
-    if (resellerRefund > 0 && actor.createdById) {
-      const parent = (await tx.user.findUnique({
-        where: { id: actor.createdById },
-        select: {
-          id: true,
-          role: true,
-          username: true,
-          createdById: true,
-          actualBalance: true,
-          virtualBalance: true,
-          walletBalance: true,
-        },
-      })) as ActorUser | null;
+    if (resellerRefund > 0) {
+      let nextParentId = actor.createdById;
+      const visited = new Set<string>([actor.id]);
 
-      if (parent && isReseller(parent.role)) {
-        await tx.user.update({
-          where: { id: parent.id },
-          data: {
-            actualBalance: Number(
-              (Number(parent.actualBalance ?? 0) + resellerRefund).toFixed(4)
-            ),
-            walletBalance: Number(
-              (Number(parent.walletBalance ?? 0) + resellerRefund).toFixed(4)
-            ),
+      while (nextParentId && !visited.has(nextParentId)) {
+        visited.add(nextParentId);
+        const parent = (await tx.user.findUnique({
+          where: { id: nextParentId },
+          select: {
+            id: true,
+            role: true,
+            username: true,
+            createdById: true,
+            actualBalance: true,
+            virtualBalance: true,
+            walletBalance: true,
           },
-        });
+        })) as ActorUser | null;
 
-        await tx.walletTransaction.create({
-          data: {
-            userId: parent.id,
-            amount: resellerRefund,
-            type: "Actual Refund",
-            balanceType: "ACTUAL",
-            referenceId: params.referenceId || null,
-            description:
-              params.description ||
-              "Refund for failed/undelivered sub-user WhatsApp message (Reseller Actual)",
-          },
-        });
+        if (!parent) break;
+
+        if (isReseller(parent.role)) {
+          await tx.user.update({
+            where: { id: parent.id },
+            data: {
+              actualBalance: roundMoney(
+                Number(parent.actualBalance ?? 0) + resellerRefund
+              ),
+              walletBalance: roundMoney(
+                Number(parent.walletBalance ?? 0) + resellerRefund
+              ),
+            },
+          });
+
+          await tx.walletTransaction.create({
+            data: {
+              userId: parent.id,
+              amount: resellerRefund,
+              type: "Actual Refund",
+              balanceType: "ACTUAL",
+              referenceId: params.referenceId || null,
+              description:
+                params.description ||
+                "Refund for failed/undelivered sub-user WhatsApp message (Reseller Actual)",
+            },
+          });
+        }
+
+        nextParentId = parent.createdById;
       }
     }
 

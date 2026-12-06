@@ -11,6 +11,10 @@ import {
 const JWT_SECRET =
   process.env.JWT_SECRET || "fortius-super-secret-waba-key-2026";
 
+function roundAmount(val: number): number {
+  return Number(Number(val || 0).toFixed(4));
+}
+
 async function resolveLoggedInUserId(): Promise<string | null> {
   const cookieStore = await cookies();
   const jwtToken =
@@ -48,7 +52,7 @@ export async function POST(req: Request) {
     const transferAmount = Number(amount);
     const actionType: "CREDIT" | "DEBIT" =
       type === "DEBIT" || transferAmount < 0 ? "DEBIT" : "CREDIT";
-    const absoluteAmount = Math.abs(transferAmount);
+    const absoluteAmount = roundAmount(Math.abs(transferAmount));
     const selectedBalanceType: "ACTUAL" | "VIRTUAL" =
       balanceType === "ACTUAL" ? "ACTUAL" : "VIRTUAL";
 
@@ -81,6 +85,7 @@ export async function POST(req: Request) {
         password: "",
         virtualBalance: 999999999,
         actualBalance: 999999999,
+        walletBalance: 999999999,
         whiteLabelConfig: null,
       };
     } else {
@@ -173,7 +178,8 @@ export async function POST(req: Request) {
       const wl = sender.whiteLabelConfig;
       const hasBranding = Boolean(
         wl?.isActive &&
-          (String(wl?.brandName || "").trim() || String(wl?.domain || "").trim())
+          (String(wl?.brandName || "").trim() ||
+            String(wl?.domain || "").trim())
       );
 
       if (!hasBranding) {
@@ -292,7 +298,10 @@ export async function POST(req: Request) {
         } else {
           updatedUser = await tx.user.update({
             where: { id: targetUser.id },
-            data: { virtualBalance: { increment: absoluteAmount } },
+            data: {
+              virtualBalance: { increment: absoluteAmount },
+              walletBalance: { increment: absoluteAmount },
+            },
             select: {
               id: true,
               actualBalance: true,
@@ -303,14 +312,16 @@ export async function POST(req: Request) {
         }
       } else {
         if (selectedBalanceType === "ACTUAL") {
-          const nextWallet = Math.max(
-            0,
-            Number(targetUser.walletBalance || 0) - absoluteAmount
+          const nextActual = roundAmount(
+            Math.max(0, Number(targetUser.actualBalance || 0) - absoluteAmount)
+          );
+          const nextWallet = roundAmount(
+            Math.max(0, Number(targetUser.walletBalance || 0) - absoluteAmount)
           );
           updatedUser = await tx.user.update({
             where: { id: targetUser.id },
             data: {
-              actualBalance: { decrement: absoluteAmount },
+              actualBalance: nextActual,
               walletBalance: nextWallet,
             },
             select: {
@@ -321,9 +332,18 @@ export async function POST(req: Request) {
             },
           });
         } else {
+          const nextVirtual = roundAmount(
+            Math.max(0, Number(targetUser.virtualBalance || 0) - absoluteAmount)
+          );
+          const nextWallet = roundAmount(
+            Math.max(0, Number(targetUser.walletBalance || 0) - absoluteAmount)
+          );
           updatedUser = await tx.user.update({
             where: { id: targetUser.id },
-            data: { virtualBalance: { decrement: absoluteAmount } },
+            data: {
+              virtualBalance: nextVirtual,
+              walletBalance: nextWallet,
+            },
             select: {
               id: true,
               actualBalance: true,
@@ -342,6 +362,7 @@ export async function POST(req: Request) {
             ? `UNIFIED_${actionType}`
             : `${selectedBalanceType}_${actionType}`,
           balanceType: targetIsReseller ? "BOTH" : selectedBalanceType,
+          referenceId: sender.id,
           description: `${
             targetIsReseller ? "Unified (Actual+Virtual)" : selectedBalanceType
           } balance ${

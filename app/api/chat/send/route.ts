@@ -7,6 +7,7 @@ import {
   computeWindowState,
   consumeServiceReplyQuota,
 } from "@/lib/liveChatService";
+import { deductMessageBalance } from "@/lib/billingDeduction";
 import {
   cleanupExpiredMedia30Days,
   uploadMediaToSupabase,
@@ -120,7 +121,9 @@ async function sendApprovedTemplateViaMeta(params: {
     type: "template",
     template: {
       name: approvedTpl.name,
-      language: { code: approvedTpl.language || params.templateLanguage || "en_US" },
+      language: {
+        code: approvedTpl.language || params.templateLanguage || "en_US",
+      },
       ...(components.length > 0 ? { components } : {}),
     },
   };
@@ -399,7 +402,6 @@ export async function POST(req: Request) {
       session.lastCustomerMessageAt || session.lastMessageAt
     );
 
-    // Helper to execute fallback template & record in CampaignLog + ChatMessage
     const executeFallbackIfConfigured = async (reasonText: string) => {
       if (!fallbackTemplateName) return null;
 
@@ -603,14 +605,12 @@ export async function POST(req: Request) {
         (isImage ? "png" : isVideo ? "mp4" : isAudio ? "ogg" : "bin");
       const localName = `${Date.now()}_${uploadData.id}.${ext}`;
 
-      // 1. Upload to Supabase Storage (persists across Render restarts)
       const supabaseUrl = await uploadMediaToSupabase({
         objectPath: `live-chat/${localName}`,
         buffer: rawBuf,
         contentType: savedMimeType || uploadMime,
       });
 
-      // 2. Also write local / tmp copy as fast fallback
       try {
         writeFileSafe(
           path.join(process.cwd(), "public", "uploads", "live-chat", localName),
@@ -846,8 +846,29 @@ export async function POST(req: Request) {
       });
 
       isOverMonthlyQuota = quotaResult.isOverMonthlyQuota;
-      msgCost = quotaResult.cost;
       msgCategory = "SERVICE";
+
+      if (!quotaResult.isFreeService && Number(quotaResult.cost || 0) > 0) {
+        try {
+          const ded = await deductMessageBalance({
+            userId: ownerUserId,
+            category: "SERVICE",
+            units: 1,
+            customCost: Number(quotaResult.cost),
+            wabaId: wabaAccount?.wabaId || session.wabaId || null,
+            phoneNumberId: cleanPhoneId,
+            bypassFreeServiceQuota: true,
+            description: `Paid Live Chat SERVICE reply to ${recipientPhone}`,
+            referenceId: wabaMessageId || session.id,
+          });
+          msgCost = Number(ded?.cost ?? quotaResult.cost ?? 0);
+        } catch (dedErr: any) {
+          console.error("[LiveChat Send] Balance deduction failed:", dedErr?.message);
+          msgCost = Number(quotaResult.cost || 0);
+        }
+      } else {
+        msgCost = 0;
+      }
     }
 
     const savedMessage = await prisma.chatMessage.create({

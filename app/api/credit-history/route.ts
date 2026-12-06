@@ -25,10 +25,11 @@ async function getLoggedInUser() {
         id: "emergency-admin-id",
         username: "admin",
         name: "Super Admin",
+        email: null,
         role: "SUPER_ADMIN",
-        walletBalance: 1234567890,
-        actualBalance: 1234567890,
-        virtualBalance: 1234567890,
+        walletBalance: 0,
+        actualBalance: 0,
+        virtualBalance: 0,
       };
     }
 
@@ -50,52 +51,84 @@ async function getLoggedInUser() {
   }
 }
 
-function isMessageDeliveryEntry(tx: any): boolean {
-  const text = [
-    tx?.description,
-    tx?.remarks,
-    tx?.reason,
-    tx?.type,
-    tx?.creditType,
-    tx?.category,
-  ]
-    .map((v) => String(v || "").toLowerCase())
-    .join(" ");
+function normalizeWalletDirection(
+  tx: any,
+  rawAmount: number
+): "CREDIT" | "DEBIT" {
+  if (rawAmount < 0) return "DEBIT";
+  if (rawAmount > 0) {
+    const combined = [
+      tx?.type,
+      tx?.creditType,
+      tx?.direction,
+      tx?.mode,
+      tx?.status,
+    ]
+      .map((v) => String(v || "").toUpperCase())
+      .join(" ");
 
-  if (!text.trim()) return false;
-
-  if (
-    text.includes("delivered") ||
-    text.includes("delivery") ||
-    text.includes("camp_") ||
-    text.includes("campaign") ||
-    text.includes("message") ||
-    text.includes("msg ") ||
-    text.includes("whatsapp") ||
-    text.includes("waba") ||
-    text.includes("webhook")
-  ) {
-    return true;
+    if (
+      combined.includes("DEBIT") ||
+      combined.includes("DEDUCT") ||
+      combined.includes("WITHDRAW")
+    ) {
+      return "DEBIT";
+    }
+    return "CREDIT";
   }
 
-  return false;
-}
-
-function normalizeWalletDirection(tx: any, rawAmount: number): "CREDIT" | "DEBIT" {
-  const combined = [tx?.type, tx?.creditType, tx?.direction, tx?.mode, tx?.status]
+  const combined = [
+    tx?.type,
+    tx?.creditType,
+    tx?.direction,
+    tx?.mode,
+    tx?.status,
+  ]
     .map((v) => String(v || "").toUpperCase())
     .join(" ");
 
   if (
     combined.includes("DEBIT") ||
     combined.includes("DEDUCT") ||
-    combined.includes("WITHDRAW") ||
-    rawAmount < 0
+    combined.includes("WITHDRAW")
   ) {
     return "DEBIT";
   }
 
   return "CREDIT";
+}
+
+function resolveAccountBalances(actor: any, role: string) {
+  const actualBal = Number(actor?.actualBalance ?? 0);
+  const walletBal = Number(actor?.walletBalance ?? 0);
+  const virtualBal = Number(actor?.virtualBalance ?? 0);
+
+  if (role === "USER") {
+    const userBal =
+      Number.isFinite(virtualBal) && virtualBal !== 0
+        ? virtualBal
+        : Number.isFinite(walletBal)
+        ? walletBal
+        : 0;
+    return {
+      walletBalance: Number(userBal.toFixed(2)),
+      virtualBalance: Number(userBal.toFixed(2)),
+      actualBalance: Number(actualBal.toFixed(2)),
+    };
+  }
+
+  const resellerBal =
+    Number.isFinite(actualBal) && actualBal !== 0
+      ? actualBal
+      : Number.isFinite(walletBal)
+      ? walletBal
+      : 0;
+
+  return {
+    walletBalance: Number(resellerBal.toFixed(2)),
+    virtualBalance: Number(virtualBal.toFixed(2)),
+    actualBalance: Number(resellerBal.toFixed(2)),
+  };
 }
 
 export async function GET() {
@@ -109,12 +142,7 @@ export async function GET() {
     }
 
     const role = String(actor.role || "USER").toUpperCase();
-    const baseWallet = Number(actor.walletBalance ?? actor.actualBalance ?? 0);
-    const virtualBal = Number(actor.virtualBalance ?? 0);
-    const effectiveWalletBalance =
-      role === "USER"
-        ? Number((baseWallet + virtualBal).toFixed(2))
-        : Number(baseWallet.toFixed(2));
+    const balances = resolveAccountBalances(actor, role);
 
     let walletTxRows: any[] = [];
     let creditTxRows: any[] = [];
@@ -140,10 +168,9 @@ export async function GET() {
     }
 
     const combinedMap = new Map<string, any>();
-    for (const row of [...creditTxRows, ...walletTxRows]) {
+    for (const row of [...walletTxRows, ...creditTxRows]) {
       if (!row?.id || combinedMap.has(row.id)) continue;
       if (String(row.userId || "") !== String(actor.id)) continue;
-      if (isMessageDeliveryEntry(row)) continue;
       combinedMap.set(row.id, row);
     }
 
@@ -197,8 +224,9 @@ export async function GET() {
         username: actor.username,
         name: actor.name || actor.username,
         role,
-        walletBalance: effectiveWalletBalance,
-        virtualBalance: role === "USER" ? 0 : virtualBal,
+        walletBalance: balances.walletBalance,
+        actualBalance: balances.actualBalance,
+        virtualBalance: balances.virtualBalance,
       },
       transactions: formattedTransactions,
     });

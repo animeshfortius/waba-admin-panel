@@ -24,6 +24,10 @@ function normalizeRecipientNumber(rawNumber: unknown): string {
   return formattedNumber;
 }
 
+function isHttpUrl(val: unknown): val is string {
+  return typeof val === "string" && val.trim().startsWith("http");
+}
+
 export async function POST(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -104,16 +108,23 @@ export async function POST(req: Request) {
     const actualWabaId = wabaAccount.wabaId;
     const channelNumber = wabaAccount.displayPhone || actualWabaId;
 
-    const dbTemplate = await prisma.whatsAppTemplate.findFirst({
-      where: {
-        name: templateName,
-        OR: [
-          { wabaId: actualWabaId },
-          { wabaId: identifier },
-          { userId: ownerUserId },
-        ],
-      },
-    });
+    const dbTemplate =
+      (actualWabaId || identifier
+        ? await prisma.whatsAppTemplate.findFirst({
+            where: {
+              name: templateName,
+              wabaId: {
+                in: [actualWabaId, identifier].filter(Boolean) as string[],
+              },
+            },
+          })
+        : null) ||
+      (await prisma.whatsAppTemplate.findFirst({
+        where: {
+          name: templateName,
+          userId: ownerUserId,
+        },
+      }));
 
     const ownerUser = await prisma.user.findUnique({
       where: { id: ownerUserId },
@@ -188,47 +199,44 @@ export async function POST(req: Request) {
     let mediaPayloadParam: any = null;
 
     if (hasMediaHeader) {
-      let mediaValue = headerMediaUrl;
-      const isMetaId = mediaValue && /^\d+$/.test(String(mediaValue).trim());
+      const mediaKey =
+        headerType === "VIDEO"
+          ? "video"
+          : headerType === "DOCUMENT"
+          ? "document"
+          : "image";
 
-      if (isMetaId) {
-        const mediaKey =
-          headerType === "VIDEO"
-            ? "video"
-            : headerType === "DOCUMENT"
-            ? "document"
-            : "image";
+      const rawMediaValue = isHttpUrl(headerMediaUrl)
+        ? headerMediaUrl.trim()
+        : isHttpUrl((dbTemplate as any)?.headerMediaUrl)
+        ? String((dbTemplate as any).headerMediaUrl).trim()
+        : typeof headerMediaUrl === "string" && /^\d+$/.test(headerMediaUrl.trim())
+        ? headerMediaUrl.trim()
+        : null;
+
+      if (rawMediaValue && /^\d+$/.test(rawMediaValue)) {
         mediaPayloadParam = {
           type: mediaKey,
-          [mediaKey]: { id: String(mediaValue).trim() },
+          [mediaKey]: { id: rawMediaValue },
         };
       } else {
-        if (!mediaValue || !mediaValue.startsWith("http")) {
-          mediaValue = (dbTemplate as any)?.headerMediaUrl;
-        }
-
-        if (!mediaValue || !mediaValue.startsWith("http")) {
+        let finalUrl = rawMediaValue;
+        if (!finalUrl) {
           if (headerType === "VIDEO") {
-            mediaValue =
+            finalUrl =
               "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4";
           } else if (headerType === "DOCUMENT") {
-            mediaValue =
+            finalUrl =
               "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf";
           } else {
-            mediaValue =
+            finalUrl =
               "https://images.unsplash.com/photo-1526947425960-945c6e72858f";
           }
         }
 
-        const mediaKey =
-          headerType === "VIDEO"
-            ? "video"
-            : headerType === "DOCUMENT"
-            ? "document"
-            : "image";
         mediaPayloadParam = {
           type: mediaKey,
-          [mediaKey]: { link: mediaValue },
+          [mediaKey]: { link: finalUrl },
         };
       }
     }
@@ -309,7 +317,7 @@ export async function POST(req: Request) {
       } catch (err: any) {
         failedCount++;
         messageStatus = "FAILED";
-        errorMsg = err.message || "Network request failed";
+        errorMsg = err?.message || "Network request failed";
         errors.push({
           number: formattedNumber,
           error: errorMsg,
@@ -336,7 +344,7 @@ export async function POST(req: Request) {
       } catch (logErr: any) {
         console.error(
           `DB log save failed for ${formattedNumber}:`,
-          logErr.message
+          logErr?.message
         );
       }
     }
@@ -362,7 +370,7 @@ export async function POST(req: Request) {
   } catch (error: any) {
     console.error("Campaign Send API Error:", error);
     return NextResponse.json(
-      { success: false, error: error.message || "Internal Server Error" },
+      { success: false, error: error?.message || "Internal Server Error" },
       { status: 500 }
     );
   }

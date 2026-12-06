@@ -15,6 +15,14 @@ function roundMoney(val: number): number {
   return Number(Number(val || 0).toFixed(4));
 }
 
+const SAFE_BALANCE_SELECT = {
+  id: true,
+  role: true,
+  actualBalance: true,
+  virtualBalance: true,
+  walletBalance: true,
+};
+
 export async function applyUnifiedResellerBalance(params: {
   tx?: any;
   userId: string;
@@ -24,19 +32,13 @@ export async function applyUnifiedResellerBalance(params: {
   const client = params.tx || prisma;
   const amt = roundMoney(Math.abs(Number(params.amount || 0)));
 
-  if (amt <= 0) {
+  if (!Number.isFinite(amt) || amt <= 0) {
     throw new Error("Amount must be greater than zero");
   }
 
   const user = await client.user.findUnique({
     where: { id: params.userId },
-    select: {
-      id: true,
-      role: true,
-      actualBalance: true,
-      virtualBalance: true,
-      walletBalance: true,
-    },
+    select: SAFE_BALANCE_SELECT,
   });
 
   if (!user) {
@@ -51,6 +53,7 @@ export async function applyUnifiedResellerBalance(params: {
         virtualBalance: SUPER_ADMIN_FIXED_BALANCE,
         walletBalance: SUPER_ADMIN_FIXED_BALANCE,
       },
+      select: SAFE_BALANCE_SELECT,
     });
   }
 
@@ -66,6 +69,7 @@ export async function applyUnifiedResellerBalance(params: {
         virtualBalance: roundMoney(currentVirtual + amt),
         walletBalance: roundMoney(currentWallet + amt),
       },
+      select: SAFE_BALANCE_SELECT,
     });
   }
 
@@ -82,5 +86,6 @@ export async function applyUnifiedResellerBalance(params: {
       virtualBalance: roundMoney(currentVirtual - amt),
       walletBalance: roundMoney(Math.max(0, currentWallet - amt)),
     },
+    select: SAFE_BALANCE_SELECT,
   });
 }

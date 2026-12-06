@@ -19,6 +19,11 @@ function formatIST(dateInput: Date | string | null) {
   });
 }
 
+function formatCost4(val: unknown): string {
+  const num = Number(val ?? 0);
+  return Number.isFinite(num) ? num.toFixed(4) : "0.0000";
+}
+
 function parseMetaError(rawError: unknown, status?: string | null) {
   const isFailed = String(status || "").toUpperCase() === "FAILED";
   if (!isFailed && !rawError) {
@@ -145,17 +150,21 @@ function buildDateFilter(
   if (dateRange === "Last 7 Days") {
     const last7Days = new Date();
     last7Days.setDate(last7Days.getDate() - 7);
+    last7Days.setHours(0, 0, 0, 0);
     return { gte: last7Days };
   }
   if (dateRange === "Last 30 Days") {
     const last30Days = new Date();
     last30Days.setDate(last30Days.getDate() - 30);
+    last30Days.setHours(0, 0, 0, 0);
     return { gte: last30Days };
   }
   if (dateRange === "Custom" && startDateParam && endDateParam) {
     const start = new Date(startDateParam);
+    if (isNaN(start.getTime())) return null;
     start.setHours(0, 0, 0, 0);
     const end = new Date(endDateParam);
+    if (isNaN(end.getTime())) return null;
     end.setHours(23, 59, 59, 999);
     return { gte: start, lte: end };
   }
@@ -232,7 +241,7 @@ export async function GET(req: Request) {
       statusFilter !== "All" &&
       statusFilter !== "All Status"
     ) {
-      whereClause.status = statusFilter;
+      whereClause.status = { equals: statusFilter, mode: "insensitive" };
     }
 
     if (createdAtFilter) {
@@ -278,10 +287,7 @@ export async function GET(req: Request) {
         templateName: log.templateName,
         bodyText: log.bodyText || `Campaign: ${log.campaignName}`,
         mediaUrl: log.mediaUrl || null,
-        cost:
-          typeof log.cost === "number"
-            ? log.cost.toFixed(3)
-            : String(log.cost ?? "0.000"),
+        cost: formatCost4(log.cost),
         errorCode: errInfo.errorCode,
         errorReason: errInfo.errorReason,
         errorDetails: errInfo.errorDisplay,
@@ -492,7 +498,7 @@ export async function GET(req: Request) {
 
     const scheduleReports = Object.values(scheduleMap).map((s) => ({
       ...s,
-      cost: Number(s.cost || 0).toFixed(3),
+      cost: formatCost4(s.cost),
     }));
 
     const campaignMap: Record<string, any> = {};
@@ -524,7 +530,7 @@ export async function GET(req: Request) {
 
     const campaignReports = Object.values(campaignMap).map((c) => ({
       ...c,
-      cost: Number(c.cost || 0).toFixed(3),
+      cost: formatCost4(c.cost),
     }));
 
     const buildStats = (rows: any[]) => ({

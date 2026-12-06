@@ -107,8 +107,11 @@ export async function POST(req: Request) {
     const dbTemplate = await prisma.whatsAppTemplate.findFirst({
       where: {
         name: templateName,
-        ...ownerWhere,
-        OR: [{ wabaId: actualWabaId }, { wabaId: identifier }],
+        OR: [
+          { wabaId: actualWabaId },
+          { wabaId: identifier },
+          { userId: ownerUserId },
+        ],
       },
     });
 

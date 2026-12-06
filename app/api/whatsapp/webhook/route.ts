@@ -765,10 +765,25 @@ export async function POST(req: Request) {
                               })
                             : null;
 
+                          const isServiceLog =
+                            String(tpl?.category || "").toUpperCase() ===
+                              "SERVICE" ||
+                            String(log.templateName || "")
+                              .toUpperCase()
+                              .includes("SERVICE") ||
+                            String(log.campaignName || "")
+                              .toUpperCase()
+                              .includes("SERVICE");
+
+                          const resolvedCategory = isServiceLog
+                            ? "SERVICE"
+                            : tpl?.category || "MARKETING";
+
                           const ded = await deductMessageBalance({
                             userId: log.userId,
-                            category: tpl?.category || "MARKETING",
+                            category: resolvedCategory,
                             units: 1,
+                            phoneNumberId: phoneNumberId || null,
                             description: `Delivered (${status}) - ${log.campaignName} (${log.recipient})`,
                             referenceId: log.id,
                           });

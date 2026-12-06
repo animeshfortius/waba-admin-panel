@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { consumeServiceReplyQuota } from "@/lib/liveChatService";
 
 export type MessageCategory =
   | "MARKETING"
@@ -56,6 +57,9 @@ export async function deductMessageBalance(params: {
   customCost?: number;
   description?: string;
   referenceId?: string;
+  wabaId?: string | null;
+  phoneNumberId?: string | null;
+  bypassFreeServiceQuota?: boolean;
 }) {
   const units = Math.max(1, Number(params.units ?? 1));
   const categoryLabel = String(params.category || "MARKETING").toUpperCase();
@@ -87,6 +91,7 @@ export async function deductMessageBalance(params: {
         success: true,
         cost: 0,
         resellerCost: 0,
+        freeService: false,
         deductedFrom: "NONE" as const,
         user: actor,
         transaction: null,
@@ -94,10 +99,44 @@ export async function deductMessageBalance(params: {
     }
 
     const actorRate = resolveCategoryRate(actor, categoryLabel);
+
+    // 1000 Free Service Quota check for SERVICE messages
+    if (categoryLabel === "SERVICE" && !params.bypassFreeServiceQuota) {
+      let paidUnits = 0;
+      for (let i = 0; i < units; i++) {
+        const qRes = await consumeServiceReplyQuota({
+          userId: actor.id,
+          wabaId: params.wabaId || null,
+          phoneNumberId: params.phoneNumberId || null,
+          serviceRate: actorRate,
+        });
+        if (!qRes.isFreeService) {
+          paidUnits += 1;
+        }
+      }
+
+      if (paidUnits === 0) {
+        return {
+          success: true,
+          cost: 0,
+          resellerCost: 0,
+          freeService: true,
+          deductedFrom: "FREE_SERVICE_QUOTA" as const,
+          user: actor,
+          transaction: null,
+        };
+      }
+    }
+
+    const billableUnits =
+      categoryLabel === "SERVICE" && !params.bypassFreeServiceQuota
+        ? 1
+        : units;
+
     const actorCost =
       typeof params.customCost === "number" && !Number.isNaN(params.customCost)
         ? Number(params.customCost.toFixed(4))
-        : Number((actorRate * units).toFixed(4));
+        : Number((actorRate * billableUnits).toFixed(4));
 
     const actorIsReseller = isReseller(actor.role);
 
@@ -129,14 +168,13 @@ export async function deductMessageBalance(params: {
 
       if (isReseller(parent.role)) {
         const pRate = resolveCategoryRate(parent, categoryLabel);
-        const pCost = Number((pRate * units).toFixed(4));
+        const pCost = Number((pRate * billableUnits).toFixed(4));
         resellerAncestors.push({ user: parent, cost: pCost });
       }
 
       nextParentId = parent.createdById;
     }
 
-    // Balance validation pehle hi check karein
     if (actorIsReseller) {
       if (actorCost > 0 && Number(actor.actualBalance ?? 0) < actorCost) {
         throw new Error("Insufficient ACTUAL balance for reseller");
@@ -159,7 +197,6 @@ export async function deductMessageBalance(params: {
     let actorTransaction: any = null;
 
     if (actorIsReseller) {
-      // Reseller / Sub-Reseller khud campaign kare: ONLY ACTUAL balance deduct
       const nextActual = Number(
         (Number(actor.actualBalance ?? 0) - actorCost).toFixed(4)
       );
@@ -185,12 +222,11 @@ export async function deductMessageBalance(params: {
             referenceId: params.referenceId || null,
             description:
               params.description ||
-              `WhatsApp ${categoryLabel} Campaign (${units} unit • Reseller Actual)`,
+              `WhatsApp ${categoryLabel} (${billableUnits} unit • Reseller Actual)`,
           },
         });
       }
     } else {
-      // Regular USER: VIRTUAL balance se deduct
       const nextVirtual = Number(
         (Number(actor.virtualBalance ?? 0) - actorCost).toFixed(4)
       );
@@ -212,13 +248,12 @@ export async function deductMessageBalance(params: {
             referenceId: params.referenceId || null,
             description:
               params.description ||
-              `WhatsApp ${categoryLabel} Campaign (${units} unit • User Virtual)`,
+              `WhatsApp ${categoryLabel} (${billableUnits} unit • User Virtual)`,
           },
         });
       }
     }
 
-    // Same time par parent reseller(s) ke ACTUAL balance se deduct
     let totalResellerCost = 0;
     for (const anc of resellerAncestors) {
       if (anc.cost > 0) {
@@ -247,7 +282,7 @@ export async function deductMessageBalance(params: {
             referenceId: params.referenceId || null,
             description:
               params.description ||
-              `WhatsApp ${categoryLabel} via ${actor.username || actor.id} (${units} unit • Reseller Actual)`,
+              `WhatsApp ${categoryLabel} via ${actor.username || actor.id} (${billableUnits} unit • Reseller Actual)`,
           },
         });
       }
@@ -257,6 +292,7 @@ export async function deductMessageBalance(params: {
       success: true,
       cost: actorCost,
       resellerCost: totalResellerCost,
+      freeService: false,
       deductedFrom: actorIsReseller ? ("ACTUAL" as const) : ("VIRTUAL" as const),
       user: updatedActor,
       transaction: actorTransaction,

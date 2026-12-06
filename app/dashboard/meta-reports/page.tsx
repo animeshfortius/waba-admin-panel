@@ -118,8 +118,10 @@ export default function AdminMetaReportsDashboard() {
   const [totals, setTotals] = useState(INITIAL_TOTALS);
   const [days, setDays] = useState<number>(7);
   const [isCustomRange, setIsCustomRange] = useState<boolean>(false);
-  const [fromDate, setFromDate] = useState<string>("");
-  const [toDate, setToDate] = useState<string>("");
+  const [fromDate, setFromDate] = useState<string>(() =>
+    getDateStringWithOffset(7)
+  );
+  const [toDate, setToDate] = useState<string>(() => getDateStringWithOffset(0));
   const [selectedUser, setSelectedUser] = useState("ALL");
   const [qualityFilter, setQualityFilter] = useState("ALL");
   const [searchTerm, setSearchTerm] = useState("");
@@ -230,11 +232,6 @@ export default function AdminMetaReportsDashboard() {
     },
     [days, fromDate, isCustomRange, isSuperAdminViewer, selectedUser, toDate]
   );
-
-  useEffect(() => {
-    setFromDate(getDateStringWithOffset(7));
-    setToDate(getDateStringWithOffset(0));
-  }, []);
 
   useEffect(() => {
     setCurrentPage(1);

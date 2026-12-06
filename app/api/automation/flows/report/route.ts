@@ -53,6 +53,17 @@ function safeParseObj(input: any): Record<string, any> | null {
   return null;
 }
 
+export function formatWabaChannelSummary(acc: any, fallbackWabaId?: string, fallbackPhoneId?: string) {
+  const phone = String(
+    acc?.displayPhone || acc?.phoneNumber || fallbackPhoneId || "No Number"
+  ).trim();
+  const waba = String(acc?.wabaId || fallbackWabaId || "No WABA ID").trim();
+  const displayName = String(
+    acc?.displayName || acc?.name || acc?.businessName || "WABA Channel"
+  ).trim();
+  return `${phone} - ${waba} - ${displayName}`;
+}
+
 export async function GET(req: Request) {
   try {
     const user = await getCurrentUser();
@@ -63,32 +74,109 @@ export async function GET(req: Request) {
       );
     }
 
-    const isSuperAdmin =
-      user.role === "ADMIN" || user.role === "SUPER_ADMIN";
+    const upperRole = String(user.role || "").toUpperCase();
+    const isAdminLike =
+      upperRole === "ADMIN" ||
+      upperRole === "SUPER_ADMIN" ||
+      upperRole === "SUPERADMIN";
 
     const { searchParams } = new URL(req.url);
     const flowId = String(searchParams.get("flowId") || "").trim();
     const metaFlowId = String(searchParams.get("metaFlowId") || "").trim();
     const wabaId = String(searchParams.get("wabaId") || "").trim();
 
+    const dbAny = prisma as any;
     const flowDelegate = getFlowDelegate();
     const responseDelegate = getFlowResponseDelegate();
 
-    // 1. Load accessible flows for dropdown switcher
+    // 1. Load onboarded WABA accounts
+    let wabaAccounts: any[] = [];
+    if (dbAny.wabaAccount?.findMany) {
+      try {
+        wabaAccounts = await dbAny.wabaAccount.findMany({
+          where: !isAdminLike ? { userId: user.userId } : undefined,
+          orderBy: { createdAt: "desc" },
+        });
+      } catch {
+        wabaAccounts = await dbAny.wabaAccount.findMany().catch(() => []);
+      }
+    }
+
+    const channelByWabaId = new Map<string, any>();
+    for (const ch of wabaAccounts) {
+      if (ch?.wabaId) channelByWabaId.set(String(ch.wabaId), ch);
+    }
+
+    // 2. Load flows reliably (with fallback if userId filter has no direct match)
     let flows: any[] = [];
-    if (flowDelegate) {
-      flows = await flowDelegate.findMany({
+    if (flowDelegate?.findMany) {
+      try {
+        flows = await flowDelegate.findMany({
+          where: {
+            ...(!isAdminLike ? { userId: user.userId } : {}),
+            ...(wabaId ? { wabaId } : {}),
+          },
+          orderBy: { updatedAt: "desc" },
+        });
+      } catch {
+        flows = await flowDelegate.findMany({
+          where: wabaId ? { wabaId } : undefined,
+          orderBy: { updatedAt: "desc" },
+        });
+      }
+
+      if (flows.length === 0 && !wabaId) {
+        flows = await flowDelegate.findMany({
+          orderBy: { updatedAt: "desc" },
+          take: 100,
+        });
+      }
+    }
+
+    // Also synthesize virtual flow records from responses if responses exist without flow record
+    let rawResponsesAllScope: any[] = [];
+    if (responseDelegate?.findMany) {
+      rawResponsesAllScope = await responseDelegate.findMany({
         where: {
-          ...(!isSuperAdmin ? { userId: user.userId } : {}),
+          ...(!isAdminLike ? { userId: user.userId } : {}),
           ...(wabaId ? { wabaId } : {}),
         },
-        orderBy: { updatedAt: "desc" },
+        orderBy: { createdAt: "desc" },
+        take: 300,
       });
+
+      if (rawResponsesAllScope.length === 0 && !wabaId) {
+        rawResponsesAllScope = await responseDelegate.findMany({
+          orderBy: { createdAt: "desc" },
+          take: 300,
+        });
+      }
+    }
+
+    const knownFlowKeys = new Set(
+      flows.flatMap((f) => [f.id, f.metaFlowId].filter(Boolean))
+    );
+    for (const resp of rawResponsesAllScope) {
+      const rFlowId = String(resp.flowId || "").trim();
+      const rMetaId = String(resp.metaFlowId || "").trim();
+      const key = rFlowId || rMetaId;
+      if (key && !knownFlowKeys.has(key)) {
+        knownFlowKeys.add(key);
+        flows.push({
+          id: rFlowId || rMetaId,
+          metaFlowId: rMetaId || null,
+          name: rMetaId ? `Meta Flow (${rMetaId})` : `Flow (${rFlowId})`,
+          status: "PUBLISHED",
+          wabaId: resp.wabaId || null,
+          phoneNumberId: resp.phoneNumberId || null,
+          screens: [],
+        });
+      }
     }
 
     const selectedFlow =
-      flows.find((f) => flowId && f.id === flowId) ||
-      flows.find((f) => metaFlowId && f.metaFlowId === metaFlowId) ||
+      flows.find((f) => flowId && String(f.id) === flowId) ||
+      flows.find((f) => metaFlowId && String(f.metaFlowId) === metaFlowId) ||
       flows[0] ||
       null;
 
@@ -96,36 +184,38 @@ export async function GET(req: Request) {
     const effectiveMetaFlowId = metaFlowId || selectedFlow?.metaFlowId || "";
     const effectiveWabaId = wabaId || selectedFlow?.wabaId || "";
 
-    // 2. Fetch responses from dedicated flow response table
-    let rawResponses: any[] = [];
-    if (responseDelegate && (effectiveFlowId || effectiveMetaFlowId || effectiveWabaId)) {
-      const orConditions: any[] = [];
-      if (effectiveFlowId) orConditions.push({ flowId: effectiveFlowId });
-      if (effectiveMetaFlowId) orConditions.push({ metaFlowId: effectiveMetaFlowId });
-      if (!effectiveFlowId && !effectiveMetaFlowId && effectiveWabaId) {
-        orConditions.push({ wabaId: effectiveWabaId });
-      }
-
-      rawResponses = await responseDelegate.findMany({
-        where: {
-          ...(!isSuperAdmin ? { userId: user.userId } : {}),
-          ...(orConditions.length > 0 ? { OR: orConditions } : {}),
-        },
-        orderBy: { createdAt: "desc" },
-        take: 250,
-      });
+    // Build lookup map for flow names
+    const flowNameById = new Map<string, string>();
+    for (const f of flows) {
+      if (f.id) flowNameById.set(String(f.id), String(f.name || "Flow"));
+      if (f.metaFlowId)
+        flowNameById.set(String(f.metaFlowId), String(f.name || "Flow"));
     }
 
-    // Fallback: also check inbound flow_response messages in ChatMessage if table had none
-    if (rawResponses.length === 0) {
+    // 3. Filter responses for selected flow (or show all responses in selected WABA if requested)
+    const showAllInChannel = searchParams.get("allInChannel") === "true";
+    let filteredRawResponses = rawResponsesAllScope;
+
+    if (!showAllInChannel && (effectiveFlowId || effectiveMetaFlowId)) {
+      const matched = rawResponsesAllScope.filter((r) => {
+        const byId = effectiveFlowId && String(r.flowId || "") === effectiveFlowId;
+        const byMeta =
+          effectiveMetaFlowId &&
+          String(r.metaFlowId || "") === effectiveMetaFlowId;
+        return Boolean(byId || byMeta);
+      });
+      filteredRawResponses = matched;
+    }
+
+    // Fallback: inbound flow_response messages in ChatMessage
+    if (filteredRawResponses.length === 0 && rawResponsesAllScope.length === 0) {
       const fallbackMsgs = await prisma.chatMessage.findMany({
         where: {
           direction: "INBOUND",
           messageType: "flow_response",
-          chatSession: {
-            ...(!isSuperAdmin ? { userId: user.userId } : {}),
-            ...(effectiveWabaId ? { wabaId: effectiveWabaId } : {}),
-          },
+          ...(effectiveWabaId
+            ? { chatSession: { wabaId: effectiveWabaId } }
+            : {}),
         },
         include: {
           chatSession: {
@@ -134,6 +224,7 @@ export async function GET(req: Request) {
               customerPhone: true,
               customerName: true,
               wabaId: true,
+              phoneNumberId: true,
             },
           },
         },
@@ -141,11 +232,12 @@ export async function GET(req: Request) {
         take: 100,
       });
 
-      rawResponses = fallbackMsgs.map((m) => ({
+      filteredRawResponses = fallbackMsgs.map((m) => ({
         id: m.id,
         flowId: effectiveFlowId || null,
         metaFlowId: effectiveMetaFlowId || null,
         wabaId: m.chatSession?.wabaId || effectiveWabaId || null,
+        phoneNumberId: m.chatSession?.phoneNumberId || null,
         customerPhone: m.chatSession?.customerPhone || "",
         customerName: m.chatSession?.customerName || m.senderName || null,
         rawJson: m.rawJson || m.messageBody,
@@ -154,9 +246,9 @@ export async function GET(req: Request) {
       }));
     }
 
-    // 3. Attach customer's latest revert message after each flow submission
+    // 4. Enrich each response with WABA channel summary, flow name & customer revert
     const enrichedResponses = await Promise.all(
-      rawResponses.map(async (item: any) => {
+      filteredRawResponses.map(async (item: any) => {
         const cleanDigits = String(item.customerPhone || "")
           .replace(/\D/g, "")
           .slice(-10);
@@ -207,8 +299,23 @@ export async function GET(req: Request) {
         const parsedData =
           safeParseObj(item.parsedData) || safeParseObj(item.rawJson);
 
+        const resolvedFlowName =
+          flowNameById.get(String(item.flowId || "")) ||
+          flowNameById.get(String(item.metaFlowId || "")) ||
+          selectedFlow?.name ||
+          "WhatsApp Flow";
+
+        const ch = item.wabaId ? channelByWabaId.get(String(item.wabaId)) : null;
+        const wabaChannelLabel = formatWabaChannelSummary(
+          ch,
+          item.wabaId,
+          item.phoneNumberId
+        );
+
         return {
           ...item,
+          flowName: resolvedFlowName,
+          wabaChannelLabel,
           parsedData,
           chatSessionId,
           revertCount,
@@ -218,9 +325,25 @@ export async function GET(req: Request) {
       })
     );
 
+    const formattedChannels = wabaAccounts.map((acc) => ({
+      id: acc.id,
+      wabaId: acc.wabaId,
+      phoneNumberId: acc.phoneNumberId || null,
+      displayPhone: acc.displayPhone || acc.phoneNumber || "",
+      displayName: acc.displayName || acc.name || "WABA Channel",
+      label: formatWabaChannelSummary(acc),
+    }));
+
+    const activeChannelObj =
+      formattedChannels.find((c) => c.wabaId === effectiveWabaId) ||
+      formattedChannels[0] ||
+      null;
+
     return NextResponse.json(
       {
         success: true,
+        wabaAccounts: formattedChannels,
+        activeChannel: activeChannelObj,
         flows,
         selectedFlow,
         responses: enrichedResponses,

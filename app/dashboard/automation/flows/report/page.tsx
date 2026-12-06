@@ -27,11 +27,22 @@ interface FlowRecord {
   screens?: FlowScreen[];
 }
 
+interface WabaChannelOption {
+  id: string;
+  wabaId: string;
+  phoneNumberId?: string | null;
+  displayPhone?: string;
+  displayName?: string;
+  label: string;
+}
+
 interface FlowResponseItem {
   id: string;
   flowId?: string | null;
   metaFlowId?: string | null;
+  flowName?: string;
   wabaId?: string | null;
+  wabaChannelLabel?: string;
   customerPhone?: string;
   customerName?: string | null;
   rawJson?: string;
@@ -68,6 +79,8 @@ function FlowReportContent() {
   const initialMetaFlowId = searchParams.get("metaFlowId") || "";
   const initialWabaId = searchParams.get("wabaId") || "";
 
+  const [wabaAccounts, setWabaAccounts] = useState<WabaChannelOption[]>([]);
+  const [activeWabaId, setActiveWabaId] = useState<string>(initialWabaId);
   const [flows, setFlows] = useState<FlowRecord[]>([]);
   const [selectedFlow, setSelectedFlow] = useState<FlowRecord | null>(null);
   const [activeFlowId, setActiveFlowId] = useState<string>(initialFlowId);
@@ -83,15 +96,17 @@ function FlowReportContent() {
   const [copied, setCopied] = useState<boolean>(false);
 
   const loadReport = useCallback(
-    async (targetFlowId?: string) => {
+    async (opts?: { flowId?: string; wabaId?: string }) => {
       setLoading(true);
       setErrorMsg("");
       try {
         const params = new URLSearchParams();
-        const fId = targetFlowId !== undefined ? targetFlowId : activeFlowId;
+        const fId = opts?.flowId !== undefined ? opts.flowId : activeFlowId;
+        const wId = opts?.wabaId !== undefined ? opts.wabaId : activeWabaId;
+
         if (fId) params.set("flowId", fId);
         else if (initialMetaFlowId) params.set("metaFlowId", initialMetaFlowId);
-        if (initialWabaId) params.set("wabaId", initialWabaId);
+        if (wId) params.set("wabaId", wId);
 
         const res = await fetch(
           `/api/automation/flows/report?${params.toString()}`,
@@ -103,12 +118,25 @@ function FlowReportContent() {
           return;
         }
 
+        const loadedChannels: WabaChannelOption[] = Array.isArray(data.wabaAccounts)
+          ? data.wabaAccounts
+          : [];
+        setWabaAccounts(loadedChannels);
+
+        const resolvedWaba =
+          wId || data.activeChannel?.wabaId || data.selectedFlow?.wabaId || "";
+        if (!activeWabaId && resolvedWaba) {
+          setActiveWabaId(resolvedWaba);
+        }
+
         const loadedFlows: FlowRecord[] = Array.isArray(data.flows) ? data.flows : [];
         setFlows(loadedFlows);
         setSelectedFlow(data.selectedFlow || null);
+
         if (!fId && data.selectedFlow?.id) {
           setActiveFlowId(data.selectedFlow.id);
         }
+
         setResponses(Array.isArray(data.responses) ? data.responses : []);
       } catch {
         setErrorMsg("Network error while loading flow report.");
@@ -116,7 +144,7 @@ function FlowReportContent() {
         setLoading(false);
       }
     },
-    [activeFlowId, initialMetaFlowId, initialWabaId]
+    [activeFlowId, activeWabaId, initialMetaFlowId]
   );
 
   useEffect(() => {
@@ -126,6 +154,14 @@ function FlowReportContent() {
     }, 8000);
     return () => clearInterval(interval);
   }, [loadReport]);
+
+  const activeChannelSummary = useMemo(() => {
+    const found = wabaAccounts.find((c) => c.wabaId === activeWabaId);
+    if (found?.label) return found.label;
+    if (wabaAccounts[0]?.label) return wabaAccounts[0].label;
+    if (activeWabaId) return `Onboarded WABA - ${activeWabaId}`;
+    return "All Onboarded WABA Channels";
+  }, [wabaAccounts, activeWabaId]);
 
   const reportColumns = useMemo(() => {
     const cols: { key: string; label: string; altKeys: string[] }[] = [];
@@ -214,6 +250,7 @@ function FlowReportContent() {
       const q = searchText.trim().toLowerCase();
       const matchesSearch =
         !q ||
+        String(r.flowName || "").toLowerCase().includes(q) ||
         String(r.customerName || "").toLowerCase().includes(q) ||
         String(r.customerPhone || "").toLowerCase().includes(q) ||
         String(r.lastRevertText || "").toLowerCase().includes(q) ||
@@ -236,6 +273,8 @@ function FlowReportContent() {
   const handleExportCsv = () => {
     if (filteredResponses.length === 0) return;
     const headers = [
+      "Onboarded WABA Channel",
+      "Flow Name",
       "Customer Name",
       "Mobile Number",
       "Submitted At",
@@ -254,6 +293,8 @@ function FlowReportContent() {
         getCellValue(parsedObj, col)
       );
       return [
+        r.wabaChannelLabel || activeChannelSummary,
+        r.flowName || selectedFlow?.name || "WhatsApp Flow",
         r.customerName || "Customer",
         r.customerPhone || "",
         new Date(r.createdAt).toLocaleString(),
@@ -279,16 +320,17 @@ function FlowReportContent() {
     <div className="space-y-5 max-w-7xl mx-auto text-xs font-sans">
       {/* Header */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div className="space-y-1">
           <div className="text-[11px] font-medium text-slate-400">
             Dashboard › Automation › WhatsApp Flows › Flow Report
           </div>
-          <h1 className="text-xl font-bold text-slate-900 mt-0.5">
+          <h1 className="text-xl font-bold text-slate-900">
             WhatsApp Flow Report &amp; Customer Reverts
           </h1>
-          <p className="text-[11px] text-slate-500 mt-0.5">
-            Selected flow ke fields ke according customer submissions, live customer reverts aur CSV/JSON export.
-          </p>
+          <div className="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold px-3 py-1 rounded-xl text-[11px]">
+            <span>Onboarded Channel:</span>
+            <span className="font-mono">{activeChannelSummary}</span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -357,6 +399,29 @@ function FlowReportContent() {
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex flex-col gap-1">
               <label className="text-[10px] font-bold text-slate-500 uppercase">
+                Onboarded WABA (Number - WABA ID - Name)
+              </label>
+              <select
+                value={activeWabaId}
+                onChange={(e) => {
+                  const nextWaba = e.target.value;
+                  setActiveWabaId(nextWaba);
+                  setActiveFlowId("");
+                  loadReport({ flowId: "", wabaId: nextWaba });
+                }}
+                className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-bold text-slate-800 min-w-[290px]"
+              >
+                <option value="">All Onboarded WABA Channels</option>
+                {wabaAccounts.map((ch) => (
+                  <option key={ch.id} value={ch.wabaId}>
+                    {ch.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label className="text-[10px] font-bold text-slate-500 uppercase">
                 Select WhatsApp Flow
               </label>
               <select
@@ -367,11 +432,15 @@ function FlowReportContent() {
                   router.replace(
                     `/dashboard/automation/flows/report?flowId=${encodeURIComponent(
                       nextId
-                    )}`
+                    )}${
+                      activeWabaId
+                        ? `&wabaId=${encodeURIComponent(activeWabaId)}`
+                        : ""
+                    }`
                   );
-                  loadReport(nextId);
+                  loadReport({ flowId: nextId, wabaId: activeWabaId });
                 }}
-                className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-bold text-slate-800 min-w-[240px]"
+                className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-bold text-slate-800 min-w-[230px]"
               >
                 {flows.length === 0 ? (
                   <option value="">No Flows Found</option>
@@ -387,14 +456,14 @@ function FlowReportContent() {
 
             <div className="flex flex-col gap-1">
               <label className="text-[10px] font-bold text-slate-500 uppercase">
-                Search Customer / Data / Revert
+                Search Customer / Flow / Revert
               </label>
               <input
                 type="text"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                placeholder="Name, mobile, revert text..."
-                className="border border-slate-300 rounded-xl px-3.5 py-2 w-64 bg-white text-slate-800"
+                placeholder="Flow, name, mobile, revert..."
+                className="border border-slate-300 rounded-xl px-3.5 py-2 w-60 bg-white text-slate-800"
               />
             </div>
 
@@ -439,6 +508,8 @@ function FlowReportContent() {
               <thead>
                 <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
                   <th className="py-2.5 px-3 font-bold">#</th>
+                  <th className="py-2.5 px-3 font-bold">WABA Channel</th>
+                  <th className="py-2.5 px-3 font-bold">Flow Name</th>
                   <th className="py-2.5 px-3 font-bold">Customer</th>
                   <th className="py-2.5 px-3 font-bold">Submitted At</th>
                   {reportColumns.map((col) => (
@@ -463,6 +534,12 @@ function FlowReportContent() {
                     <tr key={r.id} className="hover:bg-slate-50/80 align-top">
                       <td className="py-2.5 px-3 font-semibold text-slate-500">
                         {idx + 1}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-[10px] text-slate-700 whitespace-nowrap">
+                        {r.wabaChannelLabel || activeChannelSummary}
+                      </td>
+                      <td className="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">
+                        {r.flowName || selectedFlow?.name || "WhatsApp Flow"}
                       </td>
                       <td className="py-2.5 px-3">
                         <div className="font-bold text-slate-900">

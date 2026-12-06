@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { headers } from "next/headers";
 import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
+import { resolveCategoryRate } from "@/lib/billingDeduction";
 
 function formatIST(dateInput: Date | string | null) {
   if (!dateInput) return "N/A";
@@ -26,6 +27,28 @@ function normalizeCost(val: unknown): { numeric: number; formatted: string } {
     numeric: safeNum,
     formatted: safeNum.toFixed(4),
   };
+}
+
+function inferCategoryFromLog(log: any): string {
+  const tpl = String(log?.templateName || "").toUpperCase();
+  const cmp = String(log?.campaignName || "").toUpperCase();
+  const cat = String(log?.category || log?.messageCategory || "").toUpperCase();
+
+  if (cat === "UTILITY" || tpl.includes("UTILITY") || tpl.includes("ADDRESS")) {
+    return "UTILITY";
+  }
+  if (
+    cat === "SERVICE" ||
+    tpl.includes("SERVICE") ||
+    cmp.includes("SERVICE") ||
+    cmp.includes("DIRECT_CHAT")
+  ) {
+    return "SERVICE";
+  }
+  if (cat === "AUTHENTICATION" || cat === "AUTH" || tpl.includes("OTP") || tpl.includes("AUTH")) {
+    return "AUTHENTICATION";
+  }
+  return "MARKETING";
 }
 
 function parseMetaError(rawError: unknown, status?: string | null) {
@@ -218,17 +241,80 @@ export async function GET(req: Request) {
       scopedWhere.userId = requestedUserId;
     }
 
-    const wabaAccounts = await prisma.wabaAccount.findMany({
-      where: scopedWhere,
-      select: {
-        id: true,
-        wabaId: true,
-        phoneNumberId: true,
-        displayPhone: true,
-        displayName: true,
-        userId: true,
-      },
-    });
+    const [wabaAccounts, users, templates] = await Promise.all([
+      prisma.wabaAccount.findMany({
+        where: scopedWhere,
+        select: {
+          id: true,
+          wabaId: true,
+          phoneNumberId: true,
+          displayPhone: true,
+          displayName: true,
+          userId: true,
+        },
+      }),
+      prisma.user.findMany({
+        select: {
+          id: true,
+          perMsgRate: true,
+          utilityRate: true,
+          serviceRate: true,
+          authRate: true,
+        },
+      }),
+      prisma.whatsAppTemplate.findMany({
+        select: {
+          name: true,
+          category: true,
+          userId: true,
+        },
+      }),
+    ]);
+
+    const userRateMap = new Map<string, any>();
+    for (const u of users) {
+      userRateMap.set(u.id, u);
+    }
+
+    const tplCatMap = new Map<string, string>();
+    for (const t of templates) {
+      if (t.category) {
+        tplCatMap.set(
+          `${t.userId || ""}::${String(t.name || "").trim()}`,
+          String(t.category).toUpperCase()
+        );
+        tplCatMap.set(
+          `::${String(t.name || "").trim()}`,
+          String(t.category).toUpperCase()
+        );
+      }
+    }
+
+    const resolveEffectiveCost = (log: any) => {
+      const statusUpper = String(log?.status || "").toUpperCase();
+      if (statusUpper === "FAILED") {
+        return normalizeCost(0);
+      }
+
+      const rawCost = normalizeCost(log?.cost);
+      if (rawCost.numeric > 0) {
+        return rawCost;
+      }
+
+      if (statusUpper === "DELIVERED" || statusUpper === "READ") {
+        const uid = String(log?.userId || requestedUserId || tenant.userId || "admin");
+        const uObj = userRateMap.get(uid) || userRateMap.get("admin") || {};
+        const tplName = String(log?.templateName || "").trim();
+        const category =
+          tplCatMap.get(`${uid}::${tplName}`) ||
+          tplCatMap.get(`::${tplName}`) ||
+          inferCategoryFromLog(log);
+
+        return normalizeCost(resolveCategoryRate(uObj, category));
+      }
+
+      return normalizeCost(0);
+    };
 
     const createdAtFilter = buildDateFilter(
       dateRange,
@@ -272,7 +358,7 @@ export async function GET(req: Request) {
       const readStr = log.readAt ? formatIST(log.readAt) : "N/A";
       const errInfo = parseMetaError(log.errorDetails, log.status);
       const isFailed = String(log.status || "").toUpperCase() === "FAILED";
-      const costInfo = normalizeCost(log.cost);
+      const costInfo = resolveEffectiveCost(log);
 
       const ackBase = `Sent On: ${sentStr} | Delivery On: ${deliveredStr} | Read On: ${readStr}`;
       const acknowledgement = isFailed
@@ -482,6 +568,7 @@ export async function GET(req: Request) {
     scheduledRaw.forEach((log) => {
       const key = `${log.userId || ""}__${log.campaignName}__${log.channel}`;
       const errInfo = parseMetaError(log.errorDetails, log.status);
+      const rowCost = resolveEffectiveCost(log).numeric;
       if (!scheduleMap[key]) {
         const scheduleTimeStr = log.sentAt
           ? formatIST(log.sentAt)
@@ -504,7 +591,7 @@ export async function GET(req: Request) {
         };
       }
       scheduleMap[key].totalCount += 1;
-      scheduleMap[key].cost += normalizeCost(log.cost).numeric;
+      scheduleMap[key].cost += rowCost;
     });
 
     const scheduleReports = Object.values(scheduleMap).map((s) => {
@@ -520,6 +607,7 @@ export async function GET(req: Request) {
     campaignRaw.forEach((log) => {
       const key = `${log.userId || ""}__${log.campaignName}`;
       const errInfo = parseMetaError(log.errorDetails, log.status);
+      const rowCost = resolveEffectiveCost(log).numeric;
       if (!campaignMap[key]) {
         campaignMap[key] = {
           id: log.id,
@@ -541,7 +629,7 @@ export async function GET(req: Request) {
         };
       }
       campaignMap[key].totalCount += 1;
-      campaignMap[key].cost += normalizeCost(log.cost).numeric;
+      campaignMap[key].cost += rowCost;
     });
 
     const campaignReports = Object.values(campaignMap).map((c) => {

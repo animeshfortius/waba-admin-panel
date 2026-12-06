@@ -836,26 +836,24 @@ export async function POST(req: Request) {
                   if (matchedLogs.length > 0) {
                     for (const log of matchedLogs) {
                       const prevCost = roundCost4(log.cost);
-                      const wasDeliveredBefore = Boolean(log.deliveredAt);
+                      const ownerId = log.userId || matchedWaba?.userId || "admin";
                       let nextCost = prevCost;
 
                       if (
                         (status === "DELIVERED" || status === "READ") &&
-                        !wasDeliveredBefore &&
-                        prevCost <= 0 &&
-                        log.userId
+                        prevCost <= 0
                       ) {
                         try {
                           const resolvedCategory =
                             await resolveScopedTemplateCategory({
                               templateName: log.templateName,
                               campaignName: log.campaignName,
-                              userId: log.userId,
+                              userId: ownerId,
                             });
 
-                          if (log.userId !== "admin") {
+                          if (ownerId !== "admin") {
                             const ded = await deductMessageBalance({
-                              userId: log.userId,
+                              userId: ownerId,
                               category: resolvedCategory,
                               units: 1,
                               phoneNumberId: phoneNumberId || null,
@@ -865,7 +863,7 @@ export async function POST(req: Request) {
                             nextCost = roundCost4(ded?.cost ?? prevCost);
                           } else {
                             nextCost = await resolveUserRateForLog({
-                              userId: log.userId,
+                              userId: ownerId,
                               category: resolvedCategory,
                             });
                           }
@@ -877,11 +875,11 @@ export async function POST(req: Request) {
                         }
                       }
 
-                      if (status === "FAILED" && prevCost > 0 && log.userId) {
+                      if (status === "FAILED" && prevCost > 0) {
                         try {
-                          if (log.userId !== "admin") {
+                          if (ownerId !== "admin") {
                             await refundMessageBalance({
-                              userId: log.userId,
+                              userId: ownerId,
                               amount: prevCost,
                               description: `Failed Delivery Refund - ${log.campaignName} (${log.recipient})`,
                               referenceId: log.id,
@@ -897,6 +895,7 @@ export async function POST(req: Request) {
                       }
 
                       const updateData: any = {
+                        userId: ownerId,
                         status,
                         cost: nextCost,
                       };
@@ -922,16 +921,25 @@ export async function POST(req: Request) {
                       `STATUS UPDATE -> Phone: ${cleanWebhook} | Updated ${matchedLogs.length} rows to ${status}`
                     );
                   } else if (messageId) {
+                    const fallbackOwnerId = matchedWaba?.userId || "admin";
+                    const fallbackCost =
+                      status === "DELIVERED" || status === "READ"
+                        ? await resolveUserRateForLog({
+                            userId: fallbackOwnerId,
+                            category: "MARKETING",
+                          })
+                        : 0;
+
                     await prisma.campaignLog.create({
                       data: {
-                        userId: matchedWaba?.userId || "admin",
+                        userId: fallbackOwnerId,
                         campaignName: "Direct_Chat_Campaign",
                         templateName: "Direct_Message",
                         channel: channelNumber,
                         recipient: recipientId || "Unknown",
                         status: status,
                         messageId,
-                        cost: 0,
+                        cost: fallbackCost,
                         sentAt: timestamp,
                         deliveredAt:
                           status === "DELIVERED" || status === "READ"

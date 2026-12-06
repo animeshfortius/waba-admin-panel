@@ -1,8 +1,41 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantContext } from "@/lib/tenant-auth";
+import { resolveCategoryRate } from "@/lib/billingDeduction";
 
 const META_GRAPH_VERSION = "v21.0";
+
+function roundCost4(val: unknown): number {
+  const num = Number(val ?? 0);
+  return Number.isFinite(num) ? Number(num.toFixed(4)) : 0;
+}
+
+function inferCategoryFromLog(log: any): string {
+  const tpl = String(log?.templateName || "").toUpperCase();
+  const cmp = String(log?.campaignName || "").toUpperCase();
+  const cat = String(log?.category || log?.messageCategory || "").toUpperCase();
+
+  if (cat === "UTILITY" || tpl.includes("UTILITY") || tpl.includes("ADDRESS")) {
+    return "UTILITY";
+  }
+  if (
+    cat === "SERVICE" ||
+    tpl.includes("SERVICE") ||
+    cmp.includes("SERVICE") ||
+    cmp.includes("DIRECT_CHAT")
+  ) {
+    return "SERVICE";
+  }
+  if (
+    cat === "AUTHENTICATION" ||
+    cat === "AUTH" ||
+    tpl.includes("OTP") ||
+    tpl.includes("AUTH")
+  ) {
+    return "AUTHENTICATION";
+  }
+  return "MARKETING";
+}
 
 function formatMetaSyncError(metaData: any, fallbackMessage: string): string {
   const errObj = metaData?.error || metaData || {};
@@ -61,10 +94,22 @@ export async function POST(req: Request) {
       );
     }
 
-    const wabaAccounts = await prisma.wabaAccount.findMany({
-      where: { userId: targetUserId },
-      orderBy: { createdAt: "desc" },
-    });
+    const [wabaAccounts, targetUser] = await Promise.all([
+      prisma.wabaAccount.findMany({
+        where: { userId: targetUserId },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.user.findUnique({
+        where: { id: targetUserId },
+        select: {
+          id: true,
+          perMsgRate: true,
+          utilityRate: true,
+          serviceRate: true,
+          authRate: true,
+        },
+      }),
+    ]);
 
     if (wabaAccounts.length === 0) {
       return NextResponse.json(
@@ -94,7 +139,8 @@ export async function POST(req: Request) {
         errors.push({
           wabaId: acc.wabaId,
           errorCode: "MISSING_CREDENTIALS",
-          error: "[Error MISSING_CREDENTIALS] Missing valid Meta access token or WABA ID",
+          error:
+            "[Error MISSING_CREDENTIALS] Missing valid Meta access token or WABA ID",
         });
         continue;
       }
@@ -148,15 +194,45 @@ export async function POST(req: Request) {
           }
 
           if (delivered > 0) {
-            const resDel = await prisma.campaignLog.updateMany({
+            const pendingDelLogs = await prisma.campaignLog.findMany({
               where: {
                 ...logWhere,
                 status: { in: ["SENT", "sent"] },
                 deliveredAt: null,
               },
-              data: { deliveredAt: new Date() },
+              select: {
+                id: true,
+                cost: true,
+                templateName: true,
+                campaignName: true,
+              },
             });
-            updatedLogs += resDel.count;
+
+            const nowTs = new Date();
+            for (const pLog of pendingDelLogs) {
+              const prevCost = roundCost4(pLog.cost);
+              const computedCost =
+                prevCost > 0
+                  ? prevCost
+                  : targetUser
+                  ? roundCost4(
+                      resolveCategoryRate(
+                        targetUser,
+                        inferCategoryFromLog(pLog)
+                      )
+                    )
+                  : 0;
+
+              await prisma.campaignLog.update({
+                where: { id: pLog.id },
+                data: {
+                  status: "DELIVERED",
+                  deliveredAt: nowTs,
+                  ...(computedCost > 0 ? { cost: computedCost } : {}),
+                },
+              });
+              updatedLogs += 1;
+            }
           }
         }
 

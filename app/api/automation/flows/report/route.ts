@@ -119,23 +119,17 @@ function safeParseObj(input: any): Record<string, any> | null {
   return null;
 }
 
-/**
- * Deeply extracts all user-submitted fields from rawJson, parsedData, nfm_reply,
- * response_json, or plain text summary.
- */
 function extractSubmittedFields(rawInput: any): Record<string, any> {
   const merged: Record<string, any> = {};
-
   if (!rawInput) return merged;
 
   const root =
     typeof rawInput === "string" ? safeParseObj(rawInput) : rawInput;
 
-  // If rawInput is plain text (not JSON), parse "Key: Value" lines if present
   if (!root && typeof rawInput === "string") {
     for (const line of rawInput.split(/\r?\n/)) {
       const idx = line.indexOf(":");
-      if (idx > 0 && idx < 40) {
+      if (idx > 0 && idx < 50) {
         const k = line.slice(0, idx).trim();
         const v = line.slice(idx + 1).trim();
         if (k && v) merged[k] = v;
@@ -364,7 +358,6 @@ export async function GET(req: Request) {
     const flowDelegate = getFlowDelegate();
     const responseDelegate = getFlowResponseDelegate();
 
-    // 1. Fetch onboarded WABA numbers/accounts for current user
     let rawOnboarded: any[] = [];
     const channelModels = [
       dbAny.wabaAccount,
@@ -425,7 +418,6 @@ export async function GET(req: Request) {
       onboardedNumbers.map((n) => n.phoneNumberId).filter(Boolean)
     );
 
-    // 2. Fetch flows
     let flows: any[] = [];
     if (flowDelegate?.findMany) {
       try {
@@ -441,7 +433,6 @@ export async function GET(req: Request) {
       }
     }
 
-    // 3. Fetch responses
     let allResponses: any[] = [];
     if (responseDelegate?.findMany) {
       try {
@@ -574,15 +565,23 @@ export async function GET(req: Request) {
           item.templateName || item.campaignName || null;
 
         if (cleanDigits.length >= 10) {
-          const session = await prisma.chatSession.findFirst({
-            where: {
-              userId: user.userId,
-              customerPhone: { contains: cleanDigits },
-              ...(item.wabaId ? { wabaId: item.wabaId } : {}),
-            },
-            orderBy: { lastMessageAt: "desc" },
-            select: { id: true },
-          });
+          // Find customer's chatSession (prefer matching wabaId, fallback to any session for this number)
+          const session =
+            (await prisma.chatSession.findFirst({
+              where: {
+                customerPhone: { contains: cleanDigits },
+                ...(item.wabaId ? { wabaId: item.wabaId } : {}),
+              },
+              orderBy: { lastMessageAt: "desc" },
+              select: { id: true },
+            })) ||
+            (await prisma.chatSession.findFirst({
+              where: {
+                customerPhone: { contains: cleanDigits },
+              },
+              orderBy: { lastMessageAt: "desc" },
+              select: { id: true },
+            }));
 
           if (session) {
             if (!templateName) {
@@ -607,7 +606,7 @@ export async function GET(req: Request) {
                 chatSessionId: session.id,
                 direction: "INBOUND",
                 messageType: { not: "flow_response" },
-                createdAt: { gt: new Date(item.createdAt) },
+                createdAt: { gte: new Date(item.createdAt) },
               },
               orderBy: { createdAt: "desc" },
               take: 20,
@@ -657,7 +656,8 @@ export async function GET(req: Request) {
           "WhatsApp Flow";
 
         const matchedChannel =
-          (item.phoneNumberId && channelByPhoneId.get(String(item.phoneNumberId))) ||
+          (item.phoneNumberId &&
+            channelByPhoneId.get(String(item.phoneNumberId))) ||
           (item.wabaId && channelByWaba.get(String(item.wabaId))) ||
           null;
 

@@ -425,7 +425,7 @@ export default function Sidebar({
               {hasAdminAccess && (
                 <div className="pt-3 mt-3 border-t border-slate-800 space-y-1">
                   <div className="px-4 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-400">
-                    Admin &amp; Reseller
+                    Management Suite
                   </div>
 
                   <Link

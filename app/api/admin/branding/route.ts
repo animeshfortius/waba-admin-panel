@@ -108,7 +108,11 @@ function hydrateConfig(cfg: any) {
 
   return {
     ...cfg,
-    faviconUrl: parsedMeta?.faviconUrl ?? (typeof cfg.faviconUrl === "string" && !cfg.faviconUrl.startsWith("{") ? cfg.faviconUrl : null),
+    faviconUrl:
+      parsedMeta?.faviconUrl ??
+      (typeof cfg.faviconUrl === "string" && !cfg.faviconUrl.startsWith("{")
+        ? cfg.faviconUrl
+        : null),
     defaultWalletBalance: notificationConfig.defaultWalletBalance,
     defaultValidityMonths: notificationConfig.defaultValidityMonths,
     notificationConfig,
@@ -116,8 +120,59 @@ function hydrateConfig(cfg: any) {
   };
 }
 
+function toPublicLoginBranding(cfg: any, host: string) {
+  if (!cfg || cfg.isActive === false) {
+    return {
+      brandName: host ? host.split(".")[0].toUpperCase() : "Partner Portal",
+      tagline: "Enterprise WhatsApp Business API Platform",
+      description:
+        "High-throughput messaging, automated customer flows, real-time analytics, and multi-channel cloud infrastructure.",
+      logoUrl: null,
+      videoUrl: "/videos/waba-showcase.mp4",
+      primaryColor: "#059669",
+    };
+  }
+
+  return {
+    brandName: cfg.brandName || "Partner Portal",
+    tagline: "Enterprise WhatsApp Business API Platform",
+    description:
+      "High-throughput messaging, automated customer flows, real-time analytics, and multi-channel cloud infrastructure.",
+    logoUrl: cfg.logoUrl || null,
+    videoUrl: "/videos/waba-showcase.mp4",
+    primaryColor: cfg.primaryColor || "#059669",
+  };
+}
+
 export async function GET(req: Request) {
   try {
+    const { searchParams } = new URL(req.url);
+    const hostParam = cleanDomainInput(
+      searchParams.get("host") || searchParams.get("domain")
+    );
+    const isPublicLookup =
+      searchParams.get("public") === "1" || Boolean(searchParams.get("host"));
+
+    if (isPublicLookup && hostParam) {
+      const matched = await prisma.whiteLabelConfig.findFirst({
+        where: {
+          domain: { equals: hostParam, mode: "insensitive" },
+          isActive: true,
+        },
+        select: {
+          brandName: true,
+          logoUrl: true,
+          primaryColor: true,
+          isActive: true,
+        },
+      });
+
+      return NextResponse.json({
+        success: true,
+        branding: toPublicLoginBranding(matched, hostParam),
+      });
+    }
+
     const actor = await getAuthenticatedActor();
     if (!actor) {
       return NextResponse.json(
@@ -137,7 +192,6 @@ export async function GET(req: Request) {
       );
     }
 
-    const { searchParams } = new URL(req.url);
     const userId = searchParams.get("userId");
     const domain = cleanDomainInput(searchParams.get("domain"));
 
@@ -208,9 +262,8 @@ export async function GET(req: Request) {
       },
     });
 
-    const safeConfigs = (isSuperAdmin
-      ? configs
-      : configs.filter((c: any) => c.userId === actor.id)
+    const safeConfigs = (
+      isSuperAdmin ? configs : configs.filter((c: any) => c.userId === actor.id)
     ).map(hydrateConfig);
 
     return NextResponse.json({ success: true, configs: safeConfigs });

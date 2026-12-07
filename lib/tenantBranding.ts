@@ -28,6 +28,15 @@ const DEFAULT_BRANDING: TenantBranding = {
   sslStatus: "ACTIVE",
 };
 
+const PRIMARY_HOSTS = new Set([
+  "localhost",
+  "127.0.0.1",
+  "fortiusinfocom.com",
+  "www.fortiusinfocom.com",
+  "waba.fortius.in.net",
+  "waba-admin-panel.onrender.com",
+]);
+
 export function normalizeHost(hostHeader?: string | null): string {
   if (!hostHeader) return "";
   return hostHeader
@@ -37,7 +46,24 @@ export function normalizeHost(hostHeader?: string | null): string {
     .replace(/^www\./, "");
 }
 
-export async function resolveTenantBranding(hostHeader?: string | null): Promise<TenantBranding> {
+function extractCleanFavicon(rawFavicon?: string | null): string | null {
+  if (!rawFavicon) return null;
+  if (rawFavicon.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(rawFavicon);
+      return typeof parsed?.faviconUrl === "string" && parsed.faviconUrl.trim()
+        ? parsed.faviconUrl.trim()
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  return rawFavicon;
+}
+
+export async function resolveTenantBranding(
+  hostHeader?: string | null
+): Promise<TenantBranding> {
   const cleanHost = normalizeHost(hostHeader);
   if (!cleanHost) {
     return DEFAULT_BRANDING;
@@ -63,9 +89,11 @@ export async function resolveTenantBranding(hostHeader?: string | null): Promise
     });
 
     if (!config) {
+      const isPrimaryHost = PRIMARY_HOSTS.has(cleanHost);
       return {
         ...DEFAULT_BRANDING,
         domain: cleanHost,
+        brandName: isPrimaryHost ? DEFAULT_BRANDING.brandName : "Partner Portal",
       };
     }
 
@@ -75,7 +103,7 @@ export async function resolveTenantBranding(hostHeader?: string | null): Promise
       domain: config.domain,
       brandName: config.brandName || "Partner Portal",
       logoUrl: config.logoUrl || null,
-      faviconUrl: config.faviconUrl || null,
+      faviconUrl: extractCleanFavicon(config.faviconUrl),
       primaryColor: config.primaryColor || "#059669",
       supportEmail: config.supportEmail || null,
       supportPhone: config.supportPhone || null,
@@ -84,9 +112,11 @@ export async function resolveTenantBranding(hostHeader?: string | null): Promise
     };
   } catch (error) {
     console.error("Error resolving tenant branding:", error);
+    const isPrimaryHost = PRIMARY_HOSTS.has(cleanHost);
     return {
       ...DEFAULT_BRANDING,
       domain: cleanHost,
+      brandName: isPrimaryHost ? DEFAULT_BRANDING.brandName : "Partner Portal",
     };
   }
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import bcrypt from "bcryptjs";
 
 export async function POST(request: Request) {
   try {
@@ -23,11 +24,14 @@ export async function POST(request: Request) {
     }
 
     const cleanIdentifier = String(email).trim();
-    const cleanPassword = String(password);
+    const cleanPassword = String(password).trim();
 
     const agent = await (prisma as any).agent.findFirst({
       where: {
-        OR: [{ email: cleanIdentifier }, { name: cleanIdentifier }],
+        OR: [
+          { email: { equals: cleanIdentifier, mode: "insensitive" } },
+          { name: { equals: cleanIdentifier, mode: "insensitive" } },
+        ],
       },
     });
 
@@ -52,11 +56,22 @@ export async function POST(request: Request) {
       );
     }
 
-    if (agent.password && agent.password !== cleanPassword) {
-      return NextResponse.json(
-        { success: false, error: "Invalid password" },
-        { status: 401 }
-      );
+    if (agent.password) {
+      const looksHashed =
+        String(agent.password).startsWith("$2a$") ||
+        String(agent.password).startsWith("$2b$") ||
+        String(agent.password).startsWith("$2y$");
+
+      const validPass = looksHashed
+        ? await bcrypt.compare(cleanPassword, agent.password)
+        : String(agent.password) === cleanPassword;
+
+      if (!validPass) {
+        return NextResponse.json(
+          { success: false, error: "Invalid password" },
+          { status: 401 }
+        );
+      }
     }
 
     let parsedChannels: string[] = [];

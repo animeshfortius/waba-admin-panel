@@ -160,7 +160,10 @@ export async function POST(req: Request) {
     const ext = ALLOWED_MIME_TO_EXT[file.type];
     if (!ext) {
       return NextResponse.json(
-        { success: false, error: "Only PNG, JPG, WEBP, or SVG files are allowed." },
+        {
+          success: false,
+          error: "Only PNG, JPG, WEBP, or SVG files are allowed.",
+        },
         { status: 400 }
       );
     }
@@ -195,7 +198,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const mimeForDataUrl = file.type || (ext === "svg" ? "image/svg+xml" : `image/${ext}`);
+    const mimeForDataUrl =
+      file.type || (ext === "svg" ? "image/svg+xml" : `image/${ext}`);
     const dataUrl = `data:${mimeForDataUrl};base64,${buffer.toString("base64")}`;
 
     return NextResponse.json({

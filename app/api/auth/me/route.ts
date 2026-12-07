@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 const JWT_SECRET =
   process.env.JWT_SECRET || "fortius-super-secret-waba-key-2026";
 
-const SUPER_ADMIN_FIXED_BALANCE = 123456789;
+const SUPER_ADMIN_FIXED_BALANCE = 1234567890;
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
@@ -69,6 +69,7 @@ export async function GET() {
         name: true,
         email: true,
         role: true,
+        accountActive: true,
         expiryDate: true,
         createdById: true,
         isWhiteLabel: true,
@@ -87,6 +88,13 @@ export async function GET() {
       return NextResponse.json(
         { success: false, user: null, error: "User not found" },
         { status: 404, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    if (user.accountActive === false) {
+      return NextResponse.json(
+        { success: false, user: null, error: "Account is inactive or suspended" },
+        { status: 403, headers: NO_STORE_HEADERS }
       );
     }
 

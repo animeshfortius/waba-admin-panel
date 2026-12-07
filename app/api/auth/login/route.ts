@@ -7,7 +7,8 @@ import { resolveTenantBranding } from "@/lib/tenantBranding";
 
 const JWT_SECRET =
   process.env.JWT_SECRET || "fortius-super-secret-waba-key-2026";
-const COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
+const LONG_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
+const SHORT_COOKIE_MAX_AGE = 60 * 60 * 24;
 const SUPER_ADMIN_DEFAULT_BALANCE = 1234567890;
 
 export async function POST(req: Request) {
@@ -15,6 +16,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     const username = String(body?.username || "").trim();
     const password = String(body?.password || "").trim();
+    const rememberMe = body?.rememberMe !== false;
 
     if (!username || !password) {
       return NextResponse.json(
@@ -26,7 +28,6 @@ export async function POST(req: Request) {
     let authUser: any = null;
     let assignedRole = "USER";
 
-    // Emergency Super Admin check: prefer real DB SUPER_ADMIN if present, else fallback
     if (username.toLowerCase() === "admin" && password === "Admin@123") {
       const dbSuperAdmin = await prisma.user.findFirst({
         where: {
@@ -45,6 +46,9 @@ export async function POST(req: Request) {
             SUPER_ADMIN_DEFAULT_BALANCE,
           virtualBalance:
             Number(dbSuperAdmin.virtualBalance ?? 0) ||
+            SUPER_ADMIN_DEFAULT_BALANCE,
+          walletBalance:
+            Number(dbSuperAdmin.walletBalance ?? 0) ||
             SUPER_ADMIN_DEFAULT_BALANCE,
         };
         assignedRole = "SUPER_ADMIN";
@@ -84,6 +88,13 @@ export async function POST(req: Request) {
         );
       }
 
+      if (user.accountActive === false) {
+        return NextResponse.json(
+          { success: false, message: "Account is inactive or suspended" },
+          { status: 403 }
+        );
+      }
+
       if (
         (user as any).status &&
         ["SUSPENDED", "INACTIVE", "BLOCKED"].includes(
@@ -97,8 +108,8 @@ export async function POST(req: Request) {
       }
 
       if (
-        (user as any).expiryDate &&
-        new Date((user as any).expiryDate).getTime() < Date.now()
+        user.expiryDate &&
+        new Date(user.expiryDate).getTime() < Date.now()
       ) {
         return NextResponse.json(
           { success: false, message: "Account validity has expired" },
@@ -142,10 +153,11 @@ export async function POST(req: Request) {
         isWhiteLabel,
       },
       JWT_SECRET,
-      { expiresIn: "7d" }
+      { expiresIn: rememberMe ? "7d" : "1d" }
     );
 
     const isProd = process.env.NODE_ENV === "production";
+    const maxAge = rememberMe ? LONG_COOKIE_MAX_AGE : SHORT_COOKIE_MAX_AGE;
 
     const response = NextResponse.json({
       success: true,
@@ -169,7 +181,7 @@ export async function POST(req: Request) {
     const cookieOpts = {
       sameSite: "lax" as const,
       path: "/",
-      maxAge: COOKIE_MAX_AGE,
+      maxAge,
       secure: isProd,
     };
 

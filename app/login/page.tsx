@@ -1,23 +1,111 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import CaptchaBox from "@/components/CaptchaBox";
+
+interface LoginBranding {
+  brandName: string;
+  tagline: string;
+  description: string;
+  logoUrl?: string | null;
+  accentHex?: string;
+}
+
+const DEFAULT_BRANDING: LoginBranding = {
+  brandName: "Fortius Infocom",
+  tagline: "Enterprise WhatsApp Business API Platform",
+  description:
+    "High-throughput messaging, automated customer flows, real-time analytics, and multi-channel cloud infrastructure built for modern businesses.",
+  logoUrl: null,
+  accentHex: "#10b981",
+};
 
 export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [captchaInput, setCaptchaInput] = useState("");
   const [expectedCaptcha, setExpectedCaptcha] = useState("");
   const [refreshCaptchaKey, setRefreshCaptchaKey] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const [branding, setBranding] = useState<LoginBranding>(DEFAULT_BRANDING);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadDomainBranding() {
+      try {
+        const host =
+          typeof window !== "undefined" ? window.location.hostname : "";
+        const params = new URLSearchParams(
+          typeof window !== "undefined" ? window.location.search : ""
+        );
+        const brandParam = params.get("brand")?.trim();
+
+        const endpoint = `/api/branding${
+          host || brandParam
+            ? `?host=${encodeURIComponent(host)}${
+                brandParam ? `&brand=${encodeURIComponent(brandParam)}` : ""
+              }`
+            : ""
+        }`;
+
+        const res = await fetch(endpoint, {
+          cache: "no-store",
+          credentials: "include",
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          const cfg = data?.branding || data?.whiteLabelConfig || data;
+          if (active && cfg && (cfg.brandName || cfg.logoUrl)) {
+            setBranding({
+              brandName: String(cfg.brandName || DEFAULT_BRANDING.brandName),
+              tagline: String(cfg.tagline || DEFAULT_BRANDING.tagline),
+              description: String(
+                cfg.description || DEFAULT_BRANDING.description
+              ),
+              logoUrl: cfg.logoUrl || null,
+              accentHex: cfg.primaryColor || DEFAULT_BRANDING.accentHex,
+            });
+            return;
+          }
+        }
+
+        const meRes = await fetch("/api/auth/me", {
+          cache: "no-store",
+          credentials: "include",
+        });
+        if (meRes.ok) {
+          const meData = await meRes.json();
+          const wl = meData?.user?.whiteLabelConfig;
+          if (active && wl && (wl.brandName || wl.logoUrl)) {
+            setBranding((prev) => ({
+              ...prev,
+              brandName: String(wl.brandName || prev.brandName),
+              logoUrl: wl.logoUrl || prev.logoUrl,
+              accentHex: wl.primaryColor || prev.accentHex,
+            }));
+          }
+        }
+      } catch {
+        // Keep clean default branding on fallback
+      }
+    }
+
+    loadDomainBranding();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
-    // Case-insensitive captcha check
     if (
       !captchaInput.trim() ||
       captchaInput.trim().toLowerCase() !== expectedCaptcha.trim().toLowerCase()
@@ -28,196 +116,292 @@ export default function LoginPage() {
     }
 
     setLoading(true);
-
     const cleanUser = username.trim();
     const cleanPass = password.trim();
 
-    fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ username: cleanUser, password: cleanPass }),
-    })
-      .then(async (res) => {
-        const data = await res.json();
-        if (res.ok && data.success && data.user) {
-          localStorage.removeItem("currentAgent");
-          localStorage.setItem("userId", String(data.user.id));
-          localStorage.setItem("userRole", String(data.user.role || "USER"));
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          username: cleanUser,
+          password: cleanPass,
+          rememberMe,
+        }),
+      });
 
-          window.location.replace("/dashboard");
-        } else {
-          setError(data.error || data.message || "Invalid username or password");
-          setRefreshCaptchaKey((prev) => prev + 1);
-          setLoading(false);
-        }
-      })
-      .catch((err) => {
-        console.error("Login error:", err);
-        setError("Connection failed. Please try again.");
+      const data = await res.json();
+      if (res.ok && data.success && data.user) {
+        localStorage.removeItem("currentAgent");
+        localStorage.setItem("userId", String(data.user.id));
+        localStorage.setItem("userRole", String(data.user.role || "USER"));
+        window.location.replace("/dashboard");
+      } else {
+        setError(data.error || data.message || "Invalid username or password");
         setRefreshCaptchaKey((prev) => prev + 1);
         setLoading(false);
-      });
+      }
+    } catch (err) {
+      console.error("Login error:", err);
+      setError("Connection failed. Please try again.");
+      setRefreshCaptchaKey((prev) => prev + 1);
+      setLoading(false);
+    }
   };
 
   return (
-    <div className="flex min-h-screen w-full items-center justify-between bg-gradient-to-tr from-teal-600 via-emerald-600 to-cyan-700 p-10 lg:p-20 font-sans overflow-hidden relative">
-      <div className="absolute inset-0 pointer-events-none overflow-hidden opacity-15 z-0 select-none">
-        <span className="absolute text-5xl top-[10%] left-[5%] animate-pulse">💬</span>
-        <span className="absolute text-6xl top-[75%] left-[12%]">🟢</span>
-        <span className="absolute text-5xl top-[20%] left-[30%]">⚡</span>
-        <span className="absolute text-6xl top-[80%] left-[28%]">🚀</span>
-        <span className="absolute text-5xl top-[15%] right-[25%] animate-bounce">📱</span>
-        <span className="absolute text-6xl top-[70%] right-[15%]">💬</span>
-        <span className="absolute text-5xl top-[40%] right-[5%]">🌐</span>
-        <span className="absolute text-4xl top-[85%] right-[45%]">🔔</span>
-      </div>
+    <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-12 bg-slate-950 font-sans selection:bg-emerald-500 selection:text-white">
+      {/* Left Column: High-Contrast Login Card */}
+      <div className="lg:col-span-5 flex items-center justify-center p-6 sm:p-10 lg:p-12 bg-gradient-to-b from-slate-900 via-slate-950 to-black border-r border-white/10">
+        <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200/90 p-7 sm:p-9 space-y-6">
+          {/* Brand Header (White-Label Dynamic) */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              {branding.logoUrl ? (
+                <img
+                  src={branding.logoUrl}
+                  alt={branding.brandName}
+                  className="h-11 w-11 rounded-2xl object-contain border border-slate-200 bg-slate-50 p-1.5 shrink-0"
+                />
+              ) : (
+                <div className="h-11 w-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-black text-lg tracking-tight shrink-0 shadow-sm">
+                  {branding.brandName.slice(0, 2).toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0">
+                <div className="text-xs font-bold uppercase tracking-wider text-emerald-600 truncate">
+                  {branding.brandName}
+                </div>
+                <div className="text-[11px] font-medium text-slate-400 truncate">
+                  Cloud Messaging Console
+                </div>
+              </div>
+            </div>
 
-      <div className="bg-white/95 backdrop-blur-xl rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.2)] max-w-lg w-full p-10 lg:p-14 space-y-8 z-10 border border-white/40">
-        <div className="space-y-1.5">
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-            Access Your WABA Panel
-          </h1>
-          <p className="text-slate-500 text-sm font-medium">
-            Sign in to manage your official WhatsApp Business APIs.
-          </p>
-        </div>
-
-        {error && (
-          <div className="bg-rose-50 border border-rose-200 text-rose-600 p-4 rounded-xl text-center font-medium text-xs">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleLogin} className="space-y-5">
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-600 ml-1">
-              Username / Email
-            </label>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="Your username or email"
-              className="w-full border border-slate-200 rounded-xl p-4 bg-slate-50 focus:outline-none focus:border-emerald-500 focus:bg-white text-sm transition text-slate-800"
-              required
-            />
+            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+              v21.0 Ready
+            </span>
           </div>
 
-          <div className="space-y-1.5 relative">
-            <label className="text-xs font-semibold text-slate-600 ml-1">
-              Password
-            </label>
-            <input
-              type={showPassword ? "text" : "password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Your password"
-              className="w-full border border-slate-200 rounded-xl p-4 pr-12 bg-slate-50 focus:outline-none focus:border-emerald-500 focus:bg-white text-sm font-mono tracking-wider transition text-slate-800"
-              required
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-4 top-[3.3rem] text-slate-400 hover:text-slate-600 cursor-pointer text-base"
-            >
-              {showPassword ? "👁️‍🗨️" : "👁️"}
-            </button>
+          <div className="space-y-1">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+              Access Your WABA Panel
+            </h1>
+            <p className="text-slate-500 text-xs sm:text-sm font-medium">
+              Sign in to manage campaigns, templates, flows, and live inbox.
+            </p>
           </div>
 
-          {/* Case-Insensitive Captcha below Username & Password */}
-          <CaptchaBox
-            value={captchaInput}
-            onChange={setCaptchaInput}
-            onCodeChange={setExpectedCaptcha}
-            refreshTrigger={refreshCaptchaKey}
-          />
+          {error && (
+            <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-xl text-xs font-semibold">
+              {error}
+            </div>
+          )}
 
-          <div className="flex items-center justify-between text-xs py-1">
-            <label className="flex items-center space-x-2 text-slate-600 cursor-pointer font-medium">
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700">
+                Username or Email
+              </label>
               <input
-                type="checkbox"
-                className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 h-4.5 w-4.5"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Enter your username or email"
+                className="w-full border border-slate-300 rounded-xl px-4 py-3 bg-slate-50 focus:outline-none focus:border-emerald-600 focus:bg-white text-sm font-medium text-slate-900 transition"
+                required
               />
-              <span>Keep me signed in</span>
-            </label>
-            <a
-              href="#"
-              className="text-emerald-700 font-semibold hover:underline hover:text-emerald-800 transition"
-            >
-              Forgot password?
-            </a>
-          </div>
+            </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold p-4 rounded-xl shadow-lg cursor-pointer text-sm transition disabled:opacity-60 flex items-center justify-center gap-2"
-          >
-            {loading ? (
-              <>
-                <svg
-                  className="animate-spin -ml-1 mr-2 h-4 w-4 text-white"
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700">
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full border border-slate-300 rounded-xl px-4 py-3 pr-12 bg-slate-50 focus:outline-none focus:border-emerald-600 focus:bg-white text-sm font-mono tracking-wider text-slate-900 transition"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 cursor-pointer text-xs font-bold px-1.5 py-1 rounded-md"
                 >
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  ></circle>
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                  ></path>
-                </svg>
-                Signing In...
-              </>
-            ) : (
-              "Sign in to Dashboard"
-            )}
-          </button>
-        </form>
-      </div>
+                  {showPassword ? "HIDE" : "SHOW"}
+                </button>
+              </div>
+            </div>
 
-      <div className="hidden lg:flex flex-col items-center justify-center flex-1 pl-16 text-white relative text-center space-y-12 z-10">
-        <div className="relative w-[32rem] h-[32rem] flex items-center justify-center">
-          <div className="absolute w-full h-full border border-white/20 rounded-full animate-[pulse_6s_linear_infinite]"></div>
-          <div className="absolute w-[24rem] h-[24rem] border border-white/30 rounded-full animate-[pulse_4s_linear_infinite]"></div>
-          <div className="absolute w-[16rem] h-[16rem] border border-white/40 rounded-full animate-[pulse_2s_linear_infinite]"></div>
+            <div className="pt-0.5">
+              <CaptchaBox
+                value={captchaInput}
+                onChange={setCaptchaInput}
+                onCodeChange={setExpectedCaptcha}
+                refreshTrigger={refreshCaptchaKey}
+              />
+            </div>
 
-          <div className="bg-white/15 backdrop-blur-2xl p-12 rounded-full border border-white/30 shadow-[0_0_80px_rgba(255,255,255,0.3)] flex items-center justify-center z-10 transition hover:scale-105 duration-300">
-            <svg className="w-28 h-28 text-white fill-current" viewBox="0 0 24 24">
-              <path d="M12.04 2c-5.46 0-9.9 4.44-9.9 9.9 0 1.75.46 3.45 1.32 4.95L2 22l5.35-1.4c1.44.79 3.08 1.22 4.69 1.22 5.46 0 9.9-4.44 9.9-9.9 0-2.65-1.03-5.14-2.9-7.01C17.18 3.03 14.69 2 12.04 2M12.04 20.1c-1.42 0-2.81-.38-4.03-1.1l-.29-.17-3.03.79.81-2.95-.19-.31c-.81-1.31-1.24-2.83-1.24-4.38 0-4.56 3.71-8.27 8.27-8.27 2.21 0 4.29.86 5.85 2.42 1.56 1.56 2.42 3.64 2.41 5.85 0 4.56-3.71 8.27-8.27 8.27zm4.53-6.03c-.25-.13-1.47-.72-1.69-.81-.23-.09-.4-.13-.57.13-.18.25-.65.81-.8 1-.15.18-.3.2-.55.08-.25-.13-1.05-.39-2-1.23-.74-.66-1.24-1.48-1.39-1.73-.15-.25-.02-.39.11-.52.11-.11.25-.29.38-.44.13-.15.17-.25.25-.42.08-.17.04-.32-.02-.45-.06-.13-.57-1.38-.78-1.89-.2-.49-.41-.43-.57-.44h-.49c-.17 0-.45.06-.69.32-.24.25-.92.9-.92 2.2 0 1.3 1 2.55 1.14 2.73.14.18 1.97 3.01 4.77 4.22.67.29 1.19.46 1.6.59.67.22 1.28.19 1.76.11.54-.08 1.47-.6 1.68-1.18.21-.58.21-1.08.15-1.18-.06-.1-.23-.16-.48-.29z" />
-            </svg>
+            <div className="flex items-center justify-between text-xs pt-1">
+              <label className="flex items-center gap-2 text-slate-600 cursor-pointer font-semibold select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 h-4 w-4 cursor-pointer"
+                />
+                <span>Keep me signed in</span>
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  setError(
+                    "Please contact your account administrator or support desk to reset your password."
+                  )
+                }
+                className="text-emerald-700 font-bold hover:underline cursor-pointer"
+              >
+                Forgot password?
+              </button>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-3.5 px-5 rounded-xl shadow-lg shadow-emerald-600/20 cursor-pointer text-sm transition disabled:opacity-60 flex items-center justify-center gap-2"
+            >
+              {loading ? (
+                <>
+                  <svg
+                    className="animate-spin h-4 w-4 text-white"
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                  >
+                    <circle
+                      className="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                    />
+                    <path
+                      className="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                    />
+                  </svg>
+                  <span>Signing In...</span>
+                </>
+              ) : (
+                <span>Sign in to Dashboard</span>
+              )}
+            </button>
+          </form>
+
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-medium">
+            <span>Encrypted Session</span>
+            <span>{branding.brandName}</span>
           </div>
         </div>
+      </div>
 
-        <div className="text-center space-y-3 z-10 px-4">
-          <h2 className="text-5xl font-extrabold tracking-tight text-white leading-tight drop-shadow-md">
-            Fortius Infocom
-          </h2>
-          <p className="text-xl text-emerald-100 font-semibold">
-            Official WhatsApp Business API Partner
-          </p>
-          <p className="text-sm text-white/90 max-w-lg font-medium leading-relaxed pt-2">
-            Secure, reliable, and powerful WhatsApp Business API solutions. Manage massive message volumes, build custom integrations, and engage customers with verified branding.
-          </p>
-          <div className="flex items-center justify-center gap-3 pt-4">
-            <span className="bg-black/20 backdrop-blur-md border border-white/20 text-white text-[10px] px-3 py-1.5 rounded-full font-bold shadow-sm">
-              API INTEGRATION
-            </span>
-            <span className="bg-black/20 backdrop-blur-md border border-white/20 text-white text-[10px] px-3 py-1.5 rounded-full font-bold shadow-sm">
-              BUSINESS VERIFICATION
-            </span>
-            <span className="bg-black/20 backdrop-blur-md border border-white/20 text-white text-[10px] px-3 py-1.5 rounded-full font-bold shadow-sm">
-              AUTOMATION
-            </span>
+      {/* Right Column: High-Impact SaaS Showcase */}
+      <div className="hidden lg:flex lg:col-span-7 relative overflow-hidden items-center justify-center p-12 text-white bg-gradient-to-br from-emerald-950 via-teal-950 to-slate-950">
+        {/* Crisp Geometric Grid & Contrast Overlay */}
+        <div
+          className="absolute inset-0 opacity-25 pointer-events-none"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.5), transparent 45%), radial-gradient(circle at 80% 80%, rgba(20, 184, 166, 0.4), transparent 45%)",
+          }}
+        />
+        <div
+          className="absolute inset-0 opacity-[0.08] pointer-events-none"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)",
+            backgroundSize: "48px 48px",
+          }}
+        />
+
+        {/* Foreground Showcase Content */}
+        <div className="relative z-10 max-w-2xl w-full space-y-8">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold tracking-wide uppercase">
+            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span>{branding.tagline}</span>
+          </div>
+
+          <div className="space-y-4">
+            <h2 className="text-4xl xl:text-5xl font-extrabold tracking-tight text-white leading-[1.12]">
+              Scale Customer Conversations Without Limits.
+            </h2>
+            <p className="text-slate-300 text-base leading-relaxed max-w-xl font-normal">
+              {branding.description}
+            </p>
+          </div>
+
+          {/* Highlight Metrics / Capability Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+            <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4 space-y-1">
+              <div className="text-2xl font-extrabold text-emerald-400 font-mono">
+                99.98%
+              </div>
+              <div className="text-xs font-bold text-white">
+                API Uptime & Routing
+              </div>
+              <div className="text-[11px] text-slate-400">
+                Low-latency webhook delivery
+              </div>
+            </div>
+
+            <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4 space-y-1">
+              <div className="text-2xl font-extrabold text-teal-300 font-mono">
+                Multi-Tenant
+              </div>
+              <div className="text-xs font-bold text-white">
+                Reseller & White-Label
+              </div>
+              <div className="text-[11px] text-slate-400">
+                Isolated wallets, rates & domains
+              </div>
+            </div>
+
+            <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4 space-y-1">
+              <div className="text-2xl font-extrabold text-emerald-300 font-mono">
+                Flows + AI
+              </div>
+              <div className="text-xs font-bold text-white">
+                Smart Automation
+              </div>
+              <div className="text-[11px] text-slate-400">
+                Interactive buttons, bots & inbox
+              </div>
+            </div>
+          </div>
+
+          {/* Feature Pills */}
+          <div className="flex flex-wrap items-center gap-2.5 pt-2">
+            {[
+              "Broadcast Campaigns",
+              "Template Management",
+              "WhatsApp Flows",
+              "Shared Team Inbox",
+              "Real-Time Delivery Reports",
+            ].map((pill) => (
+              <span
+                key={pill}
+                className="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-slate-200"
+              >
+                {pill}
+              </span>
+            ))}
           </div>
         </div>
       </div>

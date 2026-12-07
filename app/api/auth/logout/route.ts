@@ -17,7 +17,9 @@ async function clearAuthCookies() {
   for (const name of COOKIE_NAMES) {
     try {
       cookieStore.delete(name);
-    } catch (e) {}
+    } catch {
+      // Ignore cookie store deletion errors
+    }
   }
 
   return { isProd };

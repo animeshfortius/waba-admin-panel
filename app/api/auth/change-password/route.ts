@@ -13,11 +13,21 @@ export async function POST(req: Request) {
       );
     }
 
-    const { userId, currentPassword, newPassword } = await req.json();
+    const body = await req.json();
+    const userId = body?.userId;
+    const currentPassword = String(body?.currentPassword || "").trim();
+    const newPassword = String(body?.newPassword || "").trim();
 
     if (!currentPassword || !newPassword) {
       return NextResponse.json(
         { error: "Sari fields bharni zaroori hain!" },
+        { status: 400 }
+      );
+    }
+
+    if (newPassword.length < 6) {
+      return NextResponse.json(
+        { error: "New password kam se kam 6 characters ka hona chahiye!" },
         { status: 400 }
       );
     }
@@ -36,17 +46,23 @@ export async function POST(req: Request) {
       );
     }
 
-    // User ko database mein dhoondhein
     const user = await prisma.user.findUnique({
       where: { id: targetUserId },
     });
 
-    if (!user) {
+    if (!user || !user.password) {
       return NextResponse.json({ error: "User nahi mila!" }, { status: 404 });
     }
 
-    // Current password match check karein
-    const isPasswordValid = await bcrypt.compare(currentPassword, user.password);
+    const looksHashed =
+      user.password.startsWith("$2a$") ||
+      user.password.startsWith("$2b$") ||
+      user.password.startsWith("$2y$");
+
+    const isPasswordValid = looksHashed
+      ? await bcrypt.compare(currentPassword, user.password)
+      : user.password === currentPassword;
+
     if (!isPasswordValid) {
       return NextResponse.json(
         { error: "Current password galat hai!" },
@@ -54,10 +70,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // Naye password ko hash karein
     const hashedPassword = await bcrypt.hash(newPassword, 10);
 
-    // Database mein password update karein
     await prisma.user.update({
       where: { id: user.id },
       data: { password: hashedPassword },

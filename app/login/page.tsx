@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from "react";
 import CaptchaBox from "@/components/CaptchaBox";
+import ThemeSelector from "@/components/ThemeSelector";
+import { usePanelTheme } from "@/components/PanelThemeProvider";
 
 interface LoginBranding {
   brandName: string;
@@ -21,6 +23,8 @@ const DEFAULT_BRANDING: LoginBranding = {
 };
 
 export default function LoginPage() {
+  const { themeId, theme } = usePanelTheme();
+
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -171,7 +175,12 @@ export default function LoginPage() {
       </div>
 
       {/* Left Column: High-Contrast Login Card */}
-      <div className="lg:col-span-5 flex items-center justify-center p-6 sm:p-10 bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 relative z-10">
+      <div
+        className="lg:col-span-5 flex items-center justify-center p-6 sm:p-10 relative z-10 transition-colors duration-300"
+        style={{
+          background: `linear-gradient(135deg, ${theme.swatchHex} 0%, #0f172a 100%)`,
+        }}
+      >
         <div className="w-full max-w-md bg-white/95 rounded-3xl shadow-2xl border border-white/60 p-7 sm:p-9 space-y-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -182,12 +191,18 @@ export default function LoginPage() {
                   className="h-11 w-11 rounded-2xl object-contain border border-slate-200 bg-slate-50 p-1.5 shrink-0"
                 />
               ) : (
-                <div className="h-11 w-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-black text-lg shrink-0 shadow-md">
+                <div
+                  className="h-11 w-11 rounded-2xl text-white flex items-center justify-center font-black text-lg shrink-0 shadow-md transition-colors duration-300"
+                  style={{ backgroundColor: theme.swatchHex }}
+                >
                   {branding.brandName.slice(0, 2).toUpperCase()}
                 </div>
               )}
               <div className="min-w-0">
-                <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 truncate">
+                <div
+                  className="text-xs font-extrabold uppercase tracking-wider truncate transition-colors duration-300"
+                  style={{ color: theme.swatchHex }}
+                >
                   {branding.brandName}
                 </div>
                 <div className="text-[11px] font-semibold text-slate-500 truncate">
@@ -199,6 +214,19 @@ export default function LoginPage() {
             <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
               LIVE API
             </span>
+          </div>
+
+          {/* Theme Switcher Applied Across Entire App */}
+          <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-100/90 border border-slate-200">
+            <div className="min-w-0">
+              <span className="text-[11px] font-extrabold text-slate-700 block">
+                Theme: {theme.name}
+              </span>
+              <span className="text-[10px] font-medium text-slate-500 block">
+                Applies across entire panel
+              </span>
+            </div>
+            <ThemeSelector value={themeId} compact />
           </div>
 
           <div className="space-y-1">
@@ -226,7 +254,7 @@ export default function LoginPage() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Enter your username or email"
-                className="w-full border border-slate-300 rounded-xl px-4 py-3 bg-slate-50 focus:outline-none focus:border-emerald-600 focus:bg-white text-sm font-medium text-slate-900 transition"
+                className="w-full border border-slate-300 rounded-xl px-4 py-3 bg-slate-50 focus:outline-none focus:bg-white text-sm font-medium text-slate-900 transition"
                 required
               />
             </div>
@@ -241,7 +269,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full border border-slate-300 rounded-xl px-4 py-3 pr-12 bg-slate-50 focus:outline-none focus:border-emerald-600 focus:bg-white text-sm font-mono tracking-wider text-slate-900 transition"
+                  className="w-full border border-slate-300 rounded-xl px-4 py-3 pr-12 bg-slate-50 focus:outline-none focus:bg-white text-sm font-mono tracking-wider text-slate-900 transition"
                   required
                 />
                 <button
@@ -270,7 +298,7 @@ export default function LoginPage() {
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 h-4 w-4 cursor-pointer"
+                  className="rounded border-slate-300 h-4 w-4 cursor-pointer"
                 />
                 <span>Keep me signed in</span>
               </label>
@@ -281,7 +309,8 @@ export default function LoginPage() {
                     "Please contact your account administrator or support desk to reset your password."
                   )
                 }
-                className="text-emerald-700 font-bold hover:underline cursor-pointer"
+                className="font-bold hover:underline cursor-pointer"
+                style={{ color: theme.swatchHex }}
               >
                 Forgot password?
               </button>
@@ -290,7 +319,8 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-extrabold py-3.5 px-5 rounded-xl shadow-lg shadow-emerald-700/30 cursor-pointer text-sm transition disabled:opacity-60 flex items-center justify-center gap-2"
+              className="w-full text-white font-extrabold py-3.5 px-5 rounded-xl shadow-lg cursor-pointer text-sm transition disabled:opacity-60 flex items-center justify-center gap-2"
+              style={{ backgroundColor: theme.swatchHex }}
             >
               {loading ? (
                 <>
@@ -334,8 +364,7 @@ export default function LoginPage() {
         <div
           className="absolute inset-0 opacity-35 pointer-events-none"
           style={{
-            backgroundImage:
-              "radial-gradient(circle at 30% 25%, rgba(16, 185, 129, 0.55), transparent 45%), radial-gradient(circle at 75% 75%, rgba(6, 182, 212, 0.4), transparent 45%)",
+            backgroundImage: `radial-gradient(circle at 30% 25%, ${theme.swatchHex}88, transparent 45%), radial-gradient(circle at 75% 75%, rgba(6, 182, 212, 0.4), transparent 45%)`,
           }}
         />
         <div

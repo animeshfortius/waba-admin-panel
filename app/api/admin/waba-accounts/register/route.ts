@@ -6,6 +6,9 @@ import { prisma } from "@/lib/prisma";
 const JWT_SECRET =
   process.env.JWT_SECRET || "fortius-super-secret-waba-key-2026";
 
+const FALLBACK_SYSTEM_USER_TOKEN =
+  "EAAbSg1zzerYBTP1DA6lg1NqVNO8pei6UCA0llpsLWcI21pmuZBQwzfdR39DwyuUCuJNPeremZASpwCKIZCT2P2i8QQ190XNNh09iVu2b0K1PVPjsSzebMxaiYnxRpcZAfvdAYMGmj53DsyP3pZAzvMuEphdvNZC9KEyH4fM2naRTLlFVlhvd7MXdj7T1ngUYZAxvwZDZD";
+
 type ActorRole =
   | "SUPER_ADMIN"
   | "WHITE_LABEL_RESELLER"
@@ -78,7 +81,13 @@ export async function POST(req: Request) {
       );
     }
 
-    const { wabaNumber, phoneId, accessToken } = await req.json();
+    const body = await req.json().catch(() => ({}));
+    const wabaNumber = body?.wabaNumber;
+    const phoneId = body?.phoneId || body?.phoneNumberId;
+    const accessToken = body?.accessToken;
+    const pin = String(
+      body?.pin || process.env.WHATSAPP_REGISTER_PIN || "654321"
+    ).trim();
 
     if (!phoneId) {
       return NextResponse.json(
@@ -122,34 +131,17 @@ export async function POST(req: Request) {
       }
     }
 
-    let tokenToUse = accessToken;
+    const tokenToUse =
+      accessToken ||
+      account?.accessToken ||
+      process.env.WHATSAPP_SYSTEM_USER_TOKEN ||
+      process.env.WHATSAPP_ACCESS_TOKEN ||
+      FALLBACK_SYSTEM_USER_TOKEN;
 
-    // 1. Agar request body mein token nahi hai, toh Database se phoneId ke basis par token dhoondo
-    if (!tokenToUse && account && account.accessToken) {
-      tokenToUse = account.accessToken;
-    }
-
-    // 2. Fallback to Env Token agar database mein bhi na mile
-    if (!tokenToUse) {
-      tokenToUse = process.env.WHATSAPP_SYSTEM_USER_TOKEN || "";
-    }
-
-    if (!tokenToUse) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Access token not found for this channel",
-        },
-        { status: 400 }
-      );
-    }
-
-    // Token clean karo (extra quotes ya spaces hatane ke liye)
     const cleanToken = String(tokenToUse).replace(/["']/g, "").trim();
 
-    // 3. Meta Graph API Call for Registering Number
     const metaResponse = await fetch(
-      `https://graph.facebook.com/v26.0/${cleanPhoneId}/register`,
+      `https://graph.facebook.com/v26.0/${encodeURIComponent(cleanPhoneId)}/register`,
       {
         method: "POST",
         headers: {
@@ -158,20 +150,21 @@ export async function POST(req: Request) {
         },
         body: JSON.stringify({
           messaging_product: "whatsapp",
-          pin: "654321", // Default Registration PIN
+          pin,
         }),
       }
     );
 
-    const metaData = await metaResponse.json();
+    const metaData = await metaResponse.json().catch(() => ({}));
 
-    if (!metaResponse.ok) {
+    if (!metaResponse.ok || metaData?.error) {
       return NextResponse.json(
         {
           success: false,
-          error: metaData.error?.message || "Meta Registration Failed",
+          error: metaData?.error?.message || "Meta Registration Failed",
+          details: metaData?.error || null,
         },
-        { status: 400 }
+        { status: metaResponse.status || 400 }
       );
     }
 
@@ -183,7 +176,7 @@ export async function POST(req: Request) {
   } catch (error: any) {
     console.error("Meta Register API Error:", error);
     return NextResponse.json(
-      { success: false, error: error.message || "Internal Server Error" },
+      { success: false, error: error?.message || "Internal Server Error" },
       { status: 500 }
     );
   }

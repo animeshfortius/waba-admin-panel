@@ -329,7 +329,9 @@ export default function UserManagementPage() {
   const [showDeregisterModal, setShowDeregisterModal] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [showCreditLineModal, setShowCreditLineModal] = useState(false);
+  const [showSettingApiModal, setShowSettingApiModal] = useState(false);
   const [creditLineIdInput, setCreditLineIdInput] = useState("");
+  const [settingWebhookOverride, setSettingWebhookOverride] = useState("");
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletingChannel, setDeletingChannel] = useState(false);
   const [selectedChannel, setSelectedChannel] = useState<any>(null);
@@ -852,7 +854,7 @@ export default function UserManagementPage() {
   const rechargeTransactions = transactions.filter(isRechargeOnlyTransaction);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto text-xs font-sans">
+    <div className="w-full max-w-none space-y-6 text-xs font-sans">
       <div className="flex flex-wrap justify-between items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
         <div>
           <div className="text-[11px] text-slate-400 font-medium">
@@ -937,7 +939,7 @@ export default function UserManagementPage() {
           </p>
         </div>
       ) : (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-6 space-y-6">
+        <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-6 space-y-6">
           <div className="flex flex-wrap border-b border-slate-200 gap-6 font-semibold text-slate-500 text-xs">
             {[
               { id: "profile", label: "👤 Profile" },
@@ -1185,8 +1187,8 @@ export default function UserManagementPage() {
           )}
 
           {activeTab === "whatsapp" && (
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-              <div className="border-r border-slate-200 pr-4 space-y-2 text-slate-700 font-semibold">
+            <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-2 border-b lg:border-b-0 lg:border-r border-slate-200 pb-4 lg:pb-0 lg:pr-4 space-y-2 text-slate-700 font-semibold">
                 <div className="text-[10px] text-slate-400 uppercase tracking-wider mb-2">
                   Account Settings
                 </div>
@@ -1206,17 +1208,17 @@ export default function UserManagementPage() {
                 ))}
               </div>
 
-              <div className="md:col-span-3 space-y-4">
+              <div className="lg:col-span-10 min-w-0 space-y-4">
                 {canViewAllWhatsappSubTabs &&
                   whatsappSubTab === "channelList" && (
-                    <div className="space-y-4">
+                    <div className="w-full space-y-4">
                       <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                         <h3 className="font-bold text-slate-800 text-sm">
                           Channel List
                         </h3>
                       </div>
-                      <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-                        <table className="w-full text-left border-collapse">
+                      <div className="w-full overflow-x-auto rounded-xl border border-slate-200/80">
+                        <table className="w-full min-w-[920px] text-left border-collapse">
                           <thead>
                             <tr className="bg-slate-50 text-slate-500 uppercase border-b font-bold text-[10px]">
                               <th className="p-3">User Name</th>
@@ -1316,10 +1318,10 @@ export default function UserManagementPage() {
                                         setSelectedChannel(ch);
                                         setShowDeregisterModal(true);
                                       }}
-                                      className="px-2 py-1 bg-orange-50 text-orange-700 rounded border border-orange-200 hover:bg-orange-100 font-semibold text-[10px] cursor-pointer"
+                                      className="p-1.5 bg-orange-50 text-orange-600 rounded border hover:bg-orange-100 font-bold cursor-pointer"
                                       title="Deregister API"
                                     >
-                                      Deregister
+                                      🔌
                                     </button>
                                     <button
                                       type="button"
@@ -1327,10 +1329,10 @@ export default function UserManagementPage() {
                                         setSelectedChannel(ch);
                                         setShowDetailsModal(true);
                                       }}
-                                      className="px-2 py-1 bg-sky-50 text-sky-700 rounded border border-sky-200 hover:bg-sky-100 font-semibold text-[10px] cursor-pointer"
-                                      title="Get Business ID & Display Name"
+                                      className="p-1.5 bg-sky-50 text-sky-600 rounded border hover:bg-sky-100 font-bold cursor-pointer"
+                                      title="Get Details (Business ID & Display Name)"
                                     >
-                                      Get Details
+                                      📋
                                     </button>
                                     <button
                                       type="button"
@@ -1339,10 +1341,26 @@ export default function UserManagementPage() {
                                         setCreditLineIdInput(ch.creditLineId || "");
                                         setShowCreditLineModal(true);
                                       }}
-                                      className="px-2 py-1 bg-purple-50 text-purple-700 rounded border border-purple-200 hover:bg-purple-100 font-semibold text-[10px] cursor-pointer"
+                                      className="p-1.5 bg-purple-50 text-purple-600 rounded border hover:bg-purple-100 font-bold cursor-pointer"
                                       title="Credit Line API"
                                     >
-                                      Credit Line
+                                      💳
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedChannel(ch);
+                                        setSettingWebhookOverride(
+                                          ch.webhookUrl && ch.webhookUrl !== "NA"
+                                            ? ch.webhookUrl
+                                            : ""
+                                        );
+                                        setShowSettingApiModal(true);
+                                      }}
+                                      className="p-1.5 bg-teal-50 text-teal-700 rounded border hover:bg-teal-100 font-bold cursor-pointer"
+                                      title="Setting API"
+                                    >
+                                      🛠️
                                     </button>
                                   </td>
                                 </tr>
@@ -1854,7 +1872,9 @@ export default function UserManagementPage() {
               <p className="text-xs text-slate-600">
                 Are you sure you want to deregister{" "}
                 <span className="font-bold text-slate-800">
-                  {selectedChannel?.wabaNumber || selectedChannel?.phoneId || selectedChannel?.id}
+                  {selectedChannel?.wabaNumber ||
+                    selectedChannel?.phoneId ||
+                    selectedChannel?.id}
                 </span>
                 ? This will only run after your confirmation.
               </p>
@@ -1890,73 +1910,73 @@ export default function UserManagementPage() {
         )}
 
       {/* Get Details Modal (Business ID, Display Name, WABA & Phone Info) */}
-      {canViewAllWhatsappSubTabs &&
-        showDetailsModal &&
-        selectedChannel && (
-          <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4 text-left">
-              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-                <h3 className="text-base font-bold text-slate-900">
-                  Channel Details
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowDetailsModal(false);
-                    setSelectedChannel(null);
-                  }}
-                  className="text-slate-400 hover:text-slate-700 font-bold text-lg cursor-pointer"
-                >
-                  ✕
-                </button>
+      {canViewAllWhatsappSubTabs && showDetailsModal && selectedChannel && (
+        <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4 text-left">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900">
+                Channel Details
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDetailsModal(false);
+                  setSelectedChannel(null);
+                }}
+                className="text-slate-400 hover:text-slate-700 font-bold text-lg cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="space-y-2 text-xs bg-slate-50 p-4 rounded-xl border border-slate-200/80 font-mono">
+              <div>
+                <span className="text-slate-500">Display Name:</span>{" "}
+                <span className="font-bold text-slate-900">
+                  {selectedChannel?.displayName || "N/A"}
+                </span>
               </div>
-              <div className="space-y-2 text-xs bg-slate-50 p-4 rounded-xl border border-slate-200/80 font-mono">
-                <div>
-                  <span className="text-slate-500">Display Name:</span>{" "}
-                  <span className="font-bold text-slate-900">
-                    {selectedChannel?.displayName || "N/A"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500">Business ID:</span>{" "}
-                  <span className="font-bold text-slate-900">
-                    {selectedChannel?.businessId || selectedChannel?.business_id || "N/A"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500">WABA ID:</span>{" "}
-                  <span className="font-bold text-slate-900">
-                    {selectedChannel?.wabaId || "N/A"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500">Phone ID:</span>{" "}
-                  <span className="font-bold text-slate-900">
-                    {selectedChannel?.phoneId || "N/A"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500">WABA Number:</span>{" "}
-                  <span className="font-bold text-slate-900">
-                    {selectedChannel?.wabaNumber || "N/A"}
-                  </span>
-                </div>
+              <div>
+                <span className="text-slate-500">Business ID:</span>{" "}
+                <span className="font-bold text-slate-900">
+                  {selectedChannel?.businessId ||
+                    selectedChannel?.business_id ||
+                    "N/A"}
+                </span>
               </div>
-              <div className="flex justify-end pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowDetailsModal(false);
-                    setSelectedChannel(null);
-                  }}
-                  className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold cursor-pointer"
-                >
-                  Close
-                </button>
+              <div>
+                <span className="text-slate-500">WABA ID:</span>{" "}
+                <span className="font-bold text-slate-900">
+                  {selectedChannel?.wabaId || "N/A"}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500">Phone ID:</span>{" "}
+                <span className="font-bold text-slate-900">
+                  {selectedChannel?.phoneId || "N/A"}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500">WABA Number:</span>{" "}
+                <span className="font-bold text-slate-900">
+                  {selectedChannel?.wabaNumber || "N/A"}
+                </span>
               </div>
             </div>
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDetailsModal(false);
+                  setSelectedChannel(null);
+                }}
+                className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
           </div>
-        )}
+        </div>
+      )}
 
       {/* Credit Line Modal */}
       {canViewAllWhatsappSubTabs &&
@@ -1966,7 +1986,8 @@ export default function UserManagementPage() {
             <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4">
               <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                 <h3 className="text-base font-bold text-slate-900">
-                  Credit Line ({selectedChannel?.displayName || selectedChannel?.wabaId})
+                  Credit Line (
+                  {selectedChannel?.displayName || selectedChannel?.wabaId})
                 </h3>
                 <button
                   type="button"
@@ -2006,7 +2027,7 @@ export default function UserManagementPage() {
                   type="button"
                   onClick={() => {
                     alert(
-                      `Credit Line UI action saved for ${
+                      `Credit Line UI action ready for ${
                         selectedChannel?.wabaId || selectedChannel?.id
                       }.`
                     );
@@ -2016,6 +2037,71 @@ export default function UserManagementPage() {
                   className="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold cursor-pointer"
                 >
                   Apply
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+      {/* Setting API Modal */}
+      {canViewAllWhatsappSubTabs &&
+        showSettingApiModal &&
+        selectedChannel && (
+          <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4">
+              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                <h3 className="text-base font-bold text-slate-900">
+                  Channel Settings (
+                  {selectedChannel?.displayName || selectedChannel?.phoneId})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSettingApiModal(false);
+                    setSelectedChannel(null);
+                  }}
+                  className="text-slate-400 hover:text-slate-700 font-bold text-lg cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-slate-600">
+                  Webhook / Phone Settings Override URL
+                </label>
+                <input
+                  type="text"
+                  value={settingWebhookOverride}
+                  onChange={(e) => setSettingWebhookOverride(e.target.value)}
+                  placeholder="https://example.com/webhook"
+                  className="w-full border rounded-xl p-2.5 text-xs bg-slate-50 focus:bg-white font-mono"
+                />
+              </div>
+              <div className="flex justify-end space-x-3 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSettingApiModal(false);
+                    setSelectedChannel(null);
+                  }}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-medium cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    alert(
+                      `Setting API UI action ready for ${
+                        selectedChannel?.phoneId || selectedChannel?.id
+                      }.`
+                    );
+                    setShowSettingApiModal(false);
+                    setSelectedChannel(null);
+                  }}
+                  className="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Save Setting
                 </button>
               </div>
             </div>

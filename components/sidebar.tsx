@@ -1,29 +1,8 @@
 ﻿"use client";
 
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  LayoutDashboard,
-  Settings,
-  Wallet,
-  KeyRound,
-  FileSpreadsheet,
-  Megaphone,
-  Users,
-  Bot,
-  BarChart3,
-  MessageSquare,
-  ShieldCheck,
-  LineChart,
-  RotateCcw,
-  ChevronDown,
-  ChevronRight,
-  LogOut,
-  Radio,
-  History,
-  Sparkles,
-} from "lucide-react";
 
 interface SidebarProps {
   domainIp?: string;
@@ -38,44 +17,6 @@ interface SidebarBranding {
   primaryColor?: string;
   serverIp?: string | null;
 }
-
-interface MenuEntry {
-  label: string;
-  href: string;
-  icon: React.ComponentType<{ className?: string }>;
-  matchPrefix?: boolean;
-}
-
-const MAIN_MENUS: MenuEntry[] = [
-  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Configuration", href: "/dashboard/configuration", icon: Settings },
-  { label: "Credit History", href: "/dashboard/credit-history", icon: Wallet },
-  { label: "API Keys & Docs", href: "/dashboard/api-docs", icon: KeyRound },
-  { label: "Manage Template", href: "/dashboard/templates", icon: FileSpreadsheet },
-  { label: "Campaigns & Broadcast", href: "/dashboard/campaigns", icon: Megaphone },
-  { label: "Agents", href: "/dashboard/agents", icon: Users },
-  { label: "Automation & Chatbot", href: "/dashboard/automation", icon: Bot },
-  { label: "Reports", href: "/dashboard/reports", icon: BarChart3 },
-];
-
-const ADMIN_RESELLER_MENUS: MenuEntry[] = [
-  {
-    label: "Admin Panel",
-    href: "/admin",
-    icon: ShieldCheck,
-    matchPrefix: true,
-  },
-  {
-    label: "Meta User Reports",
-    href: "/dashboard/meta-reports",
-    icon: LineChart,
-  },
-  {
-    label: "Refund Status",
-    href: "/dashboard/refund-status",
-    icon: RotateCcw,
-  },
-];
 
 export default function Sidebar({
   domainIp = "",
@@ -238,12 +179,6 @@ export default function Sidebar({
 
   const isChatsActive = pathname.startsWith("/dashboard/chat");
 
-  const isMenuActive = (item: MenuEntry) => {
-    if (item.href === "/dashboard") return pathname === "/dashboard";
-    if (item.matchPrefix) return pathname.startsWith(item.href);
-    return pathname === item.href || pathname.startsWith(`${item.href}/`);
-  };
-
   const handleChatsClick = () => {
     if (isChatsActive) {
       setChatsOpen((prev) => !prev);
@@ -264,10 +199,10 @@ export default function Sidebar({
             handleChatsClick();
           }
         }}
-        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-[13.5px] transition-all duration-150 cursor-pointer select-none ${
+        className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-[14px] transition-all cursor-pointer select-none ${
           isChatsActive
-            ? "bg-emerald-600 text-white font-semibold shadow-md shadow-emerald-950/60 ring-1 ring-emerald-300/40 translate-x-0.5"
-            : "text-slate-300 font-medium hover:bg-slate-800/80 hover:text-white"
+            ? "bg-emerald-600 text-white font-semibold shadow-sm"
+            : "hover:bg-slate-800/80 text-slate-300 font-medium hover:text-white"
         }`}
       >
         <Link
@@ -276,29 +211,16 @@ export default function Sidebar({
             e.stopPropagation();
             setChatsOpen(true);
           }}
-          className="flex items-center gap-3 flex-1 text-left min-w-0"
+          className="flex items-center gap-3 flex-1 text-left"
         >
-          {isChatsActive && (
-            <span className="w-1 h-4 rounded-full bg-emerald-200 shrink-0" />
-          )}
-          <MessageSquare
-            className={`w-4 h-4 shrink-0 ${
-              isChatsActive ? "text-white scale-105" : "text-slate-400"
-            }`}
-          />
-          <span className="truncate">Chats</span>
+          <span className="text-base leading-none">💬</span>
+          <span>Chats</span>
         </Link>
-        <span className="opacity-80 shrink-0">
-          {chatsOpen ? (
-            <ChevronDown className="w-3.5 h-3.5" />
-          ) : (
-            <ChevronRight className="w-3.5 h-3.5" />
-          )}
-        </span>
+        <span className="text-xs opacity-80">{chatsOpen ? "▾" : "▸"}</span>
       </div>
 
       {chatsOpen && (
-        <div className="mx-2 p-2 rounded-xl bg-slate-800/85 border border-slate-700/80 space-y-1 text-xs">
+        <div className="mx-2 p-2 rounded-xl bg-slate-800/80 border border-slate-700/80 space-y-1 text-xs">
           <Link
             href="/dashboard/chat?tab=live"
             onClick={() => {
@@ -306,9 +228,9 @@ export default function Sidebar({
                 new CustomEvent("waba-chat-tab", { detail: "LIVE_CHAT" })
               );
             }}
-            className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-700 text-slate-200 font-medium transition"
+            className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-700 text-slate-200 transition"
           >
-            <Radio className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span>🟢</span>
             <span>Live Chat</span>
           </Link>
 
@@ -319,9 +241,9 @@ export default function Sidebar({
                 new CustomEvent("waba-chat-tab", { detail: "HISTORY" })
               );
             }}
-            className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-700 text-slate-200 font-medium transition"
+            className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-700 text-slate-200 transition"
           >
-            <History className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <span>🕒</span>
             <span>History</span>
           </Link>
 
@@ -333,9 +255,9 @@ export default function Sidebar({
                   new CustomEvent("waba-chat-tab", { detail: "AI_CHAT" })
                 );
               }}
-              className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-700 text-indigo-300 font-medium transition"
+              className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-700 text-indigo-300 transition"
             >
-              <Sparkles className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+              <span>🤖</span>
               <span>AI Chat</span>
             </Link>
           )}
@@ -346,9 +268,20 @@ export default function Sidebar({
 
   const hasAdminAccess =
     Boolean(isReseller) ||
-    ["SUPER_ADMIN", "ADMIN", "WHITE_LABEL_RESELLER", "RESELLER", "SUB_RESELLER"].includes(
-      userRole
-    );
+    [
+      "SUPER_ADMIN",
+      "ADMIN",
+      "WHITE_LABEL_RESELLER",
+      "RESELLER",
+      "SUB_RESELLER",
+    ].includes(userRole);
+
+  const navItemClass = (active: boolean) =>
+    `flex items-center gap-3 px-4 py-2.5 rounded-xl text-[14px] transition-all ${
+      active
+        ? "bg-emerald-600 text-white font-semibold shadow-sm"
+        : "text-slate-300 font-medium hover:bg-slate-800/80 hover:text-white"
+    }`;
 
   return (
     <aside className="w-64 shrink-0 bg-slate-900 text-slate-300 flex flex-col justify-between border-r border-slate-800 font-sans min-h-screen">
@@ -387,28 +320,20 @@ export default function Sidebar({
               {agentData?.sendTemplate === true && (
                 <Link
                   href="/dashboard/templates"
-                  className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition-all duration-150 ${
-                    pathname.includes("/dashboard/templates")
-                      ? "bg-emerald-600 text-white font-semibold shadow-md shadow-emerald-950/60 ring-1 ring-emerald-300/40 translate-x-0.5"
-                      : "hover:bg-slate-800/80 text-slate-300 font-medium hover:text-white"
-                  }`}
+                  className={navItemClass(pathname.includes("/dashboard/templates"))}
                 >
-                  <FileSpreadsheet className="w-4 h-4 shrink-0" />
-                  <span className="truncate">Manage Template</span>
+                  <span className="text-base leading-none">📄</span>
+                  <span>Manage Template</span>
                 </Link>
               )}
 
               {agentData?.sendCampaign === true && (
                 <Link
                   href="/dashboard/campaigns"
-                  className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition-all duration-150 ${
-                    pathname.includes("/dashboard/campaigns")
-                      ? "bg-emerald-600 text-white font-semibold shadow-md shadow-emerald-950/60 ring-1 ring-emerald-300/40 translate-x-0.5"
-                      : "hover:bg-slate-800/80 text-slate-300 font-medium hover:text-white"
-                  }`}
+                  className={navItemClass(pathname.includes("/dashboard/campaigns"))}
                 >
-                  <Megaphone className="w-4 h-4 shrink-0" />
-                  <span className="truncate">Campaigns &amp; Broadcast</span>
+                  <span className="text-base leading-none">📢</span>
+                  <span>Campaigns &amp; Broadcast</span>
                 </Link>
               )}
 
@@ -418,84 +343,126 @@ export default function Sidebar({
                   localStorage.removeItem("currentAgent");
                   window.location.href = "/agent-signin";
                 }}
-                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-red-500/20 text-red-400 text-[13.5px] font-semibold transition mt-5 cursor-pointer"
+                className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl hover:bg-red-500/20 text-red-400 text-[14px] font-semibold transition mt-5 cursor-pointer"
               >
-                <LogOut className="w-4 h-4 shrink-0" />
+                <span className="text-base leading-none">🚪</span>
                 <span>Agent Logout</span>
               </button>
             </>
           ) : (
             <>
-              {MAIN_MENUS.map((item) => {
-                const Icon = item.icon;
-                const active = isMenuActive(item);
+              <Link href="/dashboard" className={navItemClass(pathname === "/dashboard")}>
+                <span className="text-base leading-none">🏠</span>
+                <span>Dashboard</span>
+              </Link>
 
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`group flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition-all duration-150 ${
-                      active
-                        ? "bg-emerald-600 text-white font-semibold shadow-md shadow-emerald-950/60 ring-1 ring-emerald-300/40 translate-x-0.5"
-                        : "text-slate-300 font-medium hover:bg-slate-800/80 hover:text-white"
-                    }`}
-                  >
-                    {active && (
-                      <span className="w-1 h-4 rounded-full bg-emerald-200 shrink-0" />
-                    )}
-                    <Icon
-                      className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
-                        active
-                          ? "text-white scale-105"
-                          : "text-slate-400 group-hover:text-emerald-400"
-                      }`}
-                    />
-                    <span className="truncate">{item.label}</span>
-                  </Link>
-                );
-              })}
+              <Link
+                href="/dashboard/configuration"
+                className={navItemClass(pathname === "/dashboard/configuration")}
+              >
+                <span className="text-base leading-none">⚙️</span>
+                <span>Configuration</span>
+              </Link>
+
+              <Link
+                href="/dashboard/credit-history"
+                className={navItemClass(pathname === "/dashboard/credit-history")}
+              >
+                <span className="text-base leading-none">📜</span>
+                <span>Credit History</span>
+              </Link>
+
+              <Link
+                href="/dashboard/api-docs"
+                className={navItemClass(pathname === "/dashboard/api-docs")}
+              >
+                <span className="text-base leading-none">🔌</span>
+                <span>API Keys &amp; Docs</span>
+              </Link>
+
+              <Link
+                href="/dashboard/templates"
+                className={navItemClass(pathname === "/dashboard/templates")}
+              >
+                <span className="text-base leading-none">📄</span>
+                <span>Manage Template</span>
+              </Link>
+
+              <Link
+                href="/dashboard/campaigns"
+                className={navItemClass(pathname === "/dashboard/campaigns")}
+              >
+                <span className="text-base leading-none">📢</span>
+                <span>Campaigns &amp; Broadcast</span>
+              </Link>
+
+              <Link
+                href="/dashboard/agents"
+                className={navItemClass(pathname === "/dashboard/agents")}
+              >
+                <span className="text-base leading-none">👥</span>
+                <span>Agents</span>
+              </Link>
+
+              <Link
+                href="/dashboard/automation"
+                className={navItemClass(pathname === "/dashboard/automation")}
+              >
+                <span className="text-base leading-none">⚡</span>
+                <span>Automation &amp; Chatbot</span>
+              </Link>
+
+              <Link
+                href="/dashboard/reports"
+                className={navItemClass(pathname === "/dashboard/reports")}
+              >
+                <span className="text-base leading-none">📊</span>
+                <span>Reports</span>
+              </Link>
 
               {renderChatsSection(true)}
 
               {hasAdminAccess && (
-                <div className="pt-3 mt-3 border-t border-slate-800 space-y-1.5">
-                  <div className="px-3.5 flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                      Admin &amp; Reseller
-                    </span>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-400/25 font-bold">
-                      ADMIN / RESELLER
-                    </span>
+                <div className="pt-3 mt-3 border-t border-slate-800 space-y-1">
+                  <div className="px-4 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                    Admin &amp; Reseller
                   </div>
 
-                  {ADMIN_RESELLER_MENUS.map((item) => {
-                    const Icon = item.icon;
-                    const active = isMenuActive(item);
+                  <Link
+                    href="/admin"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-[14px] transition-all ${
+                      pathname.startsWith("/admin")
+                        ? "bg-amber-500 text-slate-950 font-semibold shadow-sm"
+                        : "text-amber-200/90 font-medium hover:bg-amber-500/10 hover:text-amber-200"
+                    }`}
+                  >
+                    <span className="text-base leading-none">🛡️</span>
+                    <span>Admin Panel</span>
+                  </Link>
 
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        className={`group flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition-all duration-150 ${
-                          active
-                            ? "bg-amber-500 text-slate-950 font-semibold shadow-md shadow-amber-950/50 ring-1 ring-amber-200/50 translate-x-0.5"
-                            : "bg-amber-500/5 text-amber-100 font-medium border border-amber-400/20 hover:bg-amber-500/15 hover:text-amber-200"
-                        }`}
-                      >
-                        {active && (
-                          <span className="w-1 h-4 rounded-full bg-slate-950 shrink-0" />
-                        )}
-                        <Icon
-                          className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
-                            active
-                              ? "text-slate-950 scale-105"
-                              : "text-amber-400 group-hover:text-amber-300"
-                          }`}
-                        />
-                        <span className="truncate">{item.label}</span>
-                      </Link>
-                    );
-                  })}
+                  <Link
+                    href="/dashboard/meta-reports"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-[14px] transition-all ${
+                      pathname === "/dashboard/meta-reports"
+                        ? "bg-amber-500 text-slate-950 font-semibold shadow-sm"
+                        : "text-amber-200/90 font-medium hover:bg-amber-500/10 hover:text-amber-200"
+                    }`}
+                  >
+                    <span className="text-base leading-none">📈</span>
+                    <span>Meta User Reports</span>
+                  </Link>
+
+                  <Link
+                    href="/dashboard/refund-status"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-[14px] transition-all ${
+                      pathname === "/dashboard/refund-status"
+                        ? "bg-amber-500 text-slate-950 font-semibold shadow-sm"
+                        : "text-amber-200/90 font-medium hover:bg-amber-500/10 hover:text-amber-200"
+                    }`}
+                  >
+                    <span className="text-base leading-none">💸</span>
+                    <span>Refund Status</span>
+                  </Link>
                 </div>
               )}
             </>

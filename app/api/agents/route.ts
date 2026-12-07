@@ -34,12 +34,12 @@ export async function GET(request: Request) {
       requestedUserId !== "null"
     ) {
       if (
-        !tenant.isSuperAdmin &&
-        !tenant.allowedUserIds?.includes(requestedUserId)
+        tenant.isSuperAdmin ||
+        tenant.allowedUserIds?.includes(requestedUserId) ||
+        String(tenant.userId) === String(requestedUserId)
       ) {
-        return NextResponse.json({ success: true, agents: [] });
+        whereClause.userId = requestedUserId;
       }
-      whereClause.userId = requestedUserId;
     }
 
     const agents = await (prisma as any).agent.findMany({
@@ -117,7 +117,9 @@ export async function POST(request: Request) {
 
     const targetUserId =
       body.userId &&
-      (tenant.isSuperAdmin || tenant.allowedUserIds?.includes(body.userId))
+      (tenant.isSuperAdmin ||
+        tenant.allowedUserIds?.includes(body.userId) ||
+        String(tenant.userId) === String(body.userId))
         ? body.userId
         : tenant.userId;
 

@@ -76,11 +76,6 @@ export default function AgentsPage() {
 
   const resolveLoggedInUserId = useCallback(async (): Promise<string> => {
     if (currentUserId) return currentUserId;
-    const stored = typeof window !== "undefined" ? localStorage.getItem("userId") || "" : "";
-    if (stored) {
-      setCurrentUserId(stored);
-      return stored;
-    }
     try {
       const res = await fetch("/api/auth/me", {
         cache: "no-store",
@@ -97,6 +92,11 @@ export default function AgentsPage() {
     } catch {
       // ignore
     }
+    const stored = typeof window !== "undefined" ? localStorage.getItem("userId") || "" : "";
+    if (stored) {
+      setCurrentUserId(stored);
+      return stored;
+    }
     return "";
   }, [currentUserId]);
 
@@ -110,6 +110,17 @@ export default function AgentsPage() {
       });
       const data = await res.json();
       if (data.success) {
+        if ((data.agents || []).length === 0 && activeUid) {
+          const fallbackRes = await fetch("/api/agents", {
+            cache: "no-store",
+            credentials: "include",
+          });
+          const fallbackData = await fallbackRes.json();
+          if (fallbackData.success) {
+            setAgents(fallbackData.agents || []);
+            return;
+          }
+        }
         setAgents(data.agents || []);
       }
     } catch (err) {
@@ -131,13 +142,10 @@ export default function AgentsPage() {
       const data = await res.json();
       if (data.success && Array.isArray(data.wabaAccounts)) {
         const scopedAccounts = activeUid
-          ? data.wabaAccounts.filter(
-              (acc: any) =>
-                !acc.userId ||
-                String(acc.userId) === String(activeUid) ||
-                !acc.user_id ||
-                String(acc.user_id) === String(activeUid)
-            )
+          ? data.wabaAccounts.filter((acc: any) => {
+              const ownerId = acc.userId ?? acc.user_id ?? acc.ownerId ?? acc.createdBy;
+              return !ownerId || String(ownerId) === String(activeUid);
+            })
           : data.wabaAccounts;
 
         const uniqueMap = new Map<string, any>();

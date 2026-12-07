@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 
 const ALL_COUNTRY_CODES = [
@@ -37,6 +37,7 @@ const ALL_COUNTRY_CODES = [
 
 export default function AgentsPage() {
   const router = useRouter();
+  const [currentUserId, setCurrentUserId] = useState<string>("");
   const [agents, setAgents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -60,8 +61,9 @@ export default function AgentsPage() {
   const [activeToolModal, setActiveToolModal] = useState<"config" | "assignment" | "analytics" | null>(null);
   const [configModalTab, setConfigModalTab] = useState<"channel" | "keyword">("channel");
 
-  // WABA Channels State
+  // WABA Channels State (Scoped to logged-in account)
   const [wabaAccounts, setWabaAccounts] = useState<any[]>([]);
+  const [loadingChannels, setLoadingChannels] = useState(false);
   const [selectedChannelToAssign, setSelectedChannelToAssign] = useState("");
   const [assignedChannelsList, setAssignedChannelsList] = useState<any[]>([]);
 
@@ -72,14 +74,40 @@ export default function AgentsPage() {
   const [analyticsData, setAnalyticsData] = useState<any>(null);
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
 
-  useEffect(() => {
-    fetchAgents();
-    fetchWabaChannels();
-  }, []);
-
-  const fetchAgents = async () => {
+  const resolveLoggedInUserId = useCallback(async (): Promise<string> => {
+    if (currentUserId) return currentUserId;
+    const stored = typeof window !== "undefined" ? localStorage.getItem("userId") || "" : "";
+    if (stored) {
+      setCurrentUserId(stored);
+      return stored;
+    }
     try {
-      const res = await fetch("/api/agents");
+      const res = await fetch("/api/auth/me", {
+        cache: "no-store",
+        credentials: "include",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const uid = String(data?.user?.id || "");
+        if (uid) {
+          setCurrentUserId(uid);
+          return uid;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return "";
+  }, [currentUserId]);
+
+  const fetchAgents = useCallback(async (uid?: string) => {
+    try {
+      const activeUid = uid ?? (await resolveLoggedInUserId());
+      const url = activeUid ? `/api/agents?userId=${encodeURIComponent(activeUid)}` : "/api/agents";
+      const res = await fetch(url, {
+        cache: "no-store",
+        credentials: "include",
+      });
       const data = await res.json();
       if (data.success) {
         setAgents(data.agents || []);
@@ -89,24 +117,64 @@ export default function AgentsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [resolveLoggedInUserId]);
 
-  const fetchWabaChannels = async () => {
+  const fetchWabaChannels = useCallback(async (uid?: string) => {
+    setLoadingChannels(true);
     try {
-      const res = await fetch("/api/templates");
+      const activeUid = uid ?? (await resolveLoggedInUserId());
+      const query = activeUid ? `?userId=${encodeURIComponent(activeUid)}` : "";
+      const res = await fetch(`/api/templates${query}`, {
+        cache: "no-store",
+        credentials: "include",
+      });
       const data = await res.json();
-      if (data.success && data.wabaAccounts) {
-        setWabaAccounts(data.wabaAccounts);
+      if (data.success && Array.isArray(data.wabaAccounts)) {
+        const scopedAccounts = activeUid
+          ? data.wabaAccounts.filter(
+              (acc: any) =>
+                !acc.userId ||
+                String(acc.userId) === String(activeUid) ||
+                !acc.user_id ||
+                String(acc.user_id) === String(activeUid)
+            )
+          : data.wabaAccounts;
+
+        const uniqueMap = new Map<string, any>();
+        for (const acc of scopedAccounts) {
+          const key = String(acc.wabaId || acc.phoneNumberId || acc.displayPhone || acc.id || "");
+          if (key && !uniqueMap.has(key)) {
+            uniqueMap.set(key, acc);
+          }
+        }
+        setWabaAccounts(Array.from(uniqueMap.values()));
+      } else {
+        setWabaAccounts([]);
       }
     } catch (err) {
       console.error("Error fetching channels:", err);
+      setWabaAccounts([]);
+    } finally {
+      setLoadingChannels(false);
     }
-  };
+  }, [resolveLoggedInUserId]);
+
+  useEffect(() => {
+    (async () => {
+      const uid = await resolveLoggedInUserId();
+      await Promise.all([fetchAgents(uid), fetchWabaChannels(uid)]);
+    })();
+  }, [resolveLoggedInUserId, fetchAgents, fetchWabaChannels]);
 
   const openAgentTool = async (agent: any, mode: "config" | "assignment" | "analytics") => {
     setSelectedToolAgent(agent);
     setActiveToolModal(mode);
     setConfigModalTab("channel");
+    setSelectedChannelToAssign("");
+
+    if (mode === "config") {
+      await fetchWabaChannels();
+    }
 
     let existingChannels: any[] = [];
     if (Array.isArray(agent.assignedChannelsList)) {
@@ -125,7 +193,10 @@ export default function AgentsPage() {
       setLoadingAnalytics(true);
       setAnalyticsData(null);
       try {
-        const res = await fetch(`/api/agents/analytics?agentId=${agent.id}`);
+        const res = await fetch(`/api/agents/analytics?agentId=${agent.id}`, {
+          cache: "no-store",
+          credentials: "include",
+        });
         const data = await res.json();
         if (data.success) {
           setAnalyticsData(data.analytics);
@@ -140,17 +211,18 @@ export default function AgentsPage() {
 
   const handleAddChannelToAgent = async () => {
     if (!selectedChannelToAssign || !selectedToolAgent) return;
+    if (assignedChannelsList.some((item) => item.channel === selectedChannelToAssign)) return;
     const updated = [...assignedChannelsList, { channel: selectedChannelToAssign, createdAt: new Date() }];
     setAssignedChannelsList(updated);
     setSelectedChannelToAssign("");
-    await saveChannelsToBackend(selectedToolAgent.id, updated.map(u => u.channel));
+    await saveChannelsToBackend(selectedToolAgent.id, updated.map((u) => u.channel));
   };
 
   const handleRemoveChannelFromAgent = async (channelStr: string) => {
     if (!selectedToolAgent) return;
-    const updated = assignedChannelsList.filter(item => item.channel !== channelStr);
+    const updated = assignedChannelsList.filter((item) => item.channel !== channelStr);
     setAssignedChannelsList(updated);
-    await saveChannelsToBackend(selectedToolAgent.id, updated.map(u => u.channel));
+    await saveChannelsToBackend(selectedToolAgent.id, updated.map((u) => u.channel));
   };
 
   const saveChannelsToBackend = async (agentId: string, channelsArray: string[]) => {
@@ -158,8 +230,10 @@ export default function AgentsPage() {
       await fetch("/api/agents", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({
           agentId,
+          userId: currentUserId || undefined,
           assignedChannels: JSON.stringify(channelsArray),
           allChannelAccess: channelsArray.length === 0,
         }),
@@ -187,16 +261,18 @@ export default function AgentsPage() {
     }
 
     try {
+      const activeUid = await resolveLoggedInUserId();
       const url = "/api/agents";
       const method = editId ? "PATCH" : "POST";
       const fullPhone = phone.startsWith("+") ? phone : `${countryCode} ${phone}`;
       const body = editId
-        ? { agentId: editId, name, userId: userIdVal, email, phone: fullPhone, expiryDate }
-        : { name, userId: userIdVal, password: password || "agent123", email, phone: fullPhone, expiryDate };
+        ? { agentId: editId, userId: activeUid || undefined, name, agentUserId: userIdVal, email, phone: fullPhone, expiryDate }
+        : { userId: activeUid || undefined, name, agentUserId: userIdVal, password: password || "agent123", email, phone: fullPhone, expiryDate };
 
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify(body),
       });
       const data = await res.json();
@@ -210,7 +286,7 @@ export default function AgentsPage() {
         setEmail("");
         setExpiryDate("");
         setEditId(null);
-        fetchAgents();
+        fetchAgents(activeUid);
       } else {
         alert(data.error || "Failed to save agent");
       }
@@ -229,7 +305,8 @@ export default function AgentsPage() {
       const res = await fetch("/api/agents", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agentId, [field]: newValue }),
+        credentials: "include",
+        body: JSON.stringify({ agentId, userId: currentUserId || undefined, [field]: newValue }),
       });
       const data = await res.json();
       if (!data.success) {
@@ -244,7 +321,11 @@ export default function AgentsPage() {
   const handleDelete = async (agentId: string) => {
     if (!confirm("Are you sure you want to delete this agent?")) return;
     try {
-      const res = await fetch(`/api/agents?id=${agentId}`, { method: "DELETE" });
+      const query = currentUserId ? `?id=${agentId}&userId=${encodeURIComponent(currentUserId)}` : `?id=${agentId}`;
+      const res = await fetch(`/api/agents${query}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
       const data = await res.json();
       if (data.success) {
         setAgents((prev) => prev.filter((ag) => ag.id !== agentId));
@@ -261,6 +342,7 @@ export default function AgentsPage() {
       const res = await fetch("/api/agents/login-as", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ agentId: agent.id }),
       });
       const data = await res.json();
@@ -589,9 +671,15 @@ export default function AgentsPage() {
                       onChange={(e) => setSelectedChannelToAssign(e.target.value)}
                       className="w-full border rounded-xl p-2.5 bg-white font-mono font-bold text-slate-700"
                     >
-                      <option value="">Select Channel</option>
+                      <option value="">
+                        {loadingChannels
+                          ? "Loading account channels..."
+                          : wabaAccounts.length === 0
+                          ? "No channels in this logged-in account"
+                          : "Select Channel"}
+                      </option>
                       {wabaAccounts.map((ch: any) => (
-                        <option key={ch.id} value={ch.displayPhone || ch.phoneNumberId}>
+                        <option key={ch.id || ch.wabaId || ch.phoneNumberId} value={ch.displayPhone || ch.phoneNumberId}>
                           {ch.displayName || "WABA"} ({ch.displayPhone || ch.phoneNumberId})
                         </option>
                       ))}

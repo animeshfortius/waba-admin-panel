@@ -160,7 +160,7 @@ export default function QrCodePage() {
 
       setQrList(Array.isArray(data.qrCodes) ? data.qrCodes : []);
       if (syncFromMeta) {
-        setSuccessMsg("Meta QR codes sync ho gaye.");
+        setSuccessMsg("Meta QR codes synced successfully.");
       }
     } catch {
       setErrorMsg("Network error while fetching QR codes.");
@@ -223,12 +223,12 @@ export default function QrCodePage() {
       const data = await res.json();
 
       if (!res.ok || !data?.success) {
-        setModalError(data?.error || "QR code create nahi ho saka.");
+        setModalError(data?.error || "Failed to create QR code.");
         return;
       }
 
       setIsModalOpen(false);
-      setSuccessMsg("QR code successfully create ho gaya.");
+      setSuccessMsg("QR code created successfully.");
 
       if (data.qrCode) {
         setQrList((prev) => [data.qrCode, ...prev]);
@@ -249,7 +249,7 @@ export default function QrCodePage() {
       setCopiedId(id);
       setTimeout(() => setCopiedId(""), 2000);
     } catch {
-      setErrorMsg("Link copy nahi ho saka.");
+      setErrorMsg("Failed to copy link.");
     }
   };
 
@@ -264,7 +264,7 @@ export default function QrCodePage() {
             4. WhatsApp QR Code
           </h1>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            Sirf aapke logged-in account ke onboarded numbers ka QR code banega.
+            QR codes will be generated only for the onboarded numbers in your logged-in account.
           </p>
         </div>
 
@@ -316,11 +316,11 @@ export default function QrCodePage() {
 
         {loadingQrs ? (
           <div className="py-10 text-center text-slate-400">
-            QR codes load ho rahe hain...
+            Loading QR codes...
           </div>
         ) : qrList.length === 0 ? (
           <div className="py-10 text-center text-slate-400 space-y-2">
-            <div>Abhi is account ka koi QR code nahi hai.</div>
+            <div>No QR codes found for this account yet.</div>
             <button
               type="button"
               onClick={handleOpenAddModal}

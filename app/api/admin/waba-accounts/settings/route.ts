@@ -3,8 +3,10 @@ import { resolveMetaToken } from "@/lib/meta-token";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const phoneId = String(body?.phoneId || body?.phoneNumberId || "").trim();
+    const body = await request.json().catch(() => ({}));
+    const phoneId = String(body?.phoneId || body?.phoneNumberId || "")
+      .replace("PHONE_", "")
+      .trim();
     const wabaId = String(body?.wabaId || "").trim();
     const token = resolveMetaToken(body?.accessToken);
 
@@ -15,6 +17,7 @@ export async function POST(request: Request) {
       );
     }
 
+    let phoneSettingsData: any = null;
     if (phoneId) {
       const sRes = await fetch(
         `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneId)}/settings`,
@@ -26,31 +29,43 @@ export async function POST(request: Request) {
           },
           body: JSON.stringify({
             messaging_product: "whatsapp",
+            calling: {
+              status: "ENABLED",
+            },
           }),
         }
       );
-      const sData = await sRes.json();
-      if (!sRes.ok || sData?.error) {
+      phoneSettingsData = await sRes.json().catch(() => ({}));
+      if (!sRes.ok || phoneSettingsData?.error) {
         return NextResponse.json(
-          { success: false, error: sData?.error?.message || "Failed to apply phone settings" },
+          {
+            success: false,
+            error:
+              phoneSettingsData?.error?.message ||
+              "Failed to apply phone settings",
+            details: phoneSettingsData?.error || null,
+          },
           { status: sRes.status || 400 }
         );
       }
     }
 
+    let subData: any = null;
     if (wabaId) {
-      await fetch(
+      const subRes = await fetch(
         `https://graph.facebook.com/v21.0/${encodeURIComponent(wabaId)}/subscribed_apps`,
         {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
         }
       );
+      subData = await subRes.json().catch(() => ({}));
     }
 
     return NextResponse.json({
       success: true,
       message: "Channel settings applied successfully",
+      data: { phoneSettings: phoneSettingsData, subscribedApps: subData },
     });
   } catch (err: any) {
     return NextResponse.json(

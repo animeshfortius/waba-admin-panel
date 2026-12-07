@@ -41,6 +41,28 @@ model User {
   maxAccountsLimit           Int     @default(3)
   allowExtraAccountsOverride Boolean @default(false)
 
+  // Message Management Settings
+  outboundMessagesEnabled Boolean @default(true)
+  templateSyncEnabled     Boolean @default(true)
+  mediaMessagesEnabled    Boolean @default(true)
+  autoOptOutEnabled       Boolean @default(true)
+  messageTpsLimit         Int     @default(50)
+  dailyMessageLimit       Int     @default(0)
+
+  // BSP Configuration Settings
+  bspEmbeddedSignupEnabled Boolean @default(true)
+  bspWebhookVerified       Boolean @default(false)
+  bspEnvironment           String  @default("LIVE")
+
+  // Email & Notification Settings
+  emailLoginAlert      Boolean @default(true)
+  emailCreditAlert     Boolean @default(true)
+  emailNewUserAlert    Boolean @default(false)
+  emailLowBalanceAlert Boolean @default(true)
+  emailDailyReport     Boolean @default(false)
+  emailMonthlyReport   Boolean @default(false)
+  loginOtpVerification Boolean @default(false)
+
   createdById      String?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt

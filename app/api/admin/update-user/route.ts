@@ -100,6 +100,7 @@ export async function POST(req: Request) {
       email,
       phone,
       role,
+      status,
       expiryDate,
       password,
       whatsappApiEnabled,
@@ -112,6 +113,22 @@ export async function POST(req: Request) {
       liveChatEnabled,
       maxAccountsLimit,
       allowExtraAccountsOverride,
+      outboundMessagesEnabled,
+      templateSyncEnabled,
+      mediaMessagesEnabled,
+      autoOptOutEnabled,
+      messageTpsLimit,
+      dailyMessageLimit,
+      bspEmbeddedSignupEnabled,
+      bspWebhookVerified,
+      bspEnvironment,
+      emailLoginAlert,
+      emailCreditAlert,
+      emailNewUserAlert,
+      emailLowBalanceAlert,
+      emailDailyReport,
+      emailMonthlyReport,
+      loginOtpVerification,
       customDomain,
       brandName,
     } = body;
@@ -159,11 +176,18 @@ export async function POST(req: Request) {
     }
 
     const updateData: any = {};
-    if (name !== undefined) updateData.name = name;
-    if (username !== undefined) updateData.username = username;
-    if (email !== undefined) updateData.email = email;
-    if (phone !== undefined) updateData.phone = phone;
+    if (name !== undefined) updateData.name = String(name).trim();
+    if (username !== undefined) updateData.username = String(username).trim();
+    if (email !== undefined) updateData.email = String(email).trim();
+    if (phone !== undefined) updateData.phone = String(phone).trim();
     if (expiryDate !== undefined) updateData.expiryDate = expiryDate;
+
+    if (accountActive !== undefined) {
+      updateData.accountActive = Boolean(accountActive);
+    } else if (status !== undefined) {
+      updateData.accountActive =
+        String(status).trim().toLowerCase() !== "inactive";
+    }
 
     const effectiveRole =
       role !== undefined ? normalizeRole(role) : existingRole;
@@ -204,14 +228,35 @@ export async function POST(req: Request) {
     if (internationalAccount !== undefined)
       updateData.internationalAccount = Boolean(internationalAccount);
 
-    if (accountActive !== undefined)
-      updateData.accountActive = Boolean(accountActive);
     if (broadcastEnabled !== undefined)
       updateData.broadcastEnabled = Boolean(broadcastEnabled);
     if (flowsEnabled !== undefined)
       updateData.flowsEnabled = Boolean(flowsEnabled);
     if (liveChatEnabled !== undefined)
       updateData.liveChatEnabled = Boolean(liveChatEnabled);
+
+    if (outboundMessagesEnabled !== undefined)
+      updateData.outboundMessagesEnabled = Boolean(outboundMessagesEnabled);
+    if (templateSyncEnabled !== undefined)
+      updateData.templateSyncEnabled = Boolean(templateSyncEnabled);
+    if (mediaMessagesEnabled !== undefined)
+      updateData.mediaMessagesEnabled = Boolean(mediaMessagesEnabled);
+    if (autoOptOutEnabled !== undefined)
+      updateData.autoOptOutEnabled = Boolean(autoOptOutEnabled);
+
+    if (messageTpsLimit !== undefined) {
+      const parsedTps = Number(messageTpsLimit);
+      updateData.messageTpsLimit = Number.isFinite(parsedTps)
+        ? Math.max(1, Math.min(500, Math.round(parsedTps)))
+        : 50;
+    }
+
+    if (dailyMessageLimit !== undefined) {
+      const parsedDaily = Number(dailyMessageLimit);
+      updateData.dailyMessageLimit = Number.isFinite(parsedDaily)
+        ? Math.max(0, Math.round(parsedDaily))
+        : 0;
+    }
 
     if (maxAccountsLimit !== undefined) {
       const parsedLimit = Number(maxAccountsLimit);
@@ -248,6 +293,30 @@ export async function POST(req: Request) {
       }
       updateData.allowExtraAccountsOverride = nextOverride;
     }
+
+    if (bspEmbeddedSignupEnabled !== undefined)
+      updateData.bspEmbeddedSignupEnabled = Boolean(bspEmbeddedSignupEnabled);
+    if (bspWebhookVerified !== undefined)
+      updateData.bspWebhookVerified = Boolean(bspWebhookVerified);
+    if (bspEnvironment !== undefined) {
+      const envVal = String(bspEnvironment).toUpperCase().trim();
+      updateData.bspEnvironment = envVal === "SANDBOX" ? "SANDBOX" : "LIVE";
+    }
+
+    if (emailLoginAlert !== undefined)
+      updateData.emailLoginAlert = Boolean(emailLoginAlert);
+    if (emailCreditAlert !== undefined)
+      updateData.emailCreditAlert = Boolean(emailCreditAlert);
+    if (emailNewUserAlert !== undefined)
+      updateData.emailNewUserAlert = Boolean(emailNewUserAlert);
+    if (emailLowBalanceAlert !== undefined)
+      updateData.emailLowBalanceAlert = Boolean(emailLowBalanceAlert);
+    if (emailDailyReport !== undefined)
+      updateData.emailDailyReport = Boolean(emailDailyReport);
+    if (emailMonthlyReport !== undefined)
+      updateData.emailMonthlyReport = Boolean(emailMonthlyReport);
+    if (loginOtpVerification !== undefined)
+      updateData.loginOtpVerification = Boolean(loginOtpVerification);
 
     if (password) {
       updateData.password = await bcrypt.hash(String(password), 10);

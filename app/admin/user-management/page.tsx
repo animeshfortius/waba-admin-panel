@@ -362,6 +362,22 @@ export default function UserManagementPage() {
     allowExtraAccountsOverride: false,
   });
 
+  const [bspSettings, setBspSettings] = useState({
+    bspEmbeddedSignupEnabled: true,
+    bspWebhookVerified: false,
+    bspEnvironment: "LIVE" as "LIVE" | "SANDBOX",
+  });
+  const [savingBspSettings, setSavingBspSettings] = useState(false);
+
+  const [emailSettings, setEmailSettings] = useState({
+    emailLoginAlert: true,
+    emailCreditAlert: true,
+    emailLowBalanceAlert: true,
+    emailDailyReport: false,
+    loginOtpVerification: false,
+  });
+  const [savingEmailSettings, setSavingEmailSettings] = useState(false);
+
   const [messageSettings, setMessageSettings] = useState({
     outboundMessagesEnabled: true,
     templateSyncEnabled: true,
@@ -573,6 +589,11 @@ export default function UserManagementPage() {
     const safeLimit =
       Number.isFinite(parsedLimit) && parsedLimit >= 3 ? parsedLimit : 3;
 
+    const envVal =
+      String(found.bspEnvironment || "LIVE").toUpperCase() === "SANDBOX"
+        ? "SANDBOX"
+        : "LIVE";
+
     setSelectedUser(found);
     setFormData({
       name: found.name || found.username || "",
@@ -596,6 +617,20 @@ export default function UserManagementPage() {
       liveChatEnabled: found.liveChatEnabled ?? true,
       maxAccountsLimit: safeLimit,
       allowExtraAccountsOverride: Boolean(found.allowExtraAccountsOverride),
+    });
+
+    setBspSettings({
+      bspEmbeddedSignupEnabled: found.bspEmbeddedSignupEnabled ?? true,
+      bspWebhookVerified: Boolean(found.bspWebhookVerified),
+      bspEnvironment: envVal,
+    });
+
+    setEmailSettings({
+      emailLoginAlert: found.emailLoginAlert ?? true,
+      emailCreditAlert: found.emailCreditAlert ?? true,
+      emailLowBalanceAlert: found.emailLowBalanceAlert ?? true,
+      emailDailyReport: Boolean(found.emailDailyReport),
+      loginOtpVerification: Boolean(found.loginOtpVerification),
     });
 
     setMessageSettings({
@@ -840,6 +875,106 @@ export default function UserManagementPage() {
     } catch (err) {
       console.error("Error saving whatsapp settings:", err);
       alert("Network error while saving settings.");
+    }
+  };
+
+  const handleSaveBspSettings = async () => {
+    if (!selectedUser?.id) {
+      alert("Please select a user first!");
+      return;
+    }
+
+    setSavingBspSettings(true);
+    try {
+      const cleanEnv =
+        bspSettings.bspEnvironment === "SANDBOX" ? "SANDBOX" : "LIVE";
+      const res = await fetch("/api/admin/update-user", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          userId: selectedUser.id,
+          bspEmbeddedSignupEnabled: bspSettings.bspEmbeddedSignupEnabled,
+          bspWebhookVerified: bspSettings.bspWebhookVerified,
+          bspEnvironment: cleanEnv,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setSelectedUser((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                bspEmbeddedSignupEnabled: bspSettings.bspEmbeddedSignupEnabled,
+                bspWebhookVerified: bspSettings.bspWebhookVerified,
+                bspEnvironment: cleanEnv,
+              }
+            : prev
+        );
+        alert("✅ BSP Configuration saved successfully!");
+        fetchUsers();
+      } else {
+        alert(
+          "❌ Failed to save BSP configuration: " +
+            (data.message || data.error || "Unknown error")
+        );
+      }
+    } catch (err) {
+      console.error("Error saving BSP settings:", err);
+      alert("Network error while saving BSP configuration.");
+    } finally {
+      setSavingBspSettings(false);
+    }
+  };
+
+  const handleSaveEmailSettings = async () => {
+    if (!selectedUser?.id) {
+      alert("Please select a user first!");
+      return;
+    }
+
+    setSavingEmailSettings(true);
+    try {
+      const res = await fetch("/api/admin/update-user", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          userId: selectedUser.id,
+          emailLoginAlert: emailSettings.emailLoginAlert,
+          emailCreditAlert: emailSettings.emailCreditAlert,
+          emailLowBalanceAlert: emailSettings.emailLowBalanceAlert,
+          emailDailyReport: emailSettings.emailDailyReport,
+          loginOtpVerification: emailSettings.loginOtpVerification,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setSelectedUser((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                emailLoginAlert: emailSettings.emailLoginAlert,
+                emailCreditAlert: emailSettings.emailCreditAlert,
+                emailLowBalanceAlert: emailSettings.emailLowBalanceAlert,
+                emailDailyReport: emailSettings.emailDailyReport,
+                loginOtpVerification: emailSettings.loginOtpVerification,
+              }
+            : prev
+        );
+        alert("✅ Email & security settings saved successfully!");
+        fetchUsers();
+      } else {
+        alert(
+          "❌ Failed to save email settings: " +
+            (data.message || data.error || "Unknown error")
+        );
+      }
+    } catch (err) {
+      console.error("Error saving email settings:", err);
+      alert("Network error while saving email settings.");
+    } finally {
+      setSavingEmailSettings(false);
     }
   };
 
@@ -2008,8 +2143,144 @@ export default function UserManagementPage() {
                   )}
 
                 {canViewAllWhatsappSubTabs && whatsappSubTab === "bspConfig" && (
-                  <div className="p-6 border border-slate-200 rounded-xl bg-slate-50 text-center text-slate-500 font-medium">
-                    BSP Configuration view
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-2">
+                      <div>
+                        <h3 className="font-bold text-slate-800 text-sm">
+                          BSP Configuration (
+                          {selectedUser.username || selectedUser.name})
+                        </h3>
+                        <p className="text-[11px] text-slate-400">
+                          Manage Tech Provider onboarding, webhook verification,
+                          environment mode, and rate summary.
+                        </p>
+                      </div>
+                      <span className="text-[10px] font-mono bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full border border-emerald-200">
+                        Env: {bspSettings.bspEnvironment} | Channels:{" "}
+                        {wabaChannels.length}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
+                        <div>
+                          <div className="font-semibold text-slate-700">
+                            Embedded Signup Flow
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Allow Meta Embedded Signup WABA onboarding
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={bspSettings.bspEmbeddedSignupEnabled}
+                          onChange={(e) =>
+                            setBspSettings({
+                              ...bspSettings,
+                              bspEmbeddedSignupEnabled: e.target.checked,
+                            })
+                          }
+                          className="toggle toggle-success cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
+                        <div>
+                          <div className="font-semibold text-slate-700">
+                            Webhook Subscription Verified
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Mark delivery & inbound message webhooks as active
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={bspSettings.bspWebhookVerified}
+                          onChange={(e) =>
+                            setBspSettings({
+                              ...bspSettings,
+                              bspWebhookVerified: e.target.checked,
+                            })
+                          }
+                          className="toggle toggle-success cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="border border-slate-200 p-4 rounded-xl bg-slate-50 space-y-1.5 md:col-span-2">
+                        <label className="block font-semibold text-slate-700">
+                          BSP Environment Mode
+                        </label>
+                        <select
+                          value={bspSettings.bspEnvironment}
+                          onChange={(e) =>
+                            setBspSettings({
+                              ...bspSettings,
+                              bspEnvironment:
+                                e.target.value === "SANDBOX"
+                                  ? "SANDBOX"
+                                  : "LIVE",
+                            })
+                          }
+                          className="w-full md:w-64 border border-slate-300 rounded-xl p-2.5 bg-white focus:outline-none focus:border-emerald-500 font-medium"
+                        >
+                          <option value="LIVE">LIVE (Production Graph API)</option>
+                          <option value="SANDBOX">SANDBOX (Testing Mode)</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="border border-slate-200/80 rounded-xl p-4 bg-slate-50/60 space-y-2">
+                      <div className="text-[11px] font-bold text-slate-700">
+                        Active Per-Message Rates (₹ / Unit)
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono text-xs">
+                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/80">
+                          <div className="text-[10px] text-slate-400 font-sans">
+                            Marketing
+                          </div>
+                          <div className="font-bold text-slate-900">
+                            ₹{Number(selectedUser.perMsgRate ?? 0.8046).toFixed(4)}
+                          </div>
+                        </div>
+                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/80">
+                          <div className="text-[10px] text-slate-400 font-sans">
+                            Utility
+                          </div>
+                          <div className="font-bold text-slate-900">
+                            ₹{Number(selectedUser.utilityRate ?? 0.155).toFixed(4)}
+                          </div>
+                        </div>
+                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/80">
+                          <div className="text-[10px] text-slate-400 font-sans">
+                            Service
+                          </div>
+                          <div className="font-bold text-slate-900">
+                            ₹{Number(selectedUser.serviceRate ?? 0.155).toFixed(4)}
+                          </div>
+                        </div>
+                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/80">
+                          <div className="text-[10px] text-slate-400 font-sans">
+                            Authentication
+                          </div>
+                          <div className="font-bold text-slate-900">
+                            ₹{Number(selectedUser.authRate ?? 0.155).toFixed(4)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end pt-2">
+                      <button
+                        type="button"
+                        disabled={savingBspSettings}
+                        onClick={handleSaveBspSettings}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-2xs text-xs cursor-pointer disabled:opacity-50"
+                      >
+                        {savingBspSettings
+                          ? "Saving..."
+                          : "💾 Save BSP Configuration"}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -2111,38 +2382,137 @@ export default function UserManagementPage() {
           )}
 
           {activeTab === "email_setting" && (
-            <div className="space-y-4 max-w-xl">
-              <div className="space-y-3">
-                {[
-                  "Login Notification Email",
-                  "Credit Notification Email",
-                  "New User Registration Email",
-                  "Low Balance Notification Email",
-                  "Daily Report Notification Email",
-                  "Monthly Report Notification Email",
-                  "Login Verification",
-                ].map((setting, idx) => (
-                  <div
-                    key={idx}
-                    className="flex justify-between items-center border border-slate-200 p-3 rounded-xl bg-slate-50"
-                  >
-                    <span className="font-semibold text-slate-700">
-                      {setting}
-                    </span>
-                    <input
-                      type="checkbox"
-                      defaultChecked
-                      className="toggle toggle-success cursor-pointer"
-                    />
-                  </div>
-                ))}
+            <div className="space-y-4 max-w-2xl">
+              <div className="border-b border-slate-100 pb-2">
+                <h3 className="font-bold text-slate-800 text-sm">
+                  Email & Security Settings (
+                  {selectedUser.username || selectedUser.name})
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Essential email notifications and login verification saved
+                  directly to the user account.
+                </p>
               </div>
+
+              <div className="space-y-3">
+                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-slate-50">
+                  <div>
+                    <div className="font-semibold text-slate-700">
+                      Login Notification Email
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      Send alert email when a new session logs in
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={emailSettings.emailLoginAlert}
+                    onChange={(e) =>
+                      setEmailSettings({
+                        ...emailSettings,
+                        emailLoginAlert: e.target.checked,
+                      })
+                    }
+                    className="toggle toggle-success cursor-pointer"
+                  />
+                </div>
+
+                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-slate-50">
+                  <div>
+                    <div className="font-semibold text-slate-700">
+                      Credit / Wallet Transfer Email
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      Notify user when credits are added or transferred
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={emailSettings.emailCreditAlert}
+                    onChange={(e) =>
+                      setEmailSettings({
+                        ...emailSettings,
+                        emailCreditAlert: e.target.checked,
+                      })
+                    }
+                    className="toggle toggle-success cursor-pointer"
+                  />
+                </div>
+
+                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-slate-50">
+                  <div>
+                    <div className="font-semibold text-slate-700">
+                      Low Balance Warning Email
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      Alert when wallet balance drops below threshold
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={emailSettings.emailLowBalanceAlert}
+                    onChange={(e) =>
+                      setEmailSettings({
+                        ...emailSettings,
+                        emailLowBalanceAlert: e.target.checked,
+                      })
+                    }
+                    className="toggle toggle-success cursor-pointer"
+                  />
+                </div>
+
+                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-slate-50">
+                  <div>
+                    <div className="font-semibold text-slate-700">
+                      Daily Delivery Summary Email
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      Send daily message and campaign summary report
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={emailSettings.emailDailyReport}
+                    onChange={(e) =>
+                      setEmailSettings({
+                        ...emailSettings,
+                        emailDailyReport: e.target.checked,
+                      })
+                    }
+                    className="toggle toggle-success cursor-pointer"
+                  />
+                </div>
+
+                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-slate-50">
+                  <div>
+                    <div className="font-semibold text-slate-700">
+                      Login OTP Verification
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      Require OTP verification during account sign-in
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={emailSettings.loginOtpVerification}
+                    onChange={(e) =>
+                      setEmailSettings({
+                        ...emailSettings,
+                        loginOtpVerification: e.target.checked,
+                      })
+                    }
+                    className="toggle toggle-success cursor-pointer"
+                  />
+                </div>
+              </div>
+
               <button
                 type="button"
-                onClick={() => alert("Email Settings Saved successfully!")}
-                className="bg-emerald-600 text-white font-bold px-6 py-2 rounded-xl shadow-2xs cursor-pointer"
+                disabled={savingEmailSettings}
+                onClick={handleSaveEmailSettings}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-2xs cursor-pointer disabled:opacity-50"
               >
-                Save All Settings
+                {savingEmailSettings ? "Saving..." : "💾 Save Email Settings"}
               </button>
             </div>
           )}

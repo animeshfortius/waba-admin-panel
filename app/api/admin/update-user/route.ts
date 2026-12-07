@@ -106,6 +106,12 @@ export async function POST(req: Request) {
       chatbotEnabled,
       secureReporting,
       internationalAccount,
+      outboundMessagesEnabled,
+      templateSyncEnabled,
+      mediaMessagesEnabled,
+      autoOptOutEnabled,
+      messageTpsLimit,
+      dailyMessageLimit,
       customDomain,
       brandName,
     } = body;
@@ -190,13 +196,38 @@ export async function POST(req: Request) {
     }
 
     if (whatsappApiEnabled !== undefined)
-      updateData.whatsappApiEnabled = whatsappApiEnabled;
+      updateData.whatsappApiEnabled = Boolean(whatsappApiEnabled);
     if (chatbotEnabled !== undefined)
-      updateData.chatbotEnabled = chatbotEnabled;
+      updateData.chatbotEnabled = Boolean(chatbotEnabled);
     if (secureReporting !== undefined)
-      updateData.secureReporting = secureReporting;
+      updateData.secureReporting = Boolean(secureReporting);
     if (internationalAccount !== undefined)
-      updateData.internationalAccount = internationalAccount;
+      updateData.internationalAccount = Boolean(internationalAccount);
+
+    if (outboundMessagesEnabled !== undefined)
+      updateData.outboundMessagesEnabled = Boolean(outboundMessagesEnabled);
+    if (templateSyncEnabled !== undefined)
+      updateData.templateSyncEnabled = Boolean(templateSyncEnabled);
+    if (mediaMessagesEnabled !== undefined)
+      updateData.mediaMessagesEnabled = Boolean(mediaMessagesEnabled);
+    if (autoOptOutEnabled !== undefined)
+      updateData.autoOptOutEnabled = Boolean(autoOptOutEnabled);
+
+    if (messageTpsLimit !== undefined) {
+      const parsedTps = Number(messageTpsLimit);
+      updateData.messageTpsLimit =
+        Number.isFinite(parsedTps) && parsedTps >= 1
+          ? Math.min(500, Math.round(parsedTps))
+          : 50;
+    }
+
+    if (dailyMessageLimit !== undefined) {
+      const parsedDaily = Number(dailyMessageLimit);
+      updateData.dailyMessageLimit =
+        Number.isFinite(parsedDaily) && parsedDaily >= 0
+          ? Math.round(parsedDaily)
+          : 0;
+    }
 
     if (password) {
       updateData.password = await bcrypt.hash(String(password), 10);

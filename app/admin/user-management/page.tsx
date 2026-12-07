@@ -356,6 +356,16 @@ export default function UserManagementPage() {
     chatbotEnabled: true,
   });
 
+  const [messageSettings, setMessageSettings] = useState({
+    outboundMessagesEnabled: true,
+    templateSyncEnabled: true,
+    mediaMessagesEnabled: true,
+    autoOptOutEnabled: true,
+    messageTpsLimit: 50,
+    dailyMessageLimit: 0,
+  });
+  const [savingMessageSettings, setSavingMessageSettings] = useState(false);
+
   const [showFundModal, setShowFundModal] = useState(false);
   const [showRateModal, setShowRateModal] = useState(false);
   const [showWhitelistModal, setShowWhitelistModal] = useState(false);
@@ -572,6 +582,15 @@ export default function UserManagementPage() {
       internationalAccount: found.internationalAccount ?? false,
     });
 
+    setMessageSettings({
+      outboundMessagesEnabled: found.outboundMessagesEnabled ?? true,
+      templateSyncEnabled: found.templateSyncEnabled ?? true,
+      mediaMessagesEnabled: found.mediaMessagesEnabled ?? true,
+      autoOptOutEnabled: found.autoOptOutEnabled ?? true,
+      messageTpsLimit: Number(found.messageTpsLimit ?? 50),
+      dailyMessageLimit: Number(found.dailyMessageLimit ?? 0),
+    });
+
     setShowSuggestions(false);
     setChangePasswordToggle(false);
     setNewPasswordInput("");
@@ -770,6 +789,70 @@ export default function UserManagementPage() {
     } catch (err) {
       console.error("Error saving whatsapp settings:", err);
       alert("Network error while saving settings.");
+    }
+  };
+
+  const handleSaveMessageManagement = async () => {
+    if (!selectedUser?.id) {
+      alert("Please select a user first!");
+      return;
+    }
+
+    setSavingMessageSettings(true);
+    try {
+      const cleanTps = Math.max(
+        1,
+        Math.min(500, Number(messageSettings.messageTpsLimit) || 50)
+      );
+      const cleanDailyLimit = Math.max(
+        0,
+        Number(messageSettings.dailyMessageLimit) || 0
+      );
+
+      const res = await fetch("/api/admin/update-user", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          userId: selectedUser.id,
+          outboundMessagesEnabled: messageSettings.outboundMessagesEnabled,
+          templateSyncEnabled: messageSettings.templateSyncEnabled,
+          mediaMessagesEnabled: messageSettings.mediaMessagesEnabled,
+          autoOptOutEnabled: messageSettings.autoOptOutEnabled,
+          messageTpsLimit: cleanTps,
+          dailyMessageLimit: cleanDailyLimit,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setSelectedUser((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                outboundMessagesEnabled:
+                  messageSettings.outboundMessagesEnabled,
+                templateSyncEnabled: messageSettings.templateSyncEnabled,
+                mediaMessagesEnabled: messageSettings.mediaMessagesEnabled,
+                autoOptOutEnabled: messageSettings.autoOptOutEnabled,
+                messageTpsLimit: cleanTps,
+                dailyMessageLimit: cleanDailyLimit,
+              }
+            : prev
+        );
+        alert("✅ Message Management settings saved successfully!");
+        fetchUsers();
+      } else {
+        alert(
+          "❌ Failed to save message settings: " +
+            (data.message || data.error || "Unknown error")
+        );
+      }
+    } catch (err) {
+      console.error("Error saving message management settings:", err);
+      alert("Network error while saving message settings.");
+    } finally {
+      setSavingMessageSettings(false);
     }
   };
 
@@ -1525,8 +1608,171 @@ export default function UserManagementPage() {
 
                 {canViewAllWhatsappSubTabs &&
                   whatsappSubTab === "messageManagement" && (
-                    <div className="p-6 border border-slate-200 rounded-xl bg-slate-50 text-center text-slate-500 font-medium">
-                      Message Management configuration view
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-2">
+                        <div>
+                          <h3 className="font-bold text-slate-800 text-sm">
+                            Message Management (
+                            {selectedUser.username || selectedUser.name})
+                          </h3>
+                          <p className="text-[11px] text-slate-400">
+                            Control outbound messaging permissions, template
+                            sync, and rate caps.
+                          </p>
+                        </div>
+                        <span className="text-[10px] font-mono bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full border border-slate-200">
+                          Daily Cap:{" "}
+                          {Number(messageSettings.dailyMessageLimit) > 0
+                            ? messageSettings.dailyMessageLimit
+                            : "Unlimited"}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
+                          <div>
+                            <div className="font-semibold text-slate-700">
+                              Outbound Messaging
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              Allow campaigns & API messages for this user
+                            </div>
+                          </div>
+                          <input
+                            type="checkbox"
+                            checked={messageSettings.outboundMessagesEnabled}
+                            onChange={(e) =>
+                              setMessageSettings({
+                                ...messageSettings,
+                                outboundMessagesEnabled: e.target.checked,
+                              })
+                            }
+                            className="toggle toggle-success cursor-pointer"
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
+                          <div>
+                            <div className="font-semibold text-slate-700">
+                              Template Sync & Creation
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              Permit syncing & managing WhatsApp templates
+                            </div>
+                          </div>
+                          <input
+                            type="checkbox"
+                            checked={messageSettings.templateSyncEnabled}
+                            onChange={(e) =>
+                              setMessageSettings({
+                                ...messageSettings,
+                                templateSyncEnabled: e.target.checked,
+                              })
+                            }
+                            className="toggle toggle-success cursor-pointer"
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
+                          <div>
+                            <div className="font-semibold text-slate-700">
+                              Media & Interactive Messages
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              Allow images, documents, videos & button flows
+                            </div>
+                          </div>
+                          <input
+                            type="checkbox"
+                            checked={messageSettings.mediaMessagesEnabled}
+                            onChange={(e) =>
+                              setMessageSettings({
+                                ...messageSettings,
+                                mediaMessagesEnabled: e.target.checked,
+                              })
+                            }
+                            className="toggle toggle-success cursor-pointer"
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
+                          <div>
+                            <div className="font-semibold text-slate-700">
+                              Auto Opt-Out Handling
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              Automatically suppress opt-out / stop replies
+                            </div>
+                          </div>
+                          <input
+                            type="checkbox"
+                            checked={messageSettings.autoOptOutEnabled}
+                            onChange={(e) =>
+                              setMessageSettings({
+                                ...messageSettings,
+                                autoOptOutEnabled: e.target.checked,
+                              })
+                            }
+                            className="toggle toggle-success cursor-pointer"
+                          />
+                        </div>
+
+                        <div className="border border-slate-200 p-4 rounded-xl bg-slate-50 space-y-1.5">
+                          <label className="block font-semibold text-slate-700">
+                            Message Speed Limit (TPS)
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={500}
+                            value={messageSettings.messageTpsLimit}
+                            onChange={(e) =>
+                              setMessageSettings({
+                                ...messageSettings,
+                                messageTpsLimit: Math.max(
+                                  1,
+                                  Math.min(500, Number(e.target.value) || 1)
+                                ),
+                              })
+                            }
+                            className="w-full border border-slate-300 rounded-xl p-2.5 bg-white focus:outline-none focus:border-emerald-500 font-mono"
+                          />
+                        </div>
+
+                        <div className="border border-slate-200 p-4 rounded-xl bg-slate-50 space-y-1.5">
+                          <label className="block font-semibold text-slate-700">
+                            Daily Message Limit (0 = Unlimited)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={messageSettings.dailyMessageLimit}
+                            onChange={(e) =>
+                              setMessageSettings({
+                                ...messageSettings,
+                                dailyMessageLimit: Math.max(
+                                  0,
+                                  Number(e.target.value) || 0
+                                ),
+                              })
+                            }
+                            className="w-full border border-slate-300 rounded-xl p-2.5 bg-white focus:outline-none focus:border-emerald-500 font-mono"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end pt-2">
+                        <button
+                          type="button"
+                          disabled={savingMessageSettings}
+                          onClick={handleSaveMessageManagement}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-2xs text-xs cursor-pointer disabled:opacity-50"
+                        >
+                          {savingMessageSettings
+                            ? "Saving..."
+                            : "💾 Save Message Management"}
+                        </button>
+                      </div>
                     </div>
                   )}
 

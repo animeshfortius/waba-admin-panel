@@ -244,7 +244,6 @@ function getResolvedMediaCandidates(m: ChatMessageItem): string[] {
     }
   }
 
-  // Message-specific media route fallback
   if (m.id) {
     add(`/api/chat/media/${encodeURIComponent(m.id)}`);
   }
@@ -478,6 +477,7 @@ export default function ChatsPage() {
 
   const [selectedTemplateName, setSelectedTemplateName] = useState("");
   const [templateVarInputs, setTemplateVarInputs] = useState("");
+  const [templateVarList, setTemplateVarList] = useState<string[]>([]);
 
   const [channels, setChannels] = useState<ChannelOption[]>([]);
   const [selectedChannelKey, setSelectedChannelKey] = useState<string>("");
@@ -554,6 +554,44 @@ export default function ChatsPage() {
     () => sessions.find((s) => s.id === selectedSessionId) || null,
     [sessions, selectedSessionId]
   );
+
+  const selectedTemplateObj = useMemo(
+    () =>
+      approvedTemplates.find((t) => t.name === selectedTemplateName) || null,
+    [approvedTemplates, selectedTemplateName]
+  );
+
+  const templateVarIndices = useMemo(() => {
+    const combined = `${selectedTemplateObj?.headerText || ""} ${
+      selectedTemplateObj?.bodyText || ""
+    }`;
+    const matches = Array.from(combined.matchAll(/\{\{\s*(\d+)\s*\}\}/g));
+    const nums = matches
+      .map((m) => Number(m[1]))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    if (nums.length === 0) return [];
+    const maxNum = Math.max(...nums);
+    return Array.from({ length: maxNum }, (_, i) => String(i + 1));
+  }, [selectedTemplateObj]);
+
+  useEffect(() => {
+    setTemplateVarList(templateVarIndices.map(() => ""));
+    setTemplateVarInputs("");
+  }, [selectedTemplateName, templateVarIndices.length]);
+
+  const missingTemplateVarsCount = templateVarIndices.filter(
+    (_num, idx) => !(templateVarList[idx] || "").trim()
+  ).length;
+
+  const renderedTemplatePreview = useMemo(() => {
+    const raw = selectedTemplateObj?.bodyText || "";
+    if (!raw) return "";
+    return raw.replace(/\{\{\s*(\d+)\s*\}\}/g, (_match, numStr) => {
+      const idx = Number(numStr) - 1;
+      const val = idx >= 0 ? (templateVarList[idx] || "").trim() : "";
+      return val || `{{${numStr}}}`;
+    });
+  }, [selectedTemplateObj, templateVarList]);
 
   const activeAiConfig: ChannelAiConfig = useMemo(() => {
     if (!selectedChannelKey) return DEFAULT_AI_CONFIG;
@@ -797,14 +835,26 @@ export default function ChatsPage() {
           setSending(false);
           return;
         }
+        if (missingTemplateVarsCount > 0) {
+          setFeedbackError(
+            "Please fill all required template variables before sending."
+          );
+          setSending(false);
+          return;
+        }
         formData.append("messageType", "template");
         formData.append("messageBody", selectedTemplateName);
-        if (templateVarInputs.trim()) {
-          const vars = templateVarInputs
-            .split(",")
-            .map((v) => v.trim())
-            .filter(Boolean);
-          formData.append("templateVars", JSON.stringify(vars));
+
+        const cleanedVars =
+          templateVarIndices.length > 0
+            ? templateVarList.map((v) => v.trim())
+            : templateVarInputs
+                .split(",")
+                .map((v) => v.trim())
+                .filter(Boolean);
+
+        if (cleanedVars.length > 0) {
+          formData.append("templateVars", JSON.stringify(cleanedVars));
         }
       } else if (showLocationBox) {
         if (!locLat.trim() || !locLng.trim()) {
@@ -871,6 +921,7 @@ export default function ChatsPage() {
         setLocName("");
         setLocAddress("");
         setTemplateVarInputs("");
+        setTemplateVarList(templateVarIndices.map(() => ""));
         await Promise.all([
           fetchMessages(selectedSession.id, true),
           fetchSessions(true),
@@ -1776,7 +1827,10 @@ export default function ChatsPage() {
                         activeIdx >= mediaCandidates.length;
 
                       const mediaKind = !locationFlag
-                        ? inferMediaKind(m, resolvedMediaUrl || mediaCandidates[0] || null)
+                        ? inferMediaKind(
+                            m,
+                            resolvedMediaUrl || mediaCandidates[0] || null
+                          )
                         : "none";
 
                       const fileLabel =
@@ -2033,38 +2087,93 @@ export default function ChatsPage() {
 
                 <div className="bg-white border-t border-slate-200 p-3 space-y-2.5">
                   {currentWindow.expired || activeModule === "HISTORY" ? (
-                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2 text-xs">
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2.5 text-xs">
                       <div className="font-semibold text-amber-900">
                         24-Hour Window Expired — Send a Meta Approved Template to
                         Re-engage
                       </div>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                        <select
-                          value={selectedTemplateName}
-                          onChange={(e) =>
-                            setSelectedTemplateName(e.target.value)
-                          }
-                          className="border border-amber-300 rounded-lg px-2.5 py-2 bg-white"
-                        >
-                          <option value="">Select APPROVED Template</option>
-                          {approvedTemplates.map((tpl) => (
-                            <option key={tpl.id} value={tpl.name}>
-                              {tpl.name} ({tpl.language})
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="text"
-                          value={templateVarInputs}
-                          onChange={(e) => setTemplateVarInputs(e.target.value)}
-                          placeholder="Body variables (comma separated, optional)"
-                          className="md:col-span-2 border border-amber-300 rounded-lg px-2.5 py-2 bg-white"
-                        />
+
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start">
+                        <div className="md:col-span-4">
+                          <label className="block text-[11px] font-medium text-amber-900 mb-1">
+                            Approved Template
+                          </label>
+                          <select
+                            value={selectedTemplateName}
+                            onChange={(e) =>
+                              setSelectedTemplateName(e.target.value)
+                            }
+                            className="w-full border border-amber-300 rounded-lg px-2.5 py-2 bg-white text-slate-900"
+                          >
+                            <option value="">Select APPROVED Template</option>
+                            {approvedTemplates.map((tpl) => (
+                              <option key={tpl.id} value={tpl.name}>
+                                {tpl.name} ({tpl.language})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="md:col-span-8">
+                          {templateVarIndices.length > 0 ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {templateVarIndices.map((varNum, idx) => (
+                                <div key={varNum}>
+                                  <label className="block text-[11px] font-medium text-amber-900 mb-1">
+                                    Variable {`{{${varNum}}}`} *
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={templateVarList[idx] || ""}
+                                    onChange={(e) => {
+                                      const next = [...templateVarList];
+                                      next[idx] = e.target.value;
+                                      setTemplateVarList(next);
+                                      setTemplateVarInputs(
+                                        next.map((v) => v.trim()).join(", ")
+                                      );
+                                    }}
+                                    placeholder={`Enter value for {{${varNum}}}`}
+                                    className="w-full border border-amber-300 rounded-lg px-2.5 py-2 bg-white text-slate-900"
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="md:mt-5 text-[11px] text-amber-800 bg-white/80 border border-amber-200 rounded-lg px-3 py-2">
+                              {selectedTemplateObj
+                                ? "No {{variable}} placeholders found in this template."
+                                : "Select a template to see required variable fields."}
+                            </div>
+                          )}
+                        </div>
                       </div>
+
+                      {selectedTemplateObj && (
+                        <div className="bg-white border border-amber-200 rounded-lg p-2.5 space-y-1">
+                          <div className="flex items-center justify-between text-[11px] text-slate-500">
+                            <span>Live Template Preview</span>
+                            {missingTemplateVarsCount > 0 && (
+                              <span className="text-red-600 font-semibold">
+                                {missingTemplateVarsCount} variable(s) required
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-slate-800 whitespace-pre-line">
+                            {renderedTemplatePreview ||
+                              selectedTemplateObj.bodyText}
+                          </div>
+                        </div>
+                      )}
+
                       <div className="flex justify-end">
                         <button
                           type="button"
-                          disabled={sending}
+                          disabled={
+                            sending ||
+                            !selectedTemplateName ||
+                            missingTemplateVarsCount > 0
+                          }
                           onClick={() => handleSendMessage()}
                           className="px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-1.5"
                         >

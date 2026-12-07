@@ -33,6 +33,14 @@ model User {
   secureReporting      Boolean @default(false)
   internationalAccount Boolean @default(false)
 
+  // Needful Account & Channel Permissions
+  accountActive              Boolean @default(true)
+  broadcastEnabled           Boolean @default(true)
+  flowsEnabled               Boolean @default(true)
+  liveChatEnabled            Boolean @default(true)
+  maxAccountsLimit           Int     @default(3)
+  allowExtraAccountsOverride Boolean @default(false)
+
   createdById      String?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
@@ -446,6 +454,7 @@ model Transaction {
   @@index([userId])
   @@index([createdAt])
 }
+
 model MonthlyResellerRefund {
   id              String             @id @default(cuid())
   monthKey        String

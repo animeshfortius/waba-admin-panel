@@ -354,6 +354,12 @@ export default function UserManagementPage() {
     secureReporting: false,
     internationalAccount: false,
     chatbotEnabled: true,
+    accountActive: true,
+    broadcastEnabled: true,
+    flowsEnabled: true,
+    liveChatEnabled: true,
+    maxAccountsLimit: 3,
+    allowExtraAccountsOverride: false,
   });
 
   const [messageSettings, setMessageSettings] = useState({
@@ -563,13 +569,17 @@ export default function UserManagementPage() {
       return;
     }
 
+    const parsedLimit = Number(found.maxAccountsLimit ?? 3);
+    const safeLimit =
+      Number.isFinite(parsedLimit) && parsedLimit >= 3 ? parsedLimit : 3;
+
     setSelectedUser(found);
     setFormData({
       name: found.name || found.username || "",
       email: found.email || "",
       phone: found.phone || "",
       role: found.role || "USER",
-      status: "Active",
+      status: found.accountActive === false ? "Inactive" : "Active",
       expiryDate: found.expiryDate
         ? String(found.expiryDate).substring(0, 10)
         : "2026-10-29",
@@ -580,6 +590,12 @@ export default function UserManagementPage() {
       chatbotEnabled: found.chatbotEnabled ?? true,
       secureReporting: found.secureReporting ?? false,
       internationalAccount: found.internationalAccount ?? false,
+      accountActive: found.accountActive ?? true,
+      broadcastEnabled: found.broadcastEnabled ?? true,
+      flowsEnabled: found.flowsEnabled ?? true,
+      liveChatEnabled: found.liveChatEnabled ?? true,
+      maxAccountsLimit: safeLimit,
+      allowExtraAccountsOverride: Boolean(found.allowExtraAccountsOverride),
     });
 
     setMessageSettings({
@@ -763,6 +779,13 @@ export default function UserManagementPage() {
       alert("Please select a user first!");
       return;
     }
+
+    const cleanLimit = Math.max(
+      3,
+      Math.min(100, Number(whatsappSettings.maxAccountsLimit) || 3)
+    );
+    const cleanOverride = Boolean(whatsappSettings.allowExtraAccountsOverride);
+
     try {
       const res = await fetch("/api/admin/update-user", {
         method: "POST",
@@ -774,10 +797,38 @@ export default function UserManagementPage() {
           chatbotEnabled: whatsappSettings.chatbotEnabled,
           secureReporting: whatsappSettings.secureReporting,
           internationalAccount: whatsappSettings.internationalAccount,
+          accountActive: whatsappSettings.accountActive,
+          broadcastEnabled: whatsappSettings.broadcastEnabled,
+          flowsEnabled: whatsappSettings.flowsEnabled,
+          liveChatEnabled: whatsappSettings.liveChatEnabled,
+          maxAccountsLimit: cleanLimit,
+          allowExtraAccountsOverride: cleanOverride,
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        setSelectedUser((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                whatsappApiEnabled: whatsappSettings.whatsappApiEnabled,
+                chatbotEnabled: whatsappSettings.chatbotEnabled,
+                secureReporting: whatsappSettings.secureReporting,
+                internationalAccount: whatsappSettings.internationalAccount,
+                accountActive: whatsappSettings.accountActive,
+                broadcastEnabled: whatsappSettings.broadcastEnabled,
+                flowsEnabled: whatsappSettings.flowsEnabled,
+                liveChatEnabled: whatsappSettings.liveChatEnabled,
+                maxAccountsLimit: cleanLimit,
+                allowExtraAccountsOverride: cleanOverride,
+              }
+            : prev
+        );
+        setWhatsappSettings((prev) => ({
+          ...prev,
+          maxAccountsLimit: cleanLimit,
+          allowExtraAccountsOverride: cleanOverride,
+        }));
         alert("✅ WhatsApp Account Settings saved successfully!");
         fetchUsers();
       } else {
@@ -1525,14 +1576,58 @@ export default function UserManagementPage() {
 
                 {whatsappSubTab === "accountSettings" && (
                   <div className="space-y-4">
-                    <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-2">
-                      WhatsApp Account Settings
-                    </h3>
+                    <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-2">
+                      <div>
+                        <h3 className="font-bold text-slate-800 text-sm">
+                          WhatsApp Account Settings (
+                          {selectedUser.username || selectedUser.name})
+                        </h3>
+                        <p className="text-[11px] text-slate-400">
+                          Manage account state, modules, and default 3-account
+                          quota with admin override.
+                        </p>
+                      </div>
+                      <span className="text-[10px] font-mono bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full border border-slate-200">
+                        Account Cap: {whatsappSettings.maxAccountsLimit} |
+                        Override:{" "}
+                        {whatsappSettings.allowExtraAccountsOverride
+                          ? "Enabled"
+                          : "Off"}
+                      </span>
+                    </div>
+
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                        <span className="font-semibold text-slate-700">
-                          WhatsApp API Enabled
-                        </span>
+                        <div>
+                          <div className="font-semibold text-slate-700">
+                            Account Active Status
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Toggle active or suspended state for this account
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={whatsappSettings.accountActive}
+                          onChange={(e) =>
+                            setWhatsappSettings({
+                              ...whatsappSettings,
+                              accountActive: e.target.checked,
+                            })
+                          }
+                          className="toggle toggle-success cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
+                        <div>
+                          <div className="font-semibold text-slate-700">
+                            WhatsApp API Enabled
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Enable or disable WhatsApp Cloud API access
+                          </div>
+                        </div>
                         <input
                           type="checkbox"
                           checked={whatsappSettings.whatsappApiEnabled}
@@ -1545,10 +1640,16 @@ export default function UserManagementPage() {
                           className="toggle toggle-success cursor-pointer"
                         />
                       </div>
+
                       <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                        <span className="font-semibold text-slate-700">
-                          Chatbot Enabled / Disabled
-                        </span>
+                        <div>
+                          <div className="font-semibold text-slate-700">
+                            Chatbot Enabled / Disabled
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Allow automated flow & bot execution
+                          </div>
+                        </div>
                         <input
                           type="checkbox"
                           checked={whatsappSettings.chatbotEnabled}
@@ -1561,10 +1662,82 @@ export default function UserManagementPage() {
                           className="toggle toggle-success cursor-pointer"
                         />
                       </div>
+
                       <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                        <span className="font-semibold text-slate-700">
-                          Secure Reporting
-                        </span>
+                        <div>
+                          <div className="font-semibold text-slate-700">
+                            Broadcast / Campaign Access
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Permit running bulk campaigns for this user
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={whatsappSettings.broadcastEnabled}
+                          onChange={(e) =>
+                            setWhatsappSettings({
+                              ...whatsappSettings,
+                              broadcastEnabled: e.target.checked,
+                            })
+                          }
+                          className="toggle toggle-success cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
+                        <div>
+                          <div className="font-semibold text-slate-700">
+                            WhatsApp Flows & Interactive UI
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Allow WhatsApp Flows & interactive components
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={whatsappSettings.flowsEnabled}
+                          onChange={(e) =>
+                            setWhatsappSettings({
+                              ...whatsappSettings,
+                              flowsEnabled: e.target.checked,
+                            })
+                          }
+                          className="toggle toggle-success cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
+                        <div>
+                          <div className="font-semibold text-slate-700">
+                            Live Inbox / Agents Access
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Enable live chat & agent inbox workflows
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={whatsappSettings.liveChatEnabled}
+                          onChange={(e) =>
+                            setWhatsappSettings({
+                              ...whatsappSettings,
+                              liveChatEnabled: e.target.checked,
+                            })
+                          }
+                          className="toggle toggle-success cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
+                        <div>
+                          <div className="font-semibold text-slate-700">
+                            Secure Reporting
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Restrict sensitive report exports & views
+                          </div>
+                        </div>
                         <input
                           type="checkbox"
                           checked={whatsappSettings.secureReporting}
@@ -1577,10 +1750,16 @@ export default function UserManagementPage() {
                           className="toggle toggle-success cursor-pointer"
                         />
                       </div>
+
                       <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                        <span className="font-semibold text-slate-700">
-                          International Account
-                        </span>
+                        <div>
+                          <div className="font-semibold text-slate-700">
+                            International Account
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Allow messaging outside default domestic scope
+                          </div>
+                        </div>
                         <input
                           type="checkbox"
                           checked={whatsappSettings.internationalAccount}
@@ -1593,7 +1772,59 @@ export default function UserManagementPage() {
                           className="toggle toggle-success cursor-pointer"
                         />
                       </div>
+
+                      <div className="border border-slate-200 p-4 rounded-xl bg-slate-50 space-y-1.5">
+                        <label className="block font-semibold text-slate-700">
+                          Allowed Accounts Limit (Minimum 3)
+                        </label>
+                        <input
+                          type="number"
+                          min={3}
+                          max={100}
+                          disabled={!isSuperAdmin}
+                          value={whatsappSettings.maxAccountsLimit}
+                          onChange={(e) =>
+                            setWhatsappSettings({
+                              ...whatsappSettings,
+                              maxAccountsLimit: Math.max(
+                                3,
+                                Math.min(100, Number(e.target.value) || 3)
+                              ),
+                            })
+                          }
+                          className="w-full border border-slate-300 rounded-xl p-2.5 bg-white focus:outline-none focus:border-emerald-500 font-mono disabled:bg-slate-100 disabled:text-slate-400"
+                        />
+                        <div className="text-[10px] text-slate-400">
+                          Default minimum permission is 3 accounts; Super Admin
+                          can raise above 3.
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between border border-emerald-200 p-4 rounded-xl bg-emerald-50/50">
+                        <div>
+                          <div className="font-semibold text-slate-800">
+                            Admin Override (Beyond 3 Accounts)
+                          </div>
+                          <div className="text-[10px] text-slate-500">
+                            Allow adding more than 3 accounts only when Super
+                            Admin permits
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          disabled={!isSuperAdmin}
+                          checked={whatsappSettings.allowExtraAccountsOverride}
+                          onChange={(e) =>
+                            setWhatsappSettings({
+                              ...whatsappSettings,
+                              allowExtraAccountsOverride: e.target.checked,
+                            })
+                          }
+                          className="toggle toggle-success cursor-pointer disabled:opacity-50"
+                        />
+                      </div>
                     </div>
+
                     <div className="flex justify-end pt-2">
                       <button
                         type="button"

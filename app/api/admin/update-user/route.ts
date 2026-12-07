@@ -106,12 +106,12 @@ export async function POST(req: Request) {
       chatbotEnabled,
       secureReporting,
       internationalAccount,
-      outboundMessagesEnabled,
-      templateSyncEnabled,
-      mediaMessagesEnabled,
-      autoOptOutEnabled,
-      messageTpsLimit,
-      dailyMessageLimit,
+      accountActive,
+      broadcastEnabled,
+      flowsEnabled,
+      liveChatEnabled,
+      maxAccountsLimit,
+      allowExtraAccountsOverride,
       customDomain,
       brandName,
     } = body;
@@ -204,29 +204,49 @@ export async function POST(req: Request) {
     if (internationalAccount !== undefined)
       updateData.internationalAccount = Boolean(internationalAccount);
 
-    if (outboundMessagesEnabled !== undefined)
-      updateData.outboundMessagesEnabled = Boolean(outboundMessagesEnabled);
-    if (templateSyncEnabled !== undefined)
-      updateData.templateSyncEnabled = Boolean(templateSyncEnabled);
-    if (mediaMessagesEnabled !== undefined)
-      updateData.mediaMessagesEnabled = Boolean(mediaMessagesEnabled);
-    if (autoOptOutEnabled !== undefined)
-      updateData.autoOptOutEnabled = Boolean(autoOptOutEnabled);
+    if (accountActive !== undefined)
+      updateData.accountActive = Boolean(accountActive);
+    if (broadcastEnabled !== undefined)
+      updateData.broadcastEnabled = Boolean(broadcastEnabled);
+    if (flowsEnabled !== undefined)
+      updateData.flowsEnabled = Boolean(flowsEnabled);
+    if (liveChatEnabled !== undefined)
+      updateData.liveChatEnabled = Boolean(liveChatEnabled);
 
-    if (messageTpsLimit !== undefined) {
-      const parsedTps = Number(messageTpsLimit);
-      updateData.messageTpsLimit =
-        Number.isFinite(parsedTps) && parsedTps >= 1
-          ? Math.min(500, Math.round(parsedTps))
-          : 50;
+    if (maxAccountsLimit !== undefined) {
+      const parsedLimit = Number(maxAccountsLimit);
+      const safeLimit =
+        Number.isFinite(parsedLimit) && parsedLimit >= 3
+          ? Math.min(100, Math.round(parsedLimit))
+          : 3;
+
+      if (!isSuperAdmin && safeLimit > 3) {
+        return NextResponse.json(
+          {
+            success: false,
+            message:
+              "Forbidden: Only Super Admin can increase account limit above 3",
+          },
+          { status: 403 }
+        );
+      }
+
+      updateData.maxAccountsLimit = safeLimit;
     }
 
-    if (dailyMessageLimit !== undefined) {
-      const parsedDaily = Number(dailyMessageLimit);
-      updateData.dailyMessageLimit =
-        Number.isFinite(parsedDaily) && parsedDaily >= 0
-          ? Math.round(parsedDaily)
-          : 0;
+    if (allowExtraAccountsOverride !== undefined) {
+      const nextOverride = Boolean(allowExtraAccountsOverride);
+      if (!isSuperAdmin && nextOverride) {
+        return NextResponse.json(
+          {
+            success: false,
+            message:
+              "Forbidden: Only Super Admin can grant extra account override permission",
+          },
+          { status: 403 }
+        );
+      }
+      updateData.allowExtraAccountsOverride = nextOverride;
     }
 
     if (password) {

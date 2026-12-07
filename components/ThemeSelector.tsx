@@ -40,7 +40,7 @@ export default function ThemeSelector({
               title={`${t.name} (${t.badge})`}
               className={`h-6 w-6 rounded-full flex items-center justify-center transition cursor-pointer border ${
                 isSelected
-                  ? "scale-110 border-white ring-2 ring-emerald-400 shadow-sm"
+                  ? "scale-110 border-white ring-2 ring-[var(--panel-primary)] shadow-sm"
                   : "border-black/20 opacity-80 hover:opacity-100"
               }`}
               style={{ backgroundColor: t.swatchHex }}
@@ -64,10 +64,18 @@ export default function ThemeSelector({
             key={t.id}
             type="button"
             onClick={() => handleSelect(t.id)}
+            style={
+              isSelected
+                ? {
+                    borderColor: t.swatchHex,
+                    boxShadow: `0 0 0 2px ${t.swatchHex}33`,
+                  }
+                : undefined
+            }
             className={`text-left rounded-2xl p-3.5 border transition cursor-pointer flex flex-col justify-between gap-2 ${
               isSelected
-                ? "border-emerald-500 bg-emerald-500/10 ring-2 ring-emerald-500/40"
-                : "border-slate-200 bg-white/90 hover:border-slate-300"
+                ? "bg-white text-slate-900"
+                : "border-slate-200 bg-white/90 text-slate-900 hover:border-slate-300"
             }`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -75,7 +83,7 @@ export default function ThemeSelector({
                 className="h-6 w-6 rounded-full border border-black/15 shrink-0"
                 style={{ backgroundColor: t.swatchHex }}
               />
-              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 truncate">
                 {t.badge}
               </span>
             </div>
@@ -83,7 +91,13 @@ export default function ThemeSelector({
               <div className="text-xs font-extrabold text-slate-900">
                 {t.name}
               </div>
-              <div className="text-[11px] text-slate-500">
+              <div className="text-[10px] font-medium text-slate-500 truncate mt-0.5">
+                {t.designLabel}
+              </div>
+              <div
+                className="text-[11px] font-semibold mt-1"
+                style={{ color: isSelected ? t.swatchHex : "#64748b" }}
+              >
                 {isSelected ? "Active Everywhere" : "Click to apply"}
               </div>
             </div>

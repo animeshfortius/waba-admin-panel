@@ -81,8 +81,16 @@ function applyThemeToDocument(id: PanelThemeId) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   const vars = THEME_CSS_VARS[id];
+  const config = PANEL_THEMES[id];
 
   root.dataset.panelTheme = id;
+  if (config?.designId) {
+    root.dataset.panelDesign = config.designId;
+  }
+
+  const isDark = id === "midnight" || id === "amber";
+  root.classList.toggle("dark", isDark);
+
   root.style.setProperty("--panel-primary", vars.primary);
   root.style.setProperty("--panel-primary-hover", vars.primaryHover);
   root.style.setProperty("--panel-soft-bg", vars.softBg);

@@ -5,11 +5,15 @@ export type PanelThemeId =
   | "ocean"
   | "amber";
 
+export type PanelDesignId = "saas" | "corporate" | "midnight-pro";
+
 export interface PanelThemeConfig {
   id: PanelThemeId;
   name: string;
   badge: string;
   swatchHex: string;
+  designId: PanelDesignId;
+  designLabel: string;
   pageBg: string;
   panelBg: string;
   accentBg: string;
@@ -26,6 +30,8 @@ export const PANEL_THEMES: Record<PanelThemeId, PanelThemeConfig> = {
     name: "Emerald Mint",
     badge: "Fresh Light",
     swatchHex: "#059669",
+    designId: "saas",
+    designLabel: "Plus Jakarta Sans · Clean SaaS",
     pageBg: "bg-slate-100 text-slate-900",
     panelBg: "bg-white border-slate-200 text-slate-900",
     accentBg: "bg-emerald-600 text-white",
@@ -40,6 +46,8 @@ export const PANEL_THEMES: Record<PanelThemeId, PanelThemeConfig> = {
     name: "Midnight Emerald",
     badge: "Dark Pro",
     swatchHex: "#10b981",
+    designId: "midnight-pro",
+    designLabel: "Plus Jakarta Sans · Dark Slate",
     pageBg: "bg-slate-950 text-white",
     panelBg: "bg-slate-900 border-white/10 text-white",
     accentBg: "bg-emerald-500 text-slate-950",
@@ -52,8 +60,10 @@ export const PANEL_THEMES: Record<PanelThemeId, PanelThemeConfig> = {
   indigo: {
     id: "indigo",
     name: "Royal Indigo",
-    badge: "Modern SaaS",
+    badge: "Crisp Pro",
     swatchHex: "#4f46e5",
+    designId: "corporate",
+    designLabel: "Inter · Clean Structured",
     pageBg: "bg-indigo-50/60 text-slate-900",
     panelBg: "bg-white border-indigo-100 text-slate-900",
     accentBg: "bg-indigo-600 text-white",
@@ -66,8 +76,10 @@ export const PANEL_THEMES: Record<PanelThemeId, PanelThemeConfig> = {
   ocean: {
     id: "ocean",
     name: "Ocean Teal",
-    badge: "Crisp Cyan",
+    badge: "Modern SaaS",
     swatchHex: "#0284c7",
+    designId: "saas",
+    designLabel: "Plus Jakarta Sans · Clean SaaS",
     pageBg: "bg-sky-50/60 text-slate-900",
     panelBg: "bg-white border-sky-100 text-slate-900",
     accentBg: "bg-sky-600 text-white",
@@ -82,6 +94,8 @@ export const PANEL_THEMES: Record<PanelThemeId, PanelThemeConfig> = {
     name: "Amber Gold",
     badge: "Executive Dark",
     swatchHex: "#f59e0b",
+    designId: "midnight-pro",
+    designLabel: "Plus Jakarta Sans · Dark Executive",
     pageBg: "bg-stone-950 text-white",
     panelBg: "bg-stone-900 border-amber-500/20 text-white",
     accentBg: "bg-amber-500 text-stone-950",
@@ -97,5 +111,5 @@ export const PANEL_THEME_LIST = Object.values(PANEL_THEMES);
 
 export function normalizePanelTheme(raw?: string | null): PanelThemeId {
   const key = String(raw || "").trim().toLowerCase() as PanelThemeId;
-  return key in PANEL_THEMES ? key : "midnight";
+  return key in PANEL_THEMES ? key : "emerald";
 }

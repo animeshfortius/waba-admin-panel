@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--panel-font, var(--font-sans));
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--panel-font, var(--font-sans));
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -87,6 +87,9 @@
   --panel-soft-bg: #ecfdf5;
   --panel-border: #a7f3d0;
   --panel-text: #047857;
+  --panel-font: var(--font-jakarta), var(--font-inter), sans-serif;
+  --panel-card-radius: 14px;
+  --panel-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 6px 18px rgba(15, 23, 42, 0.03);
 }
 
 .dark {
@@ -245,6 +248,44 @@ html[data-panel-theme="amber"] {
   --panel-soft-bg: rgba(245, 158, 11, 0.16);
   --panel-border: rgba(251, 191, 36, 0.35);
   --panel-text: #fbbf24;
+}
+
+/* Design System & Font Sync Across Login & All Inner Menus */
+html[data-panel-design="saas"] {
+  --panel-font: var(--font-jakarta), var(--font-inter), sans-serif;
+  --panel-card-radius: 14px;
+  --panel-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 6px 18px rgba(15, 23, 42, 0.03);
+}
+
+html[data-panel-design="corporate"] {
+  --panel-font: var(--font-inter), var(--font-jakarta), sans-serif;
+  --panel-card-radius: 8px;
+  --panel-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+html[data-panel-design="midnight-pro"] {
+  --panel-font: var(--font-jakarta), var(--font-inter), sans-serif;
+  --panel-card-radius: 12px;
+  --panel-card-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+html[data-panel-design],
+html[data-panel-design] body,
+html[data-panel-design] button,
+html[data-panel-design] input,
+html[data-panel-design] select,
+html[data-panel-design] textarea {
+  font-family: var(--panel-font);
+}
+
+html[data-panel-design] .rounded-xl:not([class*="rounded-full"]),
+html[data-panel-design] .rounded-2xl:not([class*="rounded-full"]) {
+  border-radius: var(--panel-card-radius);
+}
+
+html[data-panel-design] .shadow-sm,
+html[data-panel-design] .shadow-md {
+  box-shadow: var(--panel-card-shadow);
 }
 
 /* Universal Theme Enforcement Across ALL Menus, Buttons & Pages */

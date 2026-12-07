@@ -23,7 +23,7 @@ const DEFAULT_BRANDING: LoginBranding = {
 };
 
 export default function LoginPage() {
-  const { themeId, theme } = usePanelTheme();
+  const { themeId, theme, setThemeId } = usePanelTheme();
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -136,6 +136,7 @@ export default function LoginPage() {
 
       const data = await res.json();
       if (res.ok && data.success && data.user) {
+        setThemeId(themeId);
         localStorage.removeItem("currentAgent");
         localStorage.setItem("userId", String(data.user.id));
         localStorage.setItem("userRole", String(data.user.role || "USER"));
@@ -216,14 +217,14 @@ export default function LoginPage() {
             </span>
           </div>
 
-          {/* Theme Switcher Applied Across Entire App */}
+          {/* Theme & Layout Preset Applied Across Entire App */}
           <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-100/90 border border-slate-200">
             <div className="min-w-0">
               <span className="text-[11px] font-extrabold text-slate-700 block">
                 Theme: {theme.name}
               </span>
-              <span className="text-[10px] font-medium text-slate-500 block">
-                Applies across entire panel
+              <span className="text-[10px] font-medium text-slate-500 block truncate">
+                {theme.designLabel} · Applies across panel
               </span>
             </div>
             <ThemeSelector value={themeId} compact />

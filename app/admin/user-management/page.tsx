@@ -326,6 +326,10 @@ export default function UserManagementPage() {
   const [wabaChannels, setWabaChannels] = useState<any[]>([]);
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showRegisterApiModal, setShowRegisterApiModal] = useState(false);
+  const [showDeregisterModal, setShowDeregisterModal] = useState(false);
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [showCreditLineModal, setShowCreditLineModal] = useState(false);
+  const [creditLineIdInput, setCreditLineIdInput] = useState("");
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletingChannel, setDeletingChannel] = useState(false);
   const [selectedChannel, setSelectedChannel] = useState<any>(null);
@@ -1306,6 +1310,40 @@ export default function UserManagementPage() {
                                     >
                                       🔑
                                     </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedChannel(ch);
+                                        setShowDeregisterModal(true);
+                                      }}
+                                      className="px-2 py-1 bg-orange-50 text-orange-700 rounded border border-orange-200 hover:bg-orange-100 font-semibold text-[10px] cursor-pointer"
+                                      title="Deregister API"
+                                    >
+                                      Deregister
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedChannel(ch);
+                                        setShowDetailsModal(true);
+                                      }}
+                                      className="px-2 py-1 bg-sky-50 text-sky-700 rounded border border-sky-200 hover:bg-sky-100 font-semibold text-[10px] cursor-pointer"
+                                      title="Get Business ID & Display Name"
+                                    >
+                                      Get Details
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedChannel(ch);
+                                        setCreditLineIdInput(ch.creditLineId || "");
+                                        setShowCreditLineModal(true);
+                                      }}
+                                      className="px-2 py-1 bg-purple-50 text-purple-700 rounded border border-purple-200 hover:bg-purple-100 font-semibold text-[10px] cursor-pointer"
+                                      title="Credit Line API"
+                                    >
+                                      Credit Line
+                                    </button>
                                   </td>
                                 </tr>
                               ))
@@ -1797,6 +1835,187 @@ export default function UserManagementPage() {
                   className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-2xs cursor-pointer"
                 >
                   Yes, Register it!
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+      {/* Deregister API Confirmation Modal (Explicit Confirmation Only) */}
+      {canViewAllWhatsappSubTabs &&
+        showDeregisterModal &&
+        selectedChannel && (
+          <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4 text-center">
+              <div className="text-3xl">🔌</div>
+              <h3 className="text-base font-bold text-slate-900">
+                Confirm Deregister
+              </h3>
+              <p className="text-xs text-slate-600">
+                Are you sure you want to deregister{" "}
+                <span className="font-bold text-slate-800">
+                  {selectedChannel?.wabaNumber || selectedChannel?.phoneId || selectedChannel?.id}
+                </span>
+                ? This will only run after your confirmation.
+              </p>
+              <div className="flex justify-center space-x-3 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDeregisterModal(false);
+                    setSelectedChannel(null);
+                  }}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-medium cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    alert(
+                      `Deregister option ready for ${
+                        selectedChannel?.wabaNumber || selectedChannel?.phoneId
+                      }.`
+                    );
+                    setShowDeregisterModal(false);
+                    setSelectedChannel(null);
+                  }}
+                  className="px-5 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-bold shadow-2xs cursor-pointer"
+                >
+                  Yes, Deregister
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+      {/* Get Details Modal (Business ID, Display Name, WABA & Phone Info) */}
+      {canViewAllWhatsappSubTabs &&
+        showDetailsModal &&
+        selectedChannel && (
+          <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4 text-left">
+              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                <h3 className="text-base font-bold text-slate-900">
+                  Channel Details
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDetailsModal(false);
+                    setSelectedChannel(null);
+                  }}
+                  className="text-slate-400 hover:text-slate-700 font-bold text-lg cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="space-y-2 text-xs bg-slate-50 p-4 rounded-xl border border-slate-200/80 font-mono">
+                <div>
+                  <span className="text-slate-500">Display Name:</span>{" "}
+                  <span className="font-bold text-slate-900">
+                    {selectedChannel?.displayName || "N/A"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">Business ID:</span>{" "}
+                  <span className="font-bold text-slate-900">
+                    {selectedChannel?.businessId || selectedChannel?.business_id || "N/A"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">WABA ID:</span>{" "}
+                  <span className="font-bold text-slate-900">
+                    {selectedChannel?.wabaId || "N/A"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">Phone ID:</span>{" "}
+                  <span className="font-bold text-slate-900">
+                    {selectedChannel?.phoneId || "N/A"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">WABA Number:</span>{" "}
+                  <span className="font-bold text-slate-900">
+                    {selectedChannel?.wabaNumber || "N/A"}
+                  </span>
+                </div>
+              </div>
+              <div className="flex justify-end pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDetailsModal(false);
+                    setSelectedChannel(null);
+                  }}
+                  className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+      {/* Credit Line Modal */}
+      {canViewAllWhatsappSubTabs &&
+        showCreditLineModal &&
+        selectedChannel && (
+          <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4">
+              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                <h3 className="text-base font-bold text-slate-900">
+                  Credit Line ({selectedChannel?.displayName || selectedChannel?.wabaId})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCreditLineModal(false);
+                    setSelectedChannel(null);
+                  }}
+                  className="text-slate-400 hover:text-slate-700 font-bold text-lg cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-slate-600">
+                  Credit Line / Allocation ID
+                </label>
+                <input
+                  type="text"
+                  value={creditLineIdInput}
+                  onChange={(e) => setCreditLineIdInput(e.target.value)}
+                  placeholder="Enter Credit Line ID"
+                  className="w-full border rounded-xl p-2.5 text-xs bg-slate-50 focus:bg-white font-mono"
+                />
+              </div>
+              <div className="flex justify-end space-x-3 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCreditLineModal(false);
+                    setSelectedChannel(null);
+                  }}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-medium cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    alert(
+                      `Credit Line UI action saved for ${
+                        selectedChannel?.wabaId || selectedChannel?.id
+                      }.`
+                    );
+                    setShowCreditLineModal(false);
+                    setSelectedChannel(null);
+                  }}
+                  className="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Apply
                 </button>
               </div>
             </div>

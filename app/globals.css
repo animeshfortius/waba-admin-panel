@@ -247,6 +247,64 @@ html[data-panel-theme="amber"] {
   --panel-text: #fbbf24;
 }
 
+/* Universal Theme Enforcement Across ALL Menus, Buttons & Pages */
+html[data-panel-theme] {
+  color-scheme: light;
+}
+
+html[data-panel-theme="midnight"],
+html[data-panel-theme="amber"] {
+  color-scheme: dark;
+}
+
+html[data-panel-theme] .btn-primary,
+html[data-panel-theme] .nav-active,
+html[data-panel-theme] .menu-item-active,
+html[data-panel-theme] [data-active="true"],
+html[data-panel-theme] [aria-current="page"],
+html[data-panel-theme] .bg-emerald-600,
+html[data-panel-theme] .bg-emerald-500,
+html[data-panel-theme] .bg-blue-600,
+html[data-panel-theme] .bg-indigo-600,
+html[data-panel-theme] .bg-teal-600 {
+  background-color: var(--panel-primary) !important;
+  border-color: var(--panel-primary) !important;
+  color: var(--primary-foreground) !important;
+}
+
+html[data-panel-theme] .bg-emerald-600:hover,
+html[data-panel-theme] .bg-emerald-500:hover,
+html[data-panel-theme] .bg-blue-600:hover,
+html[data-panel-theme] .bg-indigo-600:hover,
+html[data-panel-theme] .bg-teal-600:hover {
+  background-color: var(--panel-primary-hover) !important;
+  border-color: var(--panel-primary-hover) !important;
+}
+
+html[data-panel-theme] .bg-emerald-50,
+html[data-panel-theme] .bg-emerald-100,
+html[data-panel-theme] .bg-blue-50,
+html[data-panel-theme] .bg-indigo-50 {
+  background-color: var(--panel-soft-bg) !important;
+  border-color: var(--panel-border) !important;
+  color: var(--panel-text) !important;
+}
+
+html[data-panel-theme] .text-emerald-600,
+html[data-panel-theme] .text-emerald-700,
+html[data-panel-theme] .text-emerald-400,
+html[data-panel-theme] .text-blue-600,
+html[data-panel-theme] .text-indigo-600 {
+  color: var(--panel-text) !important;
+}
+
+html[data-panel-theme] input:focus,
+html[data-panel-theme] select:focus,
+html[data-panel-theme] textarea:focus {
+  border-color: var(--panel-primary) !important;
+  box-shadow: 0 0 0 2px var(--panel-soft-bg) !important;
+}
+
 .panel-accent-btn {
   background-color: var(--panel-primary);
   color: var(--primary-foreground);

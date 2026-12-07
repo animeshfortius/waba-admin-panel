@@ -78,6 +78,21 @@ function inferLogCategory(
   return "MARKETING";
 }
 
+function getHierarchyDepth(
+  userId: string,
+  userById: Map<string, { id: string; createdById: string | null }>
+): number {
+  let depth = 0;
+  let curr = userById.get(userId);
+  const visited = new Set<string>([userId]);
+  while (curr?.createdById && !visited.has(curr.createdById)) {
+    visited.add(curr.createdById);
+    depth += 1;
+    curr = userById.get(curr.createdById);
+  }
+  return depth;
+}
+
 export async function runMonthlyResellerRefundSettlement(params?: {
   monthKey?: string;
   referenceDate?: Date;
@@ -87,16 +102,19 @@ export async function runMonthlyResellerRefundSettlement(params?: {
   periodStart: Date;
   periodEnd: Date;
   settledResellersCount: number;
+  holdResellersCount: number;
   totalRefundCredited: number;
   results: Array<{
     resellerId: string;
     resellerName: string;
     resellerEmail: string;
     role: Role;
+    parentId: string | null;
     totalUsers: number;
     totalUnits: number;
     totalRefund: number;
     status: string;
+    notes: string;
   }>;
 }> {
   const defaultRange = getPreviousMonthIstRange(params?.referenceDate);
@@ -123,6 +141,9 @@ export async function runMonthlyResellerRefundSettlement(params?: {
         email: true,
         role: true,
         createdById: true,
+        actualBalance: true,
+        virtualBalance: true,
+        walletBalance: true,
         perMsgRate: true,
         utilityRate: true,
         serviceRate: true,
@@ -255,22 +276,39 @@ export async function runMonthlyResellerRefundSettlement(params?: {
     byReseller.set(accRow.beneficiaryId, list);
   }
 
+  // Sort resellers top-down so parent resellers receive upward credits first
+  // before settling downward refunds to sub-resellers
+  const sortedResellerEntries = Array.from(byReseller.entries()).sort(
+    ([idA], [idB]) =>
+      getHierarchyDepth(idA, userById) - getHierarchyDepth(idB, userById)
+  );
+
   const results: Array<{
     resellerId: string;
     resellerName: string;
     resellerEmail: string;
     role: Role;
+    parentId: string | null;
     totalUsers: number;
     totalUnits: number;
     totalRefund: number;
     status: string;
+    notes: string;
   }> = [];
 
   let totalRefundCredited = 0;
 
-  for (const [resellerId, items] of byReseller.entries()) {
+  for (const [resellerId, items] of sortedResellerEntries) {
     const reseller = userById.get(resellerId);
     if (!reseller || !isResellerBeneficiaryRole(reseller.role)) continue;
+
+    const parentUser = reseller.createdById
+      ? userById.get(reseller.createdById) || null
+      : null;
+    const isParentReseller =
+      parentUser !== null &&
+      parentUser.role !== Role.SUPER_ADMIN &&
+      isResellerBeneficiaryRole(parentUser.role);
 
     const uniqueSourceUsers = new Set(items.map((i) => i.sourceUserId));
     const totalUnits = items.reduce((sum, i) => sum + i.billableUnits, 0);
@@ -292,6 +330,7 @@ export async function runMonthlyResellerRefundSettlement(params?: {
         return {
           status: "ALREADY_CREDITED",
           totalRefund: round4(existing.totalRefund),
+          notes: existing.notes || "Already credited",
         };
       }
 
@@ -352,6 +391,64 @@ export async function runMonthlyResellerRefundSettlement(params?: {
         });
       }
 
+      // If parent is another Reseller / White-Label Reseller, verify parent's live actualBalance
+      if (totalRefund > 0 && isParentReseller && parentUser) {
+        const freshParent = await tx.user.findUnique({
+          where: { id: parentUser.id },
+          select: { id: true, name: true, actualBalance: true },
+        });
+
+        const parentAvailableActual = round4(freshParent?.actualBalance ?? 0);
+        if (parentAvailableActual < totalRefund) {
+          const shortfall = round4(totalRefund - parentAvailableActual);
+          const holdNote = `HOLD_INSUFFICIENT_BALANCE: Parent reseller (${
+            freshParent?.name || parentUser.name
+          }) actualBalance ₹${parentAvailableActual.toFixed(
+            4
+          )} is less than required refund ₹${totalRefund.toFixed(
+            4
+          )} (Shortfall: ₹${shortfall.toFixed(4)})`;
+
+          await tx.monthlyResellerRefund.update({
+            where: { id: settlement.id },
+            data: {
+              totalUsers: uniqueSourceUsers.size,
+              totalUnits,
+              totalRefund,
+              status: "HOLD_INSUFFICIENT_BALANCE",
+              notes: holdNote,
+            },
+          });
+
+          return {
+            status: "HOLD_INSUFFICIENT_BALANCE",
+            totalRefund,
+            notes: holdNote,
+          };
+        }
+
+        // Deduct from Parent Reseller actualBalance & walletBalance
+        await tx.user.update({
+          where: { id: parentUser.id },
+          data: {
+            actualBalance: { decrement: totalRefund },
+            walletBalance: { decrement: totalRefund },
+          },
+        });
+
+        await tx.walletTransaction.create({
+          data: {
+            userId: parentUser.id,
+            amount: totalRefund,
+            type: "DEBIT",
+            balanceType: "ACTUAL",
+            description: `Monthly Sub-Reseller Margin Refund Paid (${monthKey}) to ${reseller.name}`,
+            referenceId: settlement.id,
+          },
+        });
+      }
+
+      // Credit Beneficiary Reseller actualBalance & walletBalance
       if (totalRefund > 0) {
         await tx.user.update({
           where: { id: resellerId },
@@ -367,13 +464,21 @@ export async function runMonthlyResellerRefundSettlement(params?: {
             amount: totalRefund,
             type: "CREDIT",
             balanceType: "ACTUAL",
-            description: `Monthly Reseller Margin Refund (${monthKey}) across ${uniqueSourceUsers.size} user(s)`,
+            description: isParentReseller
+              ? `Monthly Margin Refund Received (${monthKey}) from Parent Reseller (${parentUser?.name})`
+              : `Monthly Margin Refund Received (${monthKey}) from Admin across ${uniqueSourceUsers.size} user(s)`,
             referenceId: settlement.id,
           },
         });
       }
 
       const nowTs = new Date();
+      const successNote = isParentReseller
+        ? `Credited ₹${totalRefund.toFixed(4)} (Debited from parent reseller ${
+            parentUser?.name
+          })`
+        : `Credited ₹${totalRefund.toFixed(4)} from Admin settlement`;
+
       await tx.monthlyResellerRefund.update({
         where: { id: settlement.id },
         data: {
@@ -382,12 +487,14 @@ export async function runMonthlyResellerRefundSettlement(params?: {
           totalRefund,
           status: "CREDITED",
           creditedAt: nowTs,
+          notes: successNote,
         },
       });
 
       return {
         status: "CREDITED",
         totalRefund,
+        notes: successNote,
       };
     });
 
@@ -400,10 +507,12 @@ export async function runMonthlyResellerRefundSettlement(params?: {
       resellerName: reseller.name,
       resellerEmail: reseller.email,
       role: reseller.role,
+      parentId: reseller.createdById || null,
       totalUsers: uniqueSourceUsers.size,
       totalUnits,
       totalRefund: txOutcome.totalRefund,
       status: txOutcome.status,
+      notes: txOutcome.notes,
     });
   }
 
@@ -413,6 +522,9 @@ export async function runMonthlyResellerRefundSettlement(params?: {
     periodStart,
     periodEnd,
     settledResellersCount: results.filter((r) => r.status === "CREDITED").length,
+    holdResellersCount: results.filter(
+      (r) => r.status === "HOLD_INSUFFICIENT_BALANCE"
+    ).length,
     totalRefundCredited,
     results,
   };

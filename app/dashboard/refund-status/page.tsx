@@ -10,6 +10,9 @@ import {
   Layers,
   CheckCircle2,
   Play,
+  ArrowDownLeft,
+  ArrowUpRight,
+  AlertTriangle,
 } from "lucide-react";
 
 interface SettlementRow {
@@ -19,12 +22,16 @@ interface SettlementRow {
   resellerName: string;
   resellerEmail: string;
   resellerRole: string;
+  parentId: string | null;
   parentName: string;
+  parentActualBalance: string;
+  parentVirtualBalance: string;
   totalUsers: number;
   totalUnits: number;
   totalRefund: string;
   totalRefundValue: number;
   currentActualBalance: string;
+  currentVirtualBalance: string;
   status: string;
   creditedAt: string;
   periodStart: string;
@@ -60,19 +67,55 @@ interface RefundStatusPayload {
   success: boolean;
   role: string;
   isSuperAdmin: boolean;
+  walletSnapshot?: {
+    actualBalance: string;
+    virtualBalance: string;
+  } | null;
   summary: {
-    totalRefund: string;
-    totalRefundValue: number;
+    totalCreditRefund: string;
+    totalCreditRefundValue: number;
+    totalDebitRefund: string;
+    totalDebitRefundValue: number;
+    totalHoldRefund: string;
+    holdCount: number;
     resellersSettled: number;
     subUsersCount: number;
     totalBillableUnits: number;
   };
-  settlements: SettlementRow[];
-  perUserBreakdown: PerUserRow[];
+  creditReport: {
+    settlements: SettlementRow[];
+    perUserBreakdown: PerUserRow[];
+  };
+  debitReport: {
+    settlements: SettlementRow[];
+    perUserBreakdown: PerUserRow[];
+  };
   filters: {
     resellers: Array<{ id: string; name: string; email: string; role: string }>;
     subUsers: Array<{ id: string; name: string; email: string; role: string }>;
   };
+}
+
+function StatusBadge({ status }: { status: string }) {
+  if (status === "CREDITED") {
+    return (
+      <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+        CREDITED
+      </span>
+    );
+  }
+  if (status === "HOLD_INSUFFICIENT_BALANCE") {
+    return (
+      <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900">
+        HOLD_INSUFFICIENT_BALANCE
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+      {status}
+    </span>
+  );
 }
 
 export default function RefundStatusPage() {
@@ -83,6 +126,7 @@ export default function RefundStatusPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [actionBanner, setActionBanner] = useState("");
 
+  const [activeTab, setActiveTab] = useState<"CREDIT" | "DEBIT">("CREDIT");
   const [monthKey, setMonthKey] = useState("");
   const [resellerId, setResellerId] = useState("ALL");
   const [userId, setUserId] = useState("ALL");
@@ -135,6 +179,10 @@ export default function RefundStatusPage() {
     fetchRefundStatus();
   }, [fetchRefundStatus]);
 
+  useEffect(() => {
+    setSelectedSettlementId("ALL");
+  }, [activeTab]);
+
   const handleRunMonthlySettlement = async () => {
     if (!data?.isSuperAdmin || runningCron) return;
     setRunningCron(true);
@@ -154,7 +202,11 @@ export default function RefundStatusPage() {
         setErrorMsg(json?.error || "Settlement run failed");
       } else {
         setActionBanner(
-          `Month ${json.monthKey} processed: ${json.settledResellersCount} reseller(s) settled, total credited ₹${Number(
+          `Month ${json.monthKey} processed: ${
+            json.settledResellersCount
+          } settled, ${
+            json.holdResellersCount || 0
+          } on hold (low balance), total credited ₹${Number(
             json.totalRefundCredited || 0
           ).toFixed(4)}`
         );
@@ -184,11 +236,20 @@ export default function RefundStatusPage() {
     );
   }
 
-  const visiblePerUserRows = (data?.perUserBreakdown || []).filter((row) =>
-    selectedSettlementId === "ALL"
-      ? true
-      : row.settlementId === selectedSettlementId
+  const currentSection =
+    !data?.isSuperAdmin && activeTab === "DEBIT"
+      ? data?.debitReport
+      : data?.creditReport;
+
+  const activeSettlements = currentSection?.settlements || [];
+  const activePerUserRows = (currentSection?.perUserBreakdown || []).filter(
+    (row) =>
+      selectedSettlementId === "ALL"
+        ? true
+        : row.settlementId === selectedSettlementId
   );
+
+  const hasAnyHold = (data?.summary?.holdCount ?? 0) > 0;
 
   return (
     <div className="p-6 space-y-6">
@@ -199,9 +260,8 @@ export default function RefundStatusPage() {
             Reseller Margin & Refund Status
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Monthly rate-spread refunds credited to Reseller / White-Label
-            actualBalance on the 1st at 00:01 AM IST (Total & Per-User
-            breakdown).
+            Monthly rate-spread refunds processed on the 1st at 00:01 AM IST
+            with balance verification and per-user margin breakdown.
           </p>
         </div>
 
@@ -229,10 +289,79 @@ export default function RefundStatusPage() {
         </div>
       </div>
 
+      {/* Wallet Snapshot for Reseller */}
+      {!data?.isSuperAdmin && data?.walletSnapshot && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-700">
+          <div className="font-medium">
+            Your Wallet Snapshot:{" "}
+            <span className="font-bold text-slate-900">
+              Actual Balance: ₹{data.walletSnapshot.actualBalance}
+            </span>{" "}
+            <span className="text-slate-400 mx-1">|</span>
+            <span>
+              Virtual Balance: ₹{data.walletSnapshot.virtualBalance}
+            </span>
+          </div>
+          <div className="text-slate-500">
+            Sub-reseller settlements verify parent actualBalance before debit/credit.
+          </div>
+        </div>
+      )}
+
+      {/* Reseller Credit vs Debit Tabs */}
+      {!data?.isSuperAdmin && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("CREDIT")}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium border transition ${
+              activeTab === "CREDIT"
+                ? "bg-emerald-600 text-white border-emerald-600"
+                : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+            }`}
+          >
+            <ArrowDownLeft className="w-4 h-4" />
+            <span>Credit Report (Refund Received)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("DEBIT")}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium border transition ${
+              activeTab === "DEBIT"
+                ? "bg-amber-600 text-white border-amber-600"
+                : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+            }`}
+          >
+            <ArrowUpRight className="w-4 h-4" />
+            <span>Debit Report (Given to Sub-Resellers)</span>
+          </button>
+        </div>
+      )}
+
       {actionBanner && (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>{actionBanner}</span>
+        </div>
+      )}
+
+      {hasAnyHold && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-semibold">
+              Insufficient Parent Balance Hold ({data?.summary?.holdCount ?? 0}
+              ):
+            </span>{" "}
+            One or more sub-reseller refunds of ₹
+            {data?.summary?.totalHoldRefund ?? "0.0000"} are on{" "}
+            <span className="font-mono text-xs font-semibold">
+              HOLD_INSUFFICIENT_BALANCE
+            </span>{" "}
+            because the parent reseller&apos;s actualBalance was lower than the
+            required refund. Check row notes for exact shortfall.
+          </div>
         </div>
       )}
 
@@ -246,14 +375,25 @@ export default function RefundStatusPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500 uppercase">
-            <span>Total Refund Credited</span>
+            <span>
+              {data?.isSuperAdmin
+                ? "Total Refund Credited"
+                : activeTab === "CREDIT"
+                ? "Total Refund Received (Credit)"
+                : "Total Refund Given (Debit)"}
+            </span>
             <Wallet className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="mt-2 text-2xl font-bold text-slate-900">
-            ₹{data?.summary.totalRefund ?? "0.0000"}
+            ₹
+            {!data?.isSuperAdmin && activeTab === "DEBIT"
+              ? data?.summary.totalDebitRefund ?? "0.0000"
+              : data?.summary.totalCreditRefund ?? "0.0000"}
           </div>
           <div className="mt-1 text-xs text-slate-500">
-            Credited to actualBalance
+            {hasAnyHold
+              ? `Hold / Low Balance: ₹${data?.summary.totalHoldRefund ?? "0.0000"}`
+              : "Settled actualBalance entries"}
           </div>
         </div>
 
@@ -311,10 +451,12 @@ export default function RefundStatusPage() {
           />
         </div>
 
-        {data?.isSuperAdmin && (
+        {(data?.isSuperAdmin || activeTab === "DEBIT") && (
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">
-              Reseller / White-Label
+              {data?.isSuperAdmin
+                ? "Reseller / White-Label"
+                : "Sub-Reseller Account"}
             </label>
             <select
               value={resellerId}
@@ -359,26 +501,28 @@ export default function RefundStatusPage() {
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 bg-white"
           >
             <option value="ALL">All Settlements</option>
-            {(data?.settlements || []).map((s) => (
+            {activeSettlements.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.monthKey} — {s.resellerName} (₹{s.totalRefund})
+                {s.monthKey} — {s.resellerName} (₹{s.totalRefund}) [{s.status}]
               </option>
             ))}
           </select>
         </div>
       </div>
 
-      {/* Table 1: Reseller Total Refund Status */}
+      {/* Table 1: Reseller / Settlement Status */}
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
               {data?.isSuperAdmin
-                ? "Reseller-Wise Refund Status"
-                : "My Monthly Refund Status"}
+                ? "Under-Reseller Refund Status"
+                : activeTab === "CREDIT"
+                ? "Refund Credit Status (Received)"
+                : "Refund Debit Status (Given to Sub-Resellers)"}
             </h2>
             <p className="text-xs text-slate-500">
-              Total margin refund credited into reseller actualBalance per month.
+              Click any row to filter the per-user breakdown table below.
             </p>
           </div>
         </div>
@@ -392,26 +536,26 @@ export default function RefundStatusPage() {
                 <th className="py-3 px-4">Role / Parent</th>
                 <th className="py-3 px-4 text-right">Users</th>
                 <th className="py-3 px-4 text-right">Units</th>
-                <th className="py-3 px-4 text-right">Total Refund</th>
+                <th className="py-3 px-4 text-right">Refund Amount</th>
                 <th className="py-3 px-4 text-right">Actual Balance</th>
-                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4">Status & Notes</th>
                 <th className="py-3 px-4">Credited At (IST)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {(data?.settlements || []).length === 0 ? (
+              {activeSettlements.length === 0 ? (
                 <tr>
                   <td
                     colSpan={9}
                     className="py-8 px-4 text-center text-slate-500"
                   >
                     {loading
-                      ? "Loading monthly refund status..."
-                      : "No monthly refund settlements found for selected filter."}
+                      ? "Loading refund status..."
+                      : "No refund settlements found for selected filter."}
                   </td>
                 </tr>
               ) : (
-                (data?.settlements || []).map((s) => (
+                activeSettlements.map((s) => (
                   <tr
                     key={s.id}
                     onClick={() =>
@@ -448,16 +592,32 @@ export default function RefundStatusPage() {
                     <td className="py-3 px-4 text-right text-slate-700">
                       {s.totalUnits}
                     </td>
-                    <td className="py-3 px-4 text-right font-semibold text-emerald-700">
-                      ₹{s.totalRefund}
+                    <td
+                      className={`py-3 px-4 text-right font-semibold ${
+                        !data?.isSuperAdmin && activeTab === "DEBIT"
+                          ? "text-amber-700"
+                          : "text-emerald-700"
+                      }`}
+                    >
+                      {!data?.isSuperAdmin && activeTab === "DEBIT"
+                        ? `-₹${s.totalRefund}`
+                        : `+₹${s.totalRefund}`}
                     </td>
                     <td className="py-3 px-4 text-right text-slate-800">
-                      ₹{s.currentActualBalance}
+                      <div>₹{s.currentActualBalance}</div>
+                      {s.parentId && (
+                        <div className="text-[11px] text-slate-500">
+                          Parent Actual: ₹{s.parentActualBalance}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4">
-                      <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
-                        {s.status}
-                      </span>
+                      <StatusBadge status={s.status} />
+                      {s.notes && (
+                        <div className="text-[11px] text-slate-500 mt-1 max-w-xs">
+                          {s.notes}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-xs text-slate-600">
                       {s.creditedAt}
@@ -478,8 +638,8 @@ export default function RefundStatusPage() {
               Per-User Account Refund Breakdown
             </h2>
             <p className="text-xs text-slate-500">
-              Exact margin refund earned per sub-user account based on rate
-              difference (Child Rate - Parent Rate).
+              Category-wise rate spread (Child Rate − Parent Rate) × billable
+              units per user account.
             </p>
           </div>
           {selectedSettlementId !== "ALL" && (
@@ -498,20 +658,22 @@ export default function RefundStatusPage() {
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600">
                 <th className="py-3 px-4">Month</th>
-                {data?.isSuperAdmin && (
+                {(data?.isSuperAdmin || activeTab === "DEBIT") && (
                   <th className="py-3 px-4">Beneficiary Reseller</th>
                 )}
                 <th className="py-3 px-4">User Account</th>
                 <th className="py-3 px-4">Rate & Category Details</th>
                 <th className="py-3 px-4 text-right">Billable Units</th>
-                <th className="py-3 px-4 text-right">User Refund Amount</th>
+                <th className="py-3 px-4 text-right">Refund Amount</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {visiblePerUserRows.length === 0 ? (
+              {activePerUserRows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={data?.isSuperAdmin ? 6 : 5}
+                    colSpan={
+                      data?.isSuperAdmin || activeTab === "DEBIT" ? 6 : 5
+                    }
                     className="py-8 px-4 text-center text-slate-500"
                   >
                     {loading
@@ -520,7 +682,7 @@ export default function RefundStatusPage() {
                   </td>
                 </tr>
               ) : (
-                visiblePerUserRows.map((row) => (
+                activePerUserRows.map((row) => (
                   <tr
                     key={`${row.settlementId}-${row.sourceUserId}`}
                     className="hover:bg-slate-50"
@@ -528,7 +690,7 @@ export default function RefundStatusPage() {
                     <td className="py-3 px-4 font-medium text-slate-900">
                       {row.monthKey}
                     </td>
-                    {data?.isSuperAdmin && (
+                    {(data?.isSuperAdmin || activeTab === "DEBIT") && (
                       <td className="py-3 px-4 text-slate-800">
                         {row.beneficiaryName}
                       </td>

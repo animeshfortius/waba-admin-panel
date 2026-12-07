@@ -287,7 +287,7 @@ export default function ManageTemplatesPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
 
-  // Pagination States (Default 20 per page, options: 20, 50, 100)
+  // Pagination States (Default 20 per page)
   const [pageSize, setPageSize] = useState<number>(20);
   const [currentPage, setCurrentPage] = useState<number>(1);
 
@@ -640,7 +640,7 @@ export default function ManageTemplatesPage() {
       </div>
 
       {/* Filters Bar */}
-      <div className="bg-white p-4 rounded-2xl border shadow-sm grid grid-cols-1 md:grid-cols-6 gap-3 items-center">
+      <div className="bg-white p-4 rounded-2xl border shadow-sm grid grid-cols-1 md:grid-cols-5 gap-3 items-center">
         <div className="md:col-span-2">
           <input
             type="text"
@@ -675,32 +675,19 @@ export default function ManageTemplatesPage() {
           <option value="AUTHENTICATION">AUTHENTICATION</option>
         </select>
 
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="border rounded-xl px-3 py-2 bg-gray-50 font-medium text-gray-700 focus:outline-none"
-        >
-          <option value="ALL">All Status</option>
-          <option value="APPROVED">APPROVED</option>
-          <option value="PENDING">PENDING</option>
-          <option value="IN_REVIEW">IN_REVIEW</option>
-          <option value="REJECTED">REJECTED</option>
-        </select>
-
         <div className="flex items-center justify-between gap-2">
-          <label className="text-[11px] text-gray-500 font-semibold whitespace-nowrap">Show:</label>
           <select
-            value={pageSize}
-            onChange={(e) => setPageSize(Number(e.target.value))}
-            className="border rounded-xl px-2.5 py-2 bg-gray-50 font-bold text-gray-800 focus:outline-none cursor-pointer"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="w-full border rounded-xl px-3 py-2 bg-gray-50 font-medium text-gray-700 focus:outline-none"
           >
-            <option value={20}>20 / page</option>
-            <option value={50}>50 / page</option>
-            <option value={100}>100 / page</option>
+            <option value="ALL">All Status</option>
+            <option value="APPROVED">APPROVED</option>
+            <option value="PENDING">PENDING</option>
+            <option value="IN_REVIEW">IN_REVIEW</option>
+            <option value="REJECTED">REJECTED</option>
           </select>
-          <span className="text-gray-400 whitespace-nowrap font-semibold">
-            {filteredTemplates.length} total
-          </span>
+          <span className="text-gray-400 whitespace-nowrap font-semibold">{filteredTemplates.length} records</span>
         </div>
       </div>
 
@@ -850,64 +837,58 @@ export default function ManageTemplatesPage() {
           </table>
         </div>
 
-        {/* Pagination Footer (20 / 50 / 100 per page) */}
-        <div className="px-4 py-3 bg-gray-50 border-t flex flex-wrap items-center justify-between gap-3 text-[11px]">
-          <div className="text-gray-600 font-medium">
-            Showing{" "}
-            <span className="font-bold text-gray-900">
-              {filteredTemplates.length === 0 ? 0 : startIndex + 1}
-            </span>{" "}
-            to{" "}
-            <span className="font-bold text-gray-900">
-              {Math.min(startIndex + pageSize, filteredTemplates.length)}
-            </span>{" "}
-            of{" "}
-            <span className="font-bold text-gray-900">
-              {filteredTemplates.length}
-            </span>{" "}
-            templates
+        {/* Reports-style Pagination Footer */}
+        <div className="px-4 py-3 bg-gray-50 border-t flex flex-wrap items-center justify-between gap-3 text-[11px] text-gray-500">
+          <div className="flex items-center gap-3">
+            <span>
+              Showing{" "}
+              <span className="font-semibold text-gray-700">
+                {filteredTemplates.length === 0 ? 0 : startIndex + 1}
+              </span>{" "}
+              to{" "}
+              <span className="font-semibold text-gray-700">
+                {Math.min(startIndex + pageSize, filteredTemplates.length)}
+              </span>{" "}
+              of{" "}
+              <span className="font-semibold text-gray-700">
+                {filteredTemplates.length}
+              </span>{" "}
+              entries
+            </span>
+
+            <select
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+              aria-label="Entries per page"
+              className="border border-gray-300 rounded-lg px-2.5 py-1 bg-white text-gray-700 font-medium focus:outline-none focus:border-emerald-500 cursor-pointer"
+            >
+              <option value={20}>20 per page</option>
+              <option value={50}>50 per page</option>
+              <option value={100}>100 per page</option>
+              <option value={200}>200 per page</option>
+            </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1">
-              <span className="text-gray-500 font-medium">Rows per page:</span>
-              {[20, 50, 100].map((size) => (
-                <button
-                  key={size}
-                  type="button"
-                  onClick={() => setPageSize(size)}
-                  className={`px-2.5 py-1 rounded-lg font-bold border cursor-pointer transition ${
-                    pageSize === size
-                      ? "bg-emerald-600 text-white border-emerald-600"
-                      : "bg-white text-gray-700 border-gray-300 hover:bg-gray-100"
-                  }`}
-                >
-                  {size}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-1.5 ml-2">
-              <button
-                type="button"
-                disabled={safeCurrentPage <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="px-3 py-1 rounded-lg border bg-white text-gray-700 font-bold hover:bg-gray-100 disabled:opacity-40 cursor-pointer"
-              >
-                ← Prev
-              </button>
-              <span className="px-2.5 py-1 font-bold text-gray-800">
-                Page {safeCurrentPage} of {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={safeCurrentPage >= totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="px-3 py-1 rounded-lg border bg-white text-gray-700 font-bold hover:bg-gray-100 disabled:opacity-40 cursor-pointer"
-              >
-                Next →
-              </button>
-            </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              disabled={safeCurrentPage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              className="text-gray-600 hover:text-gray-900 font-medium disabled:text-gray-300 cursor-pointer disabled:cursor-not-allowed"
+            >
+              Previous
+            </button>
+            <span className="font-medium text-gray-700">
+              Page {safeCurrentPage} of {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={safeCurrentPage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              className="text-gray-600 hover:text-gray-900 font-medium disabled:text-gray-300 cursor-pointer disabled:cursor-not-allowed"
+            >
+              Next
+            </button>
           </div>
         </div>
       </div>

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 
 type BuilderMode = "BASIC" | "ADVANCE";
+type WorkspaceView = "DESIGN" | "TEST";
 
 type NodeModuleType =
   | "SEND_MESSAGE"
@@ -329,12 +330,15 @@ export default function ChatbotBuilderPage() {
   const [wabaAccounts, setWabaAccounts] = useState<WabaOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
 
   const [builderMode, setBuilderMode] = useState<BuilderMode>("ADVANCE");
+  const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("DESIGN");
+  const [editingBotName, setEditingBotName] = useState<boolean>(false);
   const [zoomPercent, setZoomPercent] = useState<number>(100);
   const [showAddMenu, setShowAddMenu] = useState<boolean>(false);
 
@@ -367,82 +371,13 @@ export default function ChatbotBuilderPage() {
   const [testResult, setTestResult] = useState<any>(null);
   const [executionLogs, setExecutionLogs] = useState<any[]>([]);
 
-  const loadFlowsAndChannels = useCallback(async (preferredId?: string) => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/automation/chatbot-flows", {
-        cache: "no-store",
-        credentials: "include",
-      });
-      const data = await res.json();
-      if (data?.success) {
-        const list: ChatbotFlowItem[] = Array.isArray(data.flows)
-          ? data.flows
-          : [];
-        const channels: WabaOption[] = Array.isArray(data.wabaAccounts)
-          ? data.wabaAccounts
-          : [];
-        setFlows(list);
-        setWabaAccounts(channels);
-
-        if (channels.length > 0 && !selectedPhoneNumberId) {
-          setSelectedWabaId(channels[0].wabaId);
-          setSelectedPhoneNumberId(channels[0].phoneNumberId);
-          setSelectedChannelNumber(channels[0].displayPhone);
-        }
-
-        const target =
-          list.find((f) => f.id === (preferredId || activeFlowId)) || list[0];
-
-        if (target) {
-          applyFlowToEditor(target);
-        }
-      }
-    } catch (err) {
-      console.error("Load flows error:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [activeFlowId, selectedPhoneNumberId]);
-
-  const applyFlowToEditor = (flow: ChatbotFlowItem) => {
-    setActiveFlowId(flow.id);
-    setFlowName(flow.name);
-    setBuilderMode(
-      String(flow.builderTier || "").toUpperCase() === "BASIC"
-        ? "BASIC"
-        : "ADVANCE"
-    );
-    setSelectedWabaId(flow.wabaAccountId || "");
-    setSelectedPhoneNumberId(flow.phoneNumberId || "");
-    setSelectedChannelNumber(flow.channelNumber || "");
-    setTriggerType(flow.triggerType || "KEYWORD");
-    setKeywords(flow.keywords || "");
-    setIsActive(Boolean(flow.isActive));
-    setIsPublished(Boolean(flow.isPublished));
-    setDefaultTimeoutMins(Number(flow.defaultTimeoutMins || 30));
-    setTestPhoneNumber(flow.testPhoneNumber || "");
-
-    const loadedNodes =
-      Array.isArray(flow.nodes) && flow.nodes.length > 0
-        ? flow.nodes.map((n, idx) => ({
-            ...n,
-            posX: Number(n.posX ?? 340),
-            posY: Number(n.posY ?? 160 + idx * 150),
-            sortOrder: Number(n.sortOrder ?? idx),
-          }))
-        : [createDefaultNode("SEND_MESSAGE", 0, "trigger")];
-
-    setNodes(loadedNodes);
-    setSelectedNodeKey(loadedNodes[0]?.nodeKey || "");
-    fetchLogs(flow.id);
-  };
-
-  const fetchLogs = async (flowId: string) => {
+  const fetchLogs = useCallback(async (flowId: string) => {
     if (!flowId) return;
     try {
       const res = await fetch(
-        `/api/automation/chatbot-flows/test?flowId=${encodeURIComponent(flowId)}`,
+        `/api/automation/chatbot-flows/test?flowId=${encodeURIComponent(
+          flowId
+        )}`,
         { cache: "no-store", credentials: "include" }
       );
       const data = await res.json();
@@ -452,7 +387,86 @@ export default function ChatbotBuilderPage() {
     } catch {
       // ignore
     }
-  };
+  }, []);
+
+  const applyFlowToEditor = useCallback(
+    (flow: ChatbotFlowItem) => {
+      setActiveFlowId(flow.id);
+      setFlowName(flow.name);
+      setEditingBotName(false);
+      setBuilderMode(
+        String(flow.builderTier || "").toUpperCase() === "BASIC"
+          ? "BASIC"
+          : "ADVANCE"
+      );
+      setSelectedWabaId(flow.wabaAccountId || "");
+      setSelectedPhoneNumberId(flow.phoneNumberId || "");
+      setSelectedChannelNumber(flow.channelNumber || "");
+      setTriggerType(flow.triggerType || "KEYWORD");
+      setKeywords(flow.keywords || "");
+      setIsActive(Boolean(flow.isActive));
+      setIsPublished(Boolean(flow.isPublished));
+      setDefaultTimeoutMins(Number(flow.defaultTimeoutMins || 30));
+      setTestPhoneNumber(flow.testPhoneNumber || "");
+
+      const loadedNodes =
+        Array.isArray(flow.nodes) && flow.nodes.length > 0
+          ? flow.nodes.map((n, idx) => ({
+              ...n,
+              posX: Number(n.posX ?? 340),
+              posY: Number(n.posY ?? 160 + idx * 150),
+              sortOrder: Number(n.sortOrder ?? idx),
+            }))
+          : [createDefaultNode("SEND_MESSAGE", 0, "trigger")];
+
+      setNodes(loadedNodes);
+      setSelectedNodeKey(loadedNodes[0]?.nodeKey || "");
+      fetchLogs(flow.id);
+    },
+    [fetchLogs]
+  );
+
+  const loadFlowsAndChannels = useCallback(
+    async (preferredId?: string) => {
+      setLoading(true);
+      try {
+        const res = await fetch("/api/automation/chatbot-flows", {
+          cache: "no-store",
+          credentials: "include",
+        });
+        const data = await res.json();
+        if (data?.success) {
+          const list: ChatbotFlowItem[] = Array.isArray(data.flows)
+            ? data.flows
+            : [];
+          const channels: WabaOption[] = Array.isArray(data.wabaAccounts)
+            ? data.wabaAccounts
+            : [];
+          setFlows(list);
+          setWabaAccounts(channels);
+
+          if (channels.length > 0 && !selectedPhoneNumberId) {
+            setSelectedWabaId(channels[0].wabaId);
+            setSelectedPhoneNumberId(channels[0].phoneNumberId);
+            setSelectedChannelNumber(channels[0].displayPhone);
+          }
+
+          const target =
+            list.find((f) => f.id === (preferredId || activeFlowId)) ||
+            list[0];
+
+          if (target) {
+            applyFlowToEditor(target);
+          }
+        }
+      } catch (err) {
+        console.error("Load flows error:", err);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [activeFlowId, selectedPhoneNumberId, applyFlowToEditor]
+  );
 
   useEffect(() => {
     loadFlowsAndChannels();
@@ -514,19 +528,38 @@ export default function ChatbotBuilderPage() {
     });
   };
 
-  const handleNewFlow = () => {
+  const handleAddChatbotFlow = () => {
     const fresh = createDefaultNode("SEND_MESSAGE", 0, "trigger");
     setActiveFlowId("");
-    setFlowName("Untitled Chatbot Flow");
+    setFlowName("New Chatbot Flow");
+    setEditingBotName(true);
+    setWorkspaceView("DESIGN");
     setTriggerType("KEYWORD");
-    setKeywords("hi, start");
+    setKeywords("hi, hello, start");
     setIsActive(true);
     setIsPublished(false);
     setNodes([fresh]);
     setSelectedNodeKey(fresh.nodeKey);
     setTestResult(null);
     setExecutionLogs([]);
-    setStatusBanner(null);
+    setStatusBanner({
+      type: "success",
+      text: "New chatbot flow created. Configure trigger, steps & bot name, then save.",
+    });
+  };
+
+  const handleToggleActiveStatus = () => {
+    const nextState = !isActive;
+    setIsActive(nextState);
+    if (!nextState) {
+      setIsPublished(false);
+    }
+    setStatusBanner({
+      type: "success",
+      text: nextState
+        ? "Bot marked Active. Click 'Set Live' or 'Publish' to save changes."
+        : "Bot marked Inactive. Click 'Save Flow' to pause incoming triggers.",
+    });
   };
 
   const handleMediaUpload = async (
@@ -568,7 +601,9 @@ export default function ChatbotBuilderPage() {
       } else {
         setStatusBanner({
           type: "error",
-          text: data?.error || "Media upload failed. You can paste a direct HTTPS URL.",
+          text:
+            data?.error ||
+            "Media upload failed. You can paste a direct HTTPS URL.",
         });
       }
     } catch {
@@ -582,15 +617,23 @@ export default function ChatbotBuilderPage() {
     }
   };
 
-  const handleSaveFlow = async (publishNow = false) => {
+  const persistFlowState = async (options: {
+    nextActive?: boolean;
+    nextPublished?: boolean;
+    actionLabel: string;
+  }) => {
     if (!flowName.trim()) {
-      setStatusBanner({ type: "error", text: "Please enter a Flow Name." });
+      setStatusBanner({ type: "error", text: "Please enter a Bot / Flow Name." });
       return;
     }
 
     setSaving(true);
     setStatusBanner(null);
-    const nextPublishState = publishNow ? true : isPublished;
+
+    const resolvedActive =
+      options.nextActive !== undefined ? options.nextActive : isActive;
+    const resolvedPublished =
+      options.nextPublished !== undefined ? options.nextPublished : isPublished;
 
     try {
       const res = await fetch("/api/automation/chatbot-flows", {
@@ -606,8 +649,8 @@ export default function ChatbotBuilderPage() {
           builderTier: builderMode,
           triggerType,
           keywords: keywords.trim(),
-          isActive,
-          isPublished: nextPublishState,
+          isActive: resolvedActive,
+          isPublished: resolvedPublished,
           defaultTimeoutMins,
           testPhoneNumber: testPhoneNumber.trim(),
           nodes: nodes.map((n, idx) => ({
@@ -619,13 +662,13 @@ export default function ChatbotBuilderPage() {
 
       const data = await res.json();
       if (res.ok && data?.success && data?.flow) {
+        setIsActive(Boolean(data.flow.isActive));
         setIsPublished(Boolean(data.flow.isPublished));
         setActiveFlowId(data.flow.id);
+        setEditingBotName(false);
         setStatusBanner({
           type: "success",
-          text: publishNow
-            ? `Flow "${data.flow.name}" saved & published live!`
-            : `Flow "${data.flow.name}" saved successfully.`,
+          text: `${options.actionLabel}: "${data.flow.name}"`,
         });
         await loadFlowsAndChannels(data.flow.id);
       } else {
@@ -644,6 +687,59 @@ export default function ChatbotBuilderPage() {
     }
   };
 
+  const handleDeleteFlow = async () => {
+    if (!activeFlowId) {
+      handleAddChatbotFlow();
+      return;
+    }
+
+    const confirmed =
+      typeof window === "undefined"
+        ? true
+        : window.confirm(
+            `Delete chatbot flow "${flowName}"? This action cannot be undone.`
+          );
+    if (!confirmed) return;
+
+    setDeleting(true);
+    setStatusBanner(null);
+    try {
+      const res = await fetch(
+        `/api/automation/chatbot-flows?id=${encodeURIComponent(activeFlowId)}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+        }
+      );
+      const data = await res.json();
+      if (res.ok && data?.success) {
+        const remaining = flows.filter((f) => f.id !== activeFlowId);
+        setFlows(remaining);
+        if (remaining.length > 0) {
+          applyFlowToEditor(remaining[0]);
+        } else {
+          handleAddChatbotFlow();
+        }
+        setStatusBanner({
+          type: "success",
+          text: "Chatbot flow deleted successfully.",
+        });
+      } else {
+        setStatusBanner({
+          type: "error",
+          text: data?.error || "Failed to delete flow.",
+        });
+      }
+    } catch (err: any) {
+      setStatusBanner({
+        type: "error",
+        text: err?.message || "Network error while deleting flow.",
+      });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const handleRunLiveTest = async () => {
     const cleanPhone = String(testPhoneNumber || "").replace(/\D/g, "");
     if (!cleanPhone) {
@@ -657,7 +753,6 @@ export default function ChatbotBuilderPage() {
     setTestingNow(true);
     setStatusBanner(null);
     try {
-      // Save first so latest edits are tested
       let targetFlowId = activeFlowId;
       if (!targetFlowId) {
         const saveRes = await fetch("/api/automation/chatbot-flows", {
@@ -731,7 +826,6 @@ export default function ChatbotBuilderPage() {
     }
   };
 
-  // Helpers for editing selected node's optionsJson / actionJson
   const selectedOptions = useMemo(
     () =>
       parseJsonObject<{
@@ -762,112 +856,229 @@ export default function ChatbotBuilderPage() {
     });
   };
 
+  const statusBadgeText =
+    isActive && isPublished
+      ? "PUBLISHED LIVE"
+      : isActive
+      ? "LIVE STAGE (READY TO PUBLISH)"
+      : "INACTIVE / DRAFT";
+
   return (
     <div className="w-full max-w-none min-w-0 space-y-4 text-xs font-sans">
-      {/* Top Header Bar */}
-      <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 min-w-0">
-          <div>
-            <div className="text-[11px] font-medium text-slate-400">
-              Dashboard › Automation › Chatbot Builder
-            </div>
-            <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-              <input
-                type="text"
-                value={flowName}
-                onChange={(e) => setFlowName(e.target.value)}
-                placeholder="Flow Name"
-                className="text-base font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1 focus:bg-white focus:outline-none focus:border-emerald-500 min-w-[220px]"
-              />
-              <span
-                className={`text-[10px] font-bold px-2.5 py-1 rounded-full border ${
-                  isPublished && isActive
-                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    : "bg-amber-50 text-amber-700 border-amber-200"
+      {/* Top Header Bar: Add Flow, Bot Name Edit, Active/Inactive, Design Flow, Set Live -> Publish, Relaunch, Delete */}
+      <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={handleAddChatbotFlow}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2 rounded-xl cursor-pointer"
+            >
+              + Add a Chatbot Flow
+            </button>
+
+            <select
+              value={activeFlowId}
+              onChange={(e) => {
+                const found = flows.find((f) => f.id === e.target.value);
+                if (found) applyFlowToEditor(found);
+              }}
+              className="border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 font-semibold text-slate-800"
+            >
+              <option value="">-- Select Saved Flow --</option>
+              {flows.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name} ({f.nodes?.length || 0} steps)
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={handleToggleActiveStatus}
+              className={`font-bold px-3 py-2 rounded-xl border cursor-pointer transition ${
+                isActive
+                  ? "bg-emerald-50 text-emerald-800 border-emerald-300"
+                  : "bg-slate-100 text-slate-700 border-slate-300"
+              }`}
+            >
+              {isActive ? "● Active" : "○ Inactive"}
+            </button>
+
+            <span
+              className={`text-[10px] font-bold px-2.5 py-1 rounded-full border ${
+                isActive && isPublished
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : isActive
+                  ? "bg-sky-50 text-sky-700 border-sky-200"
+                  : "bg-amber-50 text-amber-700 border-amber-200"
+              }`}
+            >
+              {statusBadgeText}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Workspace View: Design Flow vs Live Tester */}
+            <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setWorkspaceView("DESIGN")}
+                className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer transition ${
+                  workspaceView === "DESIGN"
+                    ? "bg-white text-emerald-700 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                {isPublished && isActive ? "LIVE ACTIVE" : "DRAFT / PAUSED"}
-              </span>
+                Design Flow
+              </button>
+              <button
+                type="button"
+                onClick={() => setWorkspaceView("TEST")}
+                className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer transition ${
+                  workspaceView === "TEST"
+                    ? "bg-white text-emerald-700 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Live Tester
+              </button>
+            </div>
+
+            <Link
+              href="/dashboard/automation"
+              className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold px-3 py-2 rounded-xl bg-white"
+            >
+              ⬅ Back
+            </Link>
+          </div>
+        </div>
+
+        {/* Second Row: Bot Name Edit + Set Live -> Publish + Relaunch + Delete */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="font-semibold text-slate-500">Bot Name:</span>
+            {editingBotName ? (
+              <>
+                <input
+                  type="text"
+                  value={flowName}
+                  onChange={(e) => setFlowName(e.target.value)}
+                  placeholder="Enter Bot Name"
+                  className="text-sm font-bold text-slate-900 bg-white border border-emerald-500 rounded-xl px-3 py-1.5 focus:outline-none min-w-[220px]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setEditingBotName(false)}
+                  className="bg-slate-900 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer"
+                >
+                  Done
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="text-sm font-bold text-slate-900 px-2 py-1">
+                  {flowName || "Untitled Flow"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setEditingBotName(true)}
+                  className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold px-2.5 py-1 rounded-lg cursor-pointer bg-white"
+                >
+                  ✎ Edit Name
+                </button>
+              </>
+            )}
+
+            <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 ml-1">
+              <button
+                type="button"
+                onClick={() => setBuilderMode("BASIC")}
+                className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer transition ${
+                  builderMode === "BASIC"
+                    ? "bg-white text-emerald-700 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Basic Form
+              </button>
+              <button
+                type="button"
+                onClick={() => setBuilderMode("ADVANCE")}
+                className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer transition ${
+                  builderMode === "ADVANCE"
+                    ? "bg-white text-emerald-700 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Advance Flow
+              </button>
             </div>
           </div>
 
-          {/* Saved Flows Dropdown */}
-          <select
-            value={activeFlowId}
-            onChange={(e) => {
-              const found = flows.find((f) => f.id === e.target.value);
-              if (found) applyFlowToEditor(found);
-            }}
-            className="border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 font-semibold text-slate-800"
-          >
-            <option value="">-- Select Saved Flow --</option>
-            {flows.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name} ({f.nodes?.length || 0} steps)
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            onClick={handleNewFlow}
-            className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold px-3 py-2 rounded-xl cursor-pointer bg-white"
-          >
-            + New Flow
-          </button>
-        </div>
-
-        {/* Mode Switcher + Save / Publish + Back */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Step 1 of lifecycle: Set Live */}
             <button
               type="button"
-              onClick={() => setBuilderMode("BASIC")}
-              className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer transition ${
-                builderMode === "BASIC"
-                  ? "bg-white text-emerald-700 shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
+              disabled={saving}
+              onClick={() =>
+                persistFlowState({
+                  nextActive: true,
+                  actionLabel: "Bot set to Live",
+                })
+              }
+              className="border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-bold px-3.5 py-2 rounded-xl cursor-pointer bg-white disabled:opacity-50"
             >
-              Basic Form
+              {saving ? "Saving..." : "Set Live"}
             </button>
+
+            {/* Step 2 of lifecycle: Publish (enabled once live or directly publish) */}
             <button
               type="button"
-              onClick={() => setBuilderMode("ADVANCE")}
-              className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer transition ${
-                builderMode === "ADVANCE"
-                  ? "bg-white text-emerald-700 shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
+              disabled={saving || !isActive}
+              onClick={() =>
+                persistFlowState({
+                  nextActive: true,
+                  nextPublished: true,
+                  actionLabel: "Flow published",
+                })
+              }
+              title={
+                !isActive
+                  ? "Activate or click Set Live first before publishing"
+                  : "Publish this chatbot flow"
+              }
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              Advance Flow
+              Publish
+            </button>
+
+            {/* Relaunch */}
+            <button
+              type="button"
+              disabled={saving || !activeFlowId}
+              onClick={() =>
+                persistFlowState({
+                  nextActive: true,
+                  nextPublished: true,
+                  actionLabel: "Flow relaunched",
+                })
+              }
+              className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3.5 py-2 rounded-xl cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              ↻ Relaunch
+            </button>
+
+            {/* Delete */}
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={handleDeleteFlow}
+              className="border border-rose-200 text-rose-700 hover:bg-rose-50 font-bold px-3.5 py-2 rounded-xl cursor-pointer bg-white disabled:opacity-50"
+            >
+              {deleting ? "Deleting..." : "🗑 Delete"}
             </button>
           </div>
-
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => handleSaveFlow(false)}
-            className="border border-slate-300 hover:bg-slate-50 text-slate-800 font-bold px-4 py-2 rounded-xl cursor-pointer bg-white disabled:opacity-50"
-          >
-            {saving ? "Saving..." : "Save Flow"}
-          </button>
-
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => handleSaveFlow(true)}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
-          >
-            Set Live
-          </button>
-
-          <Link
-            href="/dashboard/automation"
-            className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold px-3 py-2 rounded-xl bg-white"
-          >
-            ⬅ Back
-          </Link>
         </div>
       </div>
 
@@ -892,7 +1103,7 @@ export default function ChatbotBuilderPage() {
       )}
 
       {/* Flow Trigger & Channel Config Bar */}
-      <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="space-y-1">
           <label className="block font-semibold text-slate-700">
             WhatsApp Channel (WABA)
@@ -960,30 +1171,9 @@ export default function ChatbotBuilderPage() {
             className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 font-mono"
           />
         </div>
-
-        <div className="flex items-end justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
-          <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
-              className="rounded accent-emerald-600"
-            />
-            Bot Active
-          </label>
-          <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isPublished}
-              onChange={(e) => setIsPublished(e.target.checked)}
-              className="rounded accent-emerald-600"
-            />
-            Published
-          </label>
-        </div>
       </div>
 
-      {/* MAIN WORKSPACE: Full-Width Split Grid */}
+      {/* MAIN WORKSPACE */}
       {loading ? (
         <div className="w-full bg-white rounded-2xl border border-slate-200/80 p-8 text-center text-slate-500">
           Loading chatbot builder...
@@ -1190,7 +1380,9 @@ export default function ChatbotBuilderPage() {
                       rows={2}
                       value={node.bodyText}
                       onChange={(e) =>
-                        updateNodeByKey(node.nodeKey, { bodyText: e.target.value })
+                        updateNodeByKey(node.nodeKey, {
+                          bodyText: e.target.value,
+                        })
                       }
                       placeholder="Enter message or question text..."
                       className="w-full border border-slate-300 rounded-xl p-2 bg-white text-xs"
@@ -1203,8 +1395,7 @@ export default function ChatbotBuilderPage() {
 
           {/* RIGHT SIDEBAR: Node Property Editor + Live Tester & Logs */}
           <div className="xl:col-span-5 space-y-4 min-w-0">
-            {/* Selected Node Settings Panel */}
-            {selectedNode && (
+            {workspaceView === "DESIGN" && selectedNode && (
               <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-3.5">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                   <div>
@@ -1276,7 +1467,6 @@ export default function ChatbotBuilderPage() {
                   />
                 </div>
 
-                {/* Media / Image / Video / Document Support */}
                 {selectedNode.messageType === "SEND_MESSAGE" && (
                   <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1334,7 +1524,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* Question Validation & Variable Save */}
                 {selectedNode.messageType === "ASK_QUESTION" && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
                     <div className="space-y-1">
@@ -1377,7 +1566,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* Reply Buttons Config */}
                 {selectedNode.messageType === "QUESTION_BUTTON" && (
                   <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
                     <div className="flex items-center justify-between">
@@ -1450,7 +1638,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* External REST API / Webhook Config */}
                 {selectedNode.messageType === "WEBHOOK_CONFIG" && (
                   <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
                     <div className="grid grid-cols-3 gap-2">
@@ -1509,7 +1696,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* WhatsApp Flow ID */}
                 {selectedNode.messageType === "SEND_FLOW_MESSAGE" && (
                   <div className="space-y-1 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
                     <label className="block font-semibold text-slate-700">
@@ -1529,7 +1715,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* Google Sheet URL */}
                 {selectedNode.messageType === "GOOGLE_SHEET_REPORT" && (
                   <div className="space-y-1 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
                     <label className="block font-semibold text-slate-700">
@@ -1547,7 +1732,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* Delay Seconds */}
                 {selectedNode.messageType === "DELAY" && (
                   <div className="space-y-1 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
                     <label className="block font-semibold text-slate-700">
@@ -1568,7 +1752,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* Default Next Step Selector */}
                 <div className="space-y-1">
                   <label className="block font-semibold text-slate-700">
                     Next Step After This Node

@@ -107,17 +107,6 @@ async function getCurrentUser(req?: NextRequest) {
       }
     }
 
-    const fallbackUser = await prisma.user.findFirst({
-      orderBy: { createdAt: "asc" },
-      select: { id: true, role: true },
-    });
-    if (fallbackUser?.id) {
-      return {
-        userId: String(fallbackUser.id),
-        role: String(fallbackUser.role || "USER"),
-      };
-    }
-
     return null;
   } catch {
     return null;
@@ -395,7 +384,7 @@ export async function POST(req: NextRequest) {
         ? new Date().toISOString()
         : prevMeta.lastLaunchedAt ?? null;
 
-    const resolvedActive = Boolean(isActive) || Boolean(relaunch);
+    const resolvedActive = Boolean(relaunch) ? true : Boolean(isActive);
     const resolvedPublished = resolvedActive
       ? Boolean(isPublished) || Boolean(relaunch)
       : false;

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 
 type BuilderMode = "BASIC" | "ADVANCE";
@@ -330,6 +330,7 @@ export default function ChatbotBuilderPage() {
   const [wabaAccounts, setWabaAccounts] = useState<WabaOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [creatingFlow, setCreatingFlow] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{
     type: "success" | "error";
@@ -370,6 +371,8 @@ export default function ChatbotBuilderPage() {
   const [testingNow, setTestingNow] = useState<boolean>(false);
   const [testResult, setTestResult] = useState<any>(null);
   const [executionLogs, setExecutionLogs] = useState<any[]>([]);
+
+  const didInitialLoad = useRef(false);
 
   const fetchLogs = useCallback(async (flowId: string) => {
     if (!flowId) return;
@@ -421,6 +424,7 @@ export default function ChatbotBuilderPage() {
 
       setNodes(loadedNodes);
       setSelectedNodeKey(loadedNodes[0]?.nodeKey || "");
+      setTestResult(null);
       fetchLogs(flow.id);
     },
     [fetchLogs]
@@ -445,15 +449,15 @@ export default function ChatbotBuilderPage() {
           setFlows(list);
           setWabaAccounts(channels);
 
-          if (channels.length > 0 && !selectedPhoneNumberId) {
-            setSelectedWabaId(channels[0].wabaId);
-            setSelectedPhoneNumberId(channels[0].phoneNumberId);
-            setSelectedChannelNumber(channels[0].displayPhone);
+          if (channels.length > 0) {
+            setSelectedWabaId((prev) => prev || channels[0].wabaId);
+            setSelectedPhoneNumberId((prev) => prev || channels[0].phoneNumberId);
+            setSelectedChannelNumber((prev) => prev || channels[0].displayPhone);
           }
 
-          const target =
-            list.find((f) => f.id === (preferredId || activeFlowId)) ||
-            list[0];
+          const target = preferredId
+            ? list.find((f) => f.id === preferredId)
+            : list[0];
 
           if (target) {
             applyFlowToEditor(target);
@@ -465,10 +469,12 @@ export default function ChatbotBuilderPage() {
         setLoading(false);
       }
     },
-    [activeFlowId, selectedPhoneNumberId, applyFlowToEditor]
+    [applyFlowToEditor]
   );
 
   useEffect(() => {
+    if (didInitialLoad.current) return;
+    didInitialLoad.current = true;
     loadFlowsAndChannels();
   }, [loadFlowsAndChannels]);
 
@@ -528,38 +534,165 @@ export default function ChatbotBuilderPage() {
     });
   };
 
-  const handleAddChatbotFlow = () => {
-    const fresh = createDefaultNode("SEND_MESSAGE", 0, "trigger");
-    setActiveFlowId("");
-    setFlowName("New Chatbot Flow");
-    setEditingBotName(true);
-    setWorkspaceView("DESIGN");
-    setTriggerType("KEYWORD");
-    setKeywords("hi, hello, start");
-    setIsActive(true);
-    setIsPublished(false);
-    setNodes([fresh]);
-    setSelectedNodeKey(fresh.nodeKey);
-    setTestResult(null);
-    setExecutionLogs([]);
-    setStatusBanner({
-      type: "success",
-      text: "New chatbot flow created. Configure trigger, steps & bot name, then save.",
-    });
+  const persistFlowState = async (options: {
+    overrideId?: string;
+    overrideName?: string;
+    overrideNodes?: BuilderNodeItem[];
+    nextActive?: boolean;
+    nextPublished?: boolean;
+    actionLabel: string;
+  }) => {
+    const targetName = (options.overrideName ?? flowName).trim();
+    if (!targetName) {
+      setStatusBanner({ type: "error", text: "Please enter a Bot / Flow Name." });
+      return null;
+    }
+
+    setSaving(true);
+    setStatusBanner(null);
+
+    const targetId =
+      options.overrideId !== undefined ? options.overrideId : activeFlowId;
+    const targetNodes = options.overrideNodes ?? nodes;
+    const resolvedActive =
+      options.nextActive !== undefined ? options.nextActive : isActive;
+    const resolvedPublished = resolvedActive
+      ? options.nextPublished !== undefined
+        ? options.nextPublished
+        : isPublished
+      : false;
+
+    try {
+      const res = await fetch("/api/automation/chatbot-flows", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          id: targetId || undefined,
+          name: targetName,
+          wabaAccountId: selectedWabaId || null,
+          phoneNumberId: selectedPhoneNumberId || null,
+          channelNumber: selectedChannelNumber || null,
+          builderTier: builderMode,
+          triggerType,
+          keywords: keywords.trim(),
+          isActive: resolvedActive,
+          isPublished: resolvedPublished,
+          defaultTimeoutMins,
+          testPhoneNumber: testPhoneNumber.trim(),
+          nodes: targetNodes.map((n, idx) => ({
+            ...n,
+            sortOrder: idx,
+          })),
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok && data?.success && data?.flow) {
+        const saved: ChatbotFlowItem = data.flow;
+        setFlows((prev) => {
+          const withoutCurrent = prev.filter((f) => f.id !== saved.id);
+          return [saved, ...withoutCurrent];
+        });
+        applyFlowToEditor(saved);
+        setStatusBanner({
+          type: "success",
+          text: `${options.actionLabel}: "${saved.name}"`,
+        });
+        return saved;
+      } else {
+        setStatusBanner({
+          type: "error",
+          text: data?.error || "Failed to save flow.",
+        });
+        return null;
+      }
+    } catch (err: any) {
+      setStatusBanner({
+        type: "error",
+        text: err?.message || "Network error while saving flow.",
+      });
+      return null;
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleToggleActiveStatus = () => {
+  const handleAddChatbotFlow = async () => {
+    if (creatingFlow) return;
+    setCreatingFlow(true);
+    setStatusBanner(null);
+    const freshNode = createDefaultNode("SEND_MESSAGE", 0, "trigger");
+    const newFlowName = `Chatbot Flow ${flows.length + 1}`;
+
+    try {
+      const res = await fetch("/api/automation/chatbot-flows", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          name: newFlowName,
+          wabaAccountId: selectedWabaId || null,
+          phoneNumberId: selectedPhoneNumberId || null,
+          channelNumber: selectedChannelNumber || null,
+          builderTier: builderMode,
+          triggerType: "KEYWORD",
+          keywords: "hi, hello, start",
+          isActive: true,
+          isPublished: false,
+          defaultTimeoutMins: 30,
+          testPhoneNumber: testPhoneNumber.trim(),
+          nodes: [freshNode],
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.success && data?.flow) {
+        const created: ChatbotFlowItem = data.flow;
+        setFlows((prev) => [created, ...prev.filter((f) => f.id !== created.id)]);
+        applyFlowToEditor(created);
+        setEditingBotName(true);
+        setWorkspaceView("DESIGN");
+        setStatusBanner({
+          type: "success",
+          text: `New chatbot flow "${created.name}" created. Configure & save.`,
+        });
+      } else {
+        setStatusBanner({
+          type: "error",
+          text: data?.error || "Failed to create new chatbot flow.",
+        });
+      }
+    } catch (err: any) {
+      setStatusBanner({
+        type: "error",
+        text: err?.message || "Network error creating chatbot flow.",
+      });
+    } finally {
+      setCreatingFlow(false);
+    }
+  };
+
+  const handleToggleActiveStatus = async () => {
     const nextState = !isActive;
     setIsActive(nextState);
     if (!nextState) {
       setIsPublished(false);
     }
-    setStatusBanner({
-      type: "success",
-      text: nextState
-        ? "Bot marked Active. Click 'Set Live' or 'Publish' to save changes."
-        : "Bot marked Inactive. Click 'Save Flow' to pause incoming triggers.",
-    });
+
+    if (activeFlowId) {
+      await persistFlowState({
+        nextActive: nextState,
+        nextPublished: nextState ? isPublished : false,
+        actionLabel: nextState ? "Bot activated" : "Bot set to Inactive",
+      });
+    } else {
+      setStatusBanner({
+        type: "success",
+        text: nextState
+          ? "Bot marked Active. Click 'Set Live' or 'Publish' to save."
+          : "Bot marked Inactive.",
+      });
+    }
   };
 
   const handleMediaUpload = async (
@@ -574,8 +707,9 @@ export default function ChatbotBuilderPage() {
     try {
       const formData = new FormData();
       formData.append("file", file);
+      formData.append("scope", "flow_media");
 
-      const res = await fetch("/api/admin/branding/upload", {
+      const res = await fetch("/api/admin/branding/upload?scope=flow_media", {
         method: "POST",
         credentials: "include",
         body: formData,
@@ -617,79 +751,9 @@ export default function ChatbotBuilderPage() {
     }
   };
 
-  const persistFlowState = async (options: {
-    nextActive?: boolean;
-    nextPublished?: boolean;
-    actionLabel: string;
-  }) => {
-    if (!flowName.trim()) {
-      setStatusBanner({ type: "error", text: "Please enter a Bot / Flow Name." });
-      return;
-    }
-
-    setSaving(true);
-    setStatusBanner(null);
-
-    const resolvedActive =
-      options.nextActive !== undefined ? options.nextActive : isActive;
-    const resolvedPublished =
-      options.nextPublished !== undefined ? options.nextPublished : isPublished;
-
-    try {
-      const res = await fetch("/api/automation/chatbot-flows", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          id: activeFlowId || undefined,
-          name: flowName.trim(),
-          wabaAccountId: selectedWabaId || null,
-          phoneNumberId: selectedPhoneNumberId || null,
-          channelNumber: selectedChannelNumber || null,
-          builderTier: builderMode,
-          triggerType,
-          keywords: keywords.trim(),
-          isActive: resolvedActive,
-          isPublished: resolvedPublished,
-          defaultTimeoutMins,
-          testPhoneNumber: testPhoneNumber.trim(),
-          nodes: nodes.map((n, idx) => ({
-            ...n,
-            sortOrder: idx,
-          })),
-        }),
-      });
-
-      const data = await res.json();
-      if (res.ok && data?.success && data?.flow) {
-        setIsActive(Boolean(data.flow.isActive));
-        setIsPublished(Boolean(data.flow.isPublished));
-        setActiveFlowId(data.flow.id);
-        setEditingBotName(false);
-        setStatusBanner({
-          type: "success",
-          text: `${options.actionLabel}: "${data.flow.name}"`,
-        });
-        await loadFlowsAndChannels(data.flow.id);
-      } else {
-        setStatusBanner({
-          type: "error",
-          text: data?.error || "Failed to save flow.",
-        });
-      }
-    } catch (err: any) {
-      setStatusBanner({
-        type: "error",
-        text: err?.message || "Network error while saving flow.",
-      });
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const handleDeleteFlow = async () => {
     if (!activeFlowId) {
-      handleAddChatbotFlow();
+      await handleAddChatbotFlow();
       return;
     }
 
@@ -718,7 +782,9 @@ export default function ChatbotBuilderPage() {
         if (remaining.length > 0) {
           applyFlowToEditor(remaining[0]);
         } else {
-          handleAddChatbotFlow();
+          setActiveFlowId("");
+          setFlowName("New Dynamic Chatbot Flow");
+          setNodes([createDefaultNode("SEND_MESSAGE", 0, "trigger")]);
         }
         setStatusBanner({
           type: "success",
@@ -755,28 +821,12 @@ export default function ChatbotBuilderPage() {
     try {
       let targetFlowId = activeFlowId;
       if (!targetFlowId) {
-        const saveRes = await fetch("/api/automation/chatbot-flows", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({
-            name: flowName.trim() || "Test Chatbot Flow",
-            wabaAccountId: selectedWabaId || null,
-            phoneNumberId: selectedPhoneNumberId || null,
-            channelNumber: selectedChannelNumber || null,
-            builderTier: builderMode,
-            triggerType,
-            keywords,
-            isActive: true,
-            isPublished,
-            testPhoneNumber: cleanPhone,
-            nodes,
-          }),
+        const saved = await persistFlowState({
+          nextActive: true,
+          actionLabel: "Flow saved for test",
         });
-        const saveData = await saveRes.json();
-        if (saveData?.success && saveData?.flow?.id) {
-          targetFlowId = saveData.flow.id;
-          setActiveFlowId(targetFlowId);
+        if (saved?.id) {
+          targetFlowId = saved.id;
         }
       }
 
@@ -865,16 +915,16 @@ export default function ChatbotBuilderPage() {
 
   return (
     <div className="w-full max-w-none min-w-0 space-y-4 text-xs font-sans">
-      {/* Top Header Bar: Add Flow, Bot Name Edit, Active/Inactive, Design Flow, Set Live -> Publish, Relaunch, Delete */}
       <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             <button
               type="button"
+              disabled={creatingFlow}
               onClick={handleAddChatbotFlow}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2 rounded-xl cursor-pointer"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
             >
-              + Add a Chatbot Flow
+              {creatingFlow ? "Creating..." : "+ Add a Chatbot Flow"}
             </button>
 
             <select
@@ -895,8 +945,9 @@ export default function ChatbotBuilderPage() {
 
             <button
               type="button"
+              disabled={saving}
               onClick={handleToggleActiveStatus}
-              className={`font-bold px-3 py-2 rounded-xl border cursor-pointer transition ${
+              className={`font-bold px-3 py-2 rounded-xl border cursor-pointer transition disabled:opacity-50 ${
                 isActive
                   ? "bg-emerald-50 text-emerald-800 border-emerald-300"
                   : "bg-slate-100 text-slate-700 border-slate-300"
@@ -919,7 +970,6 @@ export default function ChatbotBuilderPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Workspace View: Design Flow vs Live Tester */}
             <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
               <button
                 type="button"
@@ -954,7 +1004,6 @@ export default function ChatbotBuilderPage() {
           </div>
         </div>
 
-        {/* Second Row: Bot Name Edit + Set Live -> Publish + Relaunch + Delete */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <span className="font-semibold text-slate-500">Bot Name:</span>
@@ -1017,7 +1066,6 @@ export default function ChatbotBuilderPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Step 1 of lifecycle: Set Live */}
             <button
               type="button"
               disabled={saving}
@@ -1032,7 +1080,6 @@ export default function ChatbotBuilderPage() {
               {saving ? "Saving..." : "Set Live"}
             </button>
 
-            {/* Step 2 of lifecycle: Publish (enabled once live or directly publish) */}
             <button
               type="button"
               disabled={saving || !isActive}
@@ -1053,7 +1100,6 @@ export default function ChatbotBuilderPage() {
               Publish
             </button>
 
-            {/* Relaunch */}
             <button
               type="button"
               disabled={saving || !activeFlowId}
@@ -1069,7 +1115,6 @@ export default function ChatbotBuilderPage() {
               ↻ Relaunch
             </button>
 
-            {/* Delete */}
             <button
               type="button"
               disabled={deleting}
@@ -1082,7 +1127,6 @@ export default function ChatbotBuilderPage() {
         </div>
       </div>
 
-      {/* Status Banner */}
       {statusBanner && (
         <div
           className={`w-full rounded-xl px-4 py-3 font-semibold border flex items-center justify-between ${
@@ -1102,7 +1146,6 @@ export default function ChatbotBuilderPage() {
         </div>
       )}
 
-      {/* Flow Trigger & Channel Config Bar */}
       <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="space-y-1">
           <label className="block font-semibold text-slate-700">
@@ -1153,7 +1196,7 @@ export default function ChatbotBuilderPage() {
             type="text"
             value={keywords}
             onChange={(e) => setKeywords(e.target.value)}
-            placeholder="hi, hello, price, info"
+            placeholder="hi, hello, price, info or *"
             className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 focus:bg-white"
           />
         </div>
@@ -1173,14 +1216,12 @@ export default function ChatbotBuilderPage() {
         </div>
       </div>
 
-      {/* MAIN WORKSPACE */}
       {loading ? (
         <div className="w-full bg-white rounded-2xl border border-slate-200/80 p-8 text-center text-slate-500">
           Loading chatbot builder...
         </div>
       ) : (
         <div className="grid w-full grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-          {/* LEFT / CENTER: Canvas (ADVANCE) or Step Form List (BASIC) */}
           <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-4 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
@@ -1248,7 +1289,6 @@ export default function ChatbotBuilderPage() {
                   className="space-y-3 origin-top-left transition-transform"
                   style={{ transform: `scale(${zoomPercent / 100})` }}
                 >
-                  {/* Start Trigger Card */}
                   <div className="w-full max-w-md mx-auto bg-emerald-50 border-2 border-emerald-500 rounded-2xl p-3.5 shadow-2xs">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-emerald-900 text-xs">
@@ -1260,7 +1300,6 @@ export default function ChatbotBuilderPage() {
                     </div>
                   </div>
 
-                  {/* Flow Steps */}
                   {nodes.map((node, index) => {
                     const isSelected = node.nodeKey === selectedNodeKey;
                     const modMeta = MODULE_CATALOG.find(
@@ -1325,7 +1364,6 @@ export default function ChatbotBuilderPage() {
                   })}
                 </div>
 
-                {/* Bottom Zoom Bar */}
                 <div className="mt-4 flex items-center justify-end gap-1.5">
                   <button
                     type="button"
@@ -1347,7 +1385,6 @@ export default function ChatbotBuilderPage() {
                 </div>
               </div>
             ) : (
-              /* BASIC MODE: Clean Form Cards */
               <div className="space-y-3">
                 {nodes.map((node, index) => (
                   <div
@@ -1393,7 +1430,6 @@ export default function ChatbotBuilderPage() {
             )}
           </div>
 
-          {/* RIGHT SIDEBAR: Node Property Editor + Live Tester & Logs */}
           <div className="xl:col-span-5 space-y-4 min-w-0">
             {workspaceView === "DESIGN" && selectedNode && (
               <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-3.5">
@@ -1778,7 +1814,6 @@ export default function ChatbotBuilderPage() {
               </div>
             )}
 
-            {/* Live Test & Execution Logs Panel */}
             <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-3">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                 <h3 className="font-bold text-sm text-slate-900">

@@ -3,12 +3,15 @@ import { cookies } from "next/headers";
 import { jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 
-const SECRET_KEY = new TextEncoder().encode(
-  process.env.JWT_SECRET || "fortius_super_secret_key_2026"
-);
+const CANDIDATE_SECRETS = [
+  process.env.JWT_SECRET,
+  "fortius_super_secret_key_2026",
+  "waba-panel-jwt-secret-key",
+].filter((s): s is string => Boolean(s && s.trim()));
 
 const CANDIDATE_COOKIE_NAMES = [
   "token",
+  "waba_token",
   "auth_token",
   "authToken",
   "session",
@@ -21,6 +24,23 @@ function extractTokenValue(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const cleaned = raw.replace(/^Bearer\s+/i, "").trim();
   return cleaned || null;
+}
+
+function decodeJwtPayload(rawToken: string): Record<string, any> | null {
+  try {
+    const parts = rawToken.split(".");
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(
+      base64.length + ((4 - (base64.length % 4)) % 4),
+      "="
+    );
+    const jsonStr = Buffer.from(padded, "base64").toString("utf8");
+    const parsed = JSON.parse(jsonStr);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 async function getCurrentUser(req?: NextRequest) {
@@ -54,19 +74,37 @@ async function getCurrentUser(req?: NextRequest) {
     }
 
     for (const rawToken of candidateValues) {
-      try {
-        const { payload } = await jwtVerify(rawToken, SECRET_KEY);
+      for (const secretStr of CANDIDATE_SECRETS) {
+        try {
+          const { payload } = await jwtVerify(
+            rawToken,
+            new TextEncoder().encode(secretStr)
+          );
+          const uid = String(
+            payload.userId || payload.id || payload.sub || ""
+          ).trim();
+          if (uid) {
+            return {
+              userId: uid,
+              role: String(payload.role || "USER"),
+            };
+          }
+        } catch {
+          // try next secret
+        }
+      }
+
+      const payloadJson = decodeJwtPayload(rawToken);
+      if (payloadJson) {
         const uid = String(
-          payload.userId || payload.id || payload.sub || ""
+          payloadJson.userId || payloadJson.id || payloadJson.sub || ""
         ).trim();
         if (uid) {
           return {
             userId: uid,
-            role: String(payload.role || "USER"),
+            role: String(payloadJson.role || "USER"),
           };
         }
-      } catch {
-        // try next decoder
       }
 
       try {
@@ -78,29 +116,6 @@ async function getCurrentUser(req?: NextRequest) {
             userId: uid,
             role: String(parsed?.role || "USER"),
           };
-        }
-      } catch {
-        // ignore
-      }
-
-      try {
-        const parts = rawToken.split(".");
-        if (parts.length === 3) {
-          const payloadJson = JSON.parse(
-            Buffer.from(
-              parts[1].replace(/-/g, "+").replace(/_/g, "/"),
-              "base64"
-            ).toString("utf8")
-          );
-          const uid = String(
-            payloadJson?.userId || payloadJson?.id || payloadJson?.sub || ""
-          ).trim();
-          if (uid) {
-            return {
-              userId: uid,
-              role: String(payloadJson?.role || "USER"),
-            };
-          }
         }
       } catch {
         // ignore
@@ -256,7 +271,7 @@ export async function GET(req: NextRequest) {
     const user = await getCurrentUser(req);
     if (!user?.userId) {
       return NextResponse.json(
-        { success: false, error: "Unauthorized" },
+        { success: false, error: "Unauthorized: Please login again" },
         { status: 401 }
       );
     }
@@ -317,7 +332,7 @@ export async function POST(req: NextRequest) {
     const user = await getCurrentUser(req);
     if (!user?.userId) {
       return NextResponse.json(
-        { success: false, error: "Unauthorized" },
+        { success: false, error: "Unauthorized: Please login again" },
         { status: 401 }
       );
     }
@@ -467,7 +482,7 @@ export async function DELETE(req: NextRequest) {
     const user = await getCurrentUser(req);
     if (!user?.userId) {
       return NextResponse.json(
-        { success: false, error: "Unauthorized" },
+        { success: false, error: "Unauthorized: Please login again" },
         { status: 401 }
       );
     }

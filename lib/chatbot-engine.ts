@@ -54,6 +54,41 @@ function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   }
 }
 
+function hydrateFlowNode(rawNode: any): FlowNodeRecord {
+  const parsedOpts = safeJsonParse<Record<string, any>>(
+    rawNode?.optionsJson,
+    {}
+  );
+  const ext =
+    parsedOpts && typeof parsedOpts === "object" && parsedOpts.__nodeExt
+      ? parsedOpts.__nodeExt
+      : {};
+
+  const cleanOpts = { ...parsedOpts };
+  delete cleanOpts.__nodeExt;
+
+  const hydratedActionJson =
+    rawNode?.actionJson ??
+    (ext.actionJson
+      ? typeof ext.actionJson === "string"
+        ? ext.actionJson
+        : JSON.stringify(ext.actionJson)
+      : null);
+
+  return {
+    ...(rawNode as FlowNodeRecord),
+    headerText: rawNode?.headerText ?? ext.headerText ?? null,
+    footerText: rawNode?.footerText ?? ext.footerText ?? null,
+    mediaUrl: rawNode?.mediaUrl ?? ext.mediaUrl ?? null,
+    mediaType: rawNode?.mediaType ?? ext.mediaType ?? null,
+    mediaName: rawNode?.mediaName ?? ext.mediaName ?? null,
+    optionsJson: JSON.stringify(cleanOpts),
+    actionJson: hydratedActionJson,
+    flowId: rawNode?.flowId ?? ext.flowId ?? null,
+    parentKey: rawNode?.parentKey ?? ext.parentKey ?? null,
+  };
+}
+
 function unpackSessionContext(contextJson: string | null | undefined): SessionMeta {
   const parsed = safeJsonParse<Record<string, any>>(contextJson, {});
   if (parsed && typeof parsed === "object" && parsed.__botSession) {
@@ -319,7 +354,8 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     if (!activeFlow) {
       return { handled: false, error: "Flow not found" };
     }
-    startNodeKey = forceStartNodeKey || activeFlow.nodes[0]?.nodeKey || null;
+    const hydratedNodes = (activeFlow.nodes || []).map(hydrateFlowNode);
+    startNodeKey = forceStartNodeKey || hydratedNodes[0]?.nodeKey || null;
     vars = {
       phone: customerPhone,
       customer_phone: customerPhone,
@@ -337,7 +373,8 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     });
 
     if (activeFlow && activeFlow.isActive && existingSession.currentNodeKey) {
-      const currentNode = activeFlow.nodes.find(
+      const hydratedNodes = (activeFlow.nodes || []).map(hydrateFlowNode);
+      const currentNode = hydratedNodes.find(
         (n: FlowNodeRecord) => n.nodeKey === existingSession.currentNodeKey
       );
       if (currentNode) {
@@ -455,15 +492,19 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       return { handled: false, reason: "NO_TRIGGER_MATCHED" };
     }
 
-    startNodeKey = activeFlow.nodes[0]?.nodeKey || null;
+    const hydratedNodes = (activeFlow.nodes || []).map(hydrateFlowNode);
+    startNodeKey = hydratedNodes[0]?.nodeKey || null;
   }
 
   if (!startNodeKey) {
     return { handled: false, reason: "NO_START_NODE" };
   }
 
+  const hydratedNodes: FlowNodeRecord[] = (activeFlow.nodes || []).map(
+    hydrateFlowNode
+  );
   const nodeMap = new Map<string, FlowNodeRecord>();
-  for (const n of activeFlow.nodes as FlowNodeRecord[]) {
+  for (const n of hydratedNodes) {
     nodeMap.set(n.nodeKey, n);
   }
 
@@ -970,8 +1011,16 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     }
   }
 
+  const flowMeta = safeJsonParse<Record<string, any>>(
+    activeFlow.canvasJson,
+    {}
+  )?.__meta;
+  const timeoutMins = Number(
+    flowMeta?.defaultTimeoutMins ?? activeFlow.defaultTimeoutMins ?? 30
+  );
+
   const expiresAtIso = new Date(
-    Date.now() + (activeFlow.defaultTimeoutMins || 30) * 60 * 1000
+    Date.now() + timeoutMins * 60 * 1000
   ).toISOString();
 
   const packedContext = packSessionContext({

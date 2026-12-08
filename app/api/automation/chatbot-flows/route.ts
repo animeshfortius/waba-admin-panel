@@ -64,21 +64,68 @@ async function getCurrentUser() {
       }
     }
 
-    const firstUser = await prisma.user.findFirst({
-      orderBy: { createdAt: "asc" },
-      select: { id: true, role: true },
-    });
-    if (allCookies.length > 0 && firstUser?.id) {
-      return {
-        userId: String(firstUser.id),
-        role: String(firstUser.role || "USER"),
-      };
-    }
-
     return null;
   } catch {
     return null;
   }
+}
+
+function safeParseObj(raw: any): Record<string, any> {
+  if (!raw) return {};
+  if (typeof raw === "object" && !Array.isArray(raw)) return raw;
+  if (typeof raw === "string") {
+    try {
+      const p = JSON.parse(raw);
+      if (p && typeof p === "object" && !Array.isArray(p)) return p;
+      return { value: p };
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+function packNodeOptionsJson(n: any): string {
+  const baseOpts = safeParseObj(n?.optionsJson);
+  const actionObj = safeParseObj(n?.actionJson);
+
+  return JSON.stringify({
+    ...baseOpts,
+    __nodeExt: {
+      headerText: n?.headerText ?? null,
+      footerText: n?.footerText ?? null,
+      mediaUrl: n?.mediaUrl ?? null,
+      mediaType: n?.mediaType ?? null,
+      mediaName: n?.mediaName ?? null,
+      actionJson: actionObj,
+      flowId: n?.flowId ?? null,
+      parentKey: n?.parentKey ?? null,
+    },
+  });
+}
+
+function hydrateNode(node: any) {
+  if (!node) return node;
+  const parsed = safeParseObj(node.optionsJson);
+  const ext = parsed.__nodeExt || {};
+  const cleanOptions = { ...parsed };
+  delete cleanOptions.__nodeExt;
+
+  const actionObj = ext.actionJson ?? {};
+
+  return {
+    ...node,
+    headerText: node.headerText ?? ext.headerText ?? null,
+    footerText: node.footerText ?? ext.footerText ?? null,
+    mediaUrl: node.mediaUrl ?? ext.mediaUrl ?? null,
+    mediaType: node.mediaType ?? ext.mediaType ?? null,
+    mediaName: node.mediaName ?? ext.mediaName ?? null,
+    optionsJson: JSON.stringify(cleanOptions),
+    actionJson:
+      typeof actionObj === "string" ? actionObj : JSON.stringify(actionObj),
+    flowId: node.flowId ?? ext.flowId ?? null,
+    parentKey: node.parentKey ?? ext.parentKey ?? null,
+  };
 }
 
 function hydrateFlowMeta(flow: any) {
@@ -103,6 +150,7 @@ function hydrateFlowMeta(flow: any) {
       typeof meta.variablesJson === "string"
         ? meta.variablesJson
         : JSON.stringify(meta.variablesJson || {}),
+    nodes: Array.isArray(flow.nodes) ? flow.nodes.map(hydrateNode) : [],
   };
 }
 
@@ -296,28 +344,10 @@ export async function POST(req: NextRequest) {
             title: String(n.title || `Step ${idx + 1}`),
             messageType: String(n.messageType || "SEND_MESSAGE"),
             bodyText: String(n.bodyText || ""),
-            headerText: n.headerText ?? null,
-            footerText: n.footerText ?? null,
-            mediaUrl: n.mediaUrl ?? null,
-            mediaType: n.mediaType ?? null,
-            mediaName: n.mediaName ?? null,
-            optionsJson:
-              typeof n.optionsJson === "string"
-                ? n.optionsJson
-                : n.optionsJson
-                ? JSON.stringify(n.optionsJson)
-                : null,
-            actionJson:
-              typeof n.actionJson === "string"
-                ? n.actionJson
-                : n.actionJson
-                ? JSON.stringify(n.actionJson)
-                : null,
-            flowId: n.flowId ?? null,
+            optionsJson: packNodeOptionsJson(n),
             nextNodeKey: n.nextNodeKey ?? null,
             posX: Number(n.posX ?? 320),
             posY: Number(n.posY ?? 120 + idx * 140),
-            parentKey: n.parentKey ?? null,
             sortOrder: Number(n.sortOrder ?? idx),
           })),
         });

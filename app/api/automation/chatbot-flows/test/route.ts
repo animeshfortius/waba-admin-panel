@@ -159,7 +159,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const {
       flowId,
-      phoneNumberId = "test_phone_number_id",
+      phoneNumberId,
       customerPhone,
       customerName = "Live Tester",
       text = "",
@@ -183,8 +183,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const fallbackWaba = !access.flow.phoneNumberId
+      ? await prisma.wabaAccount.findFirst({
+          where: { userId: access.flow.userId },
+          orderBy: { createdAt: "desc" },
+          select: { phoneNumberId: true },
+        })
+      : null;
+
     const resolvedPhoneNumberId =
-      phoneNumberId || access.flow.phoneNumberId || "test_phone_number_id";
+      phoneNumberId ||
+      access.flow.phoneNumberId ||
+      fallbackWaba?.phoneNumberId ||
+      "test_phone_number_id";
 
     const result = await executeChatbotIncoming({
       phoneNumberId: resolvedPhoneNumberId,

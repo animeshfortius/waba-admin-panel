@@ -65,17 +65,6 @@ async function getCurrentUser() {
       }
     }
 
-    const firstUser = await prisma.user.findFirst({
-      orderBy: { createdAt: "asc" },
-      select: { id: true, role: true },
-    });
-    if (allCookies.length > 0 && firstUser?.id) {
-      return {
-        userId: String(firstUser.id),
-        role: String(firstUser.role || "USER"),
-      };
-    }
-
     return null;
   } catch {
     return null;

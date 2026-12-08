@@ -81,6 +81,72 @@ async function getCurrentUser() {
   }
 }
 
+function hydrateFlowMeta(flow: any) {
+  if (!flow) return flow;
+  let parsedCanvas: Record<string, any> = {};
+  if (typeof flow.canvasJson === "string" && flow.canvasJson.trim()) {
+    try {
+      const p = JSON.parse(flow.canvasJson);
+      if (p && typeof p === "object") parsedCanvas = p;
+    } catch {
+      parsedCanvas = {};
+    }
+  }
+  const meta = parsedCanvas.__meta || {};
+  return {
+    ...flow,
+    builderTier: meta.builderTier || "ADVANCE",
+    defaultTimeoutMins: Number(meta.defaultTimeoutMins ?? 30),
+    fallbackNodeKey: meta.fallbackNodeKey ?? null,
+    testPhoneNumber: meta.testPhoneNumber ?? "",
+    variablesJson:
+      typeof meta.variablesJson === "string"
+        ? meta.variablesJson
+        : JSON.stringify(meta.variablesJson || {}),
+  };
+}
+
+function buildSerializedCanvasJson(params: {
+  canvasJson?: any;
+  builderTier?: string;
+  defaultTimeoutMins?: number;
+  fallbackNodeKey?: string | null;
+  testPhoneNumber?: string;
+  variablesJson?: any;
+}) {
+  let base: Record<string, any> = {};
+  if (typeof params.canvasJson === "string" && params.canvasJson.trim()) {
+    try {
+      const p = JSON.parse(params.canvasJson);
+      if (p && typeof p === "object" && !Array.isArray(p)) base = p;
+    } catch {
+      base = {};
+    }
+  } else if (
+    params.canvasJson &&
+    typeof params.canvasJson === "object" &&
+    !Array.isArray(params.canvasJson)
+  ) {
+    base = { ...params.canvasJson };
+  }
+
+  return JSON.stringify({
+    ...base,
+    __meta: {
+      builderTier: params.builderTier || "ADVANCE",
+      defaultTimeoutMins: Number(params.defaultTimeoutMins) || 30,
+      fallbackNodeKey: params.fallbackNodeKey ?? null,
+      testPhoneNumber: params.testPhoneNumber
+        ? String(params.testPhoneNumber).trim()
+        : "",
+      variablesJson:
+        typeof params.variablesJson === "string"
+          ? params.variablesJson
+          : JSON.stringify(params.variablesJson || {}),
+    },
+  });
+}
+
 export async function GET(req: NextRequest) {
   try {
     const user = await getCurrentUser();
@@ -99,7 +165,6 @@ export async function GET(req: NextRequest) {
     const isSuperAdmin =
       String(user.role || "").toUpperCase() === "SUPER_ADMIN";
 
-    // Hamesha current logged-in account ka data dikhayein; dusre user ka tabhi jab explicit ?userId=... pass ho
     const scopedUserId =
       isSuperAdmin && requestedUserId ? requestedUserId : user.userId;
 
@@ -116,7 +181,7 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    const flows = await prisma.chatbotConfig.findMany({
+    const rawFlows = await prisma.chatbotConfig.findMany({
       where: {
         mode: "CHAT_FLOW",
         userId: scopedUserId,
@@ -127,6 +192,8 @@ export async function GET(req: NextRequest) {
       },
       orderBy: { updatedAt: "desc" },
     });
+
+    const flows = rawFlows.map(hydrateFlowMeta);
 
     return NextResponse.json({
       success: true,
@@ -184,7 +251,16 @@ export async function POST(req: NextRequest) {
         ? String(body.userId)
         : user.userId;
 
-    const flowData: any = {
+    const serializedCanvasJson = buildSerializedCanvasJson({
+      canvasJson,
+      builderTier,
+      defaultTimeoutMins,
+      fallbackNodeKey,
+      testPhoneNumber,
+      variablesJson,
+    });
+
+    const flowData = {
       userId: ownerUserId,
       wabaAccountId: wabaAccountId || null,
       phoneNumberId: phoneNumberId || null,
@@ -195,26 +271,8 @@ export async function POST(req: NextRequest) {
       keywords: String(keywords || ""),
       isActive: Boolean(isActive),
       isPublished: Boolean(isPublished),
-      canvasJson:
-        typeof canvasJson === "string" ? canvasJson : JSON.stringify(canvasJson),
+      canvasJson: serializedCanvasJson,
     };
-
-    if (builderTier) flowData.builderTier = builderTier;
-    if (defaultTimeoutMins) {
-      flowData.defaultTimeoutMins = Number(defaultTimeoutMins) || 30;
-    }
-    if (fallbackNodeKey !== undefined) flowData.fallbackNodeKey = fallbackNodeKey;
-    if (testPhoneNumber !== undefined) {
-      flowData.testPhoneNumber = testPhoneNumber
-        ? String(testPhoneNumber).trim()
-        : null;
-    }
-    if (variablesJson !== undefined) {
-      flowData.variablesJson =
-        typeof variablesJson === "string"
-          ? variablesJson
-          : JSON.stringify(variablesJson);
-    }
 
     const savedFlow = await prisma.$transaction(async (tx) => {
       const targetFlow = id
@@ -271,7 +329,10 @@ export async function POST(req: NextRequest) {
       });
     });
 
-    return NextResponse.json({ success: true, flow: savedFlow });
+    return NextResponse.json({
+      success: true,
+      flow: hydrateFlowMeta(savedFlow),
+    });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || "Failed to save chatbot flow" },

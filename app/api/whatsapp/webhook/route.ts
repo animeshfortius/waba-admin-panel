@@ -686,6 +686,7 @@ export async function POST(req: Request) {
                           unreadCount: { increment: 1 },
                           isOverMonthlyQuota: quotaState.isOverMonthlyQuota,
                           status: "OPEN",
+                          isBotActive: true,
                         },
                       });
                     }

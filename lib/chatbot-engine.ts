@@ -86,6 +86,7 @@ function hydrateFlowNode(rawNode: any): FlowNodeRecord {
     actionJson: hydratedActionJson,
     flowId: rawNode?.flowId ?? ext.flowId ?? null,
     parentKey: rawNode?.parentKey ?? ext.parentKey ?? null,
+    nextNodeKey: rawNode?.nextNodeKey ?? ext.nextNodeKey ?? null,
   };
 }
 

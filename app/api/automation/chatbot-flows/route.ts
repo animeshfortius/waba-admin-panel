@@ -17,12 +17,10 @@ const CANDIDATE_COOKIE_NAMES = [
   "jwt",
 ];
 
-function extractUserFromTokenString(rawToken: string | null | undefined) {
-  if (!rawToken) return null;
-  const cleaned = rawToken.replace(/^Bearer\s+/i, "").trim();
-  if (!cleaned) return null;
-
-  return cleaned;
+function extractTokenValue(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/^Bearer\s+/i, "").trim();
+  return cleaned || null;
 }
 
 async function getCurrentUser(req?: NextRequest) {
@@ -32,24 +30,24 @@ async function getCurrentUser(req?: NextRequest) {
 
     const candidateValues: string[] = [];
 
-    const authHeader = req?.headers.get("authorization");
-    const headerToken = extractUserFromTokenString(authHeader);
-    if (headerToken) candidateValues.push(headerToken);
+    const authHeader = extractTokenValue(req?.headers.get("authorization"));
+    if (authHeader) candidateValues.push(authHeader);
 
-    const customHeaderToken = extractUserFromTokenString(
+    const customHeader = extractTokenValue(
       req?.headers.get("x-auth-token") || req?.headers.get("x-token")
     );
-    if (customHeaderToken && !candidateValues.includes(customHeaderToken)) {
-      candidateValues.push(customHeaderToken);
+    if (customHeader && !candidateValues.includes(customHeader)) {
+      candidateValues.push(customHeader);
     }
 
     for (const name of CANDIDATE_COOKIE_NAMES) {
-      const val = extractUserFromTokenString(cookieStore.get(name)?.value);
-      if (val && !candidateValues.includes(val)) candidateValues.push(val);
+      const val = extractTokenValue(cookieStore.get(name)?.value);
+      if (val && !candidateValues.includes(val)) {
+        candidateValues.push(val);
+      }
     }
-
     for (const c of allCookies) {
-      const val = extractUserFromTokenString(c?.value);
+      const val = extractTokenValue(c?.value);
       if (val && !candidateValues.includes(val)) {
         candidateValues.push(val);
       }
@@ -156,6 +154,7 @@ function packNodeOptionsJson(n: any): string {
       actionJson: actionObj,
       flowId: n?.flowId ?? null,
       parentKey: n?.parentKey ?? null,
+      nextNodeKey: n?.nextNodeKey ?? null,
     },
   });
 }
@@ -181,6 +180,7 @@ function hydrateNode(node: any) {
       typeof actionObj === "string" ? actionObj : JSON.stringify(actionObj),
     flowId: node.flowId ?? ext.flowId ?? null,
     parentKey: node.parentKey ?? ext.parentKey ?? null,
+    nextNodeKey: node.nextNodeKey ?? ext.nextNodeKey ?? null,
   };
 }
 
@@ -401,7 +401,6 @@ export async function POST(req: NextRequest) {
             messageType: String(n.messageType || "SEND_MESSAGE"),
             bodyText: String(n.bodyText || ""),
             optionsJson: packNodeOptionsJson(n),
-            nextNodeKey: n.nextNodeKey ?? null,
             posX: Number(n.posX ?? 320),
             posY: Number(n.posY ?? 120 + idx * 140),
             sortOrder: Number(n.sortOrder ?? idx),

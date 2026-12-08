@@ -1,4 +1,6 @@
-﻿import { NextResponse } from "next/server";
+﻿export const dynamic = "force-dynamic";
+
+import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
 import { Prisma, Role } from "@prisma/client";

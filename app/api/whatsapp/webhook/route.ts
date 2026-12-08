@@ -732,6 +732,14 @@ export async function POST(req: Request) {
                       const targetPhoneId =
                         wabaAccount?.phoneNumberId || phoneNumberId;
 
+                      console.log("BOT ENGINE INPUT ->", {
+                        targetPhoneId,
+                        wabaFound: Boolean(wabaAccount),
+                        hasAccessToken: Boolean(accessToken),
+                        customerPhone,
+                        messageText,
+                      });
+
                       const dynamicBotRes = await executeChatbotIncoming({
                         phoneNumberId: targetPhoneId,
                         customerPhone,
@@ -754,6 +762,8 @@ export async function POST(req: Request) {
                         mediaUrl: resolvedMediaUrl || undefined,
                         mediaType: parsed.messageType,
                       });
+
+                      console.log("BOT ENGINE RESULT ->", dynamicBotRes);
 
                       if (dynamicBotRes?.status === "PAUSED_HANDOVER") {
                         await prisma.chatSession.update({

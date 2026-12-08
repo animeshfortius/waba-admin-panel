@@ -652,6 +652,9 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     });
   }
 
+  const publicBaseUrl =
+    process.env.NEXT_PUBLIC_APP_URL || "https://fortiuswaba.chickenkiller.com";
+
   while (currentKey && stepsExecuted < maxSteps) {
     stepsExecuted += 1;
     const node = nodeMap.get(currentKey);
@@ -663,33 +666,36 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     const body = interpolateVariables(node.bodyText, vars);
     const header = interpolateVariables(node.headerText, vars);
     const footer = interpolateVariables(node.footerText, vars);
-    const mediaUrlResolved = interpolateVariables(node.mediaUrl, vars);
+    const mediaUrlResolved = interpolateVariables(node.mediaUrl, vars).trim();
+    const normalizedMediaUrl = mediaUrlResolved.startsWith("/")
+      ? `${publicBaseUrl.replace(/\/$/, "")}${mediaUrlResolved}`
+      : mediaUrlResolved;
     const type = String(node.messageType || "SEND_MESSAGE").toUpperCase();
 
     if (type === "SEND_MESSAGE") {
       const mType = String(node.mediaType || "text").toLowerCase();
-      if (mediaUrlResolved && mType === "image") {
+      if (normalizedMediaUrl && mType === "image") {
         await sendMetaWhatsappPayload(
           waba,
           customerPhone,
           {
             type: "image",
-            image: { link: mediaUrlResolved, caption: body || undefined },
+            image: { link: normalizedMediaUrl, caption: body || undefined },
           },
           isTestRun
         );
-      } else if (mediaUrlResolved && mType === "video") {
+      } else if (normalizedMediaUrl && mType === "video") {
         await sendMetaWhatsappPayload(
           waba,
           customerPhone,
           {
             type: "video",
-            video: { link: mediaUrlResolved, caption: body || undefined },
+            video: { link: normalizedMediaUrl, caption: body || undefined },
           },
           isTestRun
         );
       } else if (
-        mediaUrlResolved &&
+        normalizedMediaUrl &&
         (mType === "document" || mType === "doc")
       ) {
         await sendMetaWhatsappPayload(
@@ -698,7 +704,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           {
             type: "document",
             document: {
-              link: mediaUrlResolved,
+              link: normalizedMediaUrl,
               caption: body || undefined,
               filename: node.mediaName || "document.pdf",
             },

@@ -254,7 +254,7 @@ export default function QrCodePage() {
   };
 
   return (
-    <div className="space-y-5 max-w-7xl mx-auto text-xs font-sans">
+    <div className="space-y-5 w-full max-w-none min-w-0 text-xs font-sans">
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="text-[11px] font-medium text-slate-400">

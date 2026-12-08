@@ -718,6 +718,12 @@ export async function POST(req: Request) {
                     console.log(
                       `LIVE CHAT INBOUND -> From: ${customerPhone} | Type: ${parsed.messageType} | Msg: ${messageText}`
                     );
+                    console.log("BOT GUARD CHECK ->", {
+                      isBotActive: session.isBotActive,
+                      messageText,
+                      interactiveId: parsed.interactiveId,
+                      isInteractiveOrText: parsed.isInteractiveOrText,
+                    });
 
                     if (
                       session.isBotActive &&
@@ -740,57 +746,64 @@ export async function POST(req: Request) {
                         messageText,
                       });
 
-                      const dynamicBotRes = await executeChatbotIncoming({
-                        phoneNumberId: targetPhoneId,
-                        customerPhone,
-                        customerName: contactName || undefined,
-                        text: messageText,
-                        interactiveId: parsed.interactiveId,
-                        interactiveTitle: parsed.interactiveTitle,
-                        flowResponseJson: parsed.flowReply?.parsedData || null,
-                        location:
-                          parsed.latitude !== null && parsed.longitude !== null
-                            ? {
-                                latitude: parsed.latitude,
-                                longitude: parsed.longitude,
-                                address:
-                                  parsed.locationAddress ||
-                                  parsed.locationName ||
-                                  undefined,
-                              }
-                            : null,
-                        mediaUrl: resolvedMediaUrl || undefined,
-                        mediaType: parsed.messageType,
-                      });
-
-                      console.log("BOT ENGINE RESULT ->", dynamicBotRes);
-
-                      if (dynamicBotRes?.status === "PAUSED_HANDOVER") {
-                        await prisma.chatSession.update({
-                          where: { id: session.id },
-                          data: { isBotActive: false },
-                        });
-                      }
-
-                      if (!dynamicBotRes?.handled && accessToken) {
-                        const autoRes: any = await processAutomationWebhook({
+                      try {
+                        const dynamicBotRes = await executeChatbotIncoming({
                           phoneNumberId: targetPhoneId,
                           customerPhone,
-                          incomingText: messageText,
-                          accessToken,
+                          customerName: contactName || undefined,
+                          text: messageText,
+                          interactiveId: parsed.interactiveId,
+                          interactiveTitle: parsed.interactiveTitle,
+                          flowResponseJson: parsed.flowReply?.parsedData || null,
+                          location:
+                            parsed.latitude !== null && parsed.longitude !== null
+                              ? {
+                                  latitude: parsed.latitude,
+                                  longitude: parsed.longitude,
+                                  address:
+                                    parsed.locationAddress ||
+                                    parsed.locationName ||
+                                    undefined,
+                                }
+                              : null,
+                          mediaUrl: resolvedMediaUrl || undefined,
+                          mediaType: parsed.messageType,
                         });
 
-                        if (!autoRes?.matched && !autoRes?.handled) {
-                          await handleAiLiveChatReply({
-                            sessionId: session.id,
-                            userId: session.userId || resolvedOwnerId,
-                            phoneNumberId: targetPhoneId,
-                            wabaId: wabaAccount?.wabaId || session.wabaId,
-                            accessToken,
-                            customerPhone,
-                            incomingText: messageText,
+                        console.log("BOT ENGINE RESULT ->", dynamicBotRes);
+
+                        if (dynamicBotRes?.status === "PAUSED_HANDOVER") {
+                          await prisma.chatSession.update({
+                            where: { id: session.id },
+                            data: { isBotActive: false },
                           });
                         }
+
+                        if (!dynamicBotRes?.handled && accessToken) {
+                          const autoRes: any = await processAutomationWebhook({
+                            phoneNumberId: targetPhoneId,
+                            customerPhone,
+                            incomingText: messageText,
+                            accessToken,
+                          });
+
+                          if (!autoRes?.matched && !autoRes?.handled) {
+                            await handleAiLiveChatReply({
+                              sessionId: session.id,
+                              userId: session.userId || resolvedOwnerId,
+                              phoneNumberId: targetPhoneId,
+                              wabaId: wabaAccount?.wabaId || session.wabaId,
+                              accessToken,
+                              customerPhone,
+                              incomingText: messageText,
+                            });
+                          }
+                        }
+                      } catch (botExecErr: any) {
+                        console.error(
+                          "BOT ENGINE EXECUTION ERROR ->",
+                          botExecErr?.message || botExecErr
+                        );
                       }
                     }
                   } catch (chatErr: any) {
@@ -1029,8 +1042,8 @@ export async function POST(req: Request) {
   } catch (error: any) {
     console.error("Webhook Fatal Error:", error);
     return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
+      { success: false, error: error?.message || "Webhook error" },
+      { status: 200 }
     );
   }
 }

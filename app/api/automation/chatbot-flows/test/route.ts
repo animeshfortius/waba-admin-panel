@@ -36,6 +36,20 @@ async function hasSessionCookie() {
   }
 }
 
+async function getSafeLogs(flowId: string) {
+  const dbAny = prisma as any;
+  if (!dbAny.chatbotExecutionLog?.findMany) return [];
+  try {
+    return await dbAny.chatbotExecutionLog.findMany({
+      where: { chatbotId: flowId },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
+  } catch {
+    return [];
+  }
+}
+
 export async function GET(req: NextRequest) {
   try {
     if (!(await hasSessionCookie())) {
@@ -53,12 +67,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const logs = await prisma.chatbotExecutionLog.findMany({
-      where: { chatbotId: flowId },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-    });
-
+    const logs = await getSafeLogs(flowId);
     return NextResponse.json({ success: true, logs });
   } catch (err: any) {
     return NextResponse.json(
@@ -114,12 +123,7 @@ export async function POST(req: NextRequest) {
       forceStartNodeKey: startNodeKey,
     });
 
-    const logs = await prisma.chatbotExecutionLog.findMany({
-      where: { chatbotId: String(flowId) },
-      orderBy: { createdAt: "desc" },
-      take: 30,
-    });
-
+    const logs = await getSafeLogs(String(flowId));
     return NextResponse.json({ success: true, result, logs });
   } catch (err: any) {
     return NextResponse.json(

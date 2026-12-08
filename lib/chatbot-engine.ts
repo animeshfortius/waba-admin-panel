@@ -37,6 +37,14 @@ export interface FlowNodeRecord {
   sortOrder?: number;
 }
 
+interface SessionMeta {
+  status: string;
+  retryCount: number;
+  expiresAt: string | null;
+  lastNodeKey: string | null;
+  vars: Record<string, any>;
+}
+
 function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
   try {
@@ -44,6 +52,41 @@ function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+function unpackSessionContext(contextJson: string | null | undefined): SessionMeta {
+  const parsed = safeJsonParse<Record<string, any>>(contextJson, {});
+  if (parsed && typeof parsed === "object" && parsed.__botSession) {
+    const meta = parsed.__botSession;
+    return {
+      status: String(meta.status || "ACTIVE"),
+      retryCount: Number(meta.retryCount || 0),
+      expiresAt: meta.expiresAt ? String(meta.expiresAt) : null,
+      lastNodeKey: meta.lastNodeKey ? String(meta.lastNodeKey) : null,
+      vars:
+        meta.vars && typeof meta.vars === "object" ? { ...meta.vars } : {},
+    };
+  }
+  return {
+    status: "ACTIVE",
+    retryCount: 0,
+    expiresAt: null,
+    lastNodeKey: null,
+    vars: parsed && typeof parsed === "object" ? { ...parsed } : {},
+  };
+}
+
+function packSessionContext(meta: SessionMeta): string {
+  return JSON.stringify({
+    ...meta.vars,
+    __botSession: {
+      status: meta.status,
+      retryCount: meta.retryCount,
+      expiresAt: meta.expiresAt,
+      lastNodeKey: meta.lastNodeKey,
+      vars: meta.vars,
+    },
+  });
 }
 
 function getByPath(obj: any, path: string): any {
@@ -185,8 +228,10 @@ async function logBotStep(params: {
   payload?: any;
   isTestRun?: boolean;
 }) {
+  const dbAny = prisma as any;
+  if (!dbAny.chatbotExecutionLog?.create) return;
   try {
-    await prisma.chatbotExecutionLog.create({
+    await dbAny.chatbotExecutionLog.create({
       data: {
         chatbotId: params.chatbotId,
         customerPhone: params.customerPhone,
@@ -195,12 +240,14 @@ async function logBotStep(params: {
         direction: params.direction || "SYSTEM",
         status: params.status || "SUCCESS",
         summary: params.summary,
-        payloadJson: params.payload ? JSON.stringify(params.payload).slice(0, 8000) : null,
+        payloadJson: params.payload
+          ? JSON.stringify(params.payload).slice(0, 8000)
+          : null,
         isTestRun: Boolean(params.isTestRun),
       },
     });
-  } catch (e) {
-    console.error("ChatbotExecutionLog error:", e);
+  } catch {
+    // ignore if table not present
   }
 }
 
@@ -215,7 +262,6 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     flowResponseJson = null,
     location = null,
     mediaUrl = "",
-    mediaType = "",
     isTestRun = false,
     forceFlowId,
     forceStartNodeKey,
@@ -227,7 +273,6 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
 
   const userId = waba?.userId || "admin";
 
-  // Check Live Agent Handover pause state unless test run
   const existingSession = await prisma.automationSessionState.findUnique({
     where: {
       phoneNumberId_customerPhone: {
@@ -237,27 +282,22 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     },
   });
 
-  if (!isTestRun && existingSession?.status === "PAUSED_HANDOVER") {
+  const prevMeta = unpackSessionContext(existingSession?.contextJson);
+
+  if (!isTestRun && prevMeta.status === "PAUSED_HANDOVER") {
     return { handled: false, reason: "PAUSED_FOR_LIVE_AGENT" };
   }
 
   let activeFlow: any = null;
   let vars: Record<string, any> = {
+    ...prevMeta.vars,
     phone: customerPhone,
     customer_phone: customerPhone,
-    name: customerName || existingSession?.customerPhone || "",
-    customer_name: customerName || "",
+    name: customerName || prevMeta.vars.name || "",
+    customer_name: customerName || prevMeta.vars.customer_name || "",
     last_message: text || interactiveTitle || "",
   };
 
-  if (existingSession?.contextJson) {
-    vars = {
-      ...vars,
-      ...safeJsonParse<Record<string, any>>(existingSession.contextJson, {}),
-    };
-  }
-  if (customerName) vars.name = customerName;
-  if (text) vars.last_message = text;
   if (location) {
     vars.latitude = location.latitude ?? "";
     vars.longitude = location.longitude ?? "";
@@ -269,8 +309,8 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
 
   let startNodeKey: string | null = null;
   let isResumingWaitingNode = false;
+  let nextRetryCount = 0;
 
-  // 1. Forced Live Test Start
   if (forceFlowId) {
     activeFlow = await prisma.chatbotConfig.findUnique({
       where: { id: forceFlowId },
@@ -285,13 +325,11 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       customer_phone: customerPhone,
       name: customerName || "Test User",
     };
-  }
-  // 2. Resume WAITING_INPUT session if not expired
-  else if (
+  } else if (
     existingSession &&
     existingSession.chatbotId &&
-    existingSession.status === "WAITING_INPUT" &&
-    (!existingSession.expiresAt || new Date(existingSession.expiresAt) > new Date())
+    prevMeta.status === "WAITING_INPUT" &&
+    (!prevMeta.expiresAt || new Date(prevMeta.expiresAt) > new Date())
   ) {
     activeFlow = await prisma.chatbotConfig.findUnique({
       where: { id: existingSession.chatbotId },
@@ -303,12 +341,20 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         (n: FlowNodeRecord) => n.nodeKey === existingSession.currentNodeKey
       );
       if (currentNode) {
-        const actionCfg = safeJsonParse<Record<string, any>>(currentNode.actionJson, {});
-        const optsCfg = safeJsonParse<Record<string, any>>(currentNode.optionsJson, {});
+        const actionCfg = safeJsonParse<Record<string, any>>(
+          currentNode.actionJson,
+          {}
+        );
+        const optsCfg = safeJsonParse<Record<string, any>>(
+          currentNode.optionsJson,
+          {}
+        );
 
-        // Validate input if ASK_QUESTION
         if (currentNode.messageType === "ASK_QUESTION") {
-          const vCheck = validateInput(text || interactiveTitle, actionCfg.validationType);
+          const vCheck = validateInput(
+            text || interactiveTitle,
+            actionCfg.validationType
+          );
           if (!vCheck.valid) {
             const retryMsg =
               actionCfg.retryMessage || `${vCheck.message} Please try again.`;
@@ -316,10 +362,15 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
               type: "text",
               text: { body: retryMsg },
             });
+            nextRetryCount = prevMeta.retryCount + 1;
             await prisma.automationSessionState.update({
               where: { id: existingSession.id },
               data: {
-                retryCount: (existingSession.retryCount || 0) + 1,
+                contextJson: packSessionContext({
+                  ...prevMeta,
+                  retryCount: nextRetryCount,
+                  vars,
+                }),
                 updatedAt: new Date(),
               },
             });
@@ -339,26 +390,28 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           vars[saveVarName] = text || interactiveTitle || mediaUrl;
         }
 
-        // Save location
         if (currentNode.messageType === "LOCATION_REQUEST" && location) {
           vars[actionCfg.latVariable || "latitude"] = location.latitude ?? "";
           vars[actionCfg.lngVariable || "longitude"] = location.longitude ?? "";
           vars[actionCfg.addressVariable || "address"] = location.address ?? "";
         }
 
-        // Handle button / list selection routing
         const selectedKey = interactiveId || text.trim();
         vars.last_selected_id = selectedKey;
         vars.last_selected_title = interactiveTitle || text.trim();
 
-        const buttons: any[] = Array.isArray(optsCfg.buttons) ? optsCfg.buttons : [];
+        const buttons: any[] = Array.isArray(optsCfg.buttons)
+          ? optsCfg.buttons
+          : [];
         const matchedBtn = buttons.find(
           (b) =>
             String(b.id || "").toLowerCase() === selectedKey.toLowerCase() ||
             String(b.title || "").toLowerCase() === selectedKey.toLowerCase()
         );
 
-        const sections: any[] = Array.isArray(optsCfg.sections) ? optsCfg.sections : [];
+        const sections: any[] = Array.isArray(optsCfg.sections)
+          ? optsCfg.sections
+          : [];
         let matchedRow: any = null;
         for (const sec of sections) {
           const rows = Array.isArray(sec.rows) ? sec.rows : [];
@@ -383,7 +436,6 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     }
   }
 
-  // 3. Match Trigger Flow if not already in a flow
   if (!activeFlow) {
     const flows = await prisma.chatbotConfig.findMany({
       where: {
@@ -419,8 +471,6 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
   let stepsExecuted = 0;
   const maxSteps = 20;
   let finalStatus = "COMPLETED";
-  let waitingForKey: string | null = null;
-  let validationType: string | null = null;
   let lastExecutedNodeKey: string | null = currentKey;
 
   if (!isResumingWaitingNode) {
@@ -431,7 +481,9 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       nodeType: "TRIGGER",
       direction: "INBOUND",
       status: "SUCCESS",
-      summary: `Flow "${activeFlow.name}" triggered by: "${text || interactiveTitle || "Event"}"`,
+      summary: `Flow "${activeFlow.name}" triggered by: "${
+        text || interactiveTitle || "Event"
+      }"`,
       isTestRun,
     });
   }
@@ -448,7 +500,6 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     const header = interpolateVariables(node.headerText, vars);
     const footer = interpolateVariables(node.footerText, vars);
     const mediaUrlResolved = interpolateVariables(node.mediaUrl, vars);
-
     const type = String(node.messageType || "SEND_MESSAGE").toUpperCase();
 
     if (type === "SEND_MESSAGE") {
@@ -473,7 +524,10 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           },
           isTestRun
         );
-      } else if (mediaUrlResolved && (mType === "document" || mType === "doc")) {
+      } else if (
+        mediaUrlResolved &&
+        (mType === "document" || mType === "doc")
+      ) {
         await sendMetaWhatsappPayload(
           waba,
           customerPhone,
@@ -521,8 +575,6 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         isTestRun
       );
       finalStatus = "WAITING_INPUT";
-      waitingForKey = action.saveAsVariable || "user_answer";
-      validationType = action.validationType || "ANY";
       await logBotStep({
         chatbotId: activeFlow.id,
         customerPhone,
@@ -530,7 +582,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         nodeType: type,
         direction: "OUTBOUND",
         status: "WAITING",
-        summary: `Asked question (${validationType}) -> var "${waitingForKey}"`,
+        summary: `Asked question (${action.validationType || "ANY"})`,
         isTestRun,
       });
       break;
@@ -549,8 +601,6 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         isTestRun
       );
       finalStatus = "WAITING_INPUT";
-      waitingForKey = action.addressVariable || "address";
-      validationType = "LOCATION";
       await logBotStep({
         chatbotId: activeFlow.id,
         customerPhone,
@@ -568,7 +618,10 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         type: "reply",
         reply: {
           id: String(b.id || `btn_${idx + 1}`),
-          title: interpolateVariables(b.title || `Option ${idx + 1}`, vars).slice(0, 20),
+          title: interpolateVariables(b.title || `Option ${idx + 1}`, vars).slice(
+            0,
+            20
+          ),
         },
       }));
 
@@ -577,8 +630,10 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         body: { text: body || "Please choose an option:" },
         action: { buttons },
       };
-      if (header) interactiveObj.header = { type: "text", text: header.slice(0, 60) };
-      if (footer) interactiveObj.footer = { text: footer.slice(0, 60) };
+      if (header)
+        interactiveObj.header = { type: "text", text: header.slice(0, 60) };
+      if (footer)
+        interactiveObj.footer = { text: footer.slice(0, 60) };
 
       await sendMetaWhatsappPayload(
         waba,
@@ -587,7 +642,6 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         isTestRun
       );
       finalStatus = "WAITING_INPUT";
-      waitingForKey = action.saveAsVariable || "selected_button";
       await logBotStep({
         chatbotId: activeFlow.id,
         customerPhone,
@@ -606,8 +660,12 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         const arr = Array.isArray(listSource) ? listSource : [];
         const rows = arr.slice(0, 10).map((item: any, idx: number) => ({
           id: String(getByPath(item, action.idKey || "id") ?? idx + 1),
-          title: String(getByPath(item, action.titleKey || "name") ?? `Item ${idx + 1}`).slice(0, 24),
-          description: String(getByPath(item, action.descKey || "description") ?? "").slice(0, 72),
+          title: String(
+            getByPath(item, action.titleKey || "name") ?? `Item ${idx + 1}`
+          ).slice(0, 24),
+          description: String(
+            getByPath(item, action.descKey || "description") ?? ""
+          ).slice(0, 72),
         }));
         sections = [{ title: action.sectionTitle || "Options", rows }];
       } else {
@@ -618,12 +676,17 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         type: "list",
         body: { text: body || "Please select from the list:" },
         action: {
-          button: (opts.buttonText || action.buttonText || "Select").slice(0, 20),
+          button: (opts.buttonText || action.buttonText || "Select").slice(
+            0,
+            20
+          ),
           sections,
         },
       };
-      if (header) interactiveObj.header = { type: "text", text: header.slice(0, 60) };
-      if (footer) interactiveObj.footer = { text: footer.slice(0, 60) };
+      if (header)
+        interactiveObj.header = { type: "text", text: header.slice(0, 60) };
+      if (footer)
+        interactiveObj.footer = { text: footer.slice(0, 60) };
 
       await sendMetaWhatsappPayload(
         waba,
@@ -632,7 +695,6 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         isTestRun
       );
       finalStatus = "WAITING_INPUT";
-      waitingForKey = action.saveAsVariable || "selected_list_item";
       await logBotStep({
         chatbotId: activeFlow.id,
         customerPhone,
@@ -671,7 +733,6 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         isTestRun
       );
       finalStatus = "WAITING_INPUT";
-      waitingForKey = action.saveAsVariable || "flow_data";
       await logBotStep({
         chatbotId: activeFlow.id,
         customerPhone,
@@ -694,7 +755,10 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       if (bodyParams.length > 0) {
         components.push({
           type: "body",
-          parameters: bodyParams.map((textVal) => ({ type: "text", text: textVal })),
+          parameters: bodyParams.map((textVal) => ({
+            type: "text",
+            text: textVal,
+          })),
         });
       }
 
@@ -725,17 +789,25 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     } else if (type === "ACTION_BUTTON") {
       const actMode = String(action.actionMode || "SET_VARIABLE").toUpperCase();
       if (actMode === "SET_VARIABLE" && action.variableName) {
-        vars[action.variableName] = interpolateVariables(action.variableValue, vars);
+        vars[action.variableName] = interpolateVariables(
+          action.variableValue,
+          vars
+        );
         currentKey = node.nextNodeKey || null;
       } else if (actMode === "CONDITION") {
-        const left = String(interpolateVariables(action.leftOperand, vars)).trim();
-        const right = String(interpolateVariables(action.rightOperand, vars)).trim();
+        const left = String(
+          interpolateVariables(action.leftOperand, vars)
+        ).trim();
+        const right = String(
+          interpolateVariables(action.rightOperand, vars)
+        ).trim();
         const op = String(action.operator || "EQUALS").toUpperCase();
 
         let passed = false;
         if (op === "EQUALS") passed = left === right;
         else if (op === "NOT_EQUALS") passed = left !== right;
-        else if (op === "CONTAINS") passed = left.toLowerCase().includes(right.toLowerCase());
+        else if (op === "CONTAINS")
+          passed = left.toLowerCase().includes(right.toLowerCase());
         else if (op === "GT") passed = Number(left) > Number(right);
         else if (op === "LT") passed = Number(left) < Number(right);
 
@@ -807,7 +879,10 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         currentKey = action.failedNodeKey || node.nextNodeKey || null;
       }
     } else if (type === "GOOGLE_SHEET_REPORT") {
-      const sheetUrl = interpolateVariables(action.webhookUrl || action.url, vars);
+      const sheetUrl = interpolateVariables(
+        action.webhookUrl || action.url,
+        vars
+      );
       if (sheetUrl) {
         try {
           await fetch(sheetUrl, {
@@ -895,9 +970,20 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     }
   }
 
-  const expiresAt = new Date(
+  const expiresAtIso = new Date(
     Date.now() + (activeFlow.defaultTimeoutMins || 30) * 60 * 1000
-  );
+  ).toISOString();
+
+  const packedContext = packSessionContext({
+    status: finalStatus,
+    retryCount: 0,
+    expiresAt: expiresAtIso,
+    lastNodeKey: lastExecutedNodeKey,
+    vars,
+  });
+
+  const nextNodeKeyForSession =
+    finalStatus === "WAITING_INPUT" ? lastExecutedNodeKey : null;
 
   await prisma.automationSessionState.upsert({
     where: {
@@ -908,28 +994,16 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     },
     update: {
       chatbotId: activeFlow.id,
-      currentNodeKey: finalStatus === "WAITING_INPUT" ? lastExecutedNodeKey : null,
-      lastNodeKey: lastExecutedNodeKey,
-      status: finalStatus,
-      waitingForKey,
-      validationType,
-      retryCount: 0,
-      contextJson: JSON.stringify(vars),
-      expiresAt,
+      currentNodeKey: nextNodeKeyForSession,
+      contextJson: packedContext,
       updatedAt: new Date(),
     },
     create: {
       phoneNumberId,
       customerPhone,
       chatbotId: activeFlow.id,
-      currentNodeKey: finalStatus === "WAITING_INPUT" ? lastExecutedNodeKey : null,
-      lastNodeKey: lastExecutedNodeKey,
-      status: finalStatus,
-      waitingForKey,
-      validationType,
-      retryCount: 0,
-      contextJson: JSON.stringify(vars),
-      expiresAt,
+      currentNodeKey: nextNodeKeyForSession,
+      contextJson: packedContext,
     },
   });
 

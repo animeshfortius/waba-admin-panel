@@ -176,37 +176,39 @@ export async function POST(req: NextRequest) {
         ? String(body.userId)
         : user.userId;
 
-    const flowData = {
+    const flowData: any = {
       userId: ownerUserId,
       wabaAccountId: wabaAccountId || null,
       phoneNumberId: phoneNumberId || null,
       channelNumber: channelNumber || null,
       name: String(name).trim(),
       mode: "CHAT_FLOW",
-      builderTier,
       triggerType,
       keywords: String(keywords || ""),
       isActive: Boolean(isActive),
       isPublished: Boolean(isPublished),
-      defaultTimeoutMins: Number(defaultTimeoutMins) || 30,
-      fallbackNodeKey,
-      testPhoneNumber: testPhoneNumber ? String(testPhoneNumber).trim() : null,
-      variablesJson:
-        typeof variablesJson === "string"
-          ? variablesJson
-          : JSON.stringify(variablesJson),
       canvasJson:
         typeof canvasJson === "string" ? canvasJson : JSON.stringify(canvasJson),
     };
+
+    if (builderTier) flowData.builderTier = builderTier;
+    if (defaultTimeoutMins) flowData.defaultTimeoutMins = Number(defaultTimeoutMins) || 30;
+    if (fallbackNodeKey !== undefined) flowData.fallbackNodeKey = fallbackNodeKey;
+    if (testPhoneNumber !== undefined) {
+      flowData.testPhoneNumber = testPhoneNumber ? String(testPhoneNumber).trim() : null;
+    }
+    if (variablesJson !== undefined) {
+      flowData.variablesJson =
+        typeof variablesJson === "string"
+          ? variablesJson
+          : JSON.stringify(variablesJson);
+    }
 
     const savedFlow = await prisma.$transaction(async (tx) => {
       const targetFlow = id
         ? await tx.chatbotConfig.update({
             where: { id: String(id) },
-            data: {
-              ...flowData,
-              version: { increment: 1 },
-            },
+            data: flowData,
           })
         : await tx.chatbotConfig.create({
             data: flowData,

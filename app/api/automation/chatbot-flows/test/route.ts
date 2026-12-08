@@ -211,9 +211,13 @@ export async function POST(req: NextRequest) {
       startNodeKey,
     } = body;
 
-    if (!flowId || !customerPhone) {
+    const cleanedPhone = String(customerPhone || "").replace(/\D/g, "");
+    if (!flowId || cleanedPhone.length < 7) {
       return NextResponse.json(
-        { success: false, error: "flowId and customerPhone are required" },
+        {
+          success: false,
+          error: "flowId and a valid customerPhone are required",
+        },
         { status: 400 }
       );
     }
@@ -242,7 +246,7 @@ export async function POST(req: NextRequest) {
 
     const result = await executeChatbotIncoming({
       phoneNumberId: resolvedPhoneNumberId,
-      customerPhone: String(customerPhone).replace(/\D/g, ""),
+      customerPhone: cleanedPhone,
       customerName,
       text,
       interactiveId,

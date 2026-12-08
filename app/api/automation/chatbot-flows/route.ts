@@ -196,8 +196,15 @@ function hydrateFlowMeta(flow: any) {
     }
   }
   const meta = parsedCanvas.__meta || {};
+  const resolvedActive = Boolean(flow.isActive);
+  const resolvedPublished = resolvedActive ? Boolean(flow.isPublished) : false;
+
   return {
     ...flow,
+    isActive: resolvedActive,
+    isPublished: resolvedPublished,
+    version: Number(meta.version ?? 1),
+    lastLaunchedAt: meta.lastLaunchedAt ?? null,
     builderTier: meta.builderTier || "ADVANCE",
     defaultTimeoutMins: Number(meta.defaultTimeoutMins ?? 30),
     fallbackNodeKey: meta.fallbackNodeKey ?? null,
@@ -217,6 +224,8 @@ function buildSerializedCanvasJson(params: {
   fallbackNodeKey?: string | null;
   testPhoneNumber?: string;
   variablesJson?: any;
+  version?: number;
+  lastLaunchedAt?: string | null;
 }) {
   let base: Record<string, any> = {};
   if (typeof params.canvasJson === "string" && params.canvasJson.trim()) {
@@ -237,6 +246,8 @@ function buildSerializedCanvasJson(params: {
   return JSON.stringify({
     ...base,
     __meta: {
+      version: Number(params.version ?? 1),
+      lastLaunchedAt: params.lastLaunchedAt ?? null,
       builderTier: params.builderTier || "ADVANCE",
       defaultTimeoutMins: Number(params.defaultTimeoutMins) || 30,
       fallbackNodeKey: params.fallbackNodeKey ?? null,
@@ -334,6 +345,7 @@ export async function POST(req: NextRequest) {
       keywords = "",
       isActive = true,
       isPublished = false,
+      relaunch = false,
       defaultTimeoutMins = 30,
       fallbackNodeKey = null,
       testPhoneNumber = "",
@@ -349,19 +361,54 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const isSuperAdmin =
+      String(user.role || "").toUpperCase() === "SUPER_ADMIN";
+
+    let existingFlow: any = null;
+    if (id) {
+      existingFlow = await prisma.chatbotConfig.findUnique({
+        where: { id: String(id) },
+      });
+      if (!existingFlow) {
+        return NextResponse.json(
+          { success: false, error: "Flow not found" },
+          { status: 404 }
+        );
+      }
+      if (!isSuperAdmin && String(existingFlow.userId) !== String(user.userId)) {
+        return NextResponse.json(
+          { success: false, error: "Forbidden: Flow belongs to another account" },
+          { status: 403 }
+        );
+      }
+    }
+
     const ownerUserId =
-      body.userId &&
-      String(user.role || "").toUpperCase() === "SUPER_ADMIN"
-        ? String(body.userId)
-        : user.userId;
+      existingFlow?.userId ||
+      (body.userId && isSuperAdmin ? String(body.userId) : user.userId);
+
+    const prevMeta = safeParseObj(existingFlow?.canvasJson)?.__meta || {};
+    const prevVersion = Number(prevMeta.version || 1);
+    const nextVersion = relaunch ? prevVersion + 1 : prevVersion;
+    const nextLastLaunchedAt =
+      relaunch || Boolean(isPublished)
+        ? new Date().toISOString()
+        : prevMeta.lastLaunchedAt ?? null;
+
+    const resolvedActive = Boolean(isActive) || Boolean(relaunch);
+    const resolvedPublished = resolvedActive
+      ? Boolean(isPublished) || Boolean(relaunch)
+      : false;
 
     const serializedCanvasJson = buildSerializedCanvasJson({
-      canvasJson,
+      canvasJson: existingFlow?.canvasJson || canvasJson,
       builderTier,
       defaultTimeoutMins,
       fallbackNodeKey,
       testPhoneNumber,
       variablesJson,
+      version: nextVersion,
+      lastLaunchedAt: nextLastLaunchedAt,
     });
 
     const flowData = {
@@ -373,8 +420,8 @@ export async function POST(req: NextRequest) {
       mode: "CHAT_FLOW",
       triggerType,
       keywords: String(keywords || ""),
-      isActive: Boolean(isActive),
-      isPublished: Boolean(isPublished),
+      isActive: resolvedActive,
+      isPublished: resolvedPublished,
       canvasJson: serializedCanvasJson,
     };
 
@@ -441,6 +488,25 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json(
         { success: false, error: "Flow id is required" },
         { status: 400 }
+      );
+    }
+
+    const existingFlow = await prisma.chatbotConfig.findUnique({
+      where: { id },
+    });
+    if (!existingFlow) {
+      return NextResponse.json(
+        { success: false, error: "Flow not found" },
+        { status: 404 }
+      );
+    }
+
+    const isSuperAdmin =
+      String(user.role || "").toUpperCase() === "SUPER_ADMIN";
+    if (!isSuperAdmin && String(existingFlow.userId) !== String(user.userId)) {
+      return NextResponse.json(
+        { success: false, error: "Forbidden: Flow belongs to another account" },
+        { status: 403 }
       );
     }
 

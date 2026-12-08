@@ -220,7 +220,19 @@ async function sendMetaWhatsappPayload(
   payload: Record<string, any>,
   isTestRun?: boolean
 ): Promise<{ ok: boolean; response: any }> {
-  if (!waba?.phoneNumberId || !waba?.accessToken) {
+  const token =
+    waba?.accessToken ||
+    process.env.WHATSAPP_ACCESS_TOKEN ||
+    process.env.META_ACCESS_TOKEN ||
+    "";
+  const targetPhoneNumberId = waba?.phoneNumberId || "";
+
+  if (!targetPhoneNumberId || !token) {
+    console.warn("CHATBOT OUTBOUND SKIPPED (missing phoneNumberId or accessToken):", {
+      hasPhoneNumberId: Boolean(targetPhoneNumberId),
+      hasToken: Boolean(token),
+      to,
+    });
     return {
       ok: Boolean(isTestRun),
       response: {
@@ -232,11 +244,11 @@ async function sendMetaWhatsappPayload(
   }
 
   try {
-    const url = `https://graph.facebook.com/v21.0/${waba.phoneNumberId}/messages`;
+    const url = `https://graph.facebook.com/v21.0/${targetPhoneNumberId}/messages`;
     const res = await fetch(url, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${waba.accessToken}`,
+        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
@@ -247,8 +259,15 @@ async function sendMetaWhatsappPayload(
       }),
     });
     const data = await res.json().catch(() => ({}));
+    console.log("META SEND RESULT ->", {
+      to,
+      ok: res.ok,
+      status: res.status,
+      data,
+    });
     return { ok: res.ok, response: data };
   } catch (err: any) {
+    console.error("META SEND ERROR ->", err?.message || err);
     return { ok: false, response: { error: err?.message || "Meta API error" } };
   }
 }
@@ -303,16 +322,21 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     forceStartNodeKey,
   } = input;
 
-  const waba = await prisma.wabaAccount.findFirst({
-    where: { phoneNumberId },
-  });
+  const waba =
+    (await prisma.wabaAccount.findFirst({
+      where: { phoneNumberId },
+    })) ||
+    (await prisma.wabaAccount.findFirst({
+      orderBy: { createdAt: "desc" },
+    }));
 
+  const resolvedPhoneNumberId = waba?.phoneNumberId || phoneNumberId;
   const userId = waba?.userId || "admin";
 
   const existingSession = await prisma.automationSessionState.findUnique({
     where: {
       phoneNumberId_customerPhone: {
-        phoneNumberId,
+        phoneNumberId: resolvedPhoneNumberId,
         customerPhone,
       },
     },
@@ -475,22 +499,38 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
   }
 
   if (!activeFlow) {
-    const flows = await prisma.chatbotConfig.findMany({
+    const candidateFlows = await prisma.chatbotConfig.findMany({
       where: {
-        userId,
         mode: "CHAT_FLOW",
         isActive: true,
-        OR: [{ phoneNumberId }, { phoneNumberId: null }, { phoneNumberId: "" }],
       },
       include: { nodes: { orderBy: { sortOrder: "asc" } } },
       orderBy: { updatedAt: "desc" },
     });
 
     const isFirstMessage = !existingSession;
-    activeFlow = flows.find((f) => matchesTrigger(f, text, isFirstMessage));
+    const scopedFlows = candidateFlows.filter((f) => {
+      const ownerMatches = !userId || f.userId === userId || f.userId === "admin";
+      const channelMatches =
+        !f.phoneNumberId ||
+        f.phoneNumberId === resolvedPhoneNumberId ||
+        f.phoneNumberId === phoneNumberId;
+      return ownerMatches && channelMatches;
+    });
+
+    activeFlow =
+      scopedFlows.find((f) => matchesTrigger(f, text, isFirstMessage)) ||
+      candidateFlows.find((f) => matchesTrigger(f, text, isFirstMessage)) ||
+      null;
 
     if (!activeFlow) {
-      return { handled: false, reason: "NO_TRIGGER_MATCHED" };
+      return {
+        handled: false,
+        reason: "NO_TRIGGER_MATCHED",
+        checkedFlowsCount: candidateFlows.length,
+        scopedFlowsCount: scopedFlows.length,
+        incomingText: text,
+      };
     }
 
     const hydratedNodes = (activeFlow.nodes || []).map(hydrateFlowNode);
@@ -1038,7 +1078,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
   await prisma.automationSessionState.upsert({
     where: {
       phoneNumberId_customerPhone: {
-        phoneNumberId,
+        phoneNumberId: resolvedPhoneNumberId,
         customerPhone,
       },
     },
@@ -1049,7 +1089,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       updatedAt: new Date(),
     },
     create: {
-      phoneNumberId,
+      phoneNumberId: resolvedPhoneNumberId,
       customerPhone,
       chatbotId: activeFlow.id,
       currentNodeKey: nextNodeKeyForSession,

@@ -22,8 +22,14 @@ const DEFAULT_BRANDING: LoginBranding = {
   accentHex: "#10b981",
 };
 
+const LAYOUT_OPTIONS = [
+  { id: "saas", label: "SaaS" },
+  { id: "corporate", label: "Corporate" },
+  { id: "midnight-pro", label: "Midnight" },
+] as const;
+
 export default function LoginPage() {
-  const { themeId, theme, setThemeId } = usePanelTheme();
+  const { themeId, theme, setThemeId, designId, setDesignId } = usePanelTheme();
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -137,6 +143,7 @@ export default function LoginPage() {
       const data = await res.json();
       if (res.ok && data.success && data.user) {
         setThemeId(themeId);
+        setDesignId(designId);
         localStorage.removeItem("currentAgent");
         localStorage.setItem("userId", String(data.user.id));
         localStorage.setItem("userRole", String(data.user.role || "USER"));
@@ -217,17 +224,53 @@ export default function LoginPage() {
             </span>
           </div>
 
-          {/* Theme & Layout Preset Applied Across Entire App */}
-          <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-100/90 border border-slate-200">
-            <div className="min-w-0">
-              <span className="text-[11px] font-extrabold text-slate-700 block">
-                Theme: {theme.name}
-              </span>
-              <span className="text-[10px] font-medium text-slate-500 block truncate">
-                {theme.designLabel} · Applies across panel
-              </span>
+          {/* Theme & Independent Layout Design Applied Across Entire App */}
+          <div className="space-y-2 px-3.5 py-2.5 rounded-2xl bg-slate-100/90 border border-slate-200">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[11px] font-extrabold text-slate-700 block">
+                  Theme: {theme.name}
+                </span>
+                <span className="text-[10px] font-medium text-slate-500 block truncate">
+                  Applies across entire panel
+                </span>
+              </div>
+              <ThemeSelector value={themeId} compact />
             </div>
-            <ThemeSelector value={themeId} compact />
+
+            <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 shrink-0">
+                Layout
+              </span>
+              <div className="flex items-center gap-1 flex-wrap justify-end">
+                {LAYOUT_OPTIONS.map((opt) => {
+                  const isActive = designId === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setDesignId(opt.id)}
+                      style={
+                        isActive
+                          ? {
+                              backgroundColor: theme.swatchHex,
+                              borderColor: theme.swatchHex,
+                              color: "#ffffff",
+                            }
+                          : undefined
+                      }
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                        isActive
+                          ? "shadow-xs"
+                          : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           <div className="space-y-1">

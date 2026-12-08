@@ -89,6 +89,7 @@
   --panel-text: #047857;
   --panel-font: var(--font-jakarta), var(--font-inter), sans-serif;
   --panel-card-radius: 14px;
+  --panel-btn-radius: 10px;
   --panel-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 6px 18px rgba(15, 23, 42, 0.03);
 }
 
@@ -254,18 +255,21 @@ html[data-panel-theme="amber"] {
 html[data-panel-design="saas"] {
   --panel-font: var(--font-jakarta), var(--font-inter), sans-serif;
   --panel-card-radius: 14px;
+  --panel-btn-radius: 10px;
   --panel-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 6px 18px rgba(15, 23, 42, 0.03);
 }
 
 html[data-panel-design="corporate"] {
   --panel-font: var(--font-inter), var(--font-jakarta), sans-serif;
   --panel-card-radius: 8px;
+  --panel-btn-radius: 6px;
   --panel-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 html[data-panel-design="midnight-pro"] {
   --panel-font: var(--font-jakarta), var(--font-inter), sans-serif;
   --panel-card-radius: 12px;
+  --panel-btn-radius: 9px;
   --panel-card-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
@@ -281,6 +285,11 @@ html[data-panel-design] textarea {
 html[data-panel-design] .rounded-xl:not([class*="rounded-full"]),
 html[data-panel-design] .rounded-2xl:not([class*="rounded-full"]) {
   border-radius: var(--panel-card-radius);
+}
+
+html[data-panel-design] .btn-primary,
+html[data-panel-design] button[type="submit"] {
+  border-radius: var(--panel-btn-radius);
 }
 
 html[data-panel-design] .shadow-sm,

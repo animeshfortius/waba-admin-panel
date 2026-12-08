@@ -10,13 +10,23 @@ import React, {
 } from "react";
 import {
   PANEL_THEMES,
+  PanelDesignId,
   PanelThemeConfig,
   PanelThemeId,
   normalizePanelTheme,
 } from "@/lib/panelThemes";
 
 const STORAGE_KEY = "waba_panel_theme";
+const DESIGN_STORAGE_KEY = "waba_panel_design";
 const THEME_EVENT_NAME = "waba-panel-theme-updated";
+const DESIGN_EVENT_NAME = "waba-panel-design-updated";
+
+export function normalizePanelDesign(raw?: string | null): PanelDesignId {
+  const key = String(raw || "").trim().toLowerCase() as PanelDesignId;
+  return key === "saas" || key === "corporate" || key === "midnight-pro"
+    ? key
+    : "saas";
+}
 
 const THEME_CSS_VARS: Record<
   PanelThemeId,
@@ -69,24 +79,24 @@ interface PanelThemeContextValue {
   themeId: PanelThemeId;
   theme: PanelThemeConfig;
   setThemeId: (nextTheme: PanelThemeId | string) => void;
+  designId: PanelDesignId;
+  setDesignId: (nextDesign: PanelDesignId | string) => void;
 }
 
 const PanelThemeContext = createContext<PanelThemeContextValue>({
   themeId: "midnight",
   theme: PANEL_THEMES.midnight,
   setThemeId: () => {},
+  designId: "saas",
+  setDesignId: () => {},
 });
 
 function applyThemeToDocument(id: PanelThemeId) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   const vars = THEME_CSS_VARS[id];
-  const config = PANEL_THEMES[id];
 
   root.dataset.panelTheme = id;
-  if (config?.designId) {
-    root.dataset.panelDesign = config.designId;
-  }
 
   const isDark = id === "midnight" || id === "amber";
   root.classList.toggle("dark", isDark);
@@ -98,8 +108,14 @@ function applyThemeToDocument(id: PanelThemeId) {
   root.style.setProperty("--panel-text", vars.text);
 }
 
+function applyDesignToDocument(design: PanelDesignId) {
+  if (typeof document === "undefined") return;
+  document.documentElement.dataset.panelDesign = design;
+}
+
 export function PanelThemeProvider({ children }: { children: React.ReactNode }) {
   const [themeId, setThemeState] = useState<PanelThemeId>("midnight");
+  const [designId, setDesignState] = useState<PanelDesignId>("saas");
 
   useEffect(() => {
     try {
@@ -111,11 +127,27 @@ export function PanelThemeProvider({ children }: { children: React.ReactNode }) 
       applyThemeToDocument("midnight");
     }
 
+    try {
+      const savedDesign = window.localStorage.getItem(DESIGN_STORAGE_KEY);
+      const initialDesign = normalizePanelDesign(savedDesign);
+      setDesignState(initialDesign);
+      applyDesignToDocument(initialDesign);
+    } catch {
+      applyDesignToDocument("saas");
+    }
+
     const handleCustomEvent = (e: Event) => {
       const customEvent = e as CustomEvent<{ themeId?: string }>;
       const next = normalizePanelTheme(customEvent?.detail?.themeId);
       setThemeState(next);
       applyThemeToDocument(next);
+    };
+
+    const handleDesignEvent = (e: Event) => {
+      const customEvent = e as CustomEvent<{ designId?: string }>;
+      const next = normalizePanelDesign(customEvent?.detail?.designId);
+      setDesignState(next);
+      applyDesignToDocument(next);
     };
 
     const handleStorageEvent = (e: StorageEvent) => {
@@ -124,13 +156,20 @@ export function PanelThemeProvider({ children }: { children: React.ReactNode }) 
         setThemeState(next);
         applyThemeToDocument(next);
       }
+      if (e.key === DESIGN_STORAGE_KEY) {
+        const next = normalizePanelDesign(e.newValue);
+        setDesignState(next);
+        applyDesignToDocument(next);
+      }
     };
 
     window.addEventListener(THEME_EVENT_NAME, handleCustomEvent);
+    window.addEventListener(DESIGN_EVENT_NAME, handleDesignEvent);
     window.addEventListener("storage", handleStorageEvent);
 
     return () => {
       window.removeEventListener(THEME_EVENT_NAME, handleCustomEvent);
+      window.removeEventListener(DESIGN_EVENT_NAME, handleDesignEvent);
       window.removeEventListener("storage", handleStorageEvent);
     };
   }, []);
@@ -150,13 +189,30 @@ export function PanelThemeProvider({ children }: { children: React.ReactNode }) 
     }
   }, []);
 
+  const setDesignId = useCallback((nextDesign: PanelDesignId | string) => {
+    const normalized = normalizePanelDesign(nextDesign);
+    setDesignState(normalized);
+    applyDesignToDocument(normalized);
+
+    try {
+      window.localStorage.setItem(DESIGN_STORAGE_KEY, normalized);
+      window.dispatchEvent(
+        new CustomEvent(DESIGN_EVENT_NAME, { detail: { designId: normalized } })
+      );
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }, []);
+
   const value = useMemo(
     () => ({
       themeId,
       theme: PANEL_THEMES[themeId],
       setThemeId,
+      designId,
+      setDesignId,
     }),
-    [themeId, setThemeId]
+    [themeId, setThemeId, designId, setDesignId]
   );
 
   return (

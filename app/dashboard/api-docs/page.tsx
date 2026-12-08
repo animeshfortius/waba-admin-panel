@@ -349,10 +349,8 @@ function normalizePublicUrl(raw: string): string {
   if (/^https?:\/\//i.test(val)) return val;
   if (val.startsWith("/")) {
     const origin =
-      typeof window !== "undefined"
-        ? window.location.origin
-        : "https://waba.fortius.in.net";
-    return `${origin}${val}`;
+      typeof window !== "undefined" ? window.location.origin : "";
+    return origin ? `${origin}${val}` : val;
   }
   return val;
 }
@@ -645,7 +643,7 @@ export default function ApiDocsPage() {
   const [tplFooterText, setTplFooterText] = useState("");
   const [tplVariableSamples, setTplVariableSamples] = useState<
     Record<string, string>
-  >({ "1": "Animesh" });
+  >({ "1": "Sample 1" });
   const [tplButtons, setTplButtons] = useState<TemplateBuilderButton[]>([]);
   const [showTplButtonMenu, setShowTplButtonMenu] = useState(false);
 
@@ -696,7 +694,8 @@ export default function ApiDocsPage() {
         matches.forEach((m) => {
           const num = m.replace(/[{}]/g, "");
           next[num] =
-            prev[num] || (activeCategory === "AUTHENTICATION" ? "123456" : `Sample ${num}`);
+            prev[num] ||
+            (activeCategory === "AUTHENTICATION" ? "123456" : `Sample ${num}`);
         });
         return next;
       });
@@ -1026,9 +1025,7 @@ export default function ApiDocsPage() {
 
   const curlSnippet = useMemo(() => {
     const origin =
-      typeof window !== "undefined"
-        ? window.location.origin
-        : "https://waba.fortius.in.net";
+      typeof window !== "undefined" ? window.location.origin : "";
     const fullUrl = `${origin}${resolvedPath}`;
     const authPart = activeToken
       ? ` \\\n  -H "Authorization: Bearer ${activeToken}"`
@@ -1118,7 +1115,7 @@ export default function ApiDocsPage() {
     }
 
     setTplSubType("Default");
-    setTplVariableSamples({ "1": "Animesh" });
+    setTplVariableSamples({ "1": "Sample 1" });
     setFormValues((prev) => ({
       ...prev,
       [selectedEndpoint.id]: {
@@ -1356,9 +1353,9 @@ export default function ApiDocsPage() {
       Boolean(selectedWabaId));
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+    <div className="w-full max-w-none min-w-0 min-h-screen bg-slate-50 text-slate-900">
+      <header className="sticky top-0 z-20 w-full border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="flex w-full flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="flex items-center gap-2.5">
               <span className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
@@ -1404,15 +1401,15 @@ export default function ApiDocsPage() {
       </header>
 
       {contextNotice && (
-        <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6">
+        <div className="w-full px-4 pt-4 sm:px-6">
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-800">
             {contextNotice}
           </div>
         </div>
       )}
 
-      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
-        <aside className="lg:col-span-4 xl:col-span-3">
+      <div className="grid w-full max-w-none grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
+        <aside className="min-w-0 lg:col-span-4 xl:col-span-3">
           <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
             <input
               type="text"
@@ -1468,7 +1465,7 @@ export default function ApiDocsPage() {
           </div>
         </aside>
 
-        <main className="space-y-6 lg:col-span-8 xl:col-span-9">
+        <main className="min-w-0 space-y-6 lg:col-span-8 xl:col-span-9">
           <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="flex flex-col justify-between gap-4 border-b border-slate-100 pb-4 sm:flex-row sm:items-start">
               <div>

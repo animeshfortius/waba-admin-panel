@@ -424,8 +424,8 @@ export default function ClientTreePage() {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto p-4 text-xs font-sans">
-      <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-2xs flex flex-wrap justify-between items-center gap-3">
+    <div className="w-full max-w-none min-w-0 space-y-6 p-4 text-xs font-sans">
+      <div className="w-full bg-white p-4 rounded-xl border border-slate-200/80 shadow-2xs flex flex-wrap justify-between items-center gap-3">
         <div>
           <div className="text-[11px] text-slate-400 font-medium">
             Admin Home › Client Hierarchy Tree
@@ -455,7 +455,7 @@ export default function ClientTreePage() {
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+      <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
         <div className="p-3.5 bg-slate-50 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-bold text-slate-700">

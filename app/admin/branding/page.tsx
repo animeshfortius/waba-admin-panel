@@ -448,7 +448,7 @@ export default function SiteBrandingPage() {
 
   if (loading) {
     return (
-      <div className="max-w-5xl mx-auto bg-white p-8 rounded-2xl border border-slate-200/80 text-xs text-slate-500">
+      <div className="w-full max-w-none min-w-0 bg-white p-8 rounded-2xl border border-slate-200/80 text-xs text-slate-500">
         Loading branding settings...
       </div>
     );
@@ -456,7 +456,7 @@ export default function SiteBrandingPage() {
 
   if (!canUseBranding) {
     return (
-      <div className="max-w-5xl mx-auto bg-white p-8 rounded-2xl border border-slate-200/80 text-xs space-y-3">
+      <div className="w-full max-w-none min-w-0 bg-white p-8 rounded-2xl border border-slate-200/80 text-xs space-y-3">
         <h1 className="text-base font-bold text-slate-900">Site Branding</h1>
         <p className="text-slate-500">
           This page is restricted to Resellers, White-Label Resellers, and Admins.
@@ -472,8 +472,8 @@ export default function SiteBrandingPage() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 text-xs font-sans">
-      <div className="flex flex-wrap justify-between items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+    <div className="w-full max-w-none min-w-0 space-y-6 text-xs font-sans">
+      <div className="w-full flex flex-wrap justify-between items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
         <div>
           <div className="text-[11px] text-slate-400 font-medium">
             Admin Home › Site Branding & White-Label Setup
@@ -493,7 +493,7 @@ export default function SiteBrandingPage() {
 
       <form
         onSubmit={handleSaveBranding}
-        className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs space-y-6"
+        className="w-full bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs space-y-6"
       >
         {isSuperAdmin && accounts.length > 0 && (
           <div className="space-y-1 bg-slate-50 p-4 rounded-xl border border-slate-200/80">
@@ -542,7 +542,7 @@ export default function SiteBrandingPage() {
         </div>
 
         {activeSection === "domain" && (
-          <div className="space-y-4">
+          <div className="w-full space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
                 <label className="block font-semibold text-slate-700">
@@ -612,7 +612,7 @@ export default function SiteBrandingPage() {
         )}
 
         {activeSection === "branding" && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className="block font-semibold text-slate-700">
                 Upload Brand Logo to Server (Max 50 KB • 180px × 50px)
@@ -717,7 +717,7 @@ export default function SiteBrandingPage() {
         )}
 
         {activeSection === "notification" && (
-          <div className="space-y-6">
+          <div className="w-full space-y-6">
             <div className="border-b border-slate-100 pb-2">
               <h3 className="text-sm font-bold text-slate-800">
                 Settings tab
@@ -855,7 +855,7 @@ export default function SiteBrandingPage() {
         )}
 
         {activeSection === "smtp" && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1">
               <label className="block font-semibold text-slate-700">
                 SMTP Host

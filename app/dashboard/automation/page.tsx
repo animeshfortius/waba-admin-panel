@@ -46,8 +46,8 @@ export default function AutomationPage() {
   const router = useRouter();
 
   return (
-    <div className="space-y-5 max-w-7xl mx-auto text-xs font-sans">
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5">
+    <div className="w-full max-w-none min-w-0 space-y-5 text-xs font-sans">
+      <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5">
         <div className="text-[11px] font-medium text-slate-400">
           Dashboard › Automation
         </div>
@@ -56,7 +56,7 @@ export default function AutomationPage() {
         </h1>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid w-full grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {AUTOMATION_MENUS.map((menu) => (
           <button
             key={menu.href}

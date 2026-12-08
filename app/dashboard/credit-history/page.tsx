@@ -103,8 +103,8 @@ export default function CreditHistoryPage() {
   });
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto text-xs font-sans">
-      <div className="flex flex-wrap justify-between items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+    <div className="w-full min-w-0 space-y-6 text-xs font-sans">
+      <div className="w-full flex flex-wrap justify-between items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
         <div>
           <div className="text-[11px] text-slate-400 font-medium">
             Dashboard › Credit History
@@ -130,7 +130,7 @@ export default function CreditHistoryPage() {
         )}
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-6 space-y-4">
+      <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
           <div>
             <h2 className="font-bold text-slate-800 text-sm">
@@ -177,7 +177,7 @@ export default function CreditHistoryPage() {
             No wallet credit or debit entries found for your account.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+          <div className="w-full overflow-x-auto rounded-xl border border-slate-200/80">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 text-slate-500 uppercase border-b font-bold text-[10px]">

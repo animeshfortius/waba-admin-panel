@@ -681,7 +681,7 @@ export default function AdminDashboardPage() {
   ];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto text-xs font-sans">
+    <div className="w-full max-w-none min-w-0 space-y-6 text-xs font-sans">
       {/* Top Header & Breadcrumbs */}
       <div className="flex flex-wrap justify-between items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
         <div>

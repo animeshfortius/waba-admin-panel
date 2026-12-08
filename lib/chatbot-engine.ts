@@ -180,28 +180,62 @@ function validateInput(
 function matchesTrigger(
   flow: any,
   text: string,
-  isFirstMessage: boolean
+  isFirstMessage: boolean,
+  priorityTier?: "EXACT_KEYWORD" | "OTHER_MATCH" | "WILDCARD_STAR"
 ): boolean {
+  if (!flow?.isActive) return false;
   const tType = String(flow.triggerType || "KEYWORD").toUpperCase();
   const cleanText = (text || "").trim();
-
-  if (tType === "ANY_MESSAGE") return true;
-  if (tType === "FIRST_MESSAGE") return isFirstMessage;
+  const lower = cleanText.toLowerCase();
 
   const keywords = String(flow.keywords || "")
     .split(",")
     .map((k) => k.trim().toLowerCase())
     .filter(Boolean);
 
-  if (keywords.length === 0) return false;
-  const lower = cleanText.toLowerCase();
+  const hasWildcardStar = keywords.includes("*");
 
-  if (tType === "KEYWORD") {
+  if (priorityTier === "WILDCARD_STAR") {
+    return hasWildcardStar && cleanText.length > 0;
+  }
+
+  if (hasWildcardStar) {
+    return false;
+  }
+
+  if (priorityTier === "EXACT_KEYWORD") {
+    if (tType !== "KEYWORD" || keywords.length === 0) return false;
     return keywords.includes(lower);
   }
-  if (tType === "CONTAINS") {
-    return keywords.some((k) => lower.includes(k));
+
+  if (priorityTier === "OTHER_MATCH") {
+    if (tType === "KEYWORD") return false;
+    if (tType === "ANY_MESSAGE") return true;
+    if (tType === "FIRST_MESSAGE") return isFirstMessage;
+    if (keywords.length === 0) return false;
+
+    if (tType === "CONTAINS") {
+      return keywords.some((k) => lower.includes(k));
+    }
+    if (tType === "REGEX") {
+      return keywords.some((pattern) => {
+        try {
+          return new RegExp(pattern, "i").test(cleanText);
+        } catch {
+          return false;
+        }
+      });
+    }
+    return false;
   }
+
+  if (tType === "ANY_MESSAGE") return true;
+  if (tType === "FIRST_MESSAGE") return isFirstMessage;
+  if (hasWildcardStar && cleanText.length > 0) return true;
+  if (keywords.length === 0) return false;
+
+  if (tType === "KEYWORD") return keywords.includes(lower);
+  if (tType === "CONTAINS") return keywords.some((k) => lower.includes(k));
   if (tType === "REGEX") {
     return keywords.some((pattern) => {
       try {
@@ -212,6 +246,28 @@ function matchesTrigger(
     });
   }
   return false;
+}
+
+function pickBestMatchingFlow(
+  flows: any[],
+  text: string,
+  isFirstMessage: boolean,
+  allowWildcard = true
+) {
+  const activeOnly = (flows || []).filter((f) => Boolean(f?.isActive));
+  return (
+    activeOnly.find((f) =>
+      matchesTrigger(f, text, isFirstMessage, "EXACT_KEYWORD")
+    ) ||
+    activeOnly.find((f) =>
+      matchesTrigger(f, text, isFirstMessage, "OTHER_MATCH")
+    ) ||
+    (allowWildcard
+      ? activeOnly.find((f) =>
+          matchesTrigger(f, text, isFirstMessage, "WILDCARD_STAR")
+        ) || null
+      : null)
+  );
 }
 
 async function sendMetaWhatsappPayload(
@@ -371,6 +427,30 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
   let isResumingWaitingNode = false;
   let nextRetryCount = 0;
 
+  const isFirstMessage = !existingSession;
+
+  const loadActiveFlows = async () => {
+    const candidateFlows = await prisma.chatbotConfig.findMany({
+      where: {
+        mode: "CHAT_FLOW",
+        isActive: true,
+      },
+      include: { nodes: { orderBy: { sortOrder: "asc" } } },
+      orderBy: { updatedAt: "desc" },
+    });
+
+    const scopedFlows = candidateFlows.filter((f) => {
+      const ownerMatches = !userId || f.userId === userId || f.userId === "admin";
+      const channelMatches =
+        !f.phoneNumberId ||
+        f.phoneNumberId === resolvedPhoneNumberId ||
+        f.phoneNumberId === phoneNumberId;
+      return ownerMatches && channelMatches && Boolean(f.isActive);
+    });
+
+    return { candidateFlows, scopedFlows };
+  };
+
   if (forceFlowId) {
     activeFlow = await prisma.chatbotConfig.findUnique({
       where: { id: forceFlowId },
@@ -392,136 +472,134 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     prevMeta.status === "WAITING_INPUT" &&
     (!prevMeta.expiresAt || new Date(prevMeta.expiresAt) > new Date())
   ) {
-    activeFlow = await prisma.chatbotConfig.findUnique({
-      where: { id: existingSession.chatbotId },
-      include: { nodes: { orderBy: { sortOrder: "asc" } } },
-    });
+    const { candidateFlows, scopedFlows } = await loadActiveFlows();
+    const overrideFlow =
+      !interactiveId && text.trim()
+        ? pickBestMatchingFlow(scopedFlows, text, isFirstMessage, false) ||
+          pickBestMatchingFlow(candidateFlows, text, isFirstMessage, false)
+        : null;
 
-    if (activeFlow && activeFlow.isActive && existingSession.currentNodeKey) {
+    if (overrideFlow && overrideFlow.id !== existingSession.chatbotId) {
+      activeFlow = overrideFlow;
       const hydratedNodes = (activeFlow.nodes || []).map(hydrateFlowNode);
-      const currentNode = hydratedNodes.find(
-        (n: FlowNodeRecord) => n.nodeKey === existingSession.currentNodeKey
-      );
-      if (currentNode) {
-        const actionCfg = safeJsonParse<Record<string, any>>(
-          currentNode.actionJson,
-          {}
-        );
-        const optsCfg = safeJsonParse<Record<string, any>>(
-          currentNode.optionsJson,
-          {}
-        );
+      startNodeKey = hydratedNodes[0]?.nodeKey || null;
+      isResumingWaitingNode = false;
+    } else {
+      activeFlow = await prisma.chatbotConfig.findUnique({
+        where: { id: existingSession.chatbotId },
+        include: { nodes: { orderBy: { sortOrder: "asc" } } },
+      });
 
-        if (currentNode.messageType === "ASK_QUESTION") {
-          const vCheck = validateInput(
-            text || interactiveTitle,
-            actionCfg.validationType
+      if (activeFlow && activeFlow.isActive && existingSession.currentNodeKey) {
+        const hydratedNodes = (activeFlow.nodes || []).map(hydrateFlowNode);
+        const currentNode = hydratedNodes.find(
+          (n: FlowNodeRecord) => n.nodeKey === existingSession.currentNodeKey
+        );
+        if (currentNode) {
+          const actionCfg = safeJsonParse<Record<string, any>>(
+            currentNode.actionJson,
+            {}
           );
-          if (!vCheck.valid) {
-            const retryMsg =
-              actionCfg.retryMessage || `${vCheck.message} Please try again.`;
-            await sendMetaWhatsappPayload(waba, customerPhone, {
-              type: "text",
-              text: { body: retryMsg },
-            });
-            nextRetryCount = prevMeta.retryCount + 1;
-            await prisma.automationSessionState.update({
-              where: { id: existingSession.id },
-              data: {
-                contextJson: packSessionContext({
-                  ...prevMeta,
-                  retryCount: nextRetryCount,
-                  vars,
-                }),
-                updatedAt: new Date(),
-              },
-            });
-            await logBotStep({
-              chatbotId: activeFlow.id,
-              customerPhone,
-              nodeKey: currentNode.nodeKey,
-              nodeType: currentNode.messageType,
-              direction: "INBOUND",
-              status: "WAITING",
-              summary: `Validation failed: ${vCheck.message}`,
-            });
-            return { handled: true, flowId: activeFlow.id, status: "RETRY_INPUT" };
+          const optsCfg = safeJsonParse<Record<string, any>>(
+            currentNode.optionsJson,
+            {}
+          );
+
+          if (currentNode.messageType === "ASK_QUESTION") {
+            const vCheck = validateInput(
+              text || interactiveTitle,
+              actionCfg.validationType
+            );
+            if (!vCheck.valid) {
+              const retryMsg =
+                actionCfg.retryMessage || `${vCheck.message} Please try again.`;
+              await sendMetaWhatsappPayload(waba, customerPhone, {
+                type: "text",
+                text: { body: retryMsg },
+              });
+              nextRetryCount = prevMeta.retryCount + 1;
+              await prisma.automationSessionState.update({
+                where: { id: existingSession.id },
+                data: {
+                  contextJson: packSessionContext({
+                    ...prevMeta,
+                    retryCount: nextRetryCount,
+                    vars,
+                  }),
+                  updatedAt: new Date(),
+                },
+              });
+              await logBotStep({
+                chatbotId: activeFlow.id,
+                customerPhone,
+                nodeKey: currentNode.nodeKey,
+                nodeType: currentNode.messageType,
+                direction: "INBOUND",
+                status: "WAITING",
+                summary: `Validation failed: ${vCheck.message}`,
+              });
+              return { handled: true, flowId: activeFlow.id, status: "RETRY_INPUT" };
+            }
+
+            const saveVarName = actionCfg.saveAsVariable || "user_answer";
+            vars[saveVarName] = text || interactiveTitle || mediaUrl;
           }
 
-          const saveVarName = actionCfg.saveAsVariable || "user_answer";
-          vars[saveVarName] = text || interactiveTitle || mediaUrl;
-        }
-
-        if (currentNode.messageType === "LOCATION_REQUEST" && location) {
-          vars[actionCfg.latVariable || "latitude"] = location.latitude ?? "";
-          vars[actionCfg.lngVariable || "longitude"] = location.longitude ?? "";
-          vars[actionCfg.addressVariable || "address"] = location.address ?? "";
-        }
-
-        const selectedKey = interactiveId || text.trim();
-        vars.last_selected_id = selectedKey;
-        vars.last_selected_title = interactiveTitle || text.trim();
-
-        const buttons: any[] = Array.isArray(optsCfg.buttons)
-          ? optsCfg.buttons
-          : [];
-        const matchedBtn = buttons.find(
-          (b) =>
-            String(b.id || "").toLowerCase() === selectedKey.toLowerCase() ||
-            String(b.title || "").toLowerCase() === selectedKey.toLowerCase()
-        );
-
-        const sections: any[] = Array.isArray(optsCfg.sections)
-          ? optsCfg.sections
-          : [];
-        let matchedRow: any = null;
-        for (const sec of sections) {
-          const rows = Array.isArray(sec.rows) ? sec.rows : [];
-          const found = rows.find(
-            (r: any) =>
-              String(r.id || "").toLowerCase() === selectedKey.toLowerCase() ||
-              String(r.title || "").toLowerCase() === selectedKey.toLowerCase()
-          );
-          if (found) {
-            matchedRow = found;
-            break;
+          if (currentNode.messageType === "LOCATION_REQUEST" && location) {
+            vars[actionCfg.latVariable || "latitude"] = location.latitude ?? "";
+            vars[actionCfg.lngVariable || "longitude"] = location.longitude ?? "";
+            vars[actionCfg.addressVariable || "address"] = location.address ?? "";
           }
-        }
 
-        startNodeKey =
-          matchedBtn?.nextNodeKey ||
-          matchedRow?.nextNodeKey ||
-          currentNode.nextNodeKey ||
-          null;
-        isResumingWaitingNode = true;
+          const selectedKey = interactiveId || text.trim();
+          vars.last_selected_id = selectedKey;
+          vars.last_selected_title = interactiveTitle || text.trim();
+
+          const buttons: any[] = Array.isArray(optsCfg.buttons)
+            ? optsCfg.buttons
+            : [];
+          const matchedBtn = buttons.find(
+            (b) =>
+              String(b.id || "").toLowerCase() === selectedKey.toLowerCase() ||
+              String(b.title || "").toLowerCase() === selectedKey.toLowerCase()
+          );
+
+          const sections: any[] = Array.isArray(optsCfg.sections)
+            ? optsCfg.sections
+            : [];
+          let matchedRow: any = null;
+          for (const sec of sections) {
+            const rows = Array.isArray(sec.rows) ? sec.rows : [];
+            const found = rows.find(
+              (r: any) =>
+                String(r.id || "").toLowerCase() === selectedKey.toLowerCase() ||
+                String(r.title || "").toLowerCase() === selectedKey.toLowerCase()
+            );
+            if (found) {
+              matchedRow = found;
+              break;
+            }
+          }
+
+          startNodeKey =
+            matchedBtn?.nextNodeKey ||
+            matchedRow?.nextNodeKey ||
+            currentNode.nextNodeKey ||
+            null;
+          isResumingWaitingNode = true;
+        }
+      } else {
+        activeFlow = null;
       }
     }
   }
 
   if (!activeFlow) {
-    const candidateFlows = await prisma.chatbotConfig.findMany({
-      where: {
-        mode: "CHAT_FLOW",
-        isActive: true,
-      },
-      include: { nodes: { orderBy: { sortOrder: "asc" } } },
-      orderBy: { updatedAt: "desc" },
-    });
-
-    const isFirstMessage = !existingSession;
-    const scopedFlows = candidateFlows.filter((f) => {
-      const ownerMatches = !userId || f.userId === userId || f.userId === "admin";
-      const channelMatches =
-        !f.phoneNumberId ||
-        f.phoneNumberId === resolvedPhoneNumberId ||
-        f.phoneNumberId === phoneNumberId;
-      return ownerMatches && channelMatches;
-    });
+    const { candidateFlows, scopedFlows } = await loadActiveFlows();
 
     activeFlow =
-      scopedFlows.find((f) => matchesTrigger(f, text, isFirstMessage)) ||
-      candidateFlows.find((f) => matchesTrigger(f, text, isFirstMessage)) ||
-      null;
+      pickBestMatchingFlow(scopedFlows, text, isFirstMessage, true) ||
+      pickBestMatchingFlow(candidateFlows, text, isFirstMessage, true);
 
     if (!activeFlow) {
       return {
@@ -535,6 +613,10 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
 
     const hydratedNodes = (activeFlow.nodes || []).map(hydrateFlowNode);
     startNodeKey = hydratedNodes[0]?.nodeKey || null;
+  }
+
+  if (!activeFlow?.isActive) {
+    return { handled: false, reason: "FLOW_INACTIVE" };
   }
 
   if (!startNodeKey) {

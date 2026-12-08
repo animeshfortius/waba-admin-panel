@@ -14,7 +14,7 @@ interface LoginBranding {
 }
 
 const DEFAULT_BRANDING: LoginBranding = {
-  brandName: "Fortius Infocom",
+  brandName: "Partner Portal",
   tagline: "Official WhatsApp Business API Cloud",
   description:
     "Send instant campaigns, automate smart chat flows, and delight customers with real-time messaging.",
@@ -398,7 +398,6 @@ export default function LoginPage() {
 
           <div className="pt-3 border-t border-slate-200/80 flex items-center justify-between text-[11px] text-slate-500 font-semibold">
             <span>🔒 Encrypted Portal</span>
-            <span>{branding.brandName}</span>
           </div>
         </div>
       </div>

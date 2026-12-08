@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 import { prisma } from "@/lib/prisma";
 
 const JWT_SECRET =
-  process.env.JWT_SECRET || "fortius-super-secret-waba-key-2026";
+  process.env.JWT_SECRET || "waba-panel-jwt-secret-key";
 
 const MAX_FILE_BYTES = 50 * 1024; // 50 KB
 const MAX_WIDTH = 180;
@@ -137,6 +137,10 @@ function getSvgDimensions(svgText: string): { width: number; height: number } | 
   return null;
 }
 
+function hasUnsafeSvgMarkup(svgText: string): boolean {
+  return /<\s*script\b/i.test(svgText) || /\bon[a-z]+\s*=/i.test(svgText);
+}
+
 export async function POST(req: Request) {
   try {
     const allowed = await isAuthorizedBrandingActor();
@@ -186,7 +190,19 @@ export async function POST(req: Request) {
     if (ext === "png") dims = getPngDimensions(buffer);
     else if (ext === "jpg") dims = getJpegDimensions(buffer);
     else if (ext === "webp") dims = getWebpDimensions(buffer);
-    else if (ext === "svg") dims = getSvgDimensions(buffer.toString("utf8"));
+    else if (ext === "svg") {
+      const svgText = buffer.toString("utf8");
+      if (hasUnsafeSvgMarkup(svgText)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "SVG contains disallowed scripts or event handlers.",
+          },
+          { status: 400 }
+        );
+      }
+      dims = getSvgDimensions(svgText);
+    }
 
     if (dims && (dims.width > MAX_WIDTH || dims.height > MAX_HEIGHT)) {
       return NextResponse.json(

@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 import { prisma } from "@/lib/prisma";
 
 const JWT_SECRET =
-  process.env.JWT_SECRET || "fortius-super-secret-waba-key-2026";
+  process.env.JWT_SECRET || "waba-panel-jwt-secret-key";
 
 type ActorRole =
   | "SUPER_ADMIN"
@@ -120,10 +120,13 @@ function hydrateConfig(cfg: any) {
   };
 }
 
-function toPublicLoginBranding(cfg: any, host: string) {
+function toPublicLoginBranding(cfg: any, hostOrBrand: string) {
   if (!cfg || cfg.isActive === false) {
+    const cleanLabel = hostOrBrand
+      ? hostOrBrand.split(".")[0].replace(/[-_]+/g, " ").toUpperCase()
+      : "Partner Portal";
     return {
-      brandName: host ? host.split(".")[0].toUpperCase() : "Partner Portal",
+      brandName: cleanLabel || "Partner Portal",
       tagline: "Enterprise WhatsApp Business API Platform",
       description:
         "High-throughput messaging, automated customer flows, real-time analytics, and multi-channel cloud infrastructure.",
@@ -144,32 +147,118 @@ function toPublicLoginBranding(cfg: any, host: string) {
   };
 }
 
+async function resolveBrandingWithParentChain(
+  hostParam: string,
+  brandParam: string
+) {
+  if (hostParam) {
+    const matchedByDomain = await prisma.whiteLabelConfig.findFirst({
+      where: {
+        domain: { equals: hostParam, mode: "insensitive" },
+        isActive: true,
+      },
+      select: {
+        brandName: true,
+        logoUrl: true,
+        primaryColor: true,
+        isActive: true,
+        userId: true,
+      },
+    });
+    if (matchedByDomain) return matchedByDomain;
+  }
+
+  if (brandParam) {
+    const matchedByBrandName = await prisma.whiteLabelConfig.findFirst({
+      where: {
+        brandName: { equals: brandParam, mode: "insensitive" },
+        isActive: true,
+      },
+      select: {
+        brandName: true,
+        logoUrl: true,
+        primaryColor: true,
+        isActive: true,
+        userId: true,
+      },
+    });
+    if (matchedByBrandName) return matchedByBrandName;
+
+    let currentUser: any = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { username: { equals: brandParam, mode: "insensitive" } },
+          { name: { equals: brandParam, mode: "insensitive" } },
+        ],
+      },
+      select: {
+        id: true,
+        name: true,
+        createdById: true,
+        whiteLabelConfig: {
+          select: {
+            brandName: true,
+            logoUrl: true,
+            primaryColor: true,
+            isActive: true,
+          },
+        },
+      },
+    });
+
+    let depth = 0;
+    while (currentUser && depth < 6) {
+      if (
+        currentUser.whiteLabelConfig &&
+        currentUser.whiteLabelConfig.isActive !== false
+      ) {
+        return currentUser.whiteLabelConfig;
+      }
+      if (!currentUser.createdById) break;
+      currentUser = await prisma.user.findUnique({
+        where: { id: currentUser.createdById },
+        select: {
+          id: true,
+          name: true,
+          createdById: true,
+          whiteLabelConfig: {
+            select: {
+              brandName: true,
+              logoUrl: true,
+              primaryColor: true,
+              isActive: true,
+            },
+          },
+        },
+      });
+      depth += 1;
+    }
+  }
+
+  return null;
+}
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const hostParam = cleanDomainInput(
       searchParams.get("host") || searchParams.get("domain")
     );
+    const brandParam = String(searchParams.get("brand") || "").trim();
     const isPublicLookup =
-      searchParams.get("public") === "1" || Boolean(searchParams.get("host"));
+      searchParams.get("public") === "1" ||
+      Boolean(searchParams.get("host")) ||
+      Boolean(brandParam);
 
-    if (isPublicLookup && hostParam) {
-      const matched = await prisma.whiteLabelConfig.findFirst({
-        where: {
-          domain: { equals: hostParam, mode: "insensitive" },
-          isActive: true,
-        },
-        select: {
-          brandName: true,
-          logoUrl: true,
-          primaryColor: true,
-          isActive: true,
-        },
-      });
+    if (isPublicLookup) {
+      const matched = await resolveBrandingWithParentChain(
+        hostParam,
+        brandParam
+      );
 
       return NextResponse.json({
         success: true,
-        branding: toPublicLoginBranding(matched, hostParam),
+        branding: toPublicLoginBranding(matched, brandParam || hostParam),
       });
     }
 

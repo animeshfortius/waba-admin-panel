@@ -18,19 +18,39 @@ const CANDIDATE_COOKIE_NAMES = [
   "jwt",
 ];
 
-async function getCurrentUser() {
+function extractTokenValue(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/^Bearer\s+/i, "").trim();
+  return cleaned || null;
+}
+
+async function getCurrentUser(req?: NextRequest) {
   try {
     const cookieStore = await cookies();
     const allCookies = cookieStore.getAll();
 
     const candidateValues: string[] = [];
+
+    const authHeader = extractTokenValue(req?.headers.get("authorization"));
+    if (authHeader) candidateValues.push(authHeader);
+
+    const customHeader = extractTokenValue(
+      req?.headers.get("x-auth-token") || req?.headers.get("x-token")
+    );
+    if (customHeader && !candidateValues.includes(customHeader)) {
+      candidateValues.push(customHeader);
+    }
+
     for (const name of CANDIDATE_COOKIE_NAMES) {
-      const val = cookieStore.get(name)?.value;
-      if (val) candidateValues.push(val);
+      const val = extractTokenValue(cookieStore.get(name)?.value);
+      if (val && !candidateValues.includes(val)) {
+        candidateValues.push(val);
+      }
     }
     for (const c of allCookies) {
-      if (c?.value && !candidateValues.includes(c.value)) {
-        candidateValues.push(c.value);
+      const val = extractTokenValue(c?.value);
+      if (val && !candidateValues.includes(val)) {
+        candidateValues.push(val);
       }
     }
 
@@ -59,6 +79,29 @@ async function getCurrentUser() {
             userId: uid,
             role: String(parsed?.role || "USER"),
           };
+        }
+      } catch {
+        // ignore
+      }
+
+      try {
+        const parts = rawToken.split(".");
+        if (parts.length === 3) {
+          const payloadJson = JSON.parse(
+            Buffer.from(
+              parts[1].replace(/-/g, "+").replace(/_/g, "/"),
+              "base64"
+            ).toString("utf8")
+          );
+          const uid = String(
+            payloadJson?.userId || payloadJson?.id || payloadJson?.sub || ""
+          ).trim();
+          if (uid) {
+            return {
+              userId: uid,
+              role: String(payloadJson?.role || "USER"),
+            };
+          }
         }
       } catch {
         // ignore
@@ -112,7 +155,7 @@ async function getSafeLogs(flowId: string) {
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
+    const user = await getCurrentUser(req);
     if (!user?.userId) {
       return NextResponse.json(
         { success: false, error: "Unauthorized" },
@@ -148,7 +191,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
+    const user = await getCurrentUser(req);
     if (!user?.userId) {
       return NextResponse.json(
         { success: false, error: "Unauthorized" },

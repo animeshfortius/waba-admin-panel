@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { processAutomationWebhook } from "@/lib/automationEngine";
+import { executeChatbotIncoming } from "@/lib/chatbot-engine";
 import { handleAiLiveChatReply } from "@/lib/aiChatAutoReply";
 import {
   deductMessageBalance,
@@ -143,6 +144,8 @@ function parseInboundPayload(msgObj: any) {
     return {
       messageType: "text",
       messageBody: msgObj.text?.body || "",
+      interactiveId: "",
+      interactiveTitle: "",
       mediaId: undefined,
       mimeType: null as string | null,
       fileName: null as string | null,
@@ -167,6 +170,8 @@ function parseInboundPayload(msgObj: any) {
     return {
       messageType: "image",
       messageBody: msgObj.image?.caption || "",
+      interactiveId: "",
+      interactiveTitle: "",
       mediaId: msgObj.image?.id as string | undefined,
       mimeType: (msgObj.image?.mime_type as string) || "image/jpeg",
       fileName: cleanName,
@@ -186,6 +191,8 @@ function parseInboundPayload(msgObj: any) {
     return {
       messageType: "video",
       messageBody: msgObj.video?.caption || "",
+      interactiveId: "",
+      interactiveTitle: "",
       mediaId: msgObj.video?.id as string | undefined,
       mimeType: (msgObj.video?.mime_type as string) || "video/mp4",
       fileName: cleanName,
@@ -205,6 +212,8 @@ function parseInboundPayload(msgObj: any) {
     return {
       messageType: "document",
       messageBody: msgObj.document?.caption || rawDocName,
+      interactiveId: "",
+      interactiveTitle: "",
       mediaId: msgObj.document?.id as string | undefined,
       mimeType:
         (msgObj.document?.mime_type as string) || "application/octet-stream",
@@ -233,6 +242,8 @@ function parseInboundPayload(msgObj: any) {
     return {
       messageType: "audio",
       messageBody: "",
+      interactiveId: "",
+      interactiveTitle: "",
       mediaId: msgObj.audio?.id as string | undefined,
       mimeType: msgObj.audio?.mime_type || "audio/ogg",
       fileName: cleanAudioName,
@@ -256,6 +267,8 @@ function parseInboundPayload(msgObj: any) {
         loc.name || loc.address
           ? `${loc.name || ""} ${loc.address ? `(${loc.address})` : ""}`.trim()
           : "",
+      interactiveId: "",
+      interactiveTitle: locName,
       mediaId: undefined,
       mimeType: null,
       fileName: null,
@@ -263,7 +276,7 @@ function parseInboundPayload(msgObj: any) {
       longitude: Number.isFinite(lng) ? lng : null,
       locationName: locName,
       locationAddress: loc.address || null,
-      isInteractiveOrText: false,
+      isInteractiveOrText: true,
       flowReply: null,
     };
   }
@@ -300,6 +313,8 @@ function parseInboundPayload(msgObj: any) {
     return {
       messageType: "flow_response",
       messageBody,
+      interactiveId: "nfm_reply",
+      interactiveTitle: messageBody,
       mediaId: undefined,
       mimeType: "application/json",
       fileName: "flow-response.json",
@@ -317,17 +332,24 @@ function parseInboundPayload(msgObj: any) {
     };
   }
 
-  const interactiveText =
+  const interactiveId =
+    msgObj.interactive?.button_reply?.id ||
+    msgObj.interactive?.list_reply?.id ||
+    msgObj.button?.payload ||
+    "";
+
+  const interactiveTitle =
     msgObj.button?.text ||
     msgObj.interactive?.button_reply?.title ||
-    msgObj.interactive?.button_reply?.id ||
     msgObj.interactive?.list_reply?.title ||
-    msgObj.interactive?.list_reply?.id ||
+    interactiveId ||
     "[Media / Interactive Message]";
 
   return {
     messageType: msgObj.type || "text",
-    messageBody: interactiveText,
+    messageBody: interactiveTitle,
+    interactiveId,
+    interactiveTitle,
     mediaId: undefined,
     mimeType: null,
     fileName: null,
@@ -335,7 +357,7 @@ function parseInboundPayload(msgObj: any) {
     longitude: null,
     locationName: null,
     locationAddress: null,
-    isInteractiveOrText: interactiveText !== "[Media / Interactive Message]",
+    isInteractiveOrText: interactiveTitle !== "[Media / Interactive Message]",
     flowReply: null,
   };
 }
@@ -699,7 +721,7 @@ export async function POST(req: Request) {
 
                     if (
                       session.isBotActive &&
-                      messageText &&
+                      (messageText || parsed.interactiveId || parsed.flowReply) &&
                       parsed.isInteractiveOrText
                     ) {
                       const accessToken =
@@ -710,7 +732,37 @@ export async function POST(req: Request) {
                       const targetPhoneId =
                         wabaAccount?.phoneNumberId || phoneNumberId;
 
-                      if (accessToken) {
+                      const dynamicBotRes = await executeChatbotIncoming({
+                        phoneNumberId: targetPhoneId,
+                        customerPhone,
+                        customerName: contactName || undefined,
+                        text: messageText,
+                        interactiveId: parsed.interactiveId,
+                        interactiveTitle: parsed.interactiveTitle,
+                        flowResponseJson: parsed.flowReply?.parsedData || null,
+                        location:
+                          parsed.latitude !== null && parsed.longitude !== null
+                            ? {
+                                latitude: parsed.latitude,
+                                longitude: parsed.longitude,
+                                address:
+                                  parsed.locationAddress ||
+                                  parsed.locationName ||
+                                  undefined,
+                              }
+                            : null,
+                        mediaUrl: resolvedMediaUrl || undefined,
+                        mediaType: parsed.messageType,
+                      });
+
+                      if (dynamicBotRes?.status === "PAUSED_HANDOVER") {
+                        await prisma.chatSession.update({
+                          where: { id: session.id },
+                          data: { isBotActive: false },
+                        });
+                      }
+
+                      if (!dynamicBotRes?.handled && accessToken) {
                         const autoRes: any = await processAutomationWebhook({
                           phoneNumberId: targetPhoneId,
                           customerPhone,

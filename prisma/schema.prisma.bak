@@ -252,28 +252,38 @@ model GroupContact {
   @@index([groupId])
 }
 
-// Automation Tools Models (Visual Flow Builder, AI Chatbot, WhatsApp Flows, QR Codes)
+// Automation Tools Models (Dynamic Visual Flow Builder, WhatsApp Flows, QR Codes)
 model ChatbotConfig {
-  id             String        @id @default(cuid())
-  userId         String        @default("admin")
-  wabaAccountId  String?
-  phoneNumberId  String?
-  channelNumber  String?
-  name           String
-  mode           String        @default("CHAT_FLOW")
-  triggerType    String        @default("KEYWORD")
-  keywords       String?
-  isActive       Boolean       @default(true)
-  isPublished    Boolean       @default(false)
-  aiProvider     String        @default("OPENAI")
-  aiModel        String        @default("gpt-4o-mini")
-  aiApiKey       String?
-  aiSystemPrompt String?       @db.Text
-  fallbackText   String?       @db.Text
-  canvasJson     String?       @db.Text
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  nodes          ChatbotNode[]
+  id                 String        @id @default(cuid())
+  userId             String        @default("admin")
+  wabaAccountId      String?
+  phoneNumberId      String?
+  channelNumber      String?
+  name               String
+  mode               String        @default("CHAT_FLOW") // CHAT_FLOW | AI_BOT
+  builderTier        String        @default("ADVANCE")   // BASIC | ADVANCE
+  triggerType        String        @default("KEYWORD")   // KEYWORD | CONTAINS | REGEX | FIRST_MESSAGE | ANY_MESSAGE
+  keywords           String?       // Comma-separated or JSON trigger keywords
+  isActive           Boolean       @default(true)
+  isPublished        Boolean       @default(false)
+  version            Int           @default(1)
+  defaultTimeoutMins Int           @default(30)
+  fallbackNodeKey    String?
+  testPhoneNumber    String?
+  variablesJson      String?       @db.Text
+  aiProvider         String        @default("OPENAI")
+  aiModel            String        @default("gpt-4o-mini")
+  aiApiKey           String?
+  aiSystemPrompt     String?       @db.Text
+  fallbackText       String?       @db.Text
+  canvasJson         String?       @db.Text
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  nodes              ChatbotNode[]
+  logs               ChatbotExecutionLog[]
+
+  @@index([userId])
+  @@index([phoneNumberId])
 }
 
 model ChatbotNode {
@@ -286,13 +296,21 @@ model ChatbotNode {
   bodyText    String        @db.Text
   headerText  String?
   footerText  String?
-  optionsJson String?       @db.Text
-  flowId      String?
+  mediaUrl    String?       @db.Text
+  mediaType   String?       // image | video | document | audio
+  mediaName   String?
+  optionsJson String?       @db.Text // Buttons, List rows, Dynamic list config, Carousel cards
+  actionJson  String?       @db.Text // API call, Google Sheet, Condition, Delay, Question validation, Calendar, Catalog
+  flowId      String?       // WhatsApp Flow ID
+  nextNodeKey String?       // Default/linear next node key
   posX        Float         @default(320)
   posY        Float         @default(120)
   parentKey   String?
   sortOrder   Int           @default(0)
   createdAt   DateTime      @default(now())
+
+  @@unique([chatbotId, nodeKey])
+  @@index([chatbotId])
 }
 
 model WhatsAppFlowRecord {
@@ -326,15 +344,40 @@ model WhatsAppQrCode {
 }
 
 model AutomationSessionState {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   phoneNumberId  String
   customerPhone  String
   chatbotId      String?
   currentNodeKey String?
-  contextJson    String?  @db.Text
-  updatedAt      DateTime @updatedAt
+  lastNodeKey    String?
+  status         String    @default("ACTIVE") // ACTIVE | WAITING_INPUT | PAUSED_HANDOVER | COMPLETED
+  waitingForKey  String?
+  validationType String?
+  retryCount     Int       @default(0)
+  contextJson    String?   @db.Text
+  expiresAt      DateTime?
+  updatedAt      DateTime  @updatedAt
 
   @@unique([phoneNumberId, customerPhone])
+  @@index([chatbotId])
+}
+
+model ChatbotExecutionLog {
+  id            String        @id @default(cuid())
+  chatbotId     String
+  chatbot       ChatbotConfig @relation(fields: [chatbotId], references: [id], onDelete: Cascade)
+  customerPhone String
+  nodeKey       String?
+  nodeType      String?
+  direction     String        @default("SYSTEM") // INBOUND | OUTBOUND | ACTION | ERROR | TEST
+  status        String        @default("SUCCESS") // SUCCESS | FAILED | WAITING | HANDOVER
+  summary       String        @db.Text
+  payloadJson   String?       @db.Text
+  isTestRun     Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+
+  @@index([chatbotId, createdAt])
+  @@index([customerPhone])
 }
 
 model Transaction {

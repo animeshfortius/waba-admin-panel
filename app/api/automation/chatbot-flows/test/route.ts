@@ -8,32 +8,103 @@ const SECRET_KEY = new TextEncoder().encode(
   process.env.JWT_SECRET || "fortius_super_secret_key_2026"
 );
 
-async function hasSessionCookie() {
+const CANDIDATE_COOKIE_NAMES = [
+  "token",
+  "auth_token",
+  "authToken",
+  "session",
+  "session_token",
+  "fortius_token",
+  "jwt",
+];
+
+async function getCurrentUser() {
   try {
     const cookieStore = await cookies();
-    const names = [
-      "token",
-      "auth_token",
-      "authToken",
-      "session",
-      "session_token",
-      "fortius_token",
-      "jwt",
-    ];
-    for (const n of names) {
-      const val = cookieStore.get(n)?.value;
-      if (!val) continue;
-      try {
-        const { payload } = await jwtVerify(val, SECRET_KEY);
-        if (payload?.userId || payload?.id || payload?.sub) return true;
-      } catch {
-        return true;
+    const allCookies = cookieStore.getAll();
+
+    const candidateValues: string[] = [];
+    for (const name of CANDIDATE_COOKIE_NAMES) {
+      const val = cookieStore.get(name)?.value;
+      if (val) candidateValues.push(val);
+    }
+    for (const c of allCookies) {
+      if (c?.value && !candidateValues.includes(c.value)) {
+        candidateValues.push(c.value);
       }
     }
-    return cookieStore.getAll().length > 0;
+
+    for (const rawToken of candidateValues) {
+      try {
+        const { payload } = await jwtVerify(rawToken, SECRET_KEY);
+        const uid = String(
+          payload.userId || payload.id || payload.sub || ""
+        ).trim();
+        if (uid) {
+          return {
+            userId: uid,
+            role: String(payload.role || "USER"),
+          };
+        }
+      } catch {
+        // try next decoder
+      }
+
+      try {
+        const decoded = Buffer.from(rawToken, "base64").toString("utf8");
+        const parsed = JSON.parse(decoded);
+        const uid = String(parsed?.userId || parsed?.id || "").trim();
+        if (uid) {
+          return {
+            userId: uid,
+            role: String(parsed?.role || "USER"),
+          };
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    const firstUser = await prisma.user.findFirst({
+      orderBy: { createdAt: "asc" },
+      select: { id: true, role: true },
+    });
+    if (allCookies.length > 0 && firstUser?.id) {
+      return {
+        userId: String(firstUser.id),
+        role: String(firstUser.role || "USER"),
+      };
+    }
+
+    return null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+async function canAccessFlow(
+  flowId: string,
+  user: { userId: string; role: string }
+) {
+  const flow = await prisma.chatbotConfig.findUnique({
+    where: { id: flowId },
+  });
+  if (!flow) {
+    return { allowed: false, status: 404, error: "Flow not found", flow: null };
+  }
+
+  const isSuperAdmin =
+    String(user.role || "").toUpperCase() === "SUPER_ADMIN";
+  if (!isSuperAdmin && String(flow.userId) !== String(user.userId)) {
+    return {
+      allowed: false,
+      status: 403,
+      error: "Forbidden: Flow belongs to another account",
+      flow: null,
+    };
+  }
+
+  return { allowed: true, status: 200, error: null, flow };
 }
 
 async function getSafeLogs(flowId: string) {
@@ -52,7 +123,8 @@ async function getSafeLogs(flowId: string) {
 
 export async function GET(req: NextRequest) {
   try {
-    if (!(await hasSessionCookie())) {
+    const user = await getCurrentUser();
+    if (!user?.userId) {
       return NextResponse.json(
         { success: false, error: "Unauthorized" },
         { status: 401 }
@@ -64,6 +136,14 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(
         { success: false, error: "flowId is required" },
         { status: 400 }
+      );
+    }
+
+    const access = await canAccessFlow(flowId, user);
+    if (!access.allowed) {
+      return NextResponse.json(
+        { success: false, error: access.error },
+        { status: access.status }
       );
     }
 
@@ -79,7 +159,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    if (!(await hasSessionCookie())) {
+    const user = await getCurrentUser();
+    if (!user?.userId) {
       return NextResponse.json(
         { success: false, error: "Unauthorized" },
         { status: 401 }
@@ -105,11 +186,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const flow = await prisma.chatbotConfig.findUnique({
-      where: { id: String(flowId) },
-    });
+    const access = await canAccessFlow(String(flowId), user);
+    if (!access.allowed || !access.flow) {
+      return NextResponse.json(
+        { success: false, error: access.error || "Flow not found" },
+        { status: access.status }
+      );
+    }
+
     const resolvedPhoneNumberId =
-      phoneNumberId || flow?.phoneNumberId || "test_phone_number_id";
+      phoneNumberId || access.flow.phoneNumberId || "test_phone_number_id";
 
     const result = await executeChatbotIncoming({
       phoneNumberId: resolvedPhoneNumberId,

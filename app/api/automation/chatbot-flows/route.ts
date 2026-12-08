@@ -92,15 +92,23 @@ export async function GET(req: NextRequest) {
     }
 
     const flowId = String(req.nextUrl.searchParams.get("id") || "").trim();
-    const isAdmin = ["SUPER_ADMIN", "ADMIN"].includes(
-      String(user.role || "").toUpperCase()
-    );
+    const requestedUserId = String(
+      req.nextUrl.searchParams.get("userId") || ""
+    ).trim();
+
+    const isSuperAdmin =
+      String(user.role || "").toUpperCase() === "SUPER_ADMIN";
+
+    // Hamesha current logged-in account ka data dikhayein; dusre user ka tabhi jab explicit ?userId=... pass ho
+    const scopedUserId =
+      isSuperAdmin && requestedUserId ? requestedUserId : user.userId;
 
     const wabaAccounts = await prisma.wabaAccount.findMany({
-      where: isAdmin ? undefined : { userId: user.userId },
+      where: { userId: scopedUserId },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
+        userId: true,
         wabaId: true,
         phoneNumberId: true,
         displayPhone: true,
@@ -111,7 +119,7 @@ export async function GET(req: NextRequest) {
     const flows = await prisma.chatbotConfig.findMany({
       where: {
         mode: "CHAT_FLOW",
-        ...(isAdmin ? {} : { userId: user.userId }),
+        userId: scopedUserId,
         ...(flowId ? { id: flowId } : {}),
       },
       include: {
@@ -172,7 +180,7 @@ export async function POST(req: NextRequest) {
 
     const ownerUserId =
       body.userId &&
-      ["SUPER_ADMIN", "ADMIN"].includes(String(user.role || "").toUpperCase())
+      String(user.role || "").toUpperCase() === "SUPER_ADMIN"
         ? String(body.userId)
         : user.userId;
 
@@ -192,10 +200,14 @@ export async function POST(req: NextRequest) {
     };
 
     if (builderTier) flowData.builderTier = builderTier;
-    if (defaultTimeoutMins) flowData.defaultTimeoutMins = Number(defaultTimeoutMins) || 30;
+    if (defaultTimeoutMins) {
+      flowData.defaultTimeoutMins = Number(defaultTimeoutMins) || 30;
+    }
     if (fallbackNodeKey !== undefined) flowData.fallbackNodeKey = fallbackNodeKey;
     if (testPhoneNumber !== undefined) {
-      flowData.testPhoneNumber = testPhoneNumber ? String(testPhoneNumber).trim() : null;
+      flowData.testPhoneNumber = testPhoneNumber
+        ? String(testPhoneNumber).trim()
+        : null;
     }
     if (variablesJson !== undefined) {
       flowData.variablesJson =

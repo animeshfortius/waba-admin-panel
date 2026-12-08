@@ -270,6 +270,42 @@ function pickBestMatchingFlow(
   );
 }
 
+function classifyMediaKind(
+  rawMediaType?: string | null,
+  url?: string
+): "image" | "video" | "document" | "text" {
+  const m = String(rawMediaType || "").trim().toLowerCase();
+  const u = String(url || "").trim().toLowerCase();
+
+  if (
+    m.includes("image") ||
+    m.includes("jpg") ||
+    m.includes("jpeg") ||
+    m.includes("png") ||
+    m.includes("webp")
+  ) {
+    return "image";
+  }
+  if (m.includes("video") || m.includes("mp4") || m.includes("3gp")) {
+    return "video";
+  }
+  if (
+    m.includes("doc") ||
+    m.includes("pdf") ||
+    m.includes("file") ||
+    m.includes("application")
+  ) {
+    return "document";
+  }
+
+  if (/\.(jpg|jpeg|png|webp)(\?|$)/i.test(u)) return "image";
+  if (/\.(mp4|3gp|mov)(\?|$)/i.test(u)) return "video";
+  if (/\.(pdf|doc|docx|xls|xlsx|ppt|pptx|txt)(\?|$)/i.test(u))
+    return "document";
+
+  return "text";
+}
+
 async function sendMetaWhatsappPayload(
   waba: { phoneNumberId: string; accessToken: string } | null,
   to: string,
@@ -317,6 +353,7 @@ async function sendMetaWhatsappPayload(
     const data = await res.json().catch(() => ({}));
     console.log("META SEND RESULT ->", {
       to,
+      type: payload?.type,
       ok: res.ok,
       status: res.status,
       data,
@@ -673,8 +710,10 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     const type = String(node.messageType || "SEND_MESSAGE").toUpperCase();
 
     if (type === "SEND_MESSAGE") {
-      const mType = String(node.mediaType || "text").toLowerCase();
-      if (normalizedMediaUrl && mType === "image") {
+      const kind = classifyMediaKind(node.mediaType, normalizedMediaUrl);
+      const isPublicHttpUrl = /^https?:\/\//i.test(normalizedMediaUrl);
+
+      if (isPublicHttpUrl && kind === "image") {
         await sendMetaWhatsappPayload(
           waba,
           customerPhone,
@@ -684,7 +723,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           },
           isTestRun
         );
-      } else if (normalizedMediaUrl && mType === "video") {
+      } else if (isPublicHttpUrl && kind === "video") {
         await sendMetaWhatsappPayload(
           waba,
           customerPhone,
@@ -694,10 +733,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           },
           isTestRun
         );
-      } else if (
-        normalizedMediaUrl &&
-        (mType === "document" || mType === "doc")
-      ) {
+      } else if (isPublicHttpUrl && kind === "document") {
         await sendMetaWhatsappPayload(
           waba,
           customerPhone,
@@ -730,7 +766,10 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         nodeType: type,
         direction: "OUTBOUND",
         status: "SUCCESS",
-        summary: `Sent ${mType}: ${body.slice(0, 100)}`,
+        summary: `Sent ${kind} (${normalizedMediaUrl || "text"}): ${body.slice(
+          0,
+          80
+        )}`,
         isTestRun,
       });
       currentKey = node.nextNodeKey || null;

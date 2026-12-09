@@ -147,6 +147,10 @@ function packNodeOptionsJson(n: any): string {
   const baseOpts = safeParseObj(n?.optionsJson);
   const actionObj = safeParseObj(n?.actionJson);
 
+  if (n?.mediaId && !actionObj.mediaId) {
+    actionObj.mediaId = String(n.mediaId);
+  }
+
   return JSON.stringify({
     ...baseOpts,
     __nodeExt: {
@@ -171,12 +175,14 @@ function hydrateNode(node: any) {
   delete cleanOptions.__nodeExt;
 
   const actionObj = ext.actionJson ?? {};
+  const parsedActionObj = safeParseObj(actionObj);
 
   return {
     ...node,
     headerText: node.headerText ?? ext.headerText ?? null,
     footerText: node.footerText ?? ext.footerText ?? null,
     mediaUrl: node.mediaUrl ?? ext.mediaUrl ?? null,
+    mediaId: node.mediaId ?? parsedActionObj.mediaId ?? cleanOptions.mediaId ?? null,
     mediaType: node.mediaType ?? ext.mediaType ?? null,
     mediaName: node.mediaName ?? ext.mediaName ?? null,
     optionsJson: JSON.stringify(cleanOptions),

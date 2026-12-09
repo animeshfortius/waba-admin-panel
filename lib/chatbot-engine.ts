@@ -306,6 +306,30 @@ function classifyMediaKind(
   return "text";
 }
 
+function buildMediaObject(
+  kind: "image" | "video" | "document",
+  params: {
+    mediaId?: string;
+    link?: string;
+    caption?: string;
+    filename?: string;
+  }
+): Record<string, any> {
+  const obj: Record<string, any> = {};
+  if (params.mediaId) {
+    obj.id = params.mediaId;
+  } else if (params.link) {
+    obj.link = params.link;
+  }
+  if (params.caption) {
+    obj.caption = params.caption;
+  }
+  if (kind === "document") {
+    obj.filename = params.filename || "document.pdf";
+  }
+  return obj;
+}
+
 async function sendMetaWhatsappPayload(
   waba: { phoneNumberId: string; accessToken: string } | null,
   to: string,
@@ -320,11 +344,14 @@ async function sendMetaWhatsappPayload(
   const targetPhoneNumberId = waba?.phoneNumberId || "";
 
   if (!targetPhoneNumberId || !token) {
-    console.warn("CHATBOT OUTBOUND SKIPPED (missing phoneNumberId or accessToken):", {
-      hasPhoneNumberId: Boolean(targetPhoneNumberId),
-      hasToken: Boolean(token),
-      to,
-    });
+    console.warn(
+      "CHATBOT OUTBOUND SKIPPED (missing phoneNumberId or accessToken):",
+      {
+        hasPhoneNumberId: Boolean(targetPhoneNumberId),
+        hasToken: Boolean(token),
+        to,
+      }
+    );
     return {
       ok: Boolean(isTestRun),
       response: {
@@ -707,43 +734,32 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     const normalizedMediaUrl = mediaUrlResolved.startsWith("/")
       ? `${publicBaseUrl.replace(/\/$/, "")}${mediaUrlResolved}`
       : mediaUrlResolved;
+    const mediaIdResolved = String(
+      action.mediaId || opts.mediaId || ""
+    ).trim();
     const type = String(node.messageType || "SEND_MESSAGE").toUpperCase();
 
     if (type === "SEND_MESSAGE") {
       const kind = classifyMediaKind(node.mediaType, normalizedMediaUrl);
       const isPublicHttpUrl = /^https?:\/\//i.test(normalizedMediaUrl);
 
-      if (isPublicHttpUrl && kind === "image") {
+      if (
+        (mediaIdResolved || isPublicHttpUrl) &&
+        (kind === "image" || kind === "video" || kind === "document")
+      ) {
+        const mediaObj = buildMediaObject(kind, {
+          mediaId: mediaIdResolved || undefined,
+          link: mediaIdResolved ? undefined : normalizedMediaUrl,
+          caption: body || undefined,
+          filename: node.mediaName || "document.pdf",
+        });
+
         await sendMetaWhatsappPayload(
           waba,
           customerPhone,
           {
-            type: "image",
-            image: { link: normalizedMediaUrl, caption: body || undefined },
-          },
-          isTestRun
-        );
-      } else if (isPublicHttpUrl && kind === "video") {
-        await sendMetaWhatsappPayload(
-          waba,
-          customerPhone,
-          {
-            type: "video",
-            video: { link: normalizedMediaUrl, caption: body || undefined },
-          },
-          isTestRun
-        );
-      } else if (isPublicHttpUrl && kind === "document") {
-        await sendMetaWhatsappPayload(
-          waba,
-          customerPhone,
-          {
-            type: "document",
-            document: {
-              link: normalizedMediaUrl,
-              caption: body || undefined,
-              filename: node.mediaName || "document.pdf",
-            },
+            type: kind,
+            [kind]: mediaObj,
           },
           isTestRun
         );
@@ -766,10 +782,9 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         nodeType: type,
         direction: "OUTBOUND",
         status: "SUCCESS",
-        summary: `Sent ${kind} (${normalizedMediaUrl || "text"}): ${body.slice(
-          0,
-          80
-        )}`,
+        summary: `Sent ${kind} (${
+          mediaIdResolved || normalizedMediaUrl || "text"
+        }): ${body.slice(0, 80)}`,
         isTestRun,
       });
       currentKey = node.nextNodeKey || null;

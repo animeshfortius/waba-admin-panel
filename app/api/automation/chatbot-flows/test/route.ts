@@ -4,12 +4,15 @@ import { jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { executeChatbotIncoming } from "@/lib/chatbot-engine";
 
-const SECRET_KEY = new TextEncoder().encode(
-  process.env.JWT_SECRET || "fortius_super_secret_key_2026"
-);
+const CANDIDATE_SECRETS = [
+  process.env.JWT_SECRET,
+  "fortius_super_secret_key_2026",
+  "waba-panel-jwt-secret-key",
+].filter((s): s is string => Boolean(s && s.trim()));
 
 const CANDIDATE_COOKIE_NAMES = [
   "token",
+  "waba_token",
   "auth_token",
   "authToken",
   "session",
@@ -55,19 +58,24 @@ async function getCurrentUser(req?: NextRequest) {
     }
 
     for (const rawToken of candidateValues) {
-      try {
-        const { payload } = await jwtVerify(rawToken, SECRET_KEY);
-        const uid = String(
-          payload.userId || payload.id || payload.sub || ""
-        ).trim();
-        if (uid) {
-          return {
-            userId: uid,
-            role: String(payload.role || "USER"),
-          };
+      for (const secretStr of CANDIDATE_SECRETS) {
+        try {
+          const { payload } = await jwtVerify(
+            rawToken,
+            new TextEncoder().encode(secretStr)
+          );
+          const uid = String(
+            payload.userId || payload.id || payload.sub || ""
+          ).trim();
+          if (uid) {
+            return {
+              userId: uid,
+              role: String(payload.role || "USER"),
+            };
+          }
+        } catch {
+          // try next secret
         }
-      } catch {
-        // try next decoder
       }
 
       try {

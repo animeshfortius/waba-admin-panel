@@ -12,8 +12,8 @@ const CANDIDATE_SECRETS = [
   "fortius_super_secret_key_2026",
 ].filter((s): s is string => Boolean(s && s.trim()));
 
-const MAX_LOGO_BYTES = 50 * 1024; // 50 KB for branding logo
-const MAX_MEDIA_BYTES = 16 * 1024 * 1024; // 16 MB for flow media
+const MAX_LOGO_BYTES = 50 * 1024;
+const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
 const MAX_WIDTH = 180;
 const MAX_HEIGHT = 50;
 

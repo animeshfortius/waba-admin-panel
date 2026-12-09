@@ -38,8 +38,8 @@ export function middleware(request: NextRequest) {
   const session = getActiveSessionCookie(request);
   const isLoginRoute = pathname === "/login" || pathname.startsWith("/login/");
 
-  // Agar user pehle se logged-in hai aur /login kholne ki koshish kare, toh /dashboard par bhej do
-  if (isLoginRoute && session) {
+  // 1. Agar user logged-in hai aur root '/' ya '/login' khole -> seedha '/dashboard' bhejo
+  if (session && (pathname === "/" || isLoginRoute)) {
     const response = NextResponse.redirect(new URL("/dashboard", request.url));
     response.cookies.set(session.name, session.value, {
       httpOnly: true,
@@ -50,12 +50,12 @@ export function middleware(request: NextRequest) {
     return response;
   }
 
-  // Agar user logged-in nahi hai aur protected route khol raha hai, toh /login par bhej do
+  // 2. Agar user logged-in nahi hai aur '/login' ke alawa kuch khole -> '/login' bhejo
   if (!session && !isLoginRoute) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  // Active session ki 1-hour expiry sliding refresh karein
+  // 3. Active session ki 1-hour sliding expiry refresh karein
   const response = NextResponse.next();
   if (session) {
     response.cookies.set(session.name, session.value, {

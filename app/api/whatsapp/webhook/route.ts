@@ -994,7 +994,9 @@ export async function POST(req: Request) {
                     }
 
                     console.log(
-                      `STATUS UPDATE -> Phone: ${cleanWebhook} | Updated ${matchedLogs.length} rows to ${status}`
+                      `STATUS UPDATE -> Phone: ${cleanWebhook} | Updated ${matchedLogs.length} rows to ${status}${
+                        status === "FAILED" ? ` | Reason: ${serializedErr}` : ""
+                      }`
                     );
                   } else if (messageId) {
                     const fallbackOwnerId = matchedWaba?.userId || "admin";
@@ -1026,7 +1028,9 @@ export async function POST(req: Request) {
                       },
                     });
                     console.log(
-                      `FALLBACK CREATED -> Recipient: ${recipientId} | Status: ${status}`
+                      `FALLBACK CREATED -> Recipient: ${recipientId} | Status: ${status}${
+                        status === "FAILED" ? ` | Reason: ${serializedErr}` : ""
+                      }`
                     );
                   }
                 } catch (dbErr: any) {

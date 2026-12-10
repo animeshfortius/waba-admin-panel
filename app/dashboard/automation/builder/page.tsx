@@ -39,6 +39,12 @@ interface ListSectionOption {
   rows: ListRowOption[];
 }
 
+interface FlowEdgeConnection {
+  id: string;
+  fromKey: string;
+  toKey: string;
+}
+
 interface BuilderNodeItem {
   id?: string;
   nodeKey: string;
@@ -213,6 +219,12 @@ const MODULE_CATALOG: {
   },
 ];
 
+const TRIGGER_POS = { x: 40, y: 150 };
+const TRIGGER_WIDTH = 240;
+const TRIGGER_HEIGHT = 152;
+const NODE_WIDTH = 240;
+const NODE_HEIGHT = 126;
+
 function parseJsonObject<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
   try {
@@ -221,6 +233,73 @@ function parseJsonObject<T>(raw: string | null | undefined, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+function extractEdgesFromFlow(
+  canvasJson: string | null | undefined,
+  loadedNodes: BuilderNodeItem[]
+): FlowEdgeConnection[] {
+  const parsedCanvas = parseJsonObject<Record<string, any>>(canvasJson, {});
+  const rawEdges = Array.isArray(parsedCanvas.connections)
+    ? parsedCanvas.connections
+    : [];
+
+  const validKeys = new Set<string>(["trigger", ...loadedNodes.map((n) => n.nodeKey)]);
+  const edges: FlowEdgeConnection[] = [];
+  const seen = new Set<string>();
+
+  for (const item of rawEdges) {
+    const fromKey = String(item?.fromKey || "").trim();
+    const toKey = String(item?.toKey || "").trim();
+    if (!fromKey || !toKey || fromKey === toKey) continue;
+    if (!validKeys.has(fromKey) || !validKeys.has(toKey)) continue;
+    const pairId = `${fromKey}__${toKey}`;
+    if (seen.has(pairId)) continue;
+    seen.add(pairId);
+    edges.push({
+      id: String(item?.id || pairId),
+      fromKey,
+      toKey,
+    });
+  }
+
+  if (edges.length > 0) return edges;
+
+  if (loadedNodes.length > 0) {
+    edges.push({
+      id: `trigger__${loadedNodes[0].nodeKey}`,
+      fromKey: "trigger",
+      toKey: loadedNodes[0].nodeKey,
+    });
+  }
+
+  for (let i = 0; i < loadedNodes.length; i++) {
+    const n = loadedNodes[i];
+    const targetKey = n.nextNodeKey || loadedNodes[i + 1]?.nodeKey || "";
+    if (targetKey && targetKey !== n.nodeKey && validKeys.has(targetKey)) {
+      const pairId = `${n.nodeKey}__${targetKey}`;
+      if (!seen.has(pairId)) {
+        seen.add(pairId);
+        edges.push({ id: pairId, fromKey: n.nodeKey, toKey: targetKey });
+      }
+    }
+  }
+
+  return edges;
+}
+
+function syncNextNodeKeysWithEdges(
+  nodeList: BuilderNodeItem[],
+  edgeList: FlowEdgeConnection[]
+): BuilderNodeItem[] {
+  return nodeList.map((n) => {
+    const outgoing = edgeList.filter((e) => e.fromKey === n.nodeKey);
+    const firstTarget = outgoing[0]?.toKey || null;
+    return {
+      ...n,
+      nextNodeKey: firstTarget,
+    };
+  });
 }
 
 function createDefaultNode(
@@ -311,8 +390,8 @@ function createDefaultNode(
     actionJson: JSON.stringify(defaultAction),
     flowId: "",
     nextNodeKey: null,
-    posX: 460 + index * 260,
-    posY: 160 + (index % 2) * 80,
+    posX: 370 + index * 290,
+    posY: 150 + (index % 2) * 140,
     parentKey: prevKey || "trigger",
     sortOrder: index,
   };
@@ -328,14 +407,11 @@ export default function ChatbotBuilderPage() {
     text: string;
   } | null>(null);
 
-  // View Screen: "LIST" (Chatbot Flows table/cards like video) vs "CANVAS" (Visual Flow Editor)
   const [screenView, setScreenView] = useState<"LIST" | "CANVAS">("LIST");
 
-  // Search & Filter on Flows List
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [appliedSearch, setAppliedSearch] = useState<string>("");
 
-  // Add / Edit Flow Modal
   const [flowModalOpen, setFlowModalOpen] = useState<boolean>(false);
   const [flowModalEditingId, setFlowModalEditingId] = useState<string | null>(null);
   const [modalBotName, setModalBotName] = useState<string>("");
@@ -344,11 +420,9 @@ export default function ChatbotBuilderPage() {
   const [modalPhoneNumberId, setModalPhoneNumberId] = useState<string>("");
   const [modalActive, setModalActive] = useState<boolean>(true);
 
-  // Relaunch & Delete Flow Modals
   const [relaunchTargetFlow, setRelaunchTargetFlow] = useState<ChatbotFlowItem | null>(null);
   const [deleteTargetFlow, setDeleteTargetFlow] = useState<ChatbotFlowItem | null>(null);
 
-  // Canvas Drawers & Modals
   const [triggerDrawerOpen, setTriggerDrawerOpen] = useState<boolean>(false);
   const [newKeywordDraft, setNewKeywordDraft] = useState<string>("");
   const [nodeMenuAnchorKey, setNodeMenuAnchorKey] = useState<string | null>(null);
@@ -373,7 +447,15 @@ export default function ChatbotBuilderPage() {
   const [defaultTimeoutMins, setDefaultTimeoutMins] = useState<number>(30);
   const [testPhoneNumber, setTestPhoneNumber] = useState<string>("");
   const [nodes, setNodes] = useState<BuilderNodeItem[]>([]);
+  const [edges, setEdges] = useState<FlowEdgeConnection[]>([]);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [selectedNodeKey, setSelectedNodeKey] = useState<string>("");
+
+  // Drag-to-Connect Arrow State
+  const canvasSurfaceRef = useRef<HTMLDivElement | null>(null);
+  const [connectingFromKey, setConnectingFromKey] = useState<string | null>(null);
+  const [pointerCanvasPos, setPointerCanvasPos] = useState<{ x: number; y: number } | null>(null);
+  const [hoverTargetKey, setHoverTargetKey] = useState<string | null>(null);
 
   // Media Upload State
   const [uploadingMedia, setUploadingMedia] = useState<boolean>(false);
@@ -412,8 +494,8 @@ export default function ChatbotBuilderPage() {
       return {
         ...n,
         mediaId: n.mediaId || actionObj.mediaId || optsObj.mediaId || "",
-        posX: Number(n.posX ?? 460 + idx * 260),
-        posY: Number(n.posY ?? 160 + (idx % 2) * 80),
+        posX: Number(n.posX ?? 370 + idx * 290),
+        posY: Number(n.posY ?? 150 + (idx % 2) * 140),
         sortOrder: Number(n.sortOrder ?? idx),
       };
     });
@@ -434,11 +516,16 @@ export default function ChatbotBuilderPage() {
       setTestPhoneNumber(flow.testPhoneNumber || "");
 
       const loadedNodes = hydrateFlowNodes(flow.nodes || []);
-      setNodes(loadedNodes);
+      const loadedEdges = extractEdgesFromFlow(flow.canvasJson, loadedNodes);
+      setNodes(syncNextNodeKeysWithEdges(loadedNodes, loadedEdges));
+      setEdges(loadedEdges);
+      setSelectedEdgeId(null);
       setSelectedNodeKey(loadedNodes[0]?.nodeKey || "");
       setEditNodeDrawerKey(null);
       setTriggerDrawerOpen(false);
       setNodeMenuAnchorKey(null);
+      setConnectingFromKey(null);
+      setPointerCanvasPos(null);
       setTestResult(null);
       fetchLogs(flow.id);
       if (openCanvas) {
@@ -483,6 +570,72 @@ export default function ChatbotBuilderPage() {
     loadFlowsAndChannels();
   }, [loadFlowsAndChannels]);
 
+  const removeEdgeById = useCallback((edgeId: string) => {
+    if (!edgeId) return;
+    setEdges((prevEdges) => {
+      const nextEdges = prevEdges.filter((e) => e.id !== edgeId);
+      setNodes((prevNodes) => syncNextNodeKeysWithEdges(prevNodes, nextEdges));
+      return nextEdges;
+    });
+    setSelectedEdgeId((prev) => (prev === edgeId ? null : prev));
+  }, []);
+
+  const addConnectionEdge = useCallback((fromKey: string, toKey: string) => {
+    if (!fromKey || !toKey || fromKey === toKey) return;
+    const edgeId = `${fromKey}__${toKey}`;
+    setEdges((prevEdges) => {
+      if (prevEdges.some((e) => e.id === edgeId)) return prevEdges;
+      const nextEdges = [...prevEdges, { id: edgeId, fromKey, toKey }];
+      setNodes((prevNodes) => syncNextNodeKeysWithEdges(prevNodes, nextEdges));
+      return nextEdges;
+    });
+    setSelectedEdgeId(edgeId);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!selectedEdgeId || screenView !== "CANVAS") return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        removeEdgeById(selectedEdgeId);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedEdgeId, screenView, removeEdgeById]);
+
+  useEffect(() => {
+    if (!connectingFromKey) return;
+
+    const handleWindowMove = (e: MouseEvent) => {
+      const surface = canvasSurfaceRef.current;
+      if (!surface) return;
+      const rect = surface.getBoundingClientRect();
+      const scale = zoomPercent / 100;
+      const x = (e.clientX - rect.left + surface.scrollLeft) / scale;
+      const y = (e.clientY - rect.top + surface.scrollTop) / scale;
+      setPointerCanvasPos({ x, y });
+    };
+
+    const handleWindowUp = () => {
+      if (hoverTargetKey && hoverTargetKey !== connectingFromKey) {
+        addConnectionEdge(connectingFromKey, hoverTargetKey);
+      }
+      setConnectingFromKey(null);
+      setPointerCanvasPos(null);
+      setHoverTargetKey(null);
+    };
+
+    window.addEventListener("mousemove", handleWindowMove);
+    window.addEventListener("mouseup", handleWindowUp);
+    return () => {
+      window.removeEventListener("mousemove", handleWindowMove);
+      window.removeEventListener("mouseup", handleWindowUp);
+    };
+  }, [connectingFromKey, hoverTargetKey, zoomPercent, addConnectionEdge]);
+
   const filteredFlows = useMemo(() => {
     const q = appliedSearch.trim().toLowerCase();
     if (!q) return flows;
@@ -496,11 +649,6 @@ export default function ChatbotBuilderPage() {
         .map((k) => k.trim())
         .filter(Boolean),
     [keywords]
-  );
-
-  const selectedNode = useMemo(
-    () => nodes.find((n) => n.nodeKey === editNodeDrawerKey || n.nodeKey === selectedNodeKey) || null,
-    [nodes, editNodeDrawerKey, selectedNodeKey]
   );
 
   const activeEditNode = useMemo(
@@ -526,29 +674,41 @@ export default function ChatbotBuilderPage() {
   };
 
   const handleAddNodeAfter = (type: NodeModuleType, parentKey: string | null) => {
-    const parentNode = nodes.find((n) => n.nodeKey === parentKey);
-    const parentIndex = parentNode ? nodes.findIndex((n) => n.nodeKey === parentKey) : nodes.length - 1;
-    const newNode = createDefaultNode(type, nodes.length, parentKey || "trigger");
+    const sourceKey = parentKey || "trigger";
+    const sourceIndex =
+      sourceKey === "trigger"
+        ? -1
+        : nodes.findIndex((n) => n.nodeKey === sourceKey);
+    const sourceNode = sourceIndex >= 0 ? nodes[sourceIndex] : null;
+    const outgoingCount = edges.filter((e) => e.fromKey === sourceKey).length;
 
-    if (parentNode) {
-      newNode.posX = (parentNode.posX || 460) + 270;
-      newNode.posY = (parentNode.posY || 160) + (nodes.length % 2 === 0 ? 0 : 70);
-    }
+    const newNode = createDefaultNode(type, nodes.length, sourceKey);
+    const baseX = sourceNode ? sourceNode.posX + 290 : 370;
+    const baseY = sourceNode
+      ? sourceNode.posY + (outgoingCount === 0 ? 0 : outgoingCount % 2 === 1 ? 150 : -150)
+      : 150 + nodes.length * 145;
+
+    newNode.posX = baseX;
+    newNode.posY = Math.max(40, baseY);
+
+    const newEdge: FlowEdgeConnection = {
+      id: `${sourceKey}__${newNode.nodeKey}`,
+      fromKey: sourceKey,
+      toKey: newNode.nodeKey,
+    };
+
+    const nextEdges = [...edges, newEdge];
+    setEdges(nextEdges);
+    setSelectedEdgeId(newEdge.id);
 
     setNodes((prev) => {
-      const updated = prev.map((n, idx) => {
-        if (parentKey && n.nodeKey === parentKey && !n.nextNodeKey) {
-          return { ...n, nextNodeKey: newNode.nodeKey };
-        }
-        if (!parentKey && idx === prev.length - 1 && !n.nextNodeKey) {
-          return { ...n, nextNodeKey: newNode.nodeKey };
-        }
-        return n;
-      });
-      const insertAt = parentIndex >= 0 ? parentIndex + 1 : updated.length;
-      const nextList = [...updated];
+      const insertAt = sourceIndex >= 0 ? sourceIndex + 1 : prev.length;
+      const nextList = [...prev];
       nextList.splice(insertAt, 0, newNode);
-      return nextList.map((n, idx) => ({ ...n, sortOrder: idx }));
+      return syncNextNodeKeysWithEdges(
+        nextList.map((n, idx) => ({ ...n, sortOrder: idx })),
+        nextEdges
+      );
     });
 
     setSelectedNodeKey(newNode.nodeKey);
@@ -557,28 +717,43 @@ export default function ChatbotBuilderPage() {
   };
 
   const handleDeleteNode = (nodeKey: string, reconnectToParent: boolean) => {
-    setNodes((prev) => {
-      const targetNode = prev.find((n) => n.nodeKey === nodeKey);
-      const childNext = targetNode?.nextNodeKey || null;
+    const incomingEdge = edges.find((e) => e.toKey === nodeKey);
+    const outgoingEdges = edges.filter((e) => e.fromKey === nodeKey);
 
+    let nextEdges = edges.filter(
+      (e) => e.fromKey !== nodeKey && e.toKey !== nodeKey
+    );
+
+    if (reconnectToParent && incomingEdge) {
+      for (const out of outgoingEdges) {
+        const rewiredId = `${incomingEdge.fromKey}__${out.toKey}`;
+        if (
+          incomingEdge.fromKey !== out.toKey &&
+          !nextEdges.some((e) => e.id === rewiredId)
+        ) {
+          nextEdges.push({
+            id: rewiredId,
+            fromKey: incomingEdge.fromKey,
+            toKey: out.toKey,
+          });
+        }
+      }
+    }
+
+    setEdges(nextEdges);
+    if (selectedEdgeId && !nextEdges.some((e) => e.id === selectedEdgeId)) {
+      setSelectedEdgeId(null);
+    }
+
+    setNodes((prev) => {
       const filtered = prev
         .filter((n) => n.nodeKey !== nodeKey)
-        .map((n, idx) => {
-          let nextKey = n.nextNodeKey;
-          if (n.nextNodeKey === nodeKey) {
-            nextKey = reconnectToParent ? childNext : null;
-          }
-          return {
-            ...n,
-            nextNodeKey: nextKey,
-            sortOrder: idx,
-          };
-        });
-
+        .map((n, idx) => ({ ...n, sortOrder: idx }));
       if (editNodeDrawerKey === nodeKey) setEditNodeDrawerKey(null);
       if (selectedNodeKey === nodeKey) setSelectedNodeKey(filtered[0]?.nodeKey || "");
-      return filtered;
+      return syncNextNodeKeysWithEdges(filtered, nextEdges);
     });
+
     setDeleteNodeConfirm(null);
   };
 
@@ -589,6 +764,7 @@ export default function ChatbotBuilderPage() {
     overrideWabaAccountId?: string | null;
     overridePhoneNumberId?: string | null;
     overrideNodes?: BuilderNodeItem[];
+    overrideEdges?: FlowEdgeConnection[];
     nextActive?: boolean;
     nextPublished?: boolean;
     actionLabel: string;
@@ -603,7 +779,15 @@ export default function ChatbotBuilderPage() {
     setStatusBanner(null);
 
     const targetId = options.overrideId !== undefined ? options.overrideId : activeFlowId;
-    const targetNodes = options.overrideNodes ?? nodes;
+    const rawTargetNodes = options.overrideNodes ?? nodes;
+    const targetEdges = options.overrideEdges ?? edges;
+    const syncedNodes = syncNextNodeKeysWithEdges(rawTargetNodes, targetEdges);
+    const existingFlowObj = targetId ? flows.find((f) => f.id === targetId) : null;
+    const existingCanvas = parseJsonObject<Record<string, any>>(
+      existingFlowObj?.canvasJson,
+      {}
+    );
+
     const resolvedActive = options.nextActive !== undefined ? options.nextActive : isActive;
     const resolvedPublished = resolvedActive
       ? options.nextPublished !== undefined
@@ -638,7 +822,11 @@ export default function ChatbotBuilderPage() {
           isPublished: resolvedPublished,
           defaultTimeoutMins,
           testPhoneNumber: testPhoneNumber.trim(),
-          nodes: targetNodes.map((n, idx) => {
+          canvasJson: JSON.stringify({
+            ...existingCanvas,
+            connections: targetEdges,
+          }),
+          nodes: syncedNodes.map((n, idx) => {
             const actionObj = parseJsonObject<Record<string, any>>(n.actionJson, {});
             if (n.mediaId) {
               actionObj.mediaId = n.mediaId;
@@ -719,6 +907,10 @@ export default function ChatbotBuilderPage() {
     const existing = flowModalEditingId
       ? flows.find((f) => f.id === flowModalEditingId)
       : null;
+    const existingNodes = existing ? hydrateFlowNodes(existing.nodes || []) : [];
+    const existingEdges = existing
+      ? extractEdgesFromFlow(existing.canvasJson, existingNodes)
+      : [];
 
     const saved = await persistFlowState({
       overrideId: flowModalEditingId || "",
@@ -726,7 +918,8 @@ export default function ChatbotBuilderPage() {
       overrideChannelNumber: modalChannelNumber.trim(),
       overrideWabaAccountId: modalWabaId || null,
       overridePhoneNumberId: modalPhoneNumberId || null,
-      overrideNodes: existing ? hydrateFlowNodes(existing.nodes || []) : [],
+      overrideNodes: existingNodes,
+      overrideEdges: existingEdges,
       nextActive: modalActive,
       nextPublished: modalActive ? Boolean(existing?.isPublished) : false,
       actionLabel: flowModalEditingId ? "Flow updated" : "Flow added successfully",
@@ -739,13 +932,16 @@ export default function ChatbotBuilderPage() {
 
   const handleToggleFlowCardActive = async (flow: ChatbotFlowItem) => {
     const nextActive = !flow.isActive;
+    const loadedNodes = hydrateFlowNodes(flow.nodes || []);
+    const loadedEdges = extractEdgesFromFlow(flow.canvasJson, loadedNodes);
     await persistFlowState({
       overrideId: flow.id,
       overrideName: flow.name,
       overrideChannelNumber: flow.channelNumber || "",
       overrideWabaAccountId: flow.wabaAccountId || null,
       overridePhoneNumberId: flow.phoneNumberId || null,
-      overrideNodes: hydrateFlowNodes(flow.nodes || []),
+      overrideNodes: loadedNodes,
+      overrideEdges: loadedEdges,
       nextActive,
       nextPublished: nextActive ? Boolean(flow.isPublished) : false,
       actionLabel: nextActive ? "Bot activated" : "Bot deactivated",
@@ -756,13 +952,16 @@ export default function ChatbotBuilderPage() {
     if (!relaunchTargetFlow) return;
     const target = relaunchTargetFlow;
     setRelaunchTargetFlow(null);
+    const loadedNodes = hydrateFlowNodes(target.nodes || []);
+    const loadedEdges = extractEdgesFromFlow(target.canvasJson, loadedNodes);
     await persistFlowState({
       overrideId: target.id,
       overrideName: target.name,
       overrideChannelNumber: target.channelNumber || "",
       overrideWabaAccountId: target.wabaAccountId || null,
       overridePhoneNumberId: target.phoneNumberId || null,
-      overrideNodes: hydrateFlowNodes(target.nodes || []),
+      overrideNodes: loadedNodes,
+      overrideEdges: loadedEdges,
       nextActive: true,
       nextPublished: true,
       actionLabel: "Chat bot relaunched successfully",
@@ -790,6 +989,7 @@ export default function ChatbotBuilderPage() {
         if (activeFlowId === target.id) {
           setActiveFlowId("");
           setNodes([]);
+          setEdges([]);
           setScreenView("LIST");
         }
         setStatusBanner({
@@ -833,7 +1033,6 @@ export default function ChatbotBuilderPage() {
     setKeywords(next.join(", "));
   };
 
-  // Upload media to /api/media/upload and store returned mediaId on node
   const handleMediaUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
     nodeKey: string
@@ -984,6 +1183,67 @@ export default function ChatbotBuilderPage() {
     updateNodeByKey(activeEditNode.nodeKey, {
       bodyText: cur ? `${cur} ${variableToken}` : variableToken,
     });
+  };
+
+  // Compute SVG coordinates for nodes & edges
+  const getOutputAnchor = useCallback(
+    (key: string) => {
+      if (key === "trigger") {
+        return {
+          x: TRIGGER_POS.x + TRIGGER_WIDTH,
+          y: TRIGGER_POS.y + TRIGGER_HEIGHT / 2,
+        };
+      }
+      const n = nodes.find((item) => item.nodeKey === key);
+      if (!n) return { x: 280, y: 226 };
+      return {
+        x: (n.posX ?? 370) + NODE_WIDTH,
+        y: (n.posY ?? 150) + NODE_HEIGHT / 2,
+      };
+    },
+    [nodes]
+  );
+
+  const getInputAnchor = useCallback(
+    (key: string) => {
+      if (key === "trigger") {
+        return {
+          x: TRIGGER_POS.x,
+          y: TRIGGER_POS.y + TRIGGER_HEIGHT / 2,
+        };
+      }
+      const n = nodes.find((item) => item.nodeKey === key);
+      if (!n) return { x: 370, y: 213 };
+      return {
+        x: n.posX ?? 370,
+        y: (n.posY ?? 150) + NODE_HEIGHT / 2,
+      };
+    },
+    [nodes]
+  );
+
+  const canvasBounds = useMemo(() => {
+    let maxX = 1280;
+    let maxY = 640;
+    for (const n of nodes) {
+      maxX = Math.max(maxX, (n.posX ?? 370) + NODE_WIDTH + 180);
+      maxY = Math.max(maxY, (n.posY ?? 150) + NODE_HEIGHT + 160);
+    }
+    if (pointerCanvasPos) {
+      maxX = Math.max(maxX, pointerCanvasPos.x + 140);
+      maxY = Math.max(maxY, pointerCanvasPos.y + 120);
+    }
+    return { width: maxX, height: maxY };
+  }, [nodes, pointerCanvasPos]);
+
+  const selectedEdgeObj = useMemo(
+    () => edges.find((e) => e.id === selectedEdgeId) || null,
+    [edges, selectedEdgeId]
+  );
+
+  const getNodeLabelByKey = (key: string) => {
+    if (key === "trigger") return "Start Trigger";
+    return nodes.find((n) => n.nodeKey === key)?.title || key;
   };
 
   return (
@@ -1188,10 +1448,14 @@ export default function ChatbotBuilderPage() {
         </div>
       ) : (
         /* ================= FULL-BLEED CANVAS VIEW ================= */
-        <div className="relative w-full min-h-[680px] bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+        <div
+          className={`relative w-full min-h-[680px] bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden ${
+            connectingFromKey ? "select-none cursor-grabbing" : ""
+          }`}
+        >
           {/* Top Floating Flow Header Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-200 bg-white z-20">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setScreenView("LIST")}
@@ -1211,9 +1475,28 @@ export default function ChatbotBuilderPage() {
               >
                 🧪 Live Test
               </button>
+
+              {selectedEdgeObj && (
+                <div className="inline-flex items-center gap-2 bg-rose-50 border border-rose-200 text-rose-700 px-2.5 py-1 rounded-lg">
+                  <span className="font-semibold text-[11px]">
+                    Arrow: {getNodeLabelByKey(selectedEdgeObj.fromKey)} →{" "}
+                    {getNodeLabelByKey(selectedEdgeObj.toKey)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => removeEdgeById(selectedEdgeObj.id)}
+                    className="bg-rose-600 hover:bg-rose-700 text-white font-bold px-2 py-0.5 rounded text-[10px] cursor-pointer"
+                  >
+                    🗑 Remove
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
+              <span className="hidden sm:inline text-[11px] text-slate-400">
+                Drag <strong className="text-emerald-600">●</strong> port to connect • Click arrow to remove
+              </span>
               <button
                 type="button"
                 disabled={saving}
@@ -1233,72 +1516,236 @@ export default function ChatbotBuilderPage() {
 
           {/* Canvas Area */}
           <div
-            onClick={() => setNodeMenuAnchorKey(null)}
-            className="relative w-full h-[620px] overflow-auto p-8"
+            ref={canvasSurfaceRef}
+            onClick={() => {
+              setNodeMenuAnchorKey(null);
+              setSelectedEdgeId(null);
+            }}
+            className="relative w-full h-[620px] overflow-auto"
             style={{
               backgroundImage: "radial-gradient(#cbd5e1 1.2px, transparent 1.2px)",
               backgroundSize: "18px 18px",
             }}
           >
             <div
-              className="inline-flex items-start gap-16 min-w-max origin-top-left transition-transform"
-              style={{ transform: `scale(${zoomPercent / 100})` }}
+              className="relative origin-top-left transition-transform"
+              style={{
+                width: `${canvasBounds.width}px`,
+                height: `${canvasBounds.height}px`,
+                transform: `scale(${zoomPercent / 100})`,
+              }}
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Start Trigger Node Card */}
-              <div className="relative flex items-center">
-                <div className="w-60 bg-white rounded-xl border-2 border-emerald-500 shadow-sm overflow-hidden">
-                  <div className="bg-emerald-600 text-white font-bold px-3 py-2 flex items-center gap-2">
-                    <span>⚡</span>
-                    <span>Start Trigger</span>
-                  </div>
-                  <div className="p-3 space-y-2.5">
-                    <div className="text-[11px] text-slate-500">
-                      Tap below to add or edit keywords.
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditNodeDrawerKey(null);
-                        setTriggerDrawerOpen(true);
-                      }}
-                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded-lg cursor-pointer"
-                    >
-                      + Keyword
-                    </button>
-                    {keywordList.length > 0 && (
-                      <div className="flex flex-wrap gap-1 pt-1">
-                        {keywordList.map((kw) => (
-                          <span
-                            key={kw}
-                            className="text-[10px] font-mono bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md"
-                          >
-                            {kw}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
+              {/* SVG Connector Arrows Layer */}
+              <svg
+                width={canvasBounds.width}
+                height={canvasBounds.height}
+                viewBox={`0 0 ${canvasBounds.width} ${canvasBounds.height}`}
+                className="absolute inset-0 z-10 pointer-events-none"
+              >
+                <defs>
+                  <marker
+                    id="arrow-default"
+                    viewBox="0 0 10 10"
+                    refX="8"
+                    refY="5"
+                    markerWidth="6"
+                    markerHeight="6"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#64748b" />
+                  </marker>
+                  <marker
+                    id="arrow-selected"
+                    viewBox="0 0 10 10"
+                    refX="8"
+                    refY="5"
+                    markerWidth="7"
+                    markerHeight="7"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#e11d48" />
+                  </marker>
+                  <marker
+                    id="arrow-draft"
+                    viewBox="0 0 10 10"
+                    refX="8"
+                    refY="5"
+                    markerWidth="7"
+                    markerHeight="7"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#059669" />
+                  </marker>
+                </defs>
 
-                {/* Connector + Button from Trigger */}
-                <div className="relative flex items-center">
-                  <div className="w-10 border-t-2 border-dashed border-slate-400" />
+                {edges.map((edge) => {
+                  const start = getOutputAnchor(edge.fromKey);
+                  const end = getInputAnchor(edge.toKey);
+                  const dx = Math.max(55, Math.abs(end.x - start.x) * 0.5);
+                  const pathD = `M ${start.x} ${start.y} C ${start.x + dx} ${start.y}, ${
+                    end.x - dx
+                  } ${end.y}, ${end.x} ${end.y}`;
+                  const isSelected = selectedEdgeId === edge.id;
+                  const midX = (start.x + end.x) / 2;
+                  const midY = (start.y + end.y) / 2;
+
+                  return (
+                    <g key={edge.id}>
+                      {/* Invisible wide hit-path for easy clicking */}
+                      <path
+                        d={pathD}
+                        fill="none"
+                        stroke="transparent"
+                        strokeWidth={18}
+                        className="pointer-events-auto cursor-pointer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedEdgeId((prev) => (prev === edge.id ? null : edge.id));
+                        }}
+                      />
+                      {/* Visible connector arrow */}
+                      <path
+                        d={pathD}
+                        fill="none"
+                        stroke={isSelected ? "#e11d48" : "#64748b"}
+                        strokeWidth={isSelected ? 2.8 : 2}
+                        strokeDasharray={isSelected ? undefined : "5 4"}
+                        markerEnd={
+                          isSelected ? "url(#arrow-selected)" : "url(#arrow-default)"
+                        }
+                        className="pointer-events-auto cursor-pointer transition-colors"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedEdgeId((prev) => (prev === edge.id ? null : edge.id));
+                        }}
+                      />
+                      {/* Clickable Remove Badge on Selected Arrow */}
+                      {isSelected && (
+                        <g
+                          transform={`translate(${midX}, ${midY})`}
+                          className="pointer-events-auto cursor-pointer"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeEdgeById(edge.id);
+                          }}
+                        >
+                          <circle
+                            r={11}
+                            fill="#e11d48"
+                            stroke="#ffffff"
+                            strokeWidth={2}
+                          />
+                          <text
+                            textAnchor="middle"
+                            dy="3.5"
+                            fill="#ffffff"
+                            fontSize="11"
+                            fontWeight="bold"
+                          >
+                            ✕
+                          </text>
+                        </g>
+                      )}
+                    </g>
+                  );
+                })}
+
+                {/* Active Drag-to-Connect Preview Line */}
+                {connectingFromKey && pointerCanvasPos && (
+                  (() => {
+                    const start = getOutputAnchor(connectingFromKey);
+                    const targetPt =
+                      hoverTargetKey && hoverTargetKey !== connectingFromKey
+                        ? getInputAnchor(hoverTargetKey)
+                        : pointerCanvasPos;
+                    const dx = Math.max(45, Math.abs(targetPt.x - start.x) * 0.5);
+                    const previewD = `M ${start.x} ${start.y} C ${start.x + dx} ${
+                      start.y
+                    }, ${targetPt.x - dx} ${targetPt.y}, ${targetPt.x} ${targetPt.y}`;
+                    return (
+                      <path
+                        d={previewD}
+                        fill="none"
+                        stroke="#059669"
+                        strokeWidth={2.5}
+                        strokeDasharray="4 3"
+                        markerEnd="url(#arrow-draft)"
+                      />
+                    );
+                  })()
+                )}
+              </svg>
+
+              {/* Start Trigger Node Card */}
+              <div
+                style={{ left: `${TRIGGER_POS.x}px`, top: `${TRIGGER_POS.y}px`, width: `${TRIGGER_WIDTH}px` }}
+                className={`absolute z-20 bg-white rounded-xl border-2 shadow-sm overflow-visible ${
+                  hoverTargetKey === "trigger"
+                    ? "border-emerald-600 ring-4 ring-emerald-400/30"
+                    : "border-emerald-500"
+                }`}
+              >
+                <div className="bg-emerald-600 text-white font-bold px-3 py-2 rounded-t-[10px] flex items-center gap-2">
+                  <span>⚡</span>
+                  <span>Start Trigger</span>
+                </div>
+                <div className="p-3 space-y-2.5">
+                  <div className="text-[11px] text-slate-500">
+                    Tap below to add or edit keywords.
+                  </div>
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      setEditNodeDrawerKey(null);
+                      setTriggerDrawerOpen(true);
+                    }}
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded-lg cursor-pointer"
+                  >
+                    + Keyword
+                  </button>
+                  {keywordList.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {keywordList.map((kw) => (
+                        <span
+                          key={kw}
+                          className="text-[10px] font-mono bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md"
+                        >
+                          {kw}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Output Port (Drag to Connect Arrow) + Quick Add Menu */}
+                <div className="absolute -right-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5 z-30">
+                  <button
+                    type="button"
+                    title="Drag to connect arrow to any node"
+                    onMouseDown={(e) => {
+                      e.stopPropagation();
+                      setConnectingFromKey("trigger");
+                      setPointerCanvasPos(getOutputAnchor("trigger"));
+                    }}
+                    className="w-4 h-4 rounded-full bg-emerald-600 hover:bg-emerald-700 border-2 border-white shadow cursor-grab active:cursor-grabbing"
+                  />
+                  <button
+                    type="button"
+                    title="Add new connected node"
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setNodeMenuAnchorKey((prev) =>
                         prev === "trigger" ? null : "trigger"
-                      )
-                    }
-                    className="w-6 h-6 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center shadow-xs cursor-pointer z-10"
+                      );
+                    }}
+                    className="w-5 h-5 rounded-full bg-slate-800 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center justify-center shadow cursor-pointer"
                   >
                     +
                   </button>
-                  <div className="w-10 border-t-2 border-dashed border-slate-400" />
 
                   {nodeMenuAnchorKey === "trigger" && (
-                    <div className="absolute left-12 top-8 w-64 max-h-80 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-40 p-1.5 space-y-0.5">
+                    <div className="absolute left-8 top-4 w-64 max-h-80 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-40 p-1.5 space-y-0.5">
                       {MODULE_CATALOG.map((mod) => (
                         <button
                           key={mod.type}
@@ -1317,81 +1764,137 @@ export default function ChatbotBuilderPage() {
                 </div>
               </div>
 
-              {/* Flow Step Nodes Chain */}
+              {/* Flow Step Nodes */}
               {nodes.map((node, index) => {
                 const isSelected =
                   editNodeDrawerKey === node.nodeKey || selectedNodeKey === node.nodeKey;
+                const isDropTarget =
+                  connectingFromKey &&
+                  connectingFromKey !== node.nodeKey &&
+                  hoverTargetKey === node.nodeKey;
                 const modMeta = MODULE_CATALOG.find((m) => m.type === node.messageType);
 
                 return (
-                  <div key={node.nodeKey} className="relative flex items-center">
+                  <div
+                    key={node.nodeKey}
+                    style={{
+                      left: `${node.posX ?? 370 + index * 290}px`,
+                      top: `${node.posY ?? 150 + (index % 2) * 140}px`,
+                      width: `${NODE_WIDTH}px`,
+                    }}
+                    onMouseEnter={() => {
+                      if (connectingFromKey && connectingFromKey !== node.nodeKey) {
+                        setHoverTargetKey(node.nodeKey);
+                      }
+                    }}
+                    onMouseLeave={() => {
+                      if (hoverTargetKey === node.nodeKey) {
+                        setHoverTargetKey(null);
+                      }
+                    }}
+                    onMouseUp={(e) => {
+                      if (connectingFromKey && connectingFromKey !== node.nodeKey) {
+                        e.stopPropagation();
+                        addConnectionEdge(connectingFromKey, node.nodeKey);
+                        setConnectingFromKey(null);
+                        setPointerCanvasPos(null);
+                        setHoverTargetKey(null);
+                      }
+                    }}
+                    className={`absolute z-20 bg-white rounded-xl border shadow-sm cursor-pointer transition overflow-visible ${
+                      isDropTarget
+                        ? "border-emerald-600 ring-4 ring-emerald-400/40"
+                        : isSelected
+                        ? "border-emerald-600 ring-2 ring-emerald-500/20"
+                        : "border-slate-200 hover:border-emerald-300"
+                    }`}
+                  >
+                    {/* Input Target Port on Left */}
+                    <div
+                      title="Drop arrow here"
+                      className={`absolute -left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full border-2 border-white shadow transition ${
+                        isDropTarget
+                          ? "bg-emerald-600 scale-125"
+                          : "bg-slate-400"
+                      }`}
+                    />
+
                     <div
                       onClick={() => {
                         setSelectedNodeKey(node.nodeKey);
                         setTriggerDrawerOpen(false);
                         setEditNodeDrawerKey(node.nodeKey);
                       }}
-                      className={`w-60 bg-white rounded-xl border shadow-sm cursor-pointer transition overflow-hidden ${
-                        isSelected
-                          ? "border-emerald-600 ring-2 ring-emerald-500/20"
-                          : "border-slate-200 hover:border-emerald-300"
-                      }`}
+                      className="px-3 py-2 border-b border-slate-100 bg-slate-50/70 rounded-t-xl flex items-center justify-between gap-2"
                     >
-                      <div className="px-3 py-2 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span>{modMeta?.icon || "💬"}</span>
-                          <span className="font-bold text-slate-800 truncate">
-                            {node.title || modMeta?.label || `Step ${index + 1}`}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteNodeConfirm({
-                              nodeKey: node.nodeKey,
-                              title: node.title || `Step ${index + 1}`,
-                            });
-                          }}
-                          title="Delete Node"
-                          className="text-slate-400 hover:text-rose-600 font-bold px-1 cursor-pointer"
-                        >
-                          🗑
-                        </button>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span>{modMeta?.icon || "💬"}</span>
+                        <span className="font-bold text-slate-800 truncate">
+                          {node.title || modMeta?.label || `Step ${index + 1}`}
+                        </span>
                       </div>
-
-                      <div className="p-3 space-y-1.5">
-                        <div className="text-[11px] text-slate-600 line-clamp-2 min-h-[28px]">
-                          {node.bodyText || node.mediaName || "Configure message & actions"}
-                        </div>
-                        {node.mediaId && (
-                          <div className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded truncate">
-                            ID: {node.mediaId}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Outgoing Connector + Button */}
-                    <div className="relative flex items-center">
-                      <div className="w-10 border-t-2 border-dashed border-slate-400" />
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteNodeConfirm({
+                            nodeKey: node.nodeKey,
+                            title: node.title || `Step ${index + 1}`,
+                          });
+                        }}
+                        title="Delete Node"
+                        className="text-slate-400 hover:text-rose-600 font-bold px-1 cursor-pointer"
+                      >
+                        🗑
+                      </button>
+                    </div>
+
+                    <div
+                      onClick={() => {
+                        setSelectedNodeKey(node.nodeKey);
+                        setTriggerDrawerOpen(false);
+                        setEditNodeDrawerKey(node.nodeKey);
+                      }}
+                      className="p-3 space-y-1.5"
+                    >
+                      <div className="text-[11px] text-slate-600 line-clamp-2 min-h-[28px]">
+                        {node.bodyText || node.mediaName || "Configure message & actions"}
+                      </div>
+                      {node.mediaId && (
+                        <div className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded truncate">
+                          ID: {node.mediaId}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Output Connector Port (Drag to Connect Multiple Arrows) + Quick Add */}
+                    <div className="absolute -right-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5 z-30">
+                      <button
+                        type="button"
+                        title="Drag arrow to connect to another node"
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          setConnectingFromKey(node.nodeKey);
+                          setPointerCanvasPos(getOutputAnchor(node.nodeKey));
+                        }}
+                        className="w-4 h-4 rounded-full bg-emerald-600 hover:bg-emerald-700 border-2 border-white shadow cursor-grab active:cursor-grabbing"
+                      />
+                      <button
+                        type="button"
+                        title="Add new connected node"
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setNodeMenuAnchorKey((prev) =>
                             prev === node.nodeKey ? null : node.nodeKey
-                          )
-                        }
-                        className="w-6 h-6 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center shadow-xs cursor-pointer z-10"
+                          );
+                        }}
+                        className="w-5 h-5 rounded-full bg-slate-800 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center justify-center shadow cursor-pointer"
                       >
                         +
                       </button>
-                      {index < nodes.length - 1 && (
-                        <div className="w-10 border-t-2 border-dashed border-slate-400" />
-                      )}
 
                       {nodeMenuAnchorKey === node.nodeKey && (
-                        <div className="absolute left-12 top-8 w-64 max-h-80 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-40 p-1.5 space-y-0.5">
+                        <div className="absolute left-8 top-4 w-64 max-h-80 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-40 p-1.5 space-y-0.5">
                           {MODULE_CATALOG.map((mod) => (
                             <button
                               key={mod.type}
@@ -1841,28 +2344,39 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                <div className="space-y-1">
-                  <label className="block font-semibold text-slate-700">
-                    Next Step After Node
-                  </label>
-                  <select
-                    value={activeEditNode.nextNodeKey || ""}
-                    onChange={(e) =>
-                      updateNodeByKey(activeEditNode.nodeKey, {
-                        nextNodeKey: e.target.value || null,
-                      })
-                    }
-                    className="w-full border border-slate-300 rounded-lg p-2 bg-slate-50"
-                  >
-                    <option value="">-- End / Wait --</option>
-                    {nodes
-                      .filter((n) => n.nodeKey !== activeEditNode.nodeKey)
-                      .map((n) => (
-                        <option key={n.nodeKey} value={n.nodeKey}>
-                          → {n.title}
-                        </option>
-                      ))}
-                  </select>
+                {/* Outgoing Connections List (Also allows removing arrows) */}
+                <div className="space-y-1.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                  <div className="text-[11px] font-bold text-slate-700">
+                    Connected Next Arrows
+                  </div>
+                  {edges.filter((e) => e.fromKey === activeEditNode.nodeKey).length ===
+                  0 ? (
+                    <div className="text-[11px] text-slate-400">
+                      No outgoing arrow. Drag green port on node card to connect.
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      {edges
+                        .filter((e) => e.fromKey === activeEditNode.nodeKey)
+                        .map((edge) => (
+                          <div
+                            key={edge.id}
+                            className="flex items-center justify-between bg-white border border-slate-200 rounded-lg px-2.5 py-1.5"
+                          >
+                            <span className="text-[11px] font-semibold text-slate-700">
+                              → {getNodeLabelByKey(edge.toKey)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => removeEdgeById(edge.id)}
+                              className="text-rose-600 hover:underline font-bold text-[11px] cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        ))}
+                    </div>
+                  )}
                 </div>
               </div>
 

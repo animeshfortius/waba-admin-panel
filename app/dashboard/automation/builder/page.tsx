@@ -247,6 +247,42 @@ function parseJsonObject<T>(raw: string | null | undefined, fallback: T): T {
   }
 }
 
+function buildRuntimeVariables(params: {
+  customerPhone: string;
+  customerName: string;
+  wabaId?: string;
+  phoneNumberId?: string;
+}) {
+  const now = new Date();
+  const dateStr = now.toISOString().slice(0, 10);
+  const timeStr = now.toTimeString().slice(0, 8);
+  const dayName = now.toLocaleDateString("en-US", { weekday: "long" });
+  const profileName = (params.customerName || "Customer").trim();
+  const phoneClean = (params.customerPhone || "").replace(/\D/g, "");
+
+  return {
+    sender_number: phoneClean,
+    phone: phoneClean,
+    wabaid: params.wabaId || "",
+    phone_number_id: params.phoneNumberId || "",
+    profilename: profileName,
+    profile_name: profileName,
+    name: profileName,
+    received_at: now.toISOString(),
+    current_date: dateStr,
+    current_time: timeStr,
+    current_today: dayName,
+  };
+}
+
+function renderTemplateText(template: string, vars: Record<string, string>): string {
+  if (!template) return "";
+  return template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (match, key) => {
+    const normalized = String(key || "").trim().toLowerCase();
+    return vars[normalized] !== undefined ? vars[normalized] : match;
+  });
+}
+
 function extractEdgesFromFlow(
   canvasJson: string | null | undefined,
   loadedNodes: BuilderNodeItem[]
@@ -489,7 +525,7 @@ export default function ChatbotBuilderPage() {
   } | null>(null);
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
 
-  // Drag-to-Connect Arrow State (supports 2, 3, or more arrows from any module)
+  // Drag-to-Connect Arrow State
   const [connectingFromKey, setConnectingFromKey] = useState<string | null>(null);
   const [pointerCanvasPos, setPointerCanvasPos] = useState<{ x: number; y: number } | null>(null);
   const [hoverTargetKey, setHoverTargetKey] = useState<string | null>(null);
@@ -531,6 +567,7 @@ export default function ChatbotBuilderPage() {
       const optsObj = parseJsonObject<Record<string, any>>(n.optionsJson, {});
       return {
         ...n,
+        footerText: n.footerText || actionObj.footerText || "",
         mediaId: n.mediaId || actionObj.mediaId || optsObj.mediaId || "",
         posX: Number(n.posX ?? 435 + idx * 270),
         posY: Number(n.posY ?? 165 + (idx % 2) * 185),
@@ -656,7 +693,6 @@ export default function ChatbotBuilderPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedEdgeId, screenView, removeEdgeById]);
 
-  // Drag-to-Connect Arrow pointer tracking & drop
   useEffect(() => {
     if (!connectingFromKey) return;
 
@@ -687,7 +723,6 @@ export default function ChatbotBuilderPage() {
     };
   }, [connectingFromKey, hoverTargetKey, zoomPercent, addConnectionEdge]);
 
-  // Smooth card dragging on canvas
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!dragRef.current) return;
@@ -775,11 +810,12 @@ export default function ChatbotBuilderPage() {
       prev.map((n) => {
         if (n.nodeKey !== nodeKey) return n;
         const merged = { ...n, ...patch };
-        if (patch.mediaId !== undefined) {
+        if (patch.mediaId !== undefined || patch.footerText !== undefined) {
           const curAction = parseJsonObject<Record<string, any>>(merged.actionJson, {});
           merged.actionJson = JSON.stringify({
             ...curAction,
-            mediaId: patch.mediaId,
+            ...(patch.mediaId !== undefined ? { mediaId: patch.mediaId } : {}),
+            ...(patch.footerText !== undefined ? { footerText: patch.footerText } : {}),
           });
         }
         return merged;
@@ -909,6 +945,13 @@ export default function ChatbotBuilderPage() {
         : isPublished
       : false;
 
+    const runtimeVars = buildRuntimeVariables({
+      customerPhone: testPhoneNumber || selectedChannelNumber || "",
+      customerName: testCustomerName || "Customer",
+      wabaId: selectedWabaId,
+      phoneNumberId: selectedPhoneNumberId,
+    });
+
     try {
       const res = await fetch("/api/automation/chatbot-flows", {
         method: "POST",
@@ -936,6 +979,7 @@ export default function ChatbotBuilderPage() {
           isPublished: resolvedPublished,
           defaultTimeoutMins,
           testPhoneNumber: testPhoneNumber.trim(),
+          variablesJson: JSON.stringify(runtimeVars),
           canvasJson: JSON.stringify({
             ...existingCanvas,
             triggerPos,
@@ -946,8 +990,12 @@ export default function ChatbotBuilderPage() {
             if (n.mediaId) {
               actionObj.mediaId = n.mediaId;
             }
+            if (n.footerText) {
+              actionObj.footerText = n.footerText;
+            }
             return {
               ...n,
+              footerText: n.footerText || "",
               actionJson: JSON.stringify(actionObj),
               sortOrder: idx,
             };
@@ -1233,6 +1281,14 @@ export default function ChatbotBuilderPage() {
         return;
       }
 
+      const resolvedName = (testCustomerName || "Customer").trim();
+      const vars = buildRuntimeVariables({
+        customerPhone: cleanPhone,
+        customerName: resolvedName,
+        wabaId: selectedWabaId,
+        phoneNumberId: selectedPhoneNumberId,
+      });
+
       const res = await fetch("/api/automation/chatbot-flows/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1240,8 +1296,12 @@ export default function ChatbotBuilderPage() {
         body: JSON.stringify({
           flowId: targetFlowId,
           phoneNumberId: selectedPhoneNumberId || "test_phone_number_id",
+          wabaId: selectedWabaId || "",
           customerPhone: cleanPhone,
-          customerName: testCustomerName || "Live Tester",
+          senderNumber: cleanPhone,
+          customerName: resolvedName,
+          profileName: resolvedName,
+          variables: vars,
           text: testInputText,
         }),
       });
@@ -1386,6 +1446,17 @@ export default function ChatbotBuilderPage() {
 
   const activeMediaKind: string =
     selectedAction.mediaKind || activeEditNode?.mediaType || "none";
+
+  const livePreviewVars = useMemo(
+    () =>
+      buildRuntimeVariables({
+        customerPhone: testPhoneNumber || selectedChannelNumber || "919876543210",
+        customerName: testCustomerName || "Customer",
+        wabaId: selectedWabaId,
+        phoneNumberId: selectedPhoneNumberId,
+      }),
+    [testPhoneNumber, selectedChannelNumber, testCustomerName, selectedWabaId, selectedPhoneNumberId]
+  );
 
   return (
     <div className="w-full max-w-none min-w-0 space-y-3 text-xs font-sans">
@@ -1787,7 +1858,6 @@ export default function ChatbotBuilderPage() {
                   );
                 })}
 
-                {/* Active Drag-to-Connect Preview Arrow */}
                 {connectingFromKey && pointerCanvasPos && (() => {
                   const start = getOutputAnchor(connectingFromKey);
                   const targetPt =
@@ -1811,7 +1881,7 @@ export default function ChatbotBuilderPage() {
                 })()}
               </svg>
 
-              {/* Start Trigger Node Card (Draggable) */}
+              {/* Start Trigger Node Card */}
               <div
                 style={{
                   left: `${triggerPos.x}px`,
@@ -1879,7 +1949,6 @@ export default function ChatbotBuilderPage() {
                   )}
                 </div>
 
-                {/* Drag-to-Connect Dot + Quick Add (+) Button */}
                 <div
                   onMouseDown={(e) => e.stopPropagation()}
                   className="absolute -right-9 top-[62%] -translate-y-1/2 flex items-center gap-1 z-30"
@@ -1927,7 +1996,7 @@ export default function ChatbotBuilderPage() {
                 </div>
               </div>
 
-              {/* Flow Step Nodes (Draggable) */}
+              {/* Flow Step Nodes */}
               {nodes.map((node, index) => {
                 const isSelected =
                   editNodeDrawerKey === node.nodeKey || selectedNodeKey === node.nodeKey;
@@ -1979,7 +2048,6 @@ export default function ChatbotBuilderPage() {
                         : "border-slate-200 hover:border-emerald-300"
                     }`}
                   >
-                    {/* Left Input Drop Dot */}
                     <div
                       title="Drop arrow here"
                       className={`absolute -left-2 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-white shadow transition ${
@@ -2013,7 +2081,6 @@ export default function ChatbotBuilderPage() {
                       </button>
                     </div>
 
-                    {/* Right Drag-to-Connect Dot + Quick Add (+) Button */}
                     <div
                       onMouseDown={(e) => e.stopPropagation()}
                       className="absolute -right-9 top-1/2 -translate-y-1/2 flex items-center gap-1 z-30"
@@ -2210,7 +2277,7 @@ export default function ChatbotBuilderPage() {
             </div>
           )}
 
-          {/* Right Slide-Over Drawer: Edit Node (Full Controls in Every Node) */}
+          {/* Right Slide-Over Drawer: Edit Node */}
           {activeEditNode && (
             <div className="fixed inset-y-0 right-0 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl z-50 flex flex-col justify-between">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
@@ -2225,7 +2292,6 @@ export default function ChatbotBuilderPage() {
               </div>
 
               <div className="p-4 space-y-3.5 overflow-y-auto flex-1">
-                {/* Node Info Banner */}
                 <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed flex items-start gap-2">
                   <span className="text-sky-600 font-bold mt-0.5">ⓘ</span>
                   <span>
@@ -2236,7 +2302,6 @@ export default function ChatbotBuilderPage() {
                   </span>
                 </div>
 
-                {/* Node Title */}
                 <div className="space-y-1">
                   <label className="block font-semibold text-slate-700">
                     Node Title:
@@ -2252,7 +2317,6 @@ export default function ChatbotBuilderPage() {
                   />
                 </div>
 
-                {/* Header Text */}
                 <div className="space-y-1">
                   <input
                     type="text"
@@ -2267,7 +2331,6 @@ export default function ChatbotBuilderPage() {
                   />
                 </div>
 
-                {/* Media Box (Image / Video / Audio / Document) */}
                 {activeMediaKind !== "none" && (
                   <div className="space-y-2 border border-slate-200 rounded-xl p-3 bg-slate-50/70">
                     <div className="flex items-center justify-between">
@@ -2397,7 +2460,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* Formatting Bar + Select Variable + Text Message */}
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50/60">
                     <div className="flex items-center gap-2 font-bold text-slate-700">
@@ -2482,9 +2544,24 @@ export default function ChatbotBuilderPage() {
                       {(activeEditNode.bodyText || "").length}/1024
                     </span>
                   </div>
+
+                  {(activeEditNode.bodyText || activeEditNode.footerText) && (
+                    <div className="bg-emerald-50/50 border border-emerald-200/70 rounded-lg p-2 text-[11px] text-slate-700 space-y-1">
+                      <div className="text-[10px] font-semibold text-emerald-800">
+                        Resolved Preview ({livePreviewVars.profilename}):
+                      </div>
+                      <div className="whitespace-pre-wrap">
+                        {renderTemplateText(activeEditNode.bodyText || "", livePreviewVars)}
+                      </div>
+                      {activeEditNode.footerText && (
+                        <div className="text-[10px] text-slate-500 pt-0.5 border-t border-emerald-200/50">
+                          {renderTemplateText(activeEditNode.footerText, livePreviewVars)}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
-                {/* Quick Media Type Switcher Row (Text / Image / Document / Audio / Video) */}
                 <div className="flex items-center gap-2 pt-1">
                   <button
                     type="button"
@@ -2560,7 +2637,6 @@ export default function ChatbotBuilderPage() {
                   </button>
                 </div>
 
-                {/* Footer */}
                 <div className="space-y-1">
                   <label className="block font-semibold text-slate-700">
                     Footer <span className="text-slate-400 font-normal">(Optional)</span>
@@ -2578,7 +2654,6 @@ export default function ChatbotBuilderPage() {
                   />
                 </div>
 
-                {/* Action Button Type: URL Button / Call Button */}
                 {activeEditNode.messageType === "ACTION_BUTTON" && (
                   <div className="space-y-2.5 pt-1">
                     <div className="flex items-center gap-2">
@@ -2805,7 +2880,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* Outgoing Arrows List */}
                 <div className="space-y-1.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
                   <div className="text-[11px] font-bold text-slate-700">
                     Connected Arrows ({edges.filter((e) => e.fromKey === activeEditNode.nodeKey).length})
@@ -2882,7 +2956,7 @@ export default function ChatbotBuilderPage() {
                     type="text"
                     value={testCustomerName}
                     onChange={(e) => setTestCustomerName(e.target.value)}
-                    placeholder="Test Name"
+                    placeholder="Profile Name"
                     className="border border-slate-300 rounded-lg p-2 bg-slate-50"
                   />
                 </div>

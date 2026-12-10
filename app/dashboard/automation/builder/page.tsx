@@ -219,6 +219,18 @@ const MODULE_CATALOG: {
   },
 ];
 
+const SYSTEM_VARIABLES = [
+  { label: "sender_number", token: "{{sender_number}}" },
+  { label: "wabaid", token: "{{wabaid}}" },
+  { label: "profilename", token: "{{profilename}}" },
+  { label: "received_at", token: "{{received_at}}" },
+  { label: "current_date", token: "{{current_date}}" },
+  { label: "current_time", token: "{{current_time}}" },
+  { label: "current_today", token: "{{current_today}}" },
+  { label: "name", token: "{{name}}" },
+  { label: "phone", token: "{{phone}}" },
+];
+
 const INITIAL_TRIGGER_POS = { x: 85, y: 215 };
 const TRIGGER_WIDTH = 225;
 const TRIGGER_HEIGHT = 138;
@@ -348,12 +360,14 @@ function createDefaultNode(
         }
       : type === "ASK_QUESTION"
       ? {
+          mediaKind: "none",
           validationType: "ANY",
           saveAsVariable: "user_answer",
           retryMessage: "Please enter a valid response.",
         }
       : type === "WEBHOOK_CONFIG"
       ? {
+          mediaKind: "none",
           method: "POST",
           url: "https://api.example.com/webhook",
           headersJson: JSON.stringify({ "Content-Type": "application/json" }),
@@ -365,12 +379,12 @@ function createDefaultNode(
           failedNodeKey: "",
         }
       : type === "DELAY"
-      ? { seconds: 2 }
+      ? { mediaKind: "none", seconds: 2 }
       : type === "GOOGLE_SHEET_REPORT"
-      ? { webhookUrl: "" }
+      ? { mediaKind: "none", webhookUrl: "" }
       : type === "AGENT_NOTIFICATION"
-      ? { agentName: "Support Team" }
-      : {};
+      ? { mediaKind: "none", agentName: "Support Team" }
+      : { mediaKind: "none" };
 
   return {
     nodeKey,
@@ -480,9 +494,10 @@ export default function ChatbotBuilderPage() {
   const [pointerCanvasPos, setPointerCanvasPos] = useState<{ x: number; y: number } | null>(null);
   const [hoverTargetKey, setHoverTargetKey] = useState<string | null>(null);
 
-  // Media Upload State
+  // Media Upload & Body Textarea Ref
   const [uploadingMedia, setUploadingMedia] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const bodyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Live Test & Logs State
   const [testInputText, setTestInputText] = useState<string>("hi");
@@ -1277,12 +1292,36 @@ export default function ChatbotBuilderPage() {
     });
   };
 
-  const insertVariableIntoBody = (variableToken: string) => {
-    if (!activeEditNode || !variableToken) return;
+  const insertTokenIntoBody = (token: string) => {
+    if (!activeEditNode || !token) return;
     const cur = activeEditNode.bodyText || "";
-    updateNodeByKey(activeEditNode.nodeKey, {
-      bodyText: cur ? `${cur} ${variableToken}` : variableToken,
-    });
+    const ta = bodyTextareaRef.current;
+    if (ta && typeof ta.selectionStart === "number" && typeof ta.selectionEnd === "number") {
+      const start = ta.selectionStart;
+      const end = ta.selectionEnd;
+      const updated = `${cur.slice(0, start)}${token}${cur.slice(end)}`.slice(0, 1024);
+      updateNodeByKey(activeEditNode.nodeKey, { bodyText: updated });
+      return;
+    }
+    const nextText = (cur ? `${cur} ${token}` : token).slice(0, 1024);
+    updateNodeByKey(activeEditNode.nodeKey, { bodyText: nextText });
+  };
+
+  const wrapBodySelection = (prefix: string, suffix: string) => {
+    if (!activeEditNode) return;
+    const cur = activeEditNode.bodyText || "";
+    const ta = bodyTextareaRef.current;
+    if (ta && typeof ta.selectionStart === "number" && typeof ta.selectionEnd === "number") {
+      const start = ta.selectionStart;
+      const end = ta.selectionEnd;
+      const selected = cur.slice(start, end) || "text";
+      const wrapped = `${prefix}${selected}${suffix}`;
+      const updated = `${cur.slice(0, start)}${wrapped}${cur.slice(end)}`.slice(0, 1024);
+      updateNodeByKey(activeEditNode.nodeKey, { bodyText: updated });
+      return;
+    }
+    const updated = `${cur}${prefix}text${suffix}`.slice(0, 1024);
+    updateNodeByKey(activeEditNode.nodeKey, { bodyText: updated });
   };
 
   const getOutputAnchor = useCallback(
@@ -1344,6 +1383,9 @@ export default function ChatbotBuilderPage() {
     if (key === "trigger") return "Start Trigger";
     return nodes.find((n) => n.nodeKey === key)?.title || key;
   };
+
+  const activeMediaKind: string =
+    selectedAction.mediaKind || activeEditNode?.mediaType || "none";
 
   return (
     <div className="w-full max-w-none min-w-0 space-y-3 text-xs font-sans">
@@ -1590,7 +1632,7 @@ export default function ChatbotBuilderPage() {
 
             <div className="flex items-center gap-2">
               <span className="hidden md:inline text-[11px] text-slate-400">
-                Drag <strong className="text-emerald-600">●</strong> dot to draw multiple arrows • Click arrow to remove
+                Drag <strong className="text-emerald-600">●</strong> dot for multiple arrows • Click arrow to remove
               </span>
               <button
                 type="button"
@@ -2168,15 +2210,11 @@ export default function ChatbotBuilderPage() {
             </div>
           )}
 
-          {/* Right Slide-Over Drawer: Edit Node (Action Button & General Modules) */}
+          {/* Right Slide-Over Drawer: Edit Node (Full Controls in Every Node) */}
           {activeEditNode && (
             <div className="fixed inset-y-0 right-0 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl z-50 flex flex-col justify-between">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-800">
-                  {activeEditNode.messageType === "ACTION_BUTTON"
-                    ? "Action Button"
-                    : "Edit Node"}
-                </h3>
+                <h3 className="text-sm font-bold text-slate-800">Edit Node</h3>
                 <button
                   type="button"
                   onClick={() => setEditNodeDrawerKey(null)}
@@ -2187,17 +2225,21 @@ export default function ChatbotBuilderPage() {
               </div>
 
               <div className="p-4 space-y-3.5 overflow-y-auto flex-1">
-                {activeEditNode.messageType === "ACTION_BUTTON" && (
-                  <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-3 text-[11px] text-slate-700 leading-relaxed">
-                    This node sends an interactive CTA <strong>Action Button</strong> to
-                    WhatsApp with up to two phone number buttons. Use the direct links
-                    to trigger specific actions in the conversation flow.
-                  </div>
-                )}
+                {/* Node Info Banner */}
+                <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed flex items-start gap-2">
+                  <span className="text-sky-600 font-bold mt-0.5">ⓘ</span>
+                  <span>
+                    The <strong>{activeEditNode.title || "Node"}</strong> allows the
+                    chatbot to send a predefined message or action during an
+                    interaction. Supports text, images, documents, audio, video, and
+                    variables.
+                  </span>
+                </div>
 
+                {/* Node Title */}
                 <div className="space-y-1">
                   <label className="block font-semibold text-slate-700">
-                    Bot Title
+                    Node Title:
                   </label>
                   <input
                     type="text"
@@ -2205,104 +2247,317 @@ export default function ChatbotBuilderPage() {
                     onChange={(e) =>
                       updateNodeByKey(activeEditNode.nodeKey, { title: e.target.value })
                     }
-                    placeholder="Enter bot title"
+                    placeholder="Enter node title"
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
                   />
                 </div>
 
-                {/* Media Section */}
-                {(activeEditNode.messageType === "ACTION_BUTTON" ||
-                  activeEditNode.messageType === "SEND_MESSAGE") && (
-                  <div className="space-y-2">
-                    <label className="block font-semibold text-slate-700">Media</label>
-                    <select
-                      value={selectedAction.mediaKind || "none"}
-                      onChange={(e) =>
-                        updateSelectedAction({ mediaKind: e.target.value })
-                      }
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                    >
-                      <option value="none">None</option>
-                      <option value="image">Image</option>
-                      <option value="video">Video</option>
-                      <option value="document">Document</option>
-                    </select>
-                    <div className="text-[10px] text-slate-400">
-                      Available values: Text, Image, Document, or Video
+                {/* Header Text */}
+                <div className="space-y-1">
+                  <input
+                    type="text"
+                    value={activeEditNode.headerText || ""}
+                    onChange={(e) =>
+                      updateNodeByKey(activeEditNode.nodeKey, {
+                        headerText: e.target.value,
+                      })
+                    }
+                    placeholder="The header name of the node."
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-[11px]"
+                  />
+                </div>
+
+                {/* Media Box (Image / Video / Audio / Document) */}
+                {activeMediaKind !== "none" && (
+                  <div className="space-y-2 border border-slate-200 rounded-xl p-3 bg-slate-50/70">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-slate-600 capitalize">
+                        {activeMediaKind} Preview
+                      </span>
+                      <button
+                        type="button"
+                        title="Remove media"
+                        onClick={() => {
+                          updateSelectedAction({ mediaKind: "none" });
+                          updateNodeByKey(activeEditNode.nodeKey, {
+                            mediaId: "",
+                            mediaUrl: "",
+                            mediaName: "",
+                          });
+                        }}
+                        className="border border-rose-300 text-rose-600 hover:bg-rose-50 px-2 py-0.5 rounded font-bold text-[11px] cursor-pointer"
+                      >
+                        ✕
+                      </button>
                     </div>
 
-                    {selectedAction.mediaKind && selectedAction.mediaKind !== "none" && (
-                      <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                        <div className="flex items-center gap-2">
-                          <input
-                            ref={fileInputRef}
-                            type="file"
-                            accept="image/*,video/*,audio/*,application/pdf"
-                            disabled={uploadingMedia}
-                            onChange={(e) => handleMediaUpload(e, activeEditNode.nodeKey)}
-                            className="hidden"
-                          />
-                          <button
-                            type="button"
-                            disabled={uploadingMedia}
-                            onClick={() => fileInputRef.current?.click()}
-                            className="border border-slate-300 hover:bg-white bg-slate-100 text-slate-800 font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
-                          >
-                            {uploadingMedia ? "Uploading..." : "Choose File"}
-                          </button>
-                          <span className="text-[11px] text-slate-500 truncate">
-                            {activeEditNode.mediaName || "No file chosen"}
-                          </span>
-                        </div>
-                        <input
-                          type="text"
-                          value={activeEditNode.mediaId || activeEditNode.mediaUrl || ""}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            updateNodeByKey(activeEditNode.nodeKey, {
-                              mediaId: val,
-                              mediaUrl: val,
-                            });
-                          }}
-                          placeholder="Meta Media ID or URL"
-                          className="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white font-mono text-[11px]"
-                        />
+                    {activeMediaKind === "video" && (
+                      <div className="w-full h-36 rounded-lg bg-slate-900 text-white flex flex-col items-center justify-center gap-1 border border-slate-700">
+                        <span className="text-xl">▶</span>
+                        <span className="text-[11px] font-mono text-slate-300 truncate max-w-[90%]">
+                          {activeEditNode.mediaName ||
+                            activeEditNode.mediaUrl ||
+                            "0:00 / 0:00"}
+                        </span>
                       </div>
                     )}
+
+                    {activeMediaKind === "image" && (
+                      <div className="w-full h-28 rounded-lg bg-white border border-slate-200 flex flex-col items-center justify-center gap-1 text-slate-500">
+                        <span className="text-lg">🖼</span>
+                        <span className="text-[11px] truncate max-w-[90%]">
+                          {activeEditNode.mediaName || "Image Preview"}
+                        </span>
+                      </div>
+                    )}
+
+                    {activeMediaKind === "audio" && (
+                      <div className="w-full rounded-lg bg-white border border-slate-200 px-3 py-2 flex items-center justify-between text-slate-700">
+                        <span className="font-mono text-[11px] truncate">
+                          ▶ 0:00 / 0:00 • {activeEditNode.mediaName || "Audio"}
+                        </span>
+                        <span className="text-slate-400">⋮</span>
+                      </div>
+                    )}
+
+                    {activeMediaKind === "document" && (
+                      <div className="w-full rounded-lg bg-white border border-slate-200 px-3 py-2 flex items-center gap-2 text-slate-700">
+                        <span>📄</span>
+                        <span className="text-[11px] truncate">
+                          {activeEditNode.mediaName || "Document file"}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*,video/*,audio/*,application/pdf,.doc,.docx"
+                        disabled={uploadingMedia}
+                        onChange={(e) => handleMediaUpload(e, activeEditNode.nodeKey)}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={uploadingMedia}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="border border-slate-300 hover:bg-white bg-slate-100 text-slate-800 font-semibold px-3 py-1.5 rounded-lg cursor-pointer shrink-0"
+                      >
+                        {uploadingMedia ? "Uploading..." : "Choose File"}
+                      </button>
+                      <span className="text-[11px] text-slate-500 truncate">
+                        {activeEditNode.mediaName || "No file chosen"}
+                      </span>
+                    </div>
+
+                    <div className="text-[10px] text-slate-500 capitalize">
+                      Please select {activeMediaKind}
+                    </div>
+
+                    <div className="flex items-center justify-end">
+                      <select
+                        defaultValue=""
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            updateNodeByKey(activeEditNode.nodeKey, {
+                              mediaUrl: e.target.value,
+                            });
+                            e.target.value = "";
+                          }
+                        }}
+                        className="border border-emerald-500 text-emerald-700 rounded-lg px-2 py-1 text-[11px] font-semibold bg-white cursor-pointer"
+                      >
+                        <option value="">Select Variable</option>
+                        {SYSTEM_VARIABLES.map((v) => (
+                          <option key={v.token} value={v.token}>
+                            {v.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <textarea
+                      rows={2}
+                      value={activeEditNode.mediaId || activeEditNode.mediaUrl || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateNodeByKey(activeEditNode.nodeKey, {
+                          mediaId: val,
+                          mediaUrl: val,
+                        });
+                      }}
+                      placeholder="Paste media link or select variable"
+                      className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                    />
+
+                    <div className="text-[10px] text-slate-400">
+                      Use either media upload or media link.
+                    </div>
                   </div>
                 )}
 
-                {/* Body with Insert Variable dropdown */}
+                {/* Formatting Bar + Select Variable + Text Message */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="font-semibold text-slate-700">Body</label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50/60">
+                    <div className="flex items-center gap-2 font-bold text-slate-700">
+                      <button
+                        type="button"
+                        title="Bold"
+                        onClick={() => wrapBodySelection("*", "*")}
+                        className="hover:text-emerald-700 px-1 cursor-pointer"
+                      >
+                        B
+                      </button>
+                      <button
+                        type="button"
+                        title="Italic"
+                        onClick={() => wrapBodySelection("_", "_")}
+                        className="italic hover:text-emerald-700 px-1 cursor-pointer"
+                      >
+                        I
+                      </button>
+                      <button
+                        type="button"
+                        title="Strikethrough"
+                        onClick={() => wrapBodySelection("~", "~")}
+                        className="line-through hover:text-emerald-700 px-1 cursor-pointer"
+                      >
+                        S
+                      </button>
+                      <button
+                        type="button"
+                        title="Monospace"
+                        onClick={() => wrapBodySelection("```", "```")}
+                        className="font-mono hover:text-emerald-700 px-1 cursor-pointer"
+                      >
+                        &lt;/&gt;
+                      </button>
+                      <button
+                        type="button"
+                        title="Emoji"
+                        onClick={() => insertTokenIntoBody("😊")}
+                        className="hover:text-emerald-700 px-1 cursor-pointer"
+                      >
+                        ☺
+                      </button>
+                    </div>
+
                     <select
                       defaultValue=""
                       onChange={(e) => {
                         if (e.target.value) {
-                          insertVariableIntoBody(e.target.value);
+                          insertTokenIntoBody(e.target.value);
                           e.target.value = "";
                         }
                       }}
-                      className="border border-slate-300 rounded-lg px-2 py-1 text-[11px] bg-white text-slate-700"
+                      className="border border-emerald-500 text-emerald-700 rounded-lg px-2 py-1 text-[11px] font-semibold bg-white cursor-pointer"
                     >
-                      <option value="">Insert Variable</option>
-                      <option value="{{name}}">{"{{name}}"}</option>
-                      <option value="{{phone}}">{"{{phone}}"}</option>
-                      <option value="{{user_answer}}">{"{{user_answer}}"}</option>
+                      <option value="">Select Variable</option>
+                      {SYSTEM_VARIABLES.map((v) => (
+                        <option key={v.token} value={v.token}>
+                          {v.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
+
                   <textarea
+                    ref={bodyTextareaRef}
                     rows={4}
+                    maxLength={1024}
                     value={activeEditNode.bodyText}
                     onChange={(e) =>
                       updateNodeByKey(activeEditNode.nodeKey, {
-                        bodyText: e.target.value,
+                        bodyText: e.target.value.slice(0, 1024),
                       })
                     }
-                    placeholder="Enter the main message"
+                    placeholder="Enter text message"
                     className="w-full border border-slate-300 rounded-lg p-2.5 bg-white"
                   />
+
+                  <div className="flex items-center justify-between text-[10px] text-slate-400">
+                    <span>Please enter the TextMessage.</span>
+                    <span className="font-mono">
+                      {(activeEditNode.bodyText || "").length}/1024
+                    </span>
+                  </div>
+                </div>
+
+                {/* Quick Media Type Switcher Row (Text / Image / Document / Audio / Video) */}
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    title="Text Only"
+                    onClick={() => updateSelectedAction({ mediaKind: "none" })}
+                    className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
+                      activeMediaKind === "none"
+                        ? "bg-emerald-50 border-emerald-500 text-emerald-700"
+                        : "bg-white border-slate-200 text-slate-600"
+                    }`}
+                  >
+                    ✉
+                  </button>
+                  <button
+                    type="button"
+                    title="Image"
+                    onClick={() => {
+                      updateSelectedAction({ mediaKind: "image" });
+                      updateNodeByKey(activeEditNode.nodeKey, { mediaType: "image" });
+                    }}
+                    className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
+                      activeMediaKind === "image"
+                        ? "bg-emerald-50 border-emerald-500 text-emerald-700"
+                        : "bg-white border-slate-200 text-slate-600"
+                    }`}
+                  >
+                    🖼
+                  </button>
+                  <button
+                    type="button"
+                    title="Document"
+                    onClick={() => {
+                      updateSelectedAction({ mediaKind: "document" });
+                      updateNodeByKey(activeEditNode.nodeKey, { mediaType: "document" });
+                    }}
+                    className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
+                      activeMediaKind === "document"
+                        ? "bg-emerald-50 border-emerald-500 text-emerald-700"
+                        : "bg-white border-slate-200 text-slate-600"
+                    }`}
+                  >
+                    📄
+                  </button>
+                  <button
+                    type="button"
+                    title="Audio"
+                    onClick={() => {
+                      updateSelectedAction({ mediaKind: "audio" });
+                      updateNodeByKey(activeEditNode.nodeKey, { mediaType: "audio" });
+                    }}
+                    className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
+                      activeMediaKind === "audio"
+                        ? "bg-emerald-50 border-emerald-500 text-emerald-700"
+                        : "bg-white border-slate-200 text-slate-600"
+                    }`}
+                  >
+                    🎵
+                  </button>
+                  <button
+                    type="button"
+                    title="Video"
+                    onClick={() => {
+                      updateSelectedAction({ mediaKind: "video" });
+                      updateNodeByKey(activeEditNode.nodeKey, { mediaType: "video" });
+                    }}
+                    className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
+                      activeMediaKind === "video"
+                        ? "bg-emerald-50 border-emerald-500 text-emerald-700"
+                        : "bg-white border-slate-200 text-slate-600"
+                    }`}
+                  >
+                    🎥
+                  </button>
                 </div>
 
                 {/* Footer */}

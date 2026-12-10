@@ -392,7 +392,7 @@ function createDefaultNode(
     actionJson: JSON.stringify(defaultAction),
     flowId: "",
     nextNodeKey: null,
-    posX: 430 + index * 270,
+    posX: 435 + index * 270,
     posY: 165 + (index % 2) * 185,
     parentKey: prevKey || "trigger",
     sortOrder: index,
@@ -475,6 +475,11 @@ export default function ChatbotBuilderPage() {
   } | null>(null);
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
 
+  // Drag-to-Connect Arrow State (supports 2, 3, or more arrows from any module)
+  const [connectingFromKey, setConnectingFromKey] = useState<string | null>(null);
+  const [pointerCanvasPos, setPointerCanvasPos] = useState<{ x: number; y: number } | null>(null);
+  const [hoverTargetKey, setHoverTargetKey] = useState<string | null>(null);
+
   // Media Upload State
   const [uploadingMedia, setUploadingMedia] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -553,6 +558,9 @@ export default function ChatbotBuilderPage() {
       setEditNodeDrawerKey(null);
       setTriggerDrawerOpen(false);
       setNodeMenuAnchorKey(null);
+      setConnectingFromKey(null);
+      setPointerCanvasPos(null);
+      setHoverTargetKey(null);
       setTestResult(null);
       fetchLogs(flow.id);
       if (openCanvas) {
@@ -607,6 +615,18 @@ export default function ChatbotBuilderPage() {
     setSelectedEdgeId((prev) => (prev === edgeId ? null : prev));
   }, []);
 
+  const addConnectionEdge = useCallback((fromKey: string, toKey: string) => {
+    if (!fromKey || !toKey || fromKey === toKey) return;
+    const edgeId = `${fromKey}__${toKey}`;
+    setEdges((prevEdges) => {
+      if (prevEdges.some((e) => e.id === edgeId)) return prevEdges;
+      const nextEdges = [...prevEdges, { id: edgeId, fromKey, toKey }];
+      setNodes((prevNodes) => syncNextNodeKeysWithEdges(prevNodes, nextEdges));
+      return nextEdges;
+    });
+    setSelectedEdgeId(edgeId);
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!selectedEdgeId || screenView !== "CANVAS") return;
@@ -621,7 +641,38 @@ export default function ChatbotBuilderPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedEdgeId, screenView, removeEdgeById]);
 
-  // Smooth node dragging on canvas
+  // Drag-to-Connect Arrow pointer tracking & drop
+  useEffect(() => {
+    if (!connectingFromKey) return;
+
+    const handleConnectMove = (e: MouseEvent) => {
+      const surface = canvasSurfaceRef.current;
+      if (!surface) return;
+      const rect = surface.getBoundingClientRect();
+      const scale = zoomPercent / 100;
+      const x = (e.clientX - rect.left + surface.scrollLeft) / scale;
+      const y = (e.clientY - rect.top + surface.scrollTop) / scale;
+      setPointerCanvasPos({ x, y });
+    };
+
+    const handleConnectUp = () => {
+      if (hoverTargetKey && hoverTargetKey !== connectingFromKey) {
+        addConnectionEdge(connectingFromKey, hoverTargetKey);
+      }
+      setConnectingFromKey(null);
+      setPointerCanvasPos(null);
+      setHoverTargetKey(null);
+    };
+
+    window.addEventListener("mousemove", handleConnectMove);
+    window.addEventListener("mouseup", handleConnectUp);
+    return () => {
+      window.removeEventListener("mousemove", handleConnectMove);
+      window.removeEventListener("mouseup", handleConnectUp);
+    };
+  }, [connectingFromKey, hoverTargetKey, zoomPercent, addConnectionEdge]);
+
+  // Smooth card dragging on canvas
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!dragRef.current) return;
@@ -658,7 +709,7 @@ export default function ChatbotBuilderPage() {
   }, [zoomPercent]);
 
   const startDraggingTarget = (e: React.MouseEvent, targetKey: string) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || connectingFromKey) return;
     if (targetKey === "trigger") {
       dragRef.current = {
         targetKey: "trigger",
@@ -733,7 +784,7 @@ export default function ChatbotBuilderPage() {
     const newNode = createDefaultNode(type, nodes.length, sourceKey);
     const baseX = sourceNode ? sourceNode.posX + 275 : triggerPos.x + 350;
     const baseY = sourceNode
-      ? sourceNode.posY + (outgoingCount === 0 ? 0 : outgoingCount % 2 === 1 ? 185 : -185)
+      ? sourceNode.posY + (outgoingCount === 0 ? 0 : outgoingCount % 2 === 1 ? 155 : -155)
       : triggerPos.y + nodes.length * 120;
 
     newNode.posX = Math.max(40, baseX);
@@ -1277,8 +1328,12 @@ export default function ChatbotBuilderPage() {
       maxX = Math.max(maxX, (n.posX ?? 435) + NODE_WIDTH + 220);
       maxY = Math.max(maxY, (n.posY ?? 165) + NODE_HEIGHT + 220);
     }
+    if (pointerCanvasPos) {
+      maxX = Math.max(maxX, pointerCanvasPos.x + 140);
+      maxY = Math.max(maxY, pointerCanvasPos.y + 120);
+    }
     return { width: maxX, height: maxY };
-  }, [nodes, triggerPos]);
+  }, [nodes, triggerPos, pointerCanvasPos]);
 
   const selectedEdgeObj = useMemo(
     () => edges.find((e) => e.id === selectedEdgeId) || null,
@@ -1489,8 +1544,8 @@ export default function ChatbotBuilderPage() {
         /* ================= CANVAS VIEW ================= */
         <div
           className={`relative w-full min-h-[680px] bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden ${
-            draggingKey ? "select-none cursor-grabbing" : ""
-          }`}
+            draggingKey || connectingFromKey ? "select-none" : ""
+          } ${connectingFromKey ? "cursor-grabbing" : ""}`}
         >
           {/* Top Floating Flow Header Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-200 bg-white z-20">
@@ -1534,6 +1589,9 @@ export default function ChatbotBuilderPage() {
             </div>
 
             <div className="flex items-center gap-2">
+              <span className="hidden md:inline text-[11px] text-slate-400">
+                Drag <strong className="text-emerald-600">●</strong> dot to draw multiple arrows • Click arrow to remove
+              </span>
               <button
                 type="button"
                 disabled={saving}
@@ -1602,6 +1660,17 @@ export default function ChatbotBuilderPage() {
                     orient="auto-start-reverse"
                   >
                     <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb" />
+                  </marker>
+                  <marker
+                    id="curve-arrow-draft"
+                    viewBox="0 0 10 10"
+                    refX="8"
+                    refY="5"
+                    markerWidth="7"
+                    markerHeight="7"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#059669" />
                   </marker>
                 </defs>
 
@@ -1675,6 +1744,29 @@ export default function ChatbotBuilderPage() {
                     </g>
                   );
                 })}
+
+                {/* Active Drag-to-Connect Preview Arrow */}
+                {connectingFromKey && pointerCanvasPos && (() => {
+                  const start = getOutputAnchor(connectingFromKey);
+                  const targetPt =
+                    hoverTargetKey && hoverTargetKey !== connectingFromKey
+                      ? getInputAnchor(hoverTargetKey)
+                      : pointerCanvasPos;
+                  const dx = Math.max(45, Math.abs(targetPt.x - start.x) * 0.45);
+                  const previewD = `M ${start.x} ${start.y} C ${start.x + dx} ${
+                    start.y
+                  }, ${targetPt.x - dx} ${targetPt.y}, ${targetPt.x} ${targetPt.y}`;
+                  return (
+                    <path
+                      d={previewD}
+                      fill="none"
+                      stroke="#059669"
+                      strokeWidth={2.4}
+                      strokeDasharray="4 3"
+                      markerEnd="url(#curve-arrow-draft)"
+                    />
+                  );
+                })()}
               </svg>
 
               {/* Start Trigger Node Card (Draggable) */}
@@ -1685,8 +1777,31 @@ export default function ChatbotBuilderPage() {
                   width: `${TRIGGER_WIDTH}px`,
                 }}
                 onMouseDown={(e) => startDraggingTarget(e, "trigger")}
-                className={`absolute z-20 bg-white rounded-xl border-2 border-emerald-500 shadow-sm overflow-visible cursor-grab active:cursor-grabbing ${
-                  draggingKey === "trigger" ? "ring-4 ring-emerald-400/25" : ""
+                onMouseEnter={() => {
+                  if (connectingFromKey && connectingFromKey !== "trigger") {
+                    setHoverTargetKey("trigger");
+                  }
+                }}
+                onMouseLeave={() => {
+                  if (hoverTargetKey === "trigger") {
+                    setHoverTargetKey(null);
+                  }
+                }}
+                onMouseUp={(e) => {
+                  if (connectingFromKey && connectingFromKey !== "trigger") {
+                    e.stopPropagation();
+                    addConnectionEdge(connectingFromKey, "trigger");
+                    setConnectingFromKey(null);
+                    setPointerCanvasPos(null);
+                    setHoverTargetKey(null);
+                  }
+                }}
+                className={`absolute z-20 bg-white rounded-xl border-2 shadow-sm overflow-visible cursor-grab active:cursor-grabbing ${
+                  hoverTargetKey === "trigger"
+                    ? "border-emerald-600 ring-4 ring-emerald-400/35"
+                    : draggingKey === "trigger"
+                    ? "border-emerald-500 ring-4 ring-emerald-400/25"
+                    : "border-emerald-500"
                 }`}
               >
                 <div className="bg-emerald-600 text-white font-bold px-3 py-2 rounded-t-[9px] flex items-center gap-2">
@@ -1722,25 +1837,36 @@ export default function ChatbotBuilderPage() {
                   )}
                 </div>
 
-                {/* Output Connector + Button */}
+                {/* Drag-to-Connect Dot + Quick Add (+) Button */}
                 <div
                   onMouseDown={(e) => e.stopPropagation()}
-                  className="absolute -right-7 top-[62%] -translate-y-1/2 z-30"
+                  className="absolute -right-9 top-[62%] -translate-y-1/2 flex items-center gap-1 z-30"
                 >
                   <button
                     type="button"
+                    title="Drag dot to connect arrow to any module (2, 3+ allowed)"
+                    onMouseDown={(e) => {
+                      e.stopPropagation();
+                      setConnectingFromKey("trigger");
+                      setPointerCanvasPos(getOutputAnchor("trigger"));
+                    }}
+                    className="w-3.5 h-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 border-2 border-white shadow cursor-grab active:cursor-grabbing"
+                  />
+                  <button
+                    type="button"
+                    title="Add connected module"
                     onClick={() =>
                       setNodeMenuAnchorKey((prev) =>
                         prev === "trigger" ? null : "trigger"
                       )
                     }
-                    className="w-6 h-6 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center shadow-xs cursor-pointer"
+                    className="w-5 h-5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center shadow-xs cursor-pointer"
                   >
                     +
                   </button>
 
                   {nodeMenuAnchorKey === "trigger" && (
-                    <div className="absolute left-8 top-0 w-60 max-h-80 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-40 p-1.5 space-y-0.5">
+                    <div className="absolute left-7 top-0 w-60 max-h-80 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-40 p-1.5 space-y-0.5">
                       {MODULE_CATALOG.map((mod) => (
                         <button
                           key={mod.type}
@@ -1763,6 +1889,10 @@ export default function ChatbotBuilderPage() {
               {nodes.map((node, index) => {
                 const isSelected =
                   editNodeDrawerKey === node.nodeKey || selectedNodeKey === node.nodeKey;
+                const isDropTarget =
+                  connectingFromKey &&
+                  connectingFromKey !== node.nodeKey &&
+                  hoverTargetKey === node.nodeKey;
                 const modMeta = MODULE_CATALOG.find((m) => m.type === node.messageType);
 
                 return (
@@ -1774,6 +1904,25 @@ export default function ChatbotBuilderPage() {
                       width: `${NODE_WIDTH}px`,
                     }}
                     onMouseDown={(e) => startDraggingTarget(e, node.nodeKey)}
+                    onMouseEnter={() => {
+                      if (connectingFromKey && connectingFromKey !== node.nodeKey) {
+                        setHoverTargetKey(node.nodeKey);
+                      }
+                    }}
+                    onMouseLeave={() => {
+                      if (hoverTargetKey === node.nodeKey) {
+                        setHoverTargetKey(null);
+                      }
+                    }}
+                    onMouseUp={(e) => {
+                      if (connectingFromKey && connectingFromKey !== node.nodeKey) {
+                        e.stopPropagation();
+                        addConnectionEdge(connectingFromKey, node.nodeKey);
+                        setConnectingFromKey(null);
+                        setPointerCanvasPos(null);
+                        setHoverTargetKey(null);
+                      }
+                    }}
                     onClick={() => {
                       if (dragRef.current?.moved) return;
                       setSelectedNodeKey(node.nodeKey);
@@ -1781,11 +1930,21 @@ export default function ChatbotBuilderPage() {
                       setEditNodeDrawerKey(node.nodeKey);
                     }}
                     className={`absolute z-20 bg-white rounded-xl border shadow-sm cursor-grab active:cursor-grabbing transition overflow-visible ${
-                      isSelected
+                      isDropTarget
+                        ? "border-emerald-600 ring-4 ring-emerald-400/40"
+                        : isSelected
                         ? "border-sky-500 ring-2 ring-sky-400/25"
                         : "border-slate-200 hover:border-emerald-300"
                     }`}
                   >
+                    {/* Left Input Drop Dot */}
+                    <div
+                      title="Drop arrow here"
+                      className={`absolute -left-2 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-white shadow transition ${
+                        isDropTarget ? "bg-emerald-600 scale-125" : "bg-slate-400"
+                      }`}
+                    />
+
                     <div className="px-3.5 py-3.5 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-emerald-600 text-sm">
@@ -1812,26 +1971,37 @@ export default function ChatbotBuilderPage() {
                       </button>
                     </div>
 
-                    {/* Outgoing Connector + Button */}
+                    {/* Right Drag-to-Connect Dot + Quick Add (+) Button */}
                     <div
                       onMouseDown={(e) => e.stopPropagation()}
-                      className="absolute -right-7 top-1/2 -translate-y-1/2 z-30"
+                      className="absolute -right-9 top-1/2 -translate-y-1/2 flex items-center gap-1 z-30"
                     >
                       <button
                         type="button"
+                        title="Drag dot to connect arrow to any module (2, 3+ allowed)"
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          setConnectingFromKey(node.nodeKey);
+                          setPointerCanvasPos(getOutputAnchor(node.nodeKey));
+                        }}
+                        className="w-3.5 h-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 border-2 border-white shadow cursor-grab active:cursor-grabbing"
+                      />
+                      <button
+                        type="button"
+                        title="Add connected module"
                         onClick={(e) => {
                           e.stopPropagation();
                           setNodeMenuAnchorKey((prev) =>
                             prev === node.nodeKey ? null : node.nodeKey
                           );
                         }}
-                        className="w-6 h-6 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center shadow-xs cursor-pointer"
+                        className="w-5 h-5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center shadow-xs cursor-pointer"
                       >
                         +
                       </button>
 
                       {nodeMenuAnchorKey === node.nodeKey && (
-                        <div className="absolute left-8 top-0 w-60 max-h-80 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-40 p-1.5 space-y-0.5">
+                        <div className="absolute left-7 top-0 w-60 max-h-80 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-40 p-1.5 space-y-0.5">
                           {MODULE_CATALOG.map((mod) => (
                             <button
                               key={mod.type}
@@ -2379,6 +2549,41 @@ export default function ChatbotBuilderPage() {
                     />
                   </div>
                 )}
+
+                {/* Outgoing Arrows List */}
+                <div className="space-y-1.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                  <div className="text-[11px] font-bold text-slate-700">
+                    Connected Arrows ({edges.filter((e) => e.fromKey === activeEditNode.nodeKey).length})
+                  </div>
+                  {edges.filter((e) => e.fromKey === activeEditNode.nodeKey).length ===
+                  0 ? (
+                    <div className="text-[11px] text-slate-400">
+                      Drag the green dot on the node card to draw 1, 2, or more arrows.
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      {edges
+                        .filter((e) => e.fromKey === activeEditNode.nodeKey)
+                        .map((edge) => (
+                          <div
+                            key={edge.id}
+                            className="flex items-center justify-between bg-white border border-slate-200 rounded-lg px-2.5 py-1.5"
+                          >
+                            <span className="text-[11px] font-semibold text-slate-700">
+                              → {getNodeLabelByKey(edge.toKey)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => removeEdgeById(edge.id)}
+                              className="text-rose-600 hover:underline font-bold text-[11px] cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="p-4 border-t border-slate-100 flex items-center justify-end">

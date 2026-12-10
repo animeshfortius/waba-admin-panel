@@ -212,7 +212,9 @@ export async function POST(req: NextRequest) {
       flowId,
       phoneNumberId,
       customerPhone,
-      customerName = "Live Tester",
+      customerName,
+      profileName,
+      variables = {},
       text = "",
       interactiveId = "",
       interactiveTitle = "",
@@ -252,10 +254,16 @@ export async function POST(req: NextRequest) {
       fallbackWaba?.phoneNumberId ||
       "test_phone_number_id";
 
+    const resolvedProfileName = String(
+      profileName || customerName || variables?.profilename || "Live Tester"
+    ).trim();
+
     const result = await executeChatbotIncoming({
       phoneNumberId: resolvedPhoneNumberId,
       customerPhone: cleanedPhone,
-      customerName,
+      customerName: resolvedProfileName,
+      profileName: resolvedProfileName,
+      variables,
       text,
       interactiveId,
       interactiveTitle,

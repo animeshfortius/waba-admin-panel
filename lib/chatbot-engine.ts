@@ -4,6 +4,8 @@ export interface IncomingBotPayload {
   phoneNumberId: string;
   customerPhone: string;
   customerName?: string;
+  profileName?: string;
+  variables?: Record<string, any>;
   text?: string;
   interactiveId?: string;
   interactiveTitle?: string;
@@ -67,6 +69,16 @@ function hydrateFlowNode(rawNode: any): FlowNodeRecord {
   const cleanOpts = { ...parsedOpts };
   delete cleanOpts.__nodeExt;
 
+  const parsedActionObj = safeJsonParse<Record<string, any>>(
+    rawNode?.actionJson ??
+      (ext.actionJson
+        ? typeof ext.actionJson === "string"
+          ? ext.actionJson
+          : JSON.stringify(ext.actionJson)
+        : null),
+    {}
+  );
+
   const hydratedActionJson =
     rawNode?.actionJson ??
     (ext.actionJson
@@ -78,7 +90,8 @@ function hydrateFlowNode(rawNode: any): FlowNodeRecord {
   return {
     ...(rawNode as FlowNodeRecord),
     headerText: rawNode?.headerText ?? ext.headerText ?? null,
-    footerText: rawNode?.footerText ?? ext.footerText ?? null,
+    footerText:
+      rawNode?.footerText ?? ext.footerText ?? parsedActionObj.footerText ?? null,
     mediaUrl: rawNode?.mediaUrl ?? ext.mediaUrl ?? null,
     mediaType: rawNode?.mediaType ?? ext.mediaType ?? null,
     mediaName: rawNode?.mediaName ?? ext.mediaName ?? null,
@@ -144,10 +157,23 @@ export function interpolateVariables(
 ): string {
   if (!template) return "";
   return template.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, key) => {
-    const val = getByPath(vars, key.trim());
+    const cleanKey = key.trim();
+    const val =
+      getByPath(vars, cleanKey) ?? getByPath(vars, cleanKey.toLowerCase());
     if (val === undefined || val === null) return "";
     return typeof val === "object" ? JSON.stringify(val) : String(val);
   });
+}
+
+function appendFooterToText(
+  mainText: string | null | undefined,
+  footerText: string | null | undefined
+): string {
+  const cleanMain = String(mainText || "").trim();
+  const cleanFooter = String(footerText || "").trim();
+  if (!cleanFooter) return cleanMain;
+  if (!cleanMain) return cleanFooter;
+  return `${cleanMain}\n\n${cleanFooter}`;
 }
 
 function validateInput(
@@ -431,6 +457,8 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     phoneNumberId,
     customerPhone,
     customerName,
+    profileName,
+    variables,
     text = "",
     interactiveId = "",
     interactiveTitle = "",
@@ -468,13 +496,32 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     return { handled: false, reason: "PAUSED_FOR_LIVE_AGENT" };
   }
 
+  const now = new Date();
+  const incomingProfile = String(
+    profileName || customerName || variables?.profilename || ""
+  ).trim();
+  const resolvedProfileName =
+    incomingProfile ||
+    prevMeta.vars.profilename ||
+    prevMeta.vars.name ||
+    (isTestRun ? "Test User" : "there");
+
   let activeFlow: any = null;
   let vars: Record<string, any> = {
     ...prevMeta.vars,
+    ...(variables && typeof variables === "object" ? variables : {}),
+    sender_number: customerPhone,
     phone: customerPhone,
     customer_phone: customerPhone,
-    name: customerName || prevMeta.vars.name || "",
-    customer_name: customerName || prevMeta.vars.customer_name || "",
+    wabaid: (waba as any)?.wabaId || prevMeta.vars.wabaid || "",
+    profilename: resolvedProfileName,
+    profile_name: resolvedProfileName,
+    name: resolvedProfileName,
+    customer_name: resolvedProfileName,
+    received_at: now.toISOString(),
+    current_date: now.toISOString().slice(0, 10),
+    current_time: now.toTimeString().slice(0, 8),
+    current_today: now.toLocaleDateString("en-US", { weekday: "long" }),
     last_message: text || interactiveTitle || "",
   };
 
@@ -526,9 +573,19 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     const hydratedNodes = (activeFlow.nodes || []).map(hydrateFlowNode);
     startNodeKey = forceStartNodeKey || hydratedNodes[0]?.nodeKey || null;
     vars = {
+      ...(variables && typeof variables === "object" ? variables : {}),
+      sender_number: customerPhone,
       phone: customerPhone,
       customer_phone: customerPhone,
-      name: customerName || "Test User",
+      wabaid: (waba as any)?.wabaId || "",
+      profilename: resolvedProfileName,
+      profile_name: resolvedProfileName,
+      name: resolvedProfileName,
+      customer_name: resolvedProfileName,
+      received_at: now.toISOString(),
+      current_date: now.toISOString().slice(0, 10),
+      current_time: now.toTimeString().slice(0, 8),
+      current_today: now.toLocaleDateString("en-US", { weekday: "long" }),
     };
   } else if (
     existingSession &&
@@ -729,7 +786,11 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     const action = safeJsonParse<Record<string, any>>(node.actionJson, {});
     const body = interpolateVariables(node.bodyText, vars);
     const header = interpolateVariables(node.headerText, vars);
-    const footer = interpolateVariables(node.footerText, vars);
+    const footer = interpolateVariables(
+      node.footerText || action.footerText || "",
+      vars
+    );
+    const bodyWithFooter = appendFooterToText(body, footer);
     const mediaUrlResolved = interpolateVariables(node.mediaUrl, vars).trim();
     const normalizedMediaUrl = mediaUrlResolved.startsWith("/")
       ? `${publicBaseUrl.replace(/\/$/, "")}${mediaUrlResolved}`
@@ -750,7 +811,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         const mediaObj = buildMediaObject(kind, {
           mediaId: mediaIdResolved || undefined,
           link: mediaIdResolved ? undefined : normalizedMediaUrl,
-          caption: body || undefined,
+          caption: bodyWithFooter || undefined,
           filename: node.mediaName || "document.pdf",
         });
 
@@ -769,7 +830,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           customerPhone,
           {
             type: "text",
-            text: { body: body || "Hello!" },
+            text: { body: bodyWithFooter || "Hello!" },
           },
           isTestRun
         );
@@ -784,7 +845,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         status: "SUCCESS",
         summary: `Sent ${kind} (${
           mediaIdResolved || normalizedMediaUrl || "text"
-        }): ${body.slice(0, 80)}`,
+        }): ${bodyWithFooter.slice(0, 80)}`,
         isTestRun,
       });
       currentKey = node.nextNodeKey || null;
@@ -794,7 +855,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         customerPhone,
         {
           type: "text",
-          text: { body: body || "Please share your response:" },
+          text: { body: bodyWithFooter || "Please share your response:" },
         },
         isTestRun
       );
@@ -1132,11 +1193,11 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       });
       currentKey = node.nextNodeKey || null;
     } else if (type === "AGENT_NOTIFICATION") {
-      if (body) {
+      if (bodyWithFooter) {
         await sendMetaWhatsappPayload(
           waba,
           customerPhone,
-          { type: "text", text: { body } },
+          { type: "text", text: { body: bodyWithFooter } },
           isTestRun
         );
       }
@@ -1172,11 +1233,11 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       });
       currentKey = node.nextNodeKey || null;
     } else {
-      if (body) {
+      if (bodyWithFooter) {
         await sendMetaWhatsappPayload(
           waba,
           customerPhone,
-          { type: "text", text: { body } },
+          { type: "text", text: { body: bodyWithFooter } },
           isTestRun
         );
       }

@@ -478,8 +478,10 @@ export async function POST(req: Request) {
                     ? parsed.locationName || "Shared Location"
                     : "");
 
-                const contactName =
-                  value.contacts?.[0]?.profile?.name || null;
+                const rawContactName = String(
+                  value.contacts?.[0]?.profile?.name || ""
+                ).trim();
+                const contactName = rawContactName || customerPhone || null;
 
                 if (customerPhone) {
                   try {
@@ -752,6 +754,7 @@ export async function POST(req: Request) {
                           phoneNumberId: targetPhoneId,
                           customerPhone,
                           customerName: contactName || undefined,
+                          profileName: contactName || undefined,
                           text: messageText,
                           interactiveId: parsed.interactiveId,
                           interactiveTitle: parsed.interactiveTitle,

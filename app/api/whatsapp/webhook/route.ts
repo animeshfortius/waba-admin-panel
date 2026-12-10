@@ -463,6 +463,19 @@ export async function POST(req: Request) {
                   ? new Date(Number(msgObj.timestamp) * 1000)
                   : new Date();
 
+                if (messageId) {
+                  const alreadyProcessed = await prisma.chatMessage.findFirst({
+                    where: {
+                      wabaMessageId: messageId,
+                      direction: "INBOUND",
+                    },
+                    select: { id: true },
+                  });
+                  if (alreadyProcessed) {
+                    continue;
+                  }
+                }
+
                 const parsed = parseInboundPayload(msgObj);
                 const messageText =
                   parsed.messageBody ||
@@ -749,12 +762,25 @@ export async function POST(req: Request) {
                         messageText,
                       });
 
+                      const runtimeVariables: Record<string, any> = {
+                        sender_number: customerPhone,
+                        phone: customerPhone,
+                        profilename: rawContactName || customerPhone,
+                        customer_name: rawContactName || customerPhone,
+                        ...(parsed.flowReply?.parsedData &&
+                        typeof parsed.flowReply.parsedData === "object" &&
+                        !Array.isArray(parsed.flowReply.parsedData)
+                          ? parsed.flowReply.parsedData
+                          : {}),
+                      };
+
                       try {
                         const dynamicBotRes = await executeChatbotIncoming({
                           phoneNumberId: targetPhoneId,
                           customerPhone,
                           customerName: contactName || undefined,
-                          profileName: contactName || undefined,
+                          profileName: rawContactName || contactName || undefined,
+                          variables: runtimeVariables,
                           text: messageText,
                           interactiveId: parsed.interactiveId,
                           interactiveTitle: parsed.interactiveTitle,

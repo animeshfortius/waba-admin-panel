@@ -39,6 +39,16 @@ interface ListSectionOption {
   rows: ListRowOption[];
 }
 
+interface CarouselCardItem {
+  id: string;
+  mediaUrl: string;
+  bodyText: string;
+  buttonId: string;
+  buttonTitle: string;
+  buttonUrl?: string;
+  nextNodeKey?: string;
+}
+
 interface FlowEdgeConnection {
   id: string;
   fromKey: string;
@@ -124,7 +134,7 @@ const MODULE_CATALOG: {
     label: "ASK A QUESTION MESSAGE",
     category: "Collect Input",
     icon: "❓",
-    desc: "Text/Email/Phone/Number/Date validation & variable save",
+    desc: "Full Meta validators + custom retry/error message & variable save",
   },
   {
     type: "LOCATION_REQUEST",
@@ -152,7 +162,7 @@ const MODULE_CATALOG: {
     label: "WEBHOOK CONFIG",
     category: "API & Integrations",
     icon: "🔗",
-    desc: "External REST API (GET/POST) call & JSON response save",
+    desc: "External REST API call, cache duration & JSON response save",
   },
   {
     type: "MULTI_LIST",
@@ -166,7 +176,7 @@ const MODULE_CATALOG: {
     label: "DYNAMIC LIST",
     category: "Interactive Menus",
     icon: "⚡",
-    desc: "API JSON array se list options auto-generate karein",
+    desc: "API/variable JSON array se list options auto-generate karein",
   },
   {
     type: "GOOGLE_SHEET_REPORT",
@@ -194,7 +204,7 @@ const MODULE_CATALOG: {
     label: "DELAY",
     category: "Handover & Timing",
     icon: "⏱️",
-    desc: "Agle step se pehle wait / delay set karein",
+    desc: "Seconds, Minutes ya Hours ka delay set karein",
   },
   {
     type: "SEND_CAROUSEL",
@@ -215,7 +225,7 @@ const MODULE_CATALOG: {
     label: "CATALOG MESSAGE",
     category: "Messages & Media",
     icon: "🛍️",
-    desc: "Single or Multi-Product catalog message",
+    desc: "Full catalog, single product ya multi-product message",
   },
 ];
 
@@ -382,6 +392,29 @@ function createDefaultNode(
             },
           ],
         }
+      : type === "SEND_CAROUSEL"
+      ? {
+          cards: [
+            {
+              id: "card_1",
+              mediaUrl: "",
+              bodyText: "Featured Offer 1",
+              buttonId: "card_1_btn",
+              buttonTitle: "Select",
+              buttonUrl: "",
+              nextNodeKey: "",
+            },
+            {
+              id: "card_2",
+              mediaUrl: "",
+              bodyText: "Featured Offer 2",
+              buttonId: "card_2_btn",
+              buttonTitle: "Select",
+              buttonUrl: "",
+              nextNodeKey: "",
+            },
+          ],
+        }
       : {};
 
   const defaultAction =
@@ -397,9 +430,17 @@ function createDefaultNode(
       : type === "ASK_QUESTION"
       ? {
           mediaKind: "none",
-          validationType: "ANY",
+          validationType: "TEXT",
+          customRange: "",
           saveAsVariable: "user_answer",
           retryMessage: "Please enter a valid response.",
+        }
+      : type === "LOCATION_REQUEST"
+      ? {
+          mediaKind: "none",
+          validationType: "LOCATION",
+          saveAsVariable: "customer_location",
+          retryMessage: "Please share your live location.",
         }
       : type === "WEBHOOK_CONFIG"
       ? {
@@ -407,19 +448,66 @@ function createDefaultNode(
           method: "POST",
           url: "https://api.example.com/webhook",
           headersJson: JSON.stringify({ "Content-Type": "application/json" }),
-          bodyJson: JSON.stringify({ phone: "{{phone}}", name: "{{name}}" }),
+          bodyJson: JSON.stringify({
+            sender: "%sender%",
+            waba_num: "%waba_number%",
+            profilename: "%profile_name%",
+            text: "%text_message%",
+          }),
+          reuseResponse: false,
+          cacheDuration: "15 minutes",
           responseVariable: "api_response",
           extractPath: "",
           extractAs: "",
           successNodeKey: "",
           failedNodeKey: "",
         }
+      : type === "DYNAMIC_LIST"
+      ? {
+          mediaKind: "none",
+          sourcePath: "api_response",
+          sectionTitle: "Options",
+          idKey: "id",
+          titleKey: "title",
+          descKey: "description",
+          validationType: "TEXT",
+          saveAsVariable: "selected_item",
+          retryMessage: "Please select a valid option.",
+        }
+      : type === "SEND_CAROUSEL"
+      ? {
+          mediaKind: "none",
+          headerMediaType: "image",
+          buttonType: "1 Quick Reply",
+          saveCardIndexVariable: "selected_card",
+          retryMessage: "Please select a valid card.",
+        }
+      : type === "CATALOG_MESSAGE"
+      ? {
+          mediaKind: "none",
+          catalogMessageType: "FULL_CATALOG",
+          catalogId: "",
+          productRetailerId: "",
+          validationType: "TEXT",
+          saveAsVariable: "catalog_selection",
+          retryMessage: "Please select a valid item.",
+        }
+      : type === "SEND_FLOW_MESSAGE"
+      ? {
+          mediaKind: "none",
+          flowId: "",
+          screenId: "FIRST_SCREEN",
+          ctaText: "Open Form",
+          validationType: "TEXT",
+          saveAsVariable: "flow_data",
+          retryMessage: "Please complete the form.",
+        }
       : type === "DELAY"
-      ? { mediaKind: "none", seconds: 2 }
+      ? { mediaKind: "none", delayValue: 2, delayUnit: "SECONDS", seconds: 2 }
       : type === "GOOGLE_SHEET_REPORT"
       ? { mediaKind: "none", webhookUrl: "" }
       : type === "AGENT_NOTIFICATION"
-      ? { mediaKind: "none", agentName: "Support Team" }
+      ? { mediaKind: "none", providerType: "SMTP", agentName: "Support Team" }
       : { mediaKind: "none" };
 
   return {
@@ -1329,6 +1417,7 @@ export default function ChatbotBuilderPage() {
         buttonText?: string;
         buttons?: ButtonOption[];
         sections?: ListSectionOption[];
+        cards?: CarouselCardItem[];
       }>(activeEditNode?.optionsJson, {}),
     [activeEditNode]
   );
@@ -1457,6 +1546,14 @@ export default function ChatbotBuilderPage() {
       }),
     [testPhoneNumber, selectedChannelNumber, testCustomerName, selectedWabaId, selectedPhoneNumberId]
   );
+
+  const showsVariableValidator =
+    activeEditNode?.messageType === "ASK_QUESTION" ||
+    activeEditNode?.messageType === "LOCATION_REQUEST" ||
+    activeEditNode?.messageType === "MULTI_LIST" ||
+    activeEditNode?.messageType === "DYNAMIC_LIST" ||
+    activeEditNode?.messageType === "CATALOG_MESSAGE" ||
+    activeEditNode?.messageType === "SEND_FLOW_MESSAGE";
 
   return (
     <div className="w-full max-w-none min-w-0 space-y-3 text-xs font-sans">
@@ -2281,7 +2378,9 @@ export default function ChatbotBuilderPage() {
           {activeEditNode && (
             <div className="fixed inset-y-0 right-0 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl z-50 flex flex-col justify-between">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-800">Edit Node</h3>
+                <h3 className="text-sm font-bold text-slate-800">
+                  Edit Node • {activeEditNode.messageType}
+                </h3>
                 <button
                   type="button"
                   onClick={() => setEditNodeDrawerKey(null)}
@@ -2295,10 +2394,9 @@ export default function ChatbotBuilderPage() {
                 <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed flex items-start gap-2">
                   <span className="text-sky-600 font-bold mt-0.5">ⓘ</span>
                   <span>
-                    The <strong>{activeEditNode.title || "Node"}</strong> allows the
-                    chatbot to send a predefined message or action during an
-                    interaction. Supports text, images, documents, audio, video, and
-                    variables.
+                    Configure <strong>{activeEditNode.title || "Node"}</strong> for
+                    WhatsApp Cloud API. Supports variables, validation rules, API
+                    responses, and interactive payloads.
                   </span>
                 </div>
 
@@ -2318,6 +2416,9 @@ export default function ChatbotBuilderPage() {
                 </div>
 
                 <div className="space-y-1">
+                  <label className="block font-semibold text-slate-700">
+                    Header Text <span className="text-slate-400 font-normal">(Optional)</span>
+                  </label>
                   <input
                     type="text"
                     value={activeEditNode.headerText || ""}
@@ -2354,44 +2455,6 @@ export default function ChatbotBuilderPage() {
                       </button>
                     </div>
 
-                    {activeMediaKind === "video" && (
-                      <div className="w-full h-36 rounded-lg bg-slate-900 text-white flex flex-col items-center justify-center gap-1 border border-slate-700">
-                        <span className="text-xl">▶</span>
-                        <span className="text-[11px] font-mono text-slate-300 truncate max-w-[90%]">
-                          {activeEditNode.mediaName ||
-                            activeEditNode.mediaUrl ||
-                            "0:00 / 0:00"}
-                        </span>
-                      </div>
-                    )}
-
-                    {activeMediaKind === "image" && (
-                      <div className="w-full h-28 rounded-lg bg-white border border-slate-200 flex flex-col items-center justify-center gap-1 text-slate-500">
-                        <span className="text-lg">🖼</span>
-                        <span className="text-[11px] truncate max-w-[90%]">
-                          {activeEditNode.mediaName || "Image Preview"}
-                        </span>
-                      </div>
-                    )}
-
-                    {activeMediaKind === "audio" && (
-                      <div className="w-full rounded-lg bg-white border border-slate-200 px-3 py-2 flex items-center justify-between text-slate-700">
-                        <span className="font-mono text-[11px] truncate">
-                          ▶ 0:00 / 0:00 • {activeEditNode.mediaName || "Audio"}
-                        </span>
-                        <span className="text-slate-400">⋮</span>
-                      </div>
-                    )}
-
-                    {activeMediaKind === "document" && (
-                      <div className="w-full rounded-lg bg-white border border-slate-200 px-3 py-2 flex items-center gap-2 text-slate-700">
-                        <span>📄</span>
-                        <span className="text-[11px] truncate">
-                          {activeEditNode.mediaName || "Document file"}
-                        </span>
-                      </div>
-                    )}
-
                     <div className="flex items-center gap-2 pt-1">
                       <input
                         ref={fileInputRef}
@@ -2414,32 +2477,6 @@ export default function ChatbotBuilderPage() {
                       </span>
                     </div>
 
-                    <div className="text-[10px] text-slate-500 capitalize">
-                      Please select {activeMediaKind}
-                    </div>
-
-                    <div className="flex items-center justify-end">
-                      <select
-                        defaultValue=""
-                        onChange={(e) => {
-                          if (e.target.value) {
-                            updateNodeByKey(activeEditNode.nodeKey, {
-                              mediaUrl: e.target.value,
-                            });
-                            e.target.value = "";
-                          }
-                        }}
-                        className="border border-emerald-500 text-emerald-700 rounded-lg px-2 py-1 text-[11px] font-semibold bg-white cursor-pointer"
-                      >
-                        <option value="">Select Variable</option>
-                        {SYSTEM_VARIABLES.map((v) => (
-                          <option key={v.token} value={v.token}>
-                            {v.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
                     <textarea
                       rows={2}
                       value={activeEditNode.mediaId || activeEditNode.mediaUrl || ""}
@@ -2450,13 +2487,9 @@ export default function ChatbotBuilderPage() {
                           mediaUrl: val,
                         });
                       }}
-                      placeholder="Paste media link or select variable"
+                      placeholder="Paste media link, Meta media ID, or {{variable}}"
                       className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
                     />
-
-                    <div className="text-[10px] text-slate-400">
-                      Use either media upload or media link.
-                    </div>
                   </div>
                 )}
 
@@ -2534,12 +2567,12 @@ export default function ChatbotBuilderPage() {
                         bodyText: e.target.value.slice(0, 1024),
                       })
                     }
-                    placeholder="Enter text message"
+                    placeholder="Enter question or message text"
                     className="w-full border border-slate-300 rounded-lg p-2.5 bg-white"
                   />
 
                   <div className="flex items-center justify-between text-[10px] text-slate-400">
-                    <span>Please enter the TextMessage.</span>
+                    <span>Supports {{variables}} and formatting.</span>
                     <span className="font-mono">
                       {(activeEditNode.bodyText || "").length}/1024
                     </span>
@@ -2562,79 +2595,34 @@ export default function ChatbotBuilderPage() {
                   )}
                 </div>
 
+                {/* Media Kind Selector */}
                 <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    title="Text Only"
-                    onClick={() => updateSelectedAction({ mediaKind: "none" })}
-                    className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
-                      activeMediaKind === "none"
-                        ? "bg-emerald-50 border-emerald-500 text-emerald-700"
-                        : "bg-white border-slate-200 text-slate-600"
-                    }`}
-                  >
-                    ✉
-                  </button>
-                  <button
-                    type="button"
-                    title="Image"
-                    onClick={() => {
-                      updateSelectedAction({ mediaKind: "image" });
-                      updateNodeByKey(activeEditNode.nodeKey, { mediaType: "image" });
-                    }}
-                    className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
-                      activeMediaKind === "image"
-                        ? "bg-emerald-50 border-emerald-500 text-emerald-700"
-                        : "bg-white border-slate-200 text-slate-600"
-                    }`}
-                  >
-                    🖼
-                  </button>
-                  <button
-                    type="button"
-                    title="Document"
-                    onClick={() => {
-                      updateSelectedAction({ mediaKind: "document" });
-                      updateNodeByKey(activeEditNode.nodeKey, { mediaType: "document" });
-                    }}
-                    className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
-                      activeMediaKind === "document"
-                        ? "bg-emerald-50 border-emerald-500 text-emerald-700"
-                        : "bg-white border-slate-200 text-slate-600"
-                    }`}
-                  >
-                    📄
-                  </button>
-                  <button
-                    type="button"
-                    title="Audio"
-                    onClick={() => {
-                      updateSelectedAction({ mediaKind: "audio" });
-                      updateNodeByKey(activeEditNode.nodeKey, { mediaType: "audio" });
-                    }}
-                    className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
-                      activeMediaKind === "audio"
-                        ? "bg-emerald-50 border-emerald-500 text-emerald-700"
-                        : "bg-white border-slate-200 text-slate-600"
-                    }`}
-                  >
-                    🎵
-                  </button>
-                  <button
-                    type="button"
-                    title="Video"
-                    onClick={() => {
-                      updateSelectedAction({ mediaKind: "video" });
-                      updateNodeByKey(activeEditNode.nodeKey, { mediaType: "video" });
-                    }}
-                    className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
-                      activeMediaKind === "video"
-                        ? "bg-emerald-50 border-emerald-500 text-emerald-700"
-                        : "bg-white border-slate-200 text-slate-600"
-                    }`}
-                  >
-                    🎥
-                  </button>
+                  {[
+                    { kind: "none", icon: "✉", title: "Text Only" },
+                    { kind: "image", icon: "🖼", title: "Image" },
+                    { kind: "document", icon: "📄", title: "Document" },
+                    { kind: "audio", icon: "🎵", title: "Audio" },
+                    { kind: "video", icon: "🎥", title: "Video" },
+                  ].map((item) => (
+                    <button
+                      key={item.kind}
+                      type="button"
+                      title={item.title}
+                      onClick={() => {
+                        updateSelectedAction({ mediaKind: item.kind });
+                        if (item.kind !== "none") {
+                          updateNodeByKey(activeEditNode.nodeKey, { mediaType: item.kind });
+                        }
+                      }}
+                      className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
+                        activeMediaKind === item.kind
+                          ? "bg-emerald-50 border-emerald-500 text-emerald-700"
+                          : "bg-white border-slate-200 text-slate-600"
+                      }`}
+                    >
+                      {item.icon}
+                    </button>
+                  ))}
                 </div>
 
                 <div className="space-y-1">
@@ -2649,11 +2637,12 @@ export default function ChatbotBuilderPage() {
                         footerText: e.target.value,
                       })
                     }
-                    placeholder="Enter footer text"
+                    placeholder="Enter footer text (max 60 chars)"
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
                   />
                 </div>
 
+                {/* ACTION BUTTON */}
                 {activeEditNode.messageType === "ACTION_BUTTON" && (
                   <div className="space-y-2.5 pt-1">
                     <div className="flex items-center gap-2">
@@ -2727,42 +2716,96 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {activeEditNode.messageType === "ASK_QUESTION" && (
-                  <div className="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                {/* VARIABLE & META VALIDATORS (ASK_QUESTION, LOCATION_REQUEST, MULTI_LIST, DYNAMIC_LIST, CATALOG_MESSAGE, SEND_FLOW_MESSAGE) */}
+                {showsVariableValidator && (
+                  <div className="space-y-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-600">
-                        Validation
-                      </label>
-                      <select
-                        value={selectedAction.validationType || "ANY"}
-                        onChange={(e) =>
-                          updateSelectedAction({ validationType: e.target.value })
-                        }
-                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white"
-                      >
-                        <option value="ANY">Any Text</option>
-                        <option value="EMAIL">Email</option>
-                        <option value="PHONE">Phone</option>
-                        <option value="NUMBER">Number</option>
-                        <option value="DATE">Date</option>
-                      </select>
-                    </div>
-                    <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-600">
-                        Save Variable
+                      <label className="block text-[11px] font-semibold text-slate-700">
+                        Save answer in a variable:
                       </label>
                       <input
                         type="text"
-                        value={selectedAction.saveAsVariable || "user_answer"}
-                        onChange={(e) =>
-                          updateSelectedAction({ saveAsVariable: e.target.value })
+                        value={
+                          selectedAction.saveAsVariable ||
+                          (activeEditNode.messageType === "LOCATION_REQUEST"
+                            ? "customer_location"
+                            : "user_answer")
                         }
+                        onChange={(e) =>
+                          updateSelectedAction({
+                            saveAsVariable: e.target.value.replace(/[^a-zA-Z0-9_]/g, ""),
+                          })
+                        }
+                        placeholder="e.g. customer_name (letters, numbers, _)"
                         className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-semibold text-slate-700">
+                        Variable validator:
+                      </label>
+                      <select
+                        value={
+                          selectedAction.validationType ||
+                          (activeEditNode.messageType === "LOCATION_REQUEST"
+                            ? "LOCATION"
+                            : "TEXT")
+                        }
+                        onChange={(e) =>
+                          updateSelectedAction({ validationType: e.target.value })
+                        }
+                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-semibold"
+                      >
+                        <option value="TEXT">Text</option>
+                        <option value="NUMBER">Number</option>
+                        <option value="EMAIL">Email</option>
+                        <option value="PHONE">Phone Number</option>
+                        <option value="URL">URL</option>
+                        <option value="LOCATION">Location</option>
+                        <option value="IMAGE">Image</option>
+                        <option value="VIDEO">Video</option>
+                        <option value="AUDIO">Audio</option>
+                        <option value="FILE">File</option>
+                        <option value="CUSTOM_RANGE">Custom Range (min:max)</option>
+                      </select>
+                    </div>
+
+                    {selectedAction.validationType === "CUSTOM_RANGE" && (
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-700">
+                          Range (e.g. 1:100)
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedAction.customRange || ""}
+                          onChange={(e) =>
+                            updateSelectedAction({ customRange: e.target.value })
+                          }
+                          placeholder="1:100"
+                          className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-semibold text-slate-700">
+                        Error Message:
+                      </label>
+                      <input
+                        type="text"
+                        value={selectedAction.retryMessage || ""}
+                        onChange={(e) =>
+                          updateSelectedAction({ retryMessage: e.target.value })
+                        }
+                        placeholder="Please enter a valid response."
+                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white"
                       />
                     </div>
                   </div>
                 )}
 
+                {/* QUESTION BUTTON */}
                 {activeEditNode.messageType === "QUESTION_BUTTON" && (
                   <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div className="flex items-center justify-between">
@@ -2830,6 +2873,291 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
+                {/* DYNAMIC LIST CONFIG */}
+                {activeEditNode.messageType === "DYNAMIC_LIST" && (
+                  <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <div className="font-bold text-slate-700 text-[11px]">
+                      Dynamic List Source
+                    </div>
+                    <input
+                      type="text"
+                      value={selectedAction.sourcePath || ""}
+                      onChange={(e) =>
+                        updateSelectedAction({ sourcePath: e.target.value })
+                      }
+                      placeholder="Variable/JSON path (e.g. api_response.items)"
+                      className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                    />
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <input
+                        type="text"
+                        value={selectedAction.idKey || "id"}
+                        onChange={(e) =>
+                          updateSelectedAction({ idKey: e.target.value })
+                        }
+                        placeholder="id key"
+                        className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                      />
+                      <input
+                        type="text"
+                        value={selectedAction.titleKey || "title"}
+                        onChange={(e) =>
+                          updateSelectedAction({ titleKey: e.target.value })
+                        }
+                        placeholder="title key"
+                        className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                      />
+                      <input
+                        type="text"
+                        value={selectedAction.descKey || "description"}
+                        onChange={(e) =>
+                          updateSelectedAction({ descKey: e.target.value })
+                        }
+                        placeholder="desc key"
+                        className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* CAROUSEL CONFIG */}
+                {activeEditNode.messageType === "SEND_CAROUSEL" && (
+                  <div className="space-y-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-700 text-[11px]">
+                        Carousel Cards ({selectedOptions.cards?.length || 0}/10)
+                      </span>
+                      {(selectedOptions.cards?.length || 0) < 10 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cur = selectedOptions.cards || [];
+                            updateSelectedOptions({
+                              cards: [
+                                ...cur,
+                                {
+                                  id: `card_${cur.length + 1}`,
+                                  mediaUrl: "",
+                                  bodyText: `Card ${cur.length + 1}`,
+                                  buttonId: `card_${cur.length + 1}_btn`,
+                                  buttonTitle: "Select",
+                                  buttonUrl: "",
+                                  nextNodeKey: "",
+                                },
+                              ],
+                            });
+                          }}
+                          className="text-emerald-700 font-bold text-[11px] cursor-pointer"
+                        >
+                          + Add Card
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={selectedAction.headerMediaType || "image"}
+                        onChange={(e) =>
+                          updateSelectedAction({ headerMediaType: e.target.value })
+                        }
+                        className="border border-slate-300 rounded-lg p-1.5 bg-white"
+                      >
+                        <option value="image">Image Cards</option>
+                        <option value="video">Video Cards</option>
+                      </select>
+                      <select
+                        value={selectedAction.buttonType || "1 Quick Reply"}
+                        onChange={(e) =>
+                          updateSelectedAction({ buttonType: e.target.value })
+                        }
+                        className="border border-slate-300 rounded-lg p-1.5 bg-white"
+                      >
+                        <option value="1 Quick Reply">1 Quick Reply</option>
+                        <option value="1 URL Button">1 URL Button</option>
+                      </select>
+                    </div>
+
+                    {(selectedOptions.cards || []).map((card, idx) => (
+                      <div
+                        key={card.id || idx}
+                        className="space-y-1.5 bg-white p-2.5 rounded-lg border border-slate-200"
+                      >
+                        <div className="flex items-center justify-between text-[10px] font-bold text-slate-600">
+                          <span>Card #{idx + 1}</span>
+                          {(selectedOptions.cards?.length || 0) > 2 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextCards = (selectedOptions.cards || []).filter(
+                                  (_, i) => i !== idx
+                                );
+                                updateSelectedOptions({ cards: nextCards });
+                              }}
+                              className="text-rose-600 cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          type="text"
+                          value={card.mediaUrl || ""}
+                          onChange={(e) => {
+                            const nextCards = [...(selectedOptions.cards || [])];
+                            nextCards[idx] = { ...nextCards[idx], mediaUrl: e.target.value };
+                            updateSelectedOptions({ cards: nextCards });
+                          }}
+                          placeholder="Card image/video URL"
+                          className="w-full border border-slate-300 rounded p-1.5 font-mono text-[11px]"
+                        />
+                        <input
+                          type="text"
+                          value={card.bodyText || ""}
+                          onChange={(e) => {
+                            const nextCards = [...(selectedOptions.cards || [])];
+                            nextCards[idx] = { ...nextCards[idx], bodyText: e.target.value };
+                            updateSelectedOptions({ cards: nextCards });
+                          }}
+                          placeholder="Card body text"
+                          className="w-full border border-slate-300 rounded p-1.5 text-[11px]"
+                        />
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            type="text"
+                            value={card.buttonTitle || ""}
+                            onChange={(e) => {
+                              const nextCards = [...(selectedOptions.cards || [])];
+                              nextCards[idx] = {
+                                ...nextCards[idx],
+                                buttonTitle: e.target.value.slice(0, 20),
+                              };
+                              updateSelectedOptions({ cards: nextCards });
+                            }}
+                            placeholder="Button label"
+                            className="border border-slate-300 rounded p-1.5 text-[11px]"
+                          />
+                          {selectedAction.buttonType === "1 URL Button" ? (
+                            <input
+                              type="text"
+                              value={card.buttonUrl || ""}
+                              onChange={(e) => {
+                                const nextCards = [...(selectedOptions.cards || [])];
+                                nextCards[idx] = {
+                                  ...nextCards[idx],
+                                  buttonUrl: e.target.value,
+                                };
+                                updateSelectedOptions({ cards: nextCards });
+                              }}
+                              placeholder="https://..."
+                              className="border border-slate-300 rounded p-1.5 font-mono text-[11px]"
+                            />
+                          ) : (
+                            <select
+                              value={card.nextNodeKey || ""}
+                              onChange={(e) => {
+                                const nextCards = [...(selectedOptions.cards || [])];
+                                nextCards[idx] = {
+                                  ...nextCards[idx],
+                                  nextNodeKey: e.target.value,
+                                };
+                                updateSelectedOptions({ cards: nextCards });
+                              }}
+                              className="border border-slate-300 rounded p-1.5 text-[11px]"
+                            >
+                              <option value="">Next Step</option>
+                              {nodes.map((n) => (
+                                <option key={n.nodeKey} value={n.nodeKey}>
+                                  → {n.title}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* CATALOG MESSAGE CONFIG */}
+                {activeEditNode.messageType === "CATALOG_MESSAGE" && (
+                  <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <div className="font-bold text-slate-700 text-[11px]">
+                      Catalog Settings
+                    </div>
+                    <select
+                      value={selectedAction.catalogMessageType || "FULL_CATALOG"}
+                      onChange={(e) =>
+                        updateSelectedAction({ catalogMessageType: e.target.value })
+                      }
+                      className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-semibold"
+                    >
+                      <option value="FULL_CATALOG">Full Catalog</option>
+                      <option value="CATALOG_WITH_THUMBNAIL">Catalog with Thumbnail</option>
+                      <option value="SINGLE_PRODUCT">Single Product</option>
+                      <option value="MULTI_PRODUCT_LIST">Multi-Product List</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={selectedAction.catalogId || activeEditNode.flowId || ""}
+                      onChange={(e) => {
+                        updateSelectedAction({ catalogId: e.target.value });
+                        updateNodeByKey(activeEditNode.nodeKey, { flowId: e.target.value });
+                      }}
+                      placeholder="Meta Catalog ID"
+                      className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                    />
+                    <input
+                      type="text"
+                      value={selectedAction.productRetailerId || ""}
+                      onChange={(e) =>
+                        updateSelectedAction({ productRetailerId: e.target.value })
+                      }
+                      placeholder="Product Retailer ID (optional / for single product)"
+                      className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                    />
+                  </div>
+                )}
+
+                {/* WHATSAPP FLOW CONFIG */}
+                {activeEditNode.messageType === "SEND_FLOW_MESSAGE" && (
+                  <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <div className="font-bold text-slate-700 text-[11px]">
+                      WhatsApp Flow Settings
+                    </div>
+                    <input
+                      type="text"
+                      value={selectedAction.flowId || activeEditNode.flowId || ""}
+                      onChange={(e) => {
+                        updateSelectedAction({ flowId: e.target.value });
+                        updateNodeByKey(activeEditNode.nodeKey, { flowId: e.target.value });
+                      }}
+                      placeholder="Published Meta Flow ID"
+                      className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={selectedAction.screenId || "FIRST_SCREEN"}
+                        onChange={(e) =>
+                          updateSelectedAction({ screenId: e.target.value })
+                        }
+                        placeholder="Screen ID"
+                        className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                      />
+                      <input
+                        type="text"
+                        value={selectedAction.ctaText || "Open Form"}
+                        onChange={(e) =>
+                          updateSelectedAction({ ctaText: e.target.value.slice(0, 20) })
+                        }
+                        placeholder="Button Text"
+                        className="border border-slate-300 rounded-lg p-1.5 bg-white"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* WEBHOOK CONFIG */}
                 {activeEditNode.messageType === "WEBHOOK_CONFIG" && (
                   <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div className="grid grid-cols-3 gap-2">
@@ -2842,6 +3170,9 @@ export default function ChatbotBuilderPage() {
                       >
                         <option value="GET">GET</option>
                         <option value="POST">POST</option>
+                        <option value="PUT">PUT</option>
+                        <option value="PATCH">PATCH</option>
+                        <option value="DELETE">DELETE</option>
                       </select>
                       <input
                         type="text"
@@ -2851,38 +3182,121 @@ export default function ChatbotBuilderPage() {
                         className="col-span-2 border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
                       />
                     </div>
+
                     <textarea
                       rows={2}
+                      value={selectedAction.headersJson || ""}
+                      onChange={(e) =>
+                        updateSelectedAction({ headersJson: e.target.value })
+                      }
+                      placeholder='Headers JSON (e.g. {"Authorization":"Bearer ..."})'
+                      className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                    />
+
+                    <textarea
+                      rows={3}
                       value={selectedAction.bodyJson || ""}
                       onChange={(e) =>
                         updateSelectedAction({ bodyJson: e.target.value })
                       }
+                      placeholder="Custom JSON body (%sender%, %waba_number%, %profile_name%, %text_message%)"
                       className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
                     />
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={selectedAction.responseVariable || "api_response"}
+                        onChange={(e) =>
+                          updateSelectedAction({ responseVariable: e.target.value })
+                        }
+                        placeholder="Save response var"
+                        className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                      />
+                      <input
+                        type="text"
+                        value={selectedAction.extractPath || ""}
+                        onChange={(e) =>
+                          updateSelectedAction({ extractPath: e.target.value })
+                        }
+                        placeholder="Extract JSON key (e.g. data.id)"
+                        className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(selectedAction.reuseResponse)}
+                          onChange={(e) =>
+                            updateSelectedAction({ reuseResponse: e.target.checked })
+                          }
+                        />
+                        <span>Cache Response</span>
+                      </label>
+
+                      {selectedAction.reuseResponse && (
+                        <select
+                          value={selectedAction.cacheDuration || "15 minutes"}
+                          onChange={(e) =>
+                            updateSelectedAction({ cacheDuration: e.target.value })
+                          }
+                          className="border border-slate-300 rounded-lg px-2 py-1 bg-white text-[11px]"
+                        >
+                          <option value="15 minutes">15 minutes</option>
+                          <option value="30 minutes">30 minutes</option>
+                          <option value="1 hour">1 hour</option>
+                          <option value="6 hours">6 hours</option>
+                          <option value="12 hours">12 hours</option>
+                          <option value="24 hours">24 hours</option>
+                        </select>
+                      )}
+                    </div>
                   </div>
                 )}
 
+                {/* DELAY CONFIG */}
                 {activeEditNode.messageType === "DELAY" && (
-                  <div className="space-y-1 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                    <label className="block text-[11px] font-semibold text-slate-600">
-                      Delay Seconds
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="10"
-                      value={selectedAction.seconds || 2}
-                      onChange={(e) =>
-                        updateSelectedAction({ seconds: Number(e.target.value) || 1 })
-                      }
-                      className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
-                    />
+                  <div className="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Duration Value
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={selectedAction.delayValue ?? selectedAction.seconds ?? 2}
+                        onChange={(e) => {
+                          const val = Math.max(1, Number(e.target.value) || 1);
+                          updateSelectedAction({ delayValue: val, seconds: val });
+                        }}
+                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Unit
+                      </label>
+                      <select
+                        value={selectedAction.delayUnit || "SECONDS"}
+                        onChange={(e) =>
+                          updateSelectedAction({ delayUnit: e.target.value })
+                        }
+                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-semibold"
+                      >
+                        <option value="SECONDS">Seconds</option>
+                        <option value="MINUTES">Minutes</option>
+                        <option value="HOURS">Hours</option>
+                      </select>
+                    </div>
                   </div>
                 )}
 
                 <div className="space-y-1.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
                   <div className="text-[11px] font-bold text-slate-700">
-                    Connected Arrows ({edges.filter((e) => e.fromKey === activeEditNode.nodeKey).length})
+                    Connected Arrows (
+                    {edges.filter((e) => e.fromKey === activeEditNode.nodeKey).length})
                   </div>
                   {edges.filter((e) => e.fromKey === activeEditNode.nodeKey).length ===
                   0 ? (

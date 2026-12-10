@@ -47,8 +47,11 @@ interface SessionMeta {
   vars: Record<string, any>;
 }
 
+const webhookCache = new Map<string, { expiresAt: number; data: any }>();
+
 function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
+  if (typeof raw === "object") return raw as T;
   try {
     return JSON.parse(raw) as T;
   } catch {
@@ -89,17 +92,31 @@ function hydrateFlowNode(rawNode: any): FlowNodeRecord {
 
   return {
     ...(rawNode as FlowNodeRecord),
-    headerText: rawNode?.headerText ?? ext.headerText ?? null,
+    headerText:
+      rawNode?.headerText ??
+      ext.headerText ??
+      parsedActionObj.headerText ??
+      null,
     footerText:
-      rawNode?.footerText ?? ext.footerText ?? parsedActionObj.footerText ?? null,
-    mediaUrl: rawNode?.mediaUrl ?? ext.mediaUrl ?? null,
-    mediaType: rawNode?.mediaType ?? ext.mediaType ?? null,
-    mediaName: rawNode?.mediaName ?? ext.mediaName ?? null,
+      rawNode?.footerText ??
+      ext.footerText ??
+      parsedActionObj.footerText ??
+      null,
+    mediaUrl:
+      rawNode?.mediaUrl ?? ext.mediaUrl ?? parsedActionObj.mediaUrl ?? null,
+    mediaType:
+      rawNode?.mediaType ?? ext.mediaType ?? parsedActionObj.mediaType ?? null,
+    mediaName:
+      rawNode?.mediaName ?? ext.mediaName ?? parsedActionObj.mediaName ?? null,
     optionsJson: JSON.stringify(cleanOpts),
     actionJson: hydratedActionJson,
-    flowId: rawNode?.flowId ?? ext.flowId ?? null,
+    flowId: rawNode?.flowId ?? ext.flowId ?? parsedActionObj.flowId ?? null,
     parentKey: rawNode?.parentKey ?? ext.parentKey ?? null,
-    nextNodeKey: rawNode?.nextNodeKey ?? ext.nextNodeKey ?? null,
+    nextNodeKey:
+      rawNode?.nextNodeKey ??
+      ext.nextNodeKey ??
+      parsedActionObj.nextNodeKey ??
+      null,
   };
 }
 
@@ -140,7 +157,10 @@ function packSessionContext(meta: SessionMeta): string {
 
 function getByPath(obj: any, path: string): any {
   if (!obj || !path) return undefined;
-  const clean = path.replace(/^\{\{|\}\}$/g, "").replace(/^response\./, "");
+  const clean = path
+    .replace(/^\{\{|\}\}$/g, "")
+    .replace(/^%|%$/g, "")
+    .replace(/^response\./, "");
   return clean.split(".").reduce((acc, part) => {
     if (acc === null || acc === undefined) return undefined;
     const arrMatch = part.match(/^(\w+)\[(\d+)\]$/);
@@ -151,15 +171,39 @@ function getByPath(obj: any, path: string): any {
   }, obj);
 }
 
+/**
+ * Supports both {{variable_name}} and UI %token% syntax (like %sender%, %waba_number%, %profile_name%, %text_message%).
+ */
 export function interpolateVariables(
   template: string | null | undefined,
   vars: Record<string, any>
 ): string {
   if (!template) return "";
-  return template.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, key) => {
-    const cleanKey = key.trim();
+
+  const aliasMap: Record<string, any> = {
+    sender: vars.sender_number ?? vars.phone,
+    waba_number: vars.waba_number ?? vars.display_phone ?? vars.phone_number_id,
+    profile_name: vars.profilename ?? vars.profile_name ?? vars.name,
+    text_message: vars.last_message ?? vars.text_message,
+  };
+
+  const withPercentTokens = template.replace(
+    /%([a-zA-Z0-9_.-]+)%/g,
+    (match, key) => {
+      const k = String(key || "").trim();
+      const lower = k.toLowerCase();
+      const val =
+        aliasMap[lower] ?? getByPath(vars, k) ?? getByPath(vars, lower);
+      if (val === undefined || val === null) return match;
+      return typeof val === "object" ? JSON.stringify(val) : String(val);
+    }
+  );
+
+  return withPercentTokens.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, key) => {
+    const cleanKey = String(key || "").trim();
+    const lower = cleanKey.toLowerCase();
     const val =
-      getByPath(vars, cleanKey) ?? getByPath(vars, cleanKey.toLowerCase());
+      getByPath(vars, cleanKey) ?? getByPath(vars, lower) ?? aliasMap[lower];
     if (val === undefined || val === null) return "";
     return typeof val === "object" ? JSON.stringify(val) : String(val);
   });
@@ -176,31 +220,132 @@ function appendFooterToText(
   return `${cleanMain}\n\n${cleanFooter}`;
 }
 
-function validateInput(
-  value: string,
-  validationType?: string | null
-): { valid: boolean; message: string } {
-  const v = (value || "").trim();
-  const type = String(validationType || "ANY").toUpperCase();
+function validateInput(params: {
+  value: string;
+  validationType?: string | null;
+  customRange?: string | null;
+  hasLocation?: boolean;
+  inboundMediaType?: string;
+}): { valid: boolean; message: string } {
+  const v = String(params.value || "").trim();
+  const normType = String(params.validationType || "TEXT")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, "_");
 
-  if (type === "EMAIL") {
-    const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
-    return { valid: ok, message: ok ? "" : "Please enter a valid email address." };
+  if (normType === "ANY" || normType === "TEXT") {
+    return {
+      valid: v.length > 0,
+      message: v.length > 0 ? "" : "Please enter a valid text response.",
+    };
   }
-  if (type === "NUMBER") {
-    const ok = !Number.isNaN(Number(v)) && v !== "";
+
+  if (normType === "NUMBER") {
+    const num = Number(v);
+    const ok = v !== "" && Number.isFinite(num);
     return { valid: ok, message: ok ? "" : "Please enter a valid number." };
   }
-  if (type === "PHONE") {
+
+  if (normType === "CUSTOM_RANGE") {
+    const num = Number(v);
+    if (v === "" || !Number.isFinite(num)) {
+      return { valid: false, message: "Please enter a valid number." };
+    }
+    const rangeStr = String(params.customRange || "");
+    const parts = rangeStr.split(/[:,-]/).map((x) => Number(x.trim()));
+    if (parts.length === 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {
+      const [minVal, maxVal] = parts;
+      const ok = num >= minVal && num <= maxVal;
+      return {
+        valid: ok,
+        message: ok ? "" : `Please enter a value between ${minVal} and ${maxVal}.`,
+      };
+    }
+    return { valid: true, message: "" };
+  }
+
+  if (normType === "EMAIL") {
+    const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+    return {
+      valid: ok,
+      message: ok ? "" : "Please enter a valid email address.",
+    };
+  }
+
+  if (normType === "PHONE" || normType === "PHONE_NUMBER") {
     const digits = v.replace(/\D/g, "");
     const ok = digits.length >= 10 && digits.length <= 15;
-    return { valid: ok, message: ok ? "" : "Please enter a valid mobile number." };
+    return {
+      valid: ok,
+      message: ok ? "" : "Please enter a valid mobile number.",
+    };
   }
-  if (type === "DATE") {
+
+  if (normType === "URL") {
+    try {
+      const parsed = new URL(v);
+      const ok = parsed.protocol === "http:" || parsed.protocol === "https:";
+      return { valid: ok, message: ok ? "" : "Please enter a valid URL." };
+    } catch {
+      return { valid: false, message: "Please enter a valid URL." };
+    }
+  }
+
+  if (normType === "LOCATION") {
+    const ok = Boolean(params.hasLocation) || v.length > 0;
+    return {
+      valid: ok,
+      message: ok ? "" : "Please share a valid location.",
+    };
+  }
+
+  if (
+    normType === "IMAGE" ||
+    normType === "VIDEO" ||
+    normType === "AUDIO" ||
+    normType === "FILE" ||
+    normType === "DOCUMENT"
+  ) {
+    const mType = String(params.inboundMediaType || "").toLowerCase();
+    const expected = normType === "FILE" ? "document" : normType.toLowerCase();
+    const ok = mType === expected || v.length > 0;
+    return {
+      valid: ok,
+      message: ok ? "" : `Please send a valid ${expected}.`,
+    };
+  }
+
+  if (normType === "DATE") {
     const ok = !Number.isNaN(Date.parse(v));
     return { valid: ok, message: ok ? "" : "Please enter a valid date." };
   }
-  return { valid: v.length > 0, message: v.length > 0 ? "" : "Input cannot be empty." };
+
+  return {
+    valid: v.length > 0,
+    message: v.length > 0 ? "" : "Input cannot be empty.",
+  };
+}
+
+function parseDelaySeconds(action: Record<string, any>): number {
+  const rawValue = Number(
+    action.delayValue ?? action.duration ?? action.seconds ?? 1
+  );
+  const safeVal = Number.isFinite(rawValue) && rawValue > 0 ? rawValue : 1;
+  const unit = String(action.delayUnit || action.unit || "SECONDS").toUpperCase();
+
+  if (unit.startsWith("HOUR")) return Math.round(safeVal * 3600);
+  if (unit.startsWith("MIN")) return Math.round(safeVal * 60);
+  return Math.round(safeVal);
+}
+
+function parseCacheDurationMs(rawDuration: any): number {
+  const s = String(rawDuration || "").trim().toLowerCase();
+  if (!s) return 0;
+  const hrMatch = s.match(/(\d+)\s*hour/);
+  if (hrMatch) return Number(hrMatch[1]) * 3600 * 1000;
+  const minMatch = s.match(/(\d+)\s*min/);
+  if (minMatch) return Number(minMatch[1]) * 60 * 1000;
+  return 0;
 }
 
 function matchesTrigger(
@@ -465,6 +610,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     flowResponseJson = null,
     location = null,
     mediaUrl = "",
+    mediaType = "",
     isTestRun = false,
     forceFlowId,
     forceStartNodeKey,
@@ -506,14 +652,21 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     prevMeta.vars.name ||
     (isTestRun ? "Test User" : "there");
 
+  const wabaDisplayPhone =
+    (waba as any)?.displayPhone || resolvedPhoneNumberId || "";
+
   let activeFlow: any = null;
   let vars: Record<string, any> = {
     ...prevMeta.vars,
     ...(variables && typeof variables === "object" ? variables : {}),
+    sender: customerPhone,
     sender_number: customerPhone,
     phone: customerPhone,
     customer_phone: customerPhone,
     wabaid: (waba as any)?.wabaId || prevMeta.vars.wabaid || "",
+    waba_number: wabaDisplayPhone,
+    display_phone: wabaDisplayPhone,
+    phone_number_id: resolvedPhoneNumberId,
     profilename: resolvedProfileName,
     profile_name: resolvedProfileName,
     name: resolvedProfileName,
@@ -523,6 +676,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     current_time: now.toTimeString().slice(0, 8),
     current_today: now.toLocaleDateString("en-US", { weekday: "long" }),
     last_message: text || interactiveTitle || "",
+    text_message: text || interactiveTitle || "",
   };
 
   if (location) {
@@ -574,10 +728,14 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     startNodeKey = forceStartNodeKey || hydratedNodes[0]?.nodeKey || null;
     vars = {
       ...(variables && typeof variables === "object" ? variables : {}),
+      sender: customerPhone,
       sender_number: customerPhone,
       phone: customerPhone,
       customer_phone: customerPhone,
       wabaid: (waba as any)?.wabaId || "",
+      waba_number: wabaDisplayPhone,
+      display_phone: wabaDisplayPhone,
+      phone_number_id: resolvedPhoneNumberId,
       profilename: resolvedProfileName,
       profile_name: resolvedProfileName,
       name: resolvedProfileName,
@@ -586,6 +744,8 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       current_date: now.toISOString().slice(0, 10),
       current_time: now.toTimeString().slice(0, 8),
       current_today: now.toLocaleDateString("en-US", { weekday: "long" }),
+      last_message: text || interactiveTitle || "",
+      text_message: text || interactiveTitle || "",
     };
   } else if (
     existingSession &&
@@ -626,14 +786,41 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
             {}
           );
 
-          if (currentNode.messageType === "ASK_QUESTION") {
-            const vCheck = validateInput(
-              text || interactiveTitle,
-              actionCfg.validationType
-            );
+          const candidateInputText =
+            text ||
+            interactiveTitle ||
+            (location
+              ? `${location.latitude ?? ""},${location.longitude ?? ""}`
+              : "") ||
+            mediaUrl ||
+            "";
+
+          const requiresValidation =
+            currentNode.messageType === "ASK_QUESTION" ||
+            currentNode.messageType === "LOCATION_REQUEST" ||
+            currentNode.messageType === "QUESTION_BUTTON" ||
+            currentNode.messageType === "MULTI_LIST" ||
+            currentNode.messageType === "DYNAMIC_LIST" ||
+            currentNode.messageType === "CATALOG_MESSAGE" ||
+            Boolean(actionCfg.validationType);
+
+          if (requiresValidation) {
+            const vCheck = validateInput({
+              value: candidateInputText,
+              validationType:
+                actionCfg.validationType ||
+                (currentNode.messageType === "LOCATION_REQUEST"
+                  ? "LOCATION"
+                  : "TEXT"),
+              customRange: actionCfg.customRange || actionCfg.range,
+              hasLocation: Boolean(location),
+              inboundMediaType: mediaType,
+            });
             if (!vCheck.valid) {
               const retryMsg =
-                actionCfg.retryMessage || `${vCheck.message} Please try again.`;
+                actionCfg.retryMessage ||
+                actionCfg.errorMessage ||
+                `${vCheck.message} Please try again.`;
               await sendMetaWhatsappPayload(waba, customerPhone, {
                 type: "text",
                 text: { body: retryMsg },
@@ -659,16 +846,35 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
                 status: "WAITING",
                 summary: `Validation failed: ${vCheck.message}`,
               });
-              return { handled: true, flowId: activeFlow.id, status: "RETRY_INPUT" };
+              return {
+                handled: true,
+                flowId: activeFlow.id,
+                status: "RETRY_INPUT",
+              };
             }
 
-            const saveVarName = actionCfg.saveAsVariable || "user_answer";
-            vars[saveVarName] = text || interactiveTitle || mediaUrl;
+            const saveVarName =
+              actionCfg.saveAsVariable ||
+              actionCfg.saveVariable ||
+              (currentNode.messageType === "LOCATION_REQUEST"
+                ? "customer_location"
+                : currentNode.messageType === "CAROUSEL_MESSAGE"
+                ? "selected_card"
+                : "user_answer");
+
+            if (saveVarName) {
+              vars[saveVarName] =
+                currentNode.messageType === "LOCATION_REQUEST" && location
+                  ? location.address ||
+                    `${location.latitude ?? ""},${location.longitude ?? ""}`
+                  : text || interactiveTitle || mediaUrl;
+            }
           }
 
           if (currentNode.messageType === "LOCATION_REQUEST" && location) {
             vars[actionCfg.latVariable || "latitude"] = location.latitude ?? "";
-            vars[actionCfg.lngVariable || "longitude"] = location.longitude ?? "";
+            vars[actionCfg.lngVariable || "longitude"] =
+              location.longitude ?? "";
             vars[actionCfg.addressVariable || "address"] = location.address ?? "";
           }
 
@@ -702,9 +908,30 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
             }
           }
 
+          const cards: any[] = Array.isArray(optsCfg.cards)
+            ? optsCfg.cards
+            : Array.isArray(actionCfg.cards)
+            ? actionCfg.cards
+            : [];
+          const matchedCardBtn = cards.reduce((acc: any, card: any, cIdx: number) => {
+            if (acc) return acc;
+            const cBtns = Array.isArray(card.buttons) ? card.buttons : [];
+            const foundBtn = cBtns.find(
+              (cb: any) =>
+                String(cb.id || "").toLowerCase() === selectedKey.toLowerCase() ||
+                String(cb.title || "").toLowerCase() ===
+                  selectedKey.toLowerCase()
+            );
+            return foundBtn
+              ? { ...foundBtn, cardIndex: cIdx, cardNext: card.nextNodeKey }
+              : null;
+          }, null);
+
           startNodeKey =
             matchedBtn?.nextNodeKey ||
             matchedRow?.nextNodeKey ||
+            matchedCardBtn?.nextNodeKey ||
+            matchedCardBtn?.cardNext ||
             currentNode.nextNodeKey ||
             null;
           isResumingWaitingNode = true;
@@ -798,7 +1025,10 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     const mediaIdResolved = String(
       action.mediaId || opts.mediaId || ""
     ).trim();
-    const type = String(node.messageType || "SEND_MESSAGE").toUpperCase();
+    const type = String(node.messageType || "SEND_MESSAGE")
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, "_");
 
     if (type === "SEND_MESSAGE") {
       const kind = classifyMediaKind(node.mediaType, normalizedMediaUrl);
@@ -867,24 +1097,24 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         nodeType: type,
         direction: "OUTBOUND",
         status: "WAITING",
-        summary: `Asked question (${action.validationType || "ANY"})`,
+        summary: `Asked question (${action.validationType || "TEXT"})`,
         isTestRun,
       });
       break;
     } else if (type === "LOCATION_REQUEST") {
-      await sendMetaWhatsappPayload(
-        waba,
-        customerPhone,
-        {
-          type: "interactive",
-          interactive: {
-            type: "location_request_message",
-            body: { text: body || "Please share your location." },
-            action: { name: "send_location" },
-          },
+      const locPayload: Record<string, any> = {
+        type: "interactive",
+        interactive: {
+          type: "location_request_message",
+          body: { text: body || "Please share your current location." },
+          action: { name: "send_location" },
         },
-        isTestRun
-      );
+      };
+      if (footer) {
+        locPayload.interactive.footer = { text: footer.slice(0, 60) };
+      }
+
+      await sendMetaWhatsappPayload(waba, customerPhone, locPayload, isTestRun);
       finalStatus = "WAITING_INPUT";
       await logBotStep({
         chatbotId: activeFlow.id,
@@ -915,10 +1145,30 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         body: { text: body || "Please choose an option:" },
         action: { buttons },
       };
-      if (header)
+
+      const mediaKind = classifyMediaKind(
+        node.mediaType || action.mediaType,
+        normalizedMediaUrl
+      );
+      if (
+        (mediaIdResolved || /^https?:\/\//i.test(normalizedMediaUrl)) &&
+        (mediaKind === "image" || mediaKind === "video" || mediaKind === "document")
+      ) {
+        interactiveObj.header = {
+          type: mediaKind,
+          [mediaKind]: buildMediaObject(mediaKind, {
+            mediaId: mediaIdResolved || undefined,
+            link: mediaIdResolved ? undefined : normalizedMediaUrl,
+            filename: node.mediaName || "document.pdf",
+          }),
+        };
+      } else if (header) {
         interactiveObj.header = { type: "text", text: header.slice(0, 60) };
-      if (footer)
+      }
+
+      if (footer) {
         interactiveObj.footer = { text: footer.slice(0, 60) };
+      }
 
       await sendMetaWhatsappPayload(
         waba,
@@ -938,6 +1188,51 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         isTestRun,
       });
       break;
+    } else if (type === "ACTION_BUTTON" && (action.ctaUrl || opts.ctaUrl || action.url)) {
+      const ctaUrl = interpolateVariables(
+        action.ctaUrl || opts.ctaUrl || action.url,
+        vars
+      ).trim();
+      const ctaLabel = interpolateVariables(
+        action.ctaText || action.buttonText || opts.buttonText || "Visit Link",
+        vars
+      ).slice(0, 20);
+
+      const ctaInteractive: any = {
+        type: "cta_url",
+        body: { text: body || "Click below to continue:" },
+        action: {
+          name: "cta_url",
+          parameters: {
+            display_text: ctaLabel,
+            url: ctaUrl,
+          },
+        },
+      };
+      if (header) {
+        ctaInteractive.header = { type: "text", text: header.slice(0, 60) };
+      }
+      if (footer) {
+        ctaInteractive.footer = { text: footer.slice(0, 60) };
+      }
+
+      await sendMetaWhatsappPayload(
+        waba,
+        customerPhone,
+        { type: "interactive", interactive: ctaInteractive },
+        isTestRun
+      );
+      await logBotStep({
+        chatbotId: activeFlow.id,
+        customerPhone,
+        nodeKey: node.nodeKey,
+        nodeType: type,
+        direction: "OUTBOUND",
+        status: "SUCCESS",
+        summary: `Sent CTA URL button "${ctaLabel}"`,
+        isTestRun,
+      });
+      currentKey = node.nextNodeKey || null;
     } else if (type === "MULTI_LIST" || type === "DYNAMIC_LIST") {
       let sections: any[] = [];
       if (type === "DYNAMIC_LIST") {
@@ -961,17 +1256,21 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         type: "list",
         body: { text: body || "Please select from the list:" },
         action: {
-          button: (opts.buttonText || action.buttonText || "Select").slice(
-            0,
-            20
-          ),
+          button: (
+            opts.buttonText ||
+            action.buttonText ||
+            action.menuLabelText ||
+            "Select"
+          ).slice(0, 20),
           sections,
         },
       };
-      if (header)
+      if (header) {
         interactiveObj.header = { type: "text", text: header.slice(0, 60) };
-      if (footer)
+      }
+      if (footer) {
         interactiveObj.footer = { text: footer.slice(0, 60) };
+      }
 
       await sendMetaWhatsappPayload(
         waba,
@@ -991,30 +1290,216 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         isTestRun,
       });
       break;
-    } else if (type === "SEND_FLOW_MESSAGE") {
+    } else if (type === "CAROUSEL_MESSAGE") {
+      const rawCards: any[] = Array.isArray(opts.cards)
+        ? opts.cards
+        : Array.isArray(action.cards)
+        ? action.cards
+        : [];
+      const cardMediaType = String(
+        action.headerMediaType || node.mediaType || "image"
+      ).toLowerCase();
+
+      const cards = rawCards.slice(0, 10).map((card: any, cIdx: number) => {
+        const cMediaUrl = interpolateVariables(
+          card.mediaUrl || card.imageUrl || card.videoUrl || "",
+          vars
+        ).trim();
+        const normCardUrl = cMediaUrl.startsWith("/")
+          ? `${publicBaseUrl.replace(/\/$/, "")}${cMediaUrl}`
+          : cMediaUrl;
+        const kind = classifyMediaKind(
+          card.mediaType || cardMediaType,
+          normCardUrl
+        );
+        const mediaKind = kind === "video" ? "video" : "image";
+        const cButtons = (Array.isArray(card.buttons) ? card.buttons : [])
+          .slice(0, 2)
+          .map((b: any, bIdx: number) => {
+            if (b.url || action.buttonType === "1 URL Button") {
+              return {
+                type: "cta_url",
+                cta_url: {
+                  display_text: interpolateVariables(
+                    b.title || "View",
+                    vars
+                  ).slice(0, 20),
+                  url: interpolateVariables(b.url || "", vars),
+                },
+              };
+            }
+            return {
+              type: "quick_reply",
+              quick_reply: {
+                id: String(b.id || `card_${cIdx + 1}_btn_${bIdx + 1}`),
+                title: interpolateVariables(
+                  b.title || `Select ${bIdx + 1}`,
+                  vars
+                ).slice(0, 20),
+              },
+            };
+          });
+
+        return {
+          card_index: cIdx,
+          header: {
+            type: mediaKind,
+            [mediaKind]: buildMediaObject(mediaKind, {
+              mediaId: card.mediaId || undefined,
+              link: card.mediaId ? undefined : normCardUrl,
+            }),
+          },
+          body: {
+            text: interpolateVariables(card.bodyText || card.body || "", vars),
+          },
+          action: { buttons: cButtons },
+        };
+      });
+
       await sendMetaWhatsappPayload(
         waba,
         customerPhone,
         {
           type: "interactive",
           interactive: {
-            type: "flow",
-            body: { text: body || "Please complete this form." },
-            action: {
-              name: "flow",
-              parameters: {
-                flow_message_version: "3",
-                flow_token: `${activeFlow.id}_${Date.now()}`,
-                flow_id: node.flowId || action.flowId || "",
-                flow_cta: (action.ctaText || "Open Form").slice(0, 20),
-                flow_action: action.flowAction || "navigate",
-                flow_action_payload: {
-                  screen: action.screenId || "FIRST_SCREEN",
-                },
-              },
+            type: "carousel",
+            body: { text: body || "Check out our latest collection!" },
+            action: { cards },
+          },
+        },
+        isTestRun
+      );
+      finalStatus = "WAITING_INPUT";
+      await logBotStep({
+        chatbotId: activeFlow.id,
+        customerPhone,
+        nodeKey: node.nodeKey,
+        nodeType: type,
+        direction: "OUTBOUND",
+        status: "WAITING",
+        summary: `Sent carousel with ${cards.length} cards`,
+        isTestRun,
+      });
+      break;
+    } else if (type === "CATALOG_MESSAGE") {
+      const catType = String(
+        action.catalogMessageType || action.mode || "FULL_CATALOG"
+      )
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, "_");
+      const catalogId = String(
+        node.flowId || action.catalogId || opts.catalogId || ""
+      ).trim();
+
+      let interactivePayload: Record<string, any>;
+      if (catType === "SINGLE_PRODUCT") {
+        interactivePayload = {
+          type: "product",
+          body: body ? { text: body } : undefined,
+          footer: footer ? { text: footer.slice(0, 60) } : undefined,
+          action: {
+            catalog_id: catalogId,
+            product_retailer_id: interpolateVariables(
+              action.productRetailerId || action.productId || "",
+              vars
+            ),
+          },
+        };
+      } else if (catType === "MULTI_PRODUCT_LIST") {
+        interactivePayload = {
+          type: "product_list",
+          header: {
+            type: "text",
+            text: (header || "Featured Products").slice(0, 60),
+          },
+          body: { text: body || "Explore our selected products:" },
+          footer: footer ? { text: footer.slice(0, 60) } : undefined,
+          action: {
+            catalog_id: catalogId,
+            sections: Array.isArray(opts.sections)
+              ? opts.sections
+              : Array.isArray(action.sections)
+              ? action.sections
+              : [],
+          },
+        };
+      } else {
+        interactivePayload = {
+          type: "catalog_message",
+          body: { text: body || "Browse our full catalog:" },
+          footer: footer ? { text: footer.slice(0, 60) } : undefined,
+          action: {
+            name: "catalog_message",
+            parameters: {
+              ...(catalogId ? { catalog_id: catalogId } : {}),
+              ...(action.thumbnailProductRetailerId ||
+              action.productRetailerId
+                ? {
+                    thumbnail_product_retailer_id: interpolateVariables(
+                      action.thumbnailProductRetailerId ||
+                        action.productRetailerId,
+                      vars
+                    ),
+                  }
+                : {}),
+            },
+          },
+        };
+      }
+
+      if (!interactivePayload.body) delete interactivePayload.body;
+      if (!interactivePayload.footer) delete interactivePayload.footer;
+
+      await sendMetaWhatsappPayload(
+        waba,
+        customerPhone,
+        { type: "interactive", interactive: interactivePayload },
+        isTestRun
+      );
+      await logBotStep({
+        chatbotId: activeFlow.id,
+        customerPhone,
+        nodeKey: node.nodeKey,
+        nodeType: type,
+        direction: "OUTBOUND",
+        status: "SUCCESS",
+        summary: `Sent catalog message (${catType})`,
+        isTestRun,
+      });
+      currentKey = node.nextNodeKey || null;
+    } else if (type === "SEND_FLOW_MESSAGE") {
+      const flowMsgObj: any = {
+        type: "flow",
+        body: { text: body || "Please complete this form." },
+        action: {
+          name: "flow",
+          parameters: {
+            flow_message_version: "3",
+            flow_token: `${activeFlow.id}_${Date.now()}`,
+            flow_id: node.flowId || action.flowId || "",
+            flow_cta: (action.ctaText || action.buttonText || "Open Form").slice(
+              0,
+              20
+            ),
+            flow_action: action.flowAction || "navigate",
+            flow_action_payload: {
+              screen: action.screenId || "FIRST_SCREEN",
             },
           },
         },
+      };
+      if (header) {
+        flowMsgObj.header = { type: "text", text: header.slice(0, 60) };
+      }
+      if (footer) {
+        flowMsgObj.footer = { text: footer.slice(0, 60) };
+      }
+
+      await sendMetaWhatsappPayload(
+        waba,
+        customerPhone,
+        { type: "interactive", interactive: flowMsgObj },
         isTestRun
       );
       finalStatus = "WAITING_INPUT";
@@ -1114,22 +1599,52 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         isTestRun,
       });
     } else if (type === "WEBHOOK_CONFIG") {
-      const url = interpolateVariables(action.url, vars);
+      const url = interpolateVariables(
+        action.url || action.webhookUrl,
+        vars
+      ).trim();
       const method = String(action.method || "POST").toUpperCase();
       const headersObj = safeJsonParse<Record<string, string>>(
         interpolateVariables(action.headersJson, vars),
         { "Content-Type": "application/json" }
       );
-      const reqBodyStr = interpolateVariables(action.bodyJson, vars);
+      const reqBodyStr = interpolateVariables(
+        action.bodyJson || action.customJsonBody,
+        vars
+      );
+      const cacheMs = action.reuseResponse
+        ? parseCacheDurationMs(action.cacheDuration)
+        : 0;
+      const cacheKey = `${method}:${url}:${reqBodyStr}`;
 
       try {
-        const apiRes = await fetch(url, {
-          method,
-          headers: headersObj,
-          body: method !== "GET" && reqBodyStr ? reqBodyStr : undefined,
-        });
-        const apiJson = await apiRes.json().catch(() => ({}));
-        const saveVar = action.responseVariable || "api_response";
+        let apiJson: any;
+        let statusCode = 200;
+
+        const cachedEntry = cacheMs > 0 ? webhookCache.get(cacheKey) : null;
+        if (cachedEntry && cachedEntry.expiresAt > Date.now()) {
+          apiJson = cachedEntry.data;
+        } else {
+          const apiRes = await fetch(url, {
+            method,
+            headers: headersObj,
+            body: method !== "GET" && reqBodyStr ? reqBodyStr : undefined,
+          });
+          statusCode = apiRes.status;
+          apiJson = await apiRes.json().catch(() => ({}));
+          if (!apiRes.ok) {
+            throw new Error(`HTTP ${statusCode}`);
+          }
+          if (cacheMs > 0) {
+            webhookCache.set(cacheKey, {
+              expiresAt: Date.now() + cacheMs,
+              data: apiJson,
+            });
+          }
+        }
+
+        const saveVar =
+          action.responseVariable || action.saveVariable || "api_response";
         vars[saveVar] = apiJson;
 
         if (action.extractPath && action.extractAs) {
@@ -1142,14 +1657,12 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           nodeKey: node.nodeKey,
           nodeType: type,
           direction: "ACTION",
-          status: apiRes.ok ? "SUCCESS" : "FAILED",
-          summary: `${method} ${url} -> ${apiRes.status}`,
+          status: "SUCCESS",
+          summary: `${method} ${url} -> ${statusCode}`,
           payload: apiJson,
           isTestRun,
         });
-        currentKey = apiRes.ok
-          ? action.successNodeKey || node.nextNodeKey || null
-          : action.failedNodeKey || node.nextNodeKey || null;
+        currentKey = action.successNodeKey || node.nextNodeKey || null;
       } catch (err: any) {
         await logBotStep({
           chatbotId: activeFlow.id,
@@ -1211,27 +1724,43 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         nodeType: type,
         direction: "ACTION",
         status: "HANDOVER",
-        summary: `Handed over to live agent (${action.agentName || "Support"})`,
+        summary: `Handed over to live agent (${
+          action.agentName || action.providerType || "Support"
+        })`,
         isTestRun,
       });
       if (!isTestRun) break;
       currentKey = node.nextNodeKey || null;
     } else if (type === "DELAY") {
-      const delaySec = Math.min(Number(action.seconds || 1), 10);
-      if (delaySec > 0) {
-        await new Promise((r) => setTimeout(r, delaySec * 1000));
+      const totalDelaySec = parseDelaySeconds(action);
+      if (totalDelaySec <= 10) {
+        if (totalDelaySec > 0) {
+          await new Promise((r) => setTimeout(r, totalDelaySec * 1000));
+        }
+        await logBotStep({
+          chatbotId: activeFlow.id,
+          customerPhone,
+          nodeKey: node.nodeKey,
+          nodeType: type,
+          direction: "ACTION",
+          status: "SUCCESS",
+          summary: `Delayed ${totalDelaySec}s`,
+          isTestRun,
+        });
+        currentKey = node.nextNodeKey || null;
+      } else {
+        await logBotStep({
+          chatbotId: activeFlow.id,
+          customerPhone,
+          nodeKey: node.nodeKey,
+          nodeType: type,
+          direction: "ACTION",
+          status: "SCHEDULED",
+          summary: `Scheduled delay of ${totalDelaySec}s`,
+          isTestRun,
+        });
+        currentKey = node.nextNodeKey || null;
       }
-      await logBotStep({
-        chatbotId: activeFlow.id,
-        customerPhone,
-        nodeKey: node.nodeKey,
-        nodeType: type,
-        direction: "ACTION",
-        status: "SUCCESS",
-        summary: `Delayed ${action.seconds || 1}s`,
-        isTestRun,
-      });
-      currentKey = node.nextNodeKey || null;
     } else {
       if (bodyWithFooter) {
         await sendMetaWhatsappPayload(

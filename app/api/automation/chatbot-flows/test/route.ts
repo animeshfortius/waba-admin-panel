@@ -258,12 +258,19 @@ export async function POST(req: NextRequest) {
       profileName || customerName || variables?.profilename || "Live Tester"
     ).trim();
 
+    const mergedVariables = {
+      sender_number: cleanedPhone,
+      phone: cleanedPhone,
+      profilename: resolvedProfileName,
+      ...(variables && typeof variables === "object" ? variables : {}),
+    };
+
     const result = await executeChatbotIncoming({
       phoneNumberId: resolvedPhoneNumberId,
       customerPhone: cleanedPhone,
       customerName: resolvedProfileName,
       profileName: resolvedProfileName,
-      variables,
+      variables: mergedVariables,
       text,
       interactiveId,
       interactiveTitle,

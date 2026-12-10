@@ -182,7 +182,8 @@ function hydrateNode(node: any) {
     headerText: node.headerText ?? ext.headerText ?? null,
     footerText: node.footerText ?? ext.footerText ?? null,
     mediaUrl: node.mediaUrl ?? ext.mediaUrl ?? null,
-    mediaId: node.mediaId ?? parsedActionObj.mediaId ?? cleanOptions.mediaId ?? null,
+    mediaId:
+      node.mediaId ?? parsedActionObj.mediaId ?? cleanOptions.mediaId ?? null,
     mediaType: node.mediaType ?? ext.mediaType ?? null,
     mediaName: node.mediaName ?? ext.mediaName ?? null,
     optionsJson: JSON.stringify(cleanOptions),
@@ -228,7 +229,8 @@ function hydrateFlowMeta(flow: any) {
 }
 
 function buildSerializedCanvasJson(params: {
-  canvasJson?: any;
+  existingCanvasJson?: any;
+  incomingCanvasJson?: any;
   builderTier?: string;
   defaultTimeoutMins?: number;
   fallbackNodeKey?: string | null;
@@ -237,24 +239,16 @@ function buildSerializedCanvasJson(params: {
   version?: number;
   lastLaunchedAt?: string | null;
 }) {
-  let base: Record<string, any> = {};
-  if (typeof params.canvasJson === "string" && params.canvasJson.trim()) {
-    try {
-      const p = JSON.parse(params.canvasJson);
-      if (p && typeof p === "object" && !Array.isArray(p)) base = p;
-    } catch {
-      base = {};
-    }
-  } else if (
-    params.canvasJson &&
-    typeof params.canvasJson === "object" &&
-    !Array.isArray(params.canvasJson)
-  ) {
-    base = { ...params.canvasJson };
-  }
+  const existingObj = safeParseObj(params.existingCanvasJson);
+  const incomingObj = safeParseObj(params.incomingCanvasJson);
+  const mergedBase = {
+    ...existingObj,
+    ...incomingObj,
+  };
+  delete mergedBase.__meta;
 
   return JSON.stringify({
-    ...base,
+    ...mergedBase,
     __meta: {
       version: Number(params.version ?? 1),
       lastLaunchedAt: params.lastLaunchedAt ?? null,
@@ -411,7 +405,8 @@ export async function POST(req: NextRequest) {
       : false;
 
     const serializedCanvasJson = buildSerializedCanvasJson({
-      canvasJson: existingFlow?.canvasJson || canvasJson,
+      existingCanvasJson: existingFlow?.canvasJson,
+      incomingCanvasJson: canvasJson,
       builderTier,
       defaultTimeoutMins,
       fallbackNodeKey,

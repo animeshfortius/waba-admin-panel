@@ -84,6 +84,7 @@ interface ChatbotFlowItem {
   phoneNumberId?: string | null;
   channelNumber?: string | null;
   createdAt?: string;
+  updatedAt?: string;
   name: string;
   mode: string;
   builderTier: string;
@@ -246,6 +247,7 @@ const TRIGGER_WIDTH = 225;
 const TRIGGER_HEIGHT = 138;
 const NODE_WIDTH = 235;
 const NODE_HEIGHT = 64;
+const LAST_FLOW_STORAGE_KEY = "fortius_chatbot_builder_active_flow_id";
 
 function parseJsonObject<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
@@ -254,6 +256,35 @@ function parseJsonObject<T>(raw: string | null | undefined, fallback: T): T {
     return parsed && typeof parsed === "object" ? (parsed as T) : fallback;
   } catch {
     return fallback;
+  }
+}
+
+function syncFlowIdToUrlAndStorage(flowId: string) {
+  if (typeof window === "undefined") return;
+  try {
+    const url = new URL(window.location.href);
+    if (flowId) {
+      window.localStorage.setItem(LAST_FLOW_STORAGE_KEY, flowId);
+      url.searchParams.set("flowId", flowId);
+    } else {
+      window.localStorage.removeItem(LAST_FLOW_STORAGE_KEY);
+      url.searchParams.delete("flowId");
+    }
+    window.history.replaceState({}, "", `${url.pathname}${url.search}`);
+  } catch {
+    // ignore storage/history errors
+  }
+}
+
+function readPersistedFlowId(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fromQuery = (params.get("flowId") || params.get("id") || "").trim();
+    if (fromQuery) return fromQuery;
+    return (window.localStorage.getItem(LAST_FLOW_STORAGE_KEY) || "").trim();
+  } catch {
+    return "";
   }
 }
 
@@ -662,6 +693,7 @@ export default function ChatbotBuilderPage() {
   const applyFlowToEditor = useCallback(
     (flow: ChatbotFlowItem, openCanvas = false) => {
       setActiveFlowId(flow.id);
+      syncFlowIdToUrlAndStorage(flow.id);
       setFlowName(flow.name);
       setSelectedWabaId(flow.wabaAccountId || "");
       setSelectedPhoneNumberId(flow.phoneNumberId || "");
@@ -726,13 +758,24 @@ export default function ChatbotBuilderPage() {
           setSelectedPhoneNumberId((prev) => prev || channels[0].phoneNumberId);
           setSelectedChannelNumber((prev) => prev || channels[0].displayPhone);
         }
+
+        const persistedId = readPersistedFlowId();
+        const targetFlow =
+          (persistedId ? list.find((f) => f.id === persistedId) : null) ||
+          list.find((f) => f.isActive) ||
+          list[0] ||
+          null;
+
+        if (targetFlow) {
+          applyFlowToEditor(targetFlow, false);
+        }
       }
     } catch (err) {
       console.error("Load flows error:", err);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyFlowToEditor]);
 
   useEffect(() => {
     if (didInitialLoad.current) return;
@@ -996,11 +1039,14 @@ export default function ChatbotBuilderPage() {
     overrideChannelNumber?: string;
     overrideWabaAccountId?: string | null;
     overridePhoneNumberId?: string | null;
+    overrideKeywords?: string;
     overrideNodes?: BuilderNodeItem[];
     overrideEdges?: FlowEdgeConnection[];
     nextActive?: boolean;
     nextPublished?: boolean;
     actionLabel: string;
+    closeEditDrawerOnSuccess?: boolean;
+    closeTriggerDrawerOnSuccess?: boolean;
   }) => {
     const targetName = (options.overrideName ?? flowName).trim();
     if (!targetName) {
@@ -1027,6 +1073,8 @@ export default function ChatbotBuilderPage() {
         ? options.nextPublished
         : isPublished
       : false;
+
+    const resolvedKeywords = (options.overrideKeywords ?? keywords).trim();
 
     const runtimeVars = buildRuntimeVariables({
       customerPhone: testPhoneNumber || selectedChannelNumber || "",
@@ -1057,7 +1105,7 @@ export default function ChatbotBuilderPage() {
               : selectedChannelNumber || null,
           builderTier: "ADVANCE",
           triggerType,
-          keywords: keywords.trim(),
+          keywords: resolvedKeywords,
           isActive: resolvedActive,
           isPublished: resolvedPublished,
           defaultTimeoutMins,
@@ -1094,6 +1142,12 @@ export default function ChatbotBuilderPage() {
           return [saved, ...withoutCurrent];
         });
         applyFlowToEditor(saved, false);
+        if (options.closeEditDrawerOnSuccess) {
+          setEditNodeDrawerKey(null);
+        }
+        if (options.closeTriggerDrawerOnSuccess) {
+          setTriggerDrawerOpen(false);
+        }
         setStatusBanner({
           type: "success",
           text: `${options.actionLabel}: "${saved.name}"`,
@@ -1231,8 +1285,10 @@ export default function ChatbotBuilderPage() {
       );
       const data = await res.json();
       if (res.ok && data?.success) {
-        setFlows((prev) => prev.filter((f) => f.id !== target.id));
+        const remaining = flows.filter((f) => f.id !== target.id);
+        setFlows(remaining);
         if (activeFlowId === target.id) {
+          syncFlowIdToUrlAndStorage("");
           setActiveFlowId("");
           setNodes([]);
           setEdges([]);
@@ -2314,17 +2370,29 @@ export default function ChatbotBuilderPage() {
                     </button>
                     <button
                       type="button"
+                      disabled={saving}
                       onClick={() => {
-                        handleAddKeyword();
-                        setTriggerDrawerOpen(false);
-                        setStatusBanner({
-                          type: "success",
-                          text: "Trigger Keyword saved in flow draft.",
+                        const cleanDraft = newKeywordDraft.trim();
+                        const current = keywords
+                          .split(",")
+                          .map((k) => k.trim())
+                          .filter(Boolean);
+                        const mergedKeywords =
+                          cleanDraft &&
+                          !current.some((k) => k.toLowerCase() === cleanDraft.toLowerCase())
+                            ? [...current, cleanDraft].join(", ")
+                            : current.join(", ");
+                        setKeywords(mergedKeywords);
+                        setNewKeywordDraft("");
+                        persistFlowState({
+                          overrideKeywords: mergedKeywords,
+                          actionLabel: "Trigger Keyword saved to database",
+                          closeTriggerDrawerOnSuccess: true,
                         });
                       }}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-1.5 rounded-lg cursor-pointer"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-1.5 rounded-lg cursor-pointer disabled:opacity-50"
                     >
-                      Save
+                      {saving ? "Saving..." : "Save"}
                     </button>
                   </div>
                 </div>
@@ -3305,13 +3373,26 @@ export default function ChatbotBuilderPage() {
                 </div>
               </div>
 
-              <div className="p-4 border-t border-slate-100 flex items-center justify-end">
+              <div className="p-4 border-t border-slate-100 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setEditNodeDrawerKey(null)}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-lg cursor-pointer"
+                  className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold px-4 py-2 rounded-lg cursor-pointer"
                 >
-                  Save
+                  Close
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() =>
+                    persistFlowState({
+                      actionLabel: "Node changes saved to database",
+                      closeEditDrawerOnSuccess: true,
+                    })
+                  }
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-lg cursor-pointer disabled:opacity-50"
+                >
+                  {saving ? "Saving..." : "Save"}
                 </button>
               </div>
             </div>

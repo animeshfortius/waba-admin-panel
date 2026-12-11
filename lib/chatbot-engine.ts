@@ -39,6 +39,12 @@ export interface FlowNodeRecord {
   sortOrder?: number;
 }
 
+interface FlowEdgeConnection {
+  id: string;
+  fromKey: string;
+  toKey: string;
+}
+
 interface SessionMeta {
   status: string;
   retryCount: number;
@@ -57,6 +63,50 @@ function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+function extractCanvasConnections(
+  canvasJson: string | null | undefined
+): FlowEdgeConnection[] {
+  const parsed = safeJsonParse<Record<string, any>>(canvasJson, {});
+  const rawEdges = Array.isArray(parsed?.connections) ? parsed.connections : [];
+  const edges: FlowEdgeConnection[] = [];
+  const seen = new Set<string>();
+
+  for (const edge of rawEdges) {
+    const fromKey = String(edge?.fromKey || "").trim();
+    const toKey = String(edge?.toKey || "").trim();
+    if (!fromKey || !toKey || fromKey === toKey) continue;
+    const key = `${fromKey}__${toKey}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    edges.push({
+      id: String(edge?.id || key),
+      fromKey,
+      toKey,
+    });
+  }
+  return edges;
+}
+
+function resolveArrowNextNodeKey(params: {
+  fromKey: string;
+  edges: FlowEdgeConnection[];
+  nodeMap: Map<string, FlowNodeRecord>;
+  fallbackNextKey?: string | null;
+}): string | null {
+  const outgoing = params.edges.filter((e) => e.fromKey === params.fromKey);
+  if (outgoing.length > 0) {
+    for (const edge of outgoing) {
+      if (params.nodeMap.has(edge.toKey)) {
+        return edge.toKey;
+      }
+    }
+  }
+  if (params.fallbackNextKey && params.nodeMap.has(params.fallbackNextKey)) {
+    return params.fallbackNextKey;
+  }
+  return null;
 }
 
 function hydrateFlowNode(rawNode: any): FlowNodeRecord {
@@ -171,9 +221,6 @@ function getByPath(obj: any, path: string): any {
   }, obj);
 }
 
-/**
- * Supports both {{variable_name}} and UI %token% syntax (like %sender%, %waba_number%, %profile_name%, %text_message%).
- */
 export function interpolateVariables(
   template: string | null | undefined,
   vars: Record<string, any>
@@ -515,14 +562,6 @@ async function sendMetaWhatsappPayload(
   const targetPhoneNumberId = waba?.phoneNumberId || "";
 
   if (!targetPhoneNumberId || !token) {
-    console.warn(
-      "CHATBOT OUTBOUND SKIPPED (missing phoneNumberId or accessToken):",
-      {
-        hasPhoneNumberId: Boolean(targetPhoneNumberId),
-        hasToken: Boolean(token),
-        to,
-      }
-    );
     return {
       ok: Boolean(isTestRun),
       response: {
@@ -549,16 +588,8 @@ async function sendMetaWhatsappPayload(
       }),
     });
     const data = await res.json().catch(() => ({}));
-    console.log("META SEND RESULT ->", {
-      to,
-      type: payload?.type,
-      ok: res.ok,
-      status: res.status,
-      data,
-    });
     return { ok: res.ok, response: data };
   } catch (err: any) {
-    console.error("META SEND ERROR ->", err?.message || err);
     return { ok: false, response: { error: err?.message || "Meta API error" } };
   }
 }
@@ -716,6 +747,23 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     return { candidateFlows, scopedFlows };
   };
 
+  const getInitialStartNodeKey = (flowObj: any): string | null => {
+    const hydrated = (flowObj?.nodes || []).map(hydrateFlowNode);
+    const map = new Map<string, FlowNodeRecord>();
+    for (const n of hydrated) map.set(n.nodeKey, n);
+    const edges = extractCanvasConnections(flowObj?.canvasJson);
+    return (
+      resolveArrowNextNodeKey({
+        fromKey: "trigger",
+        edges,
+        nodeMap: map,
+        fallbackNextKey: hydrated[0]?.nodeKey || null,
+      }) ||
+      hydrated[0]?.nodeKey ||
+      null
+    );
+  };
+
   if (forceFlowId) {
     activeFlow = await prisma.chatbotConfig.findUnique({
       where: { id: forceFlowId },
@@ -725,28 +773,11 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       return { handled: false, error: "Flow not found" };
     }
     const hydratedNodes = (activeFlow.nodes || []).map(hydrateFlowNode);
-    startNodeKey = forceStartNodeKey || hydratedNodes[0]?.nodeKey || null;
-    vars = {
-      ...(variables && typeof variables === "object" ? variables : {}),
-      sender: customerPhone,
-      sender_number: customerPhone,
-      phone: customerPhone,
-      customer_phone: customerPhone,
-      wabaid: (waba as any)?.wabaId || "",
-      waba_number: wabaDisplayPhone,
-      display_phone: wabaDisplayPhone,
-      phone_number_id: resolvedPhoneNumberId,
-      profilename: resolvedProfileName,
-      profile_name: resolvedProfileName,
-      name: resolvedProfileName,
-      customer_name: resolvedProfileName,
-      received_at: now.toISOString(),
-      current_date: now.toISOString().slice(0, 10),
-      current_time: now.toTimeString().slice(0, 8),
-      current_today: now.toLocaleDateString("en-US", { weekday: "long" }),
-      last_message: text || interactiveTitle || "",
-      text_message: text || interactiveTitle || "",
-    };
+    startNodeKey =
+      forceStartNodeKey ||
+      getInitialStartNodeKey(activeFlow) ||
+      hydratedNodes[0]?.nodeKey ||
+      null;
   } else if (
     existingSession &&
     existingSession.chatbotId &&
@@ -762,8 +793,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
 
     if (overrideFlow && overrideFlow.id !== existingSession.chatbotId) {
       activeFlow = overrideFlow;
-      const hydratedNodes = (activeFlow.nodes || []).map(hydrateFlowNode);
-      startNodeKey = hydratedNodes[0]?.nodeKey || null;
+      startNodeKey = getInitialStartNodeKey(activeFlow);
       isResumingWaitingNode = false;
     } else {
       activeFlow = await prisma.chatbotConfig.findUnique({
@@ -773,6 +803,10 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
 
       if (activeFlow && activeFlow.isActive && existingSession.currentNodeKey) {
         const hydratedNodes = (activeFlow.nodes || []).map(hydrateFlowNode);
+        const map = new Map<string, FlowNodeRecord>();
+        for (const n of hydratedNodes) map.set(n.nodeKey, n);
+        const edges = extractCanvasConnections(activeFlow.canvasJson);
+
         const currentNode = hydratedNodes.find(
           (n: FlowNodeRecord) => n.nodeKey === existingSession.currentNodeKey
         );
@@ -858,7 +892,8 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
               actionCfg.saveVariable ||
               (currentNode.messageType === "LOCATION_REQUEST"
                 ? "customer_location"
-                : currentNode.messageType === "CAROUSEL_MESSAGE"
+                : currentNode.messageType === "CAROUSEL_MESSAGE" ||
+                  currentNode.messageType === "SEND_CAROUSEL"
                 ? "selected_card"
                 : "user_answer");
 
@@ -915,7 +950,11 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
             : [];
           const matchedCardBtn = cards.reduce((acc: any, card: any, cIdx: number) => {
             if (acc) return acc;
-            const cBtns = Array.isArray(card.buttons) ? card.buttons : [];
+            const cBtns = Array.isArray(card.buttons)
+              ? card.buttons
+              : card.buttonTitle
+              ? [{ id: card.buttonId || `card_${cIdx + 1}_btn`, title: card.buttonTitle }]
+              : [];
             const foundBtn = cBtns.find(
               (cb: any) =>
                 String(cb.id || "").toLowerCase() === selectedKey.toLowerCase() ||
@@ -932,8 +971,12 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
             matchedRow?.nextNodeKey ||
             matchedCardBtn?.nextNodeKey ||
             matchedCardBtn?.cardNext ||
-            currentNode.nextNodeKey ||
-            null;
+            resolveArrowNextNodeKey({
+              fromKey: currentNode.nodeKey,
+              edges,
+              nodeMap: map,
+              fallbackNextKey: currentNode.nextNodeKey,
+            });
           isResumingWaitingNode = true;
         }
       } else {
@@ -959,16 +1002,11 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       };
     }
 
-    const hydratedNodes = (activeFlow.nodes || []).map(hydrateFlowNode);
-    startNodeKey = hydratedNodes[0]?.nodeKey || null;
+    startNodeKey = getInitialStartNodeKey(activeFlow);
   }
 
   if (!activeFlow?.isActive) {
     return { handled: false, reason: "FLOW_INACTIVE" };
-  }
-
-  if (!startNodeKey) {
-    return { handled: false, reason: "NO_START_NODE" };
   }
 
   const hydratedNodes: FlowNodeRecord[] = (activeFlow.nodes || []).map(
@@ -978,6 +1016,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
   for (const n of hydratedNodes) {
     nodeMap.set(n.nodeKey, n);
   }
+  const flowEdges = extractCanvasConnections(activeFlow.canvasJson);
 
   let currentKey: string | null = startNodeKey;
   let stepsExecuted = 0;
@@ -985,7 +1024,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
   let finalStatus = "COMPLETED";
   let lastExecutedNodeKey: string | null = currentKey;
 
-  if (!isResumingWaitingNode) {
+  if (!isResumingWaitingNode && currentKey) {
     await logBotStep({
       chatbotId: activeFlow.id,
       customerPhone,
@@ -1009,6 +1048,13 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     if (!node) break;
 
     lastExecutedNodeKey = node.nodeKey;
+    const arrowNextKey = resolveArrowNextNodeKey({
+      fromKey: node.nodeKey,
+      edges: flowEdges,
+      nodeMap,
+      fallbackNextKey: node.nextNodeKey,
+    });
+
     const opts = safeJsonParse<Record<string, any>>(node.optionsJson, {});
     const action = safeJsonParse<Record<string, any>>(node.actionJson, {});
     const body = interpolateVariables(node.bodyText, vars);
@@ -1078,7 +1124,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         }): ${bodyWithFooter.slice(0, 80)}`,
         isTestRun,
       });
-      currentKey = node.nextNodeKey || null;
+      currentKey = arrowNextKey;
     } else if (type === "ASK_QUESTION") {
       await sendMetaWhatsappPayload(
         waba,
@@ -1188,40 +1234,56 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         isTestRun,
       });
       break;
-    } else if (type === "ACTION_BUTTON" && (action.ctaUrl || opts.ctaUrl || action.url)) {
+    } else if (type === "ACTION_BUTTON") {
+      const ctaType = String(action.ctaType || "URL").toUpperCase();
       const ctaUrl = interpolateVariables(
-        action.ctaUrl || opts.ctaUrl || action.url,
+        action.urlButtonLink || action.ctaUrl || opts.ctaUrl || action.url || "",
         vars
       ).trim();
       const ctaLabel = interpolateVariables(
-        action.ctaText || action.buttonText || opts.buttonText || "Visit Link",
+        action.urlButtonText ||
+          action.callButtonText ||
+          action.ctaText ||
+          action.buttonText ||
+          opts.buttonText ||
+          "Open Link",
         vars
       ).slice(0, 20);
 
-      const ctaInteractive: any = {
-        type: "cta_url",
-        body: { text: body || "Click below to continue:" },
-        action: {
-          name: "cta_url",
-          parameters: {
-            display_text: ctaLabel,
-            url: ctaUrl,
+      if (ctaType === "URL" && ctaUrl) {
+        const ctaInteractive: any = {
+          type: "cta_url",
+          body: { text: body || "Click below to continue:" },
+          action: {
+            name: "cta_url",
+            parameters: {
+              display_text: ctaLabel,
+              url: ctaUrl,
+            },
           },
-        },
-      };
-      if (header) {
-        ctaInteractive.header = { type: "text", text: header.slice(0, 60) };
-      }
-      if (footer) {
-        ctaInteractive.footer = { text: footer.slice(0, 60) };
+        };
+        if (header) {
+          ctaInteractive.header = { type: "text", text: header.slice(0, 60) };
+        }
+        if (footer) {
+          ctaInteractive.footer = { text: footer.slice(0, 60) };
+        }
+
+        await sendMetaWhatsappPayload(
+          waba,
+          customerPhone,
+          { type: "interactive", interactive: ctaInteractive },
+          isTestRun
+        );
+      } else if (bodyWithFooter) {
+        await sendMetaWhatsappPayload(
+          waba,
+          customerPhone,
+          { type: "text", text: { body: bodyWithFooter } },
+          isTestRun
+        );
       }
 
-      await sendMetaWhatsappPayload(
-        waba,
-        customerPhone,
-        { type: "interactive", interactive: ctaInteractive },
-        isTestRun
-      );
       await logBotStep({
         chatbotId: activeFlow.id,
         customerPhone,
@@ -1229,10 +1291,10 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         nodeType: type,
         direction: "OUTBOUND",
         status: "SUCCESS",
-        summary: `Sent CTA URL button "${ctaLabel}"`,
+        summary: `Action button executed -> next: ${arrowNextKey || "END"}`,
         isTestRun,
       });
-      currentKey = node.nextNodeKey || null;
+      currentKey = arrowNextKey;
     } else if (type === "MULTI_LIST" || type === "DYNAMIC_LIST") {
       let sections: any[] = [];
       if (type === "DYNAMIC_LIST") {
@@ -1290,7 +1352,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         isTestRun,
       });
       break;
-    } else if (type === "CAROUSEL_MESSAGE") {
+    } else if (type === "CAROUSEL_MESSAGE" || type === "SEND_CAROUSEL") {
       const rawCards: any[] = Array.isArray(opts.cards)
         ? opts.cards
         : Array.isArray(action.cards)
@@ -1313,32 +1375,42 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           normCardUrl
         );
         const mediaKind = kind === "video" ? "video" : "image";
-        const cButtons = (Array.isArray(card.buttons) ? card.buttons : [])
-          .slice(0, 2)
-          .map((b: any, bIdx: number) => {
-            if (b.url || action.buttonType === "1 URL Button") {
-              return {
-                type: "cta_url",
-                cta_url: {
-                  display_text: interpolateVariables(
-                    b.title || "View",
-                    vars
-                  ).slice(0, 20),
-                  url: interpolateVariables(b.url || "", vars),
-                },
-              };
-            }
+        const cardBtns = Array.isArray(card.buttons)
+          ? card.buttons
+          : card.buttonTitle
+          ? [
+              {
+                id: card.buttonId || `card_${cIdx + 1}_btn`,
+                title: card.buttonTitle,
+                url: card.buttonUrl,
+              },
+            ]
+          : [];
+
+        const cButtons = cardBtns.slice(0, 2).map((b: any, bIdx: number) => {
+          if (b.url || action.buttonType === "1 URL Button") {
             return {
-              type: "quick_reply",
-              quick_reply: {
-                id: String(b.id || `card_${cIdx + 1}_btn_${bIdx + 1}`),
-                title: interpolateVariables(
-                  b.title || `Select ${bIdx + 1}`,
+              type: "cta_url",
+              cta_url: {
+                display_text: interpolateVariables(
+                  b.title || "View",
                   vars
                 ).slice(0, 20),
+                url: interpolateVariables(b.url || "", vars),
               },
             };
-          });
+          }
+          return {
+            type: "quick_reply",
+            quick_reply: {
+              id: String(b.id || `card_${cIdx + 1}_btn_${bIdx + 1}`),
+              title: interpolateVariables(
+                b.title || `Select ${bIdx + 1}`,
+                vars
+              ).slice(0, 20),
+            },
+          };
+        });
 
         return {
           card_index: cIdx,
@@ -1467,7 +1539,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         summary: `Sent catalog message (${catType})`,
         isTestRun,
       });
-      currentKey = node.nextNodeKey || null;
+      currentKey = arrowNextKey;
     } else if (type === "SEND_FLOW_MESSAGE") {
       const flowMsgObj: any = {
         type: "flow",
@@ -1555,49 +1627,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         summary: `Sent template "${tplName}"`,
         isTestRun,
       });
-      currentKey = node.nextNodeKey || null;
-    } else if (type === "ACTION_BUTTON") {
-      const actMode = String(action.actionMode || "SET_VARIABLE").toUpperCase();
-      if (actMode === "SET_VARIABLE" && action.variableName) {
-        vars[action.variableName] = interpolateVariables(
-          action.variableValue,
-          vars
-        );
-        currentKey = node.nextNodeKey || null;
-      } else if (actMode === "CONDITION") {
-        const left = String(
-          interpolateVariables(action.leftOperand, vars)
-        ).trim();
-        const right = String(
-          interpolateVariables(action.rightOperand, vars)
-        ).trim();
-        const op = String(action.operator || "EQUALS").toUpperCase();
-
-        let passed = false;
-        if (op === "EQUALS") passed = left === right;
-        else if (op === "NOT_EQUALS") passed = left !== right;
-        else if (op === "CONTAINS")
-          passed = left.toLowerCase().includes(right.toLowerCase());
-        else if (op === "GT") passed = Number(left) > Number(right);
-        else if (op === "LT") passed = Number(left) < Number(right);
-
-        currentKey = passed
-          ? action.trueNodeKey || node.nextNodeKey || null
-          : action.falseNodeKey || node.nextNodeKey || null;
-      } else {
-        currentKey = node.nextNodeKey || null;
-      }
-
-      await logBotStep({
-        chatbotId: activeFlow.id,
-        customerPhone,
-        nodeKey: node.nodeKey,
-        nodeType: type,
-        direction: "ACTION",
-        status: "SUCCESS",
-        summary: `Action ${actMode} executed -> next: ${currentKey || "END"}`,
-        isTestRun,
-      });
+      currentKey = arrowNextKey;
     } else if (type === "WEBHOOK_CONFIG") {
       const url = interpolateVariables(
         action.url || action.webhookUrl,
@@ -1662,7 +1692,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           payload: apiJson,
           isTestRun,
         });
-        currentKey = action.successNodeKey || node.nextNodeKey || null;
+        currentKey = action.successNodeKey || arrowNextKey;
       } catch (err: any) {
         await logBotStep({
           chatbotId: activeFlow.id,
@@ -1674,7 +1704,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           summary: `Webhook failed: ${err?.message || "Network error"}`,
           isTestRun,
         });
-        currentKey = action.failedNodeKey || node.nextNodeKey || null;
+        currentKey = action.failedNodeKey || arrowNextKey;
       }
     } else if (type === "GOOGLE_SHEET_REPORT") {
       const sheetUrl = interpolateVariables(
@@ -1704,7 +1734,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         summary: "Logged row to Google Sheet endpoint",
         isTestRun,
       });
-      currentKey = node.nextNodeKey || null;
+      currentKey = arrowNextKey;
     } else if (type === "AGENT_NOTIFICATION") {
       if (bodyWithFooter) {
         await sendMetaWhatsappPayload(
@@ -1730,7 +1760,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         isTestRun,
       });
       if (!isTestRun) break;
-      currentKey = node.nextNodeKey || null;
+      currentKey = arrowNextKey;
     } else if (type === "DELAY") {
       const totalDelaySec = parseDelaySeconds(action);
       if (totalDelaySec <= 10) {
@@ -1747,7 +1777,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           summary: `Delayed ${totalDelaySec}s`,
           isTestRun,
         });
-        currentKey = node.nextNodeKey || null;
+        currentKey = arrowNextKey;
       } else {
         await logBotStep({
           chatbotId: activeFlow.id,
@@ -1759,7 +1789,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           summary: `Scheduled delay of ${totalDelaySec}s`,
           isTestRun,
         });
-        currentKey = node.nextNodeKey || null;
+        currentKey = arrowNextKey;
       }
     } else {
       if (bodyWithFooter) {
@@ -1780,7 +1810,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         summary: `Executed ${type}`,
         isTestRun,
       });
-      currentKey = node.nextNodeKey || null;
+      currentKey = arrowNextKey;
     }
   }
 

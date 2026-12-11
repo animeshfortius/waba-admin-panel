@@ -775,7 +775,7 @@ export async function POST(req: Request) {
                       };
 
                       try {
-                        const dynamicBotRes = await executeChatbotIncoming({
+                        const dynamicBotRes: any = await executeChatbotIncoming({
                           phoneNumberId: targetPhoneId,
                           customerPhone,
                           customerName: contactName || undefined,
@@ -809,7 +809,19 @@ export async function POST(req: Request) {
                           });
                         }
 
-                        if (!dynamicBotRes?.handled && accessToken) {
+                        // Agar chatbot engine ne flow handle kiya hai ya user ka jawab wait kar raha hai,
+                        // to fallback automation/AI engines na chalayein taaki arrow flow disturb na ho.
+                        const waitingForAnswer =
+                          dynamicBotRes?.status === "WAITING_INPUT" ||
+                          dynamicBotRes?.status === "WAITING_FOR_INPUT" ||
+                          dynamicBotRes?.waitingForInput === true;
+
+                        const flowHandledStrictly =
+                          Boolean(dynamicBotRes?.handled) ||
+                          waitingForAnswer ||
+                          dynamicBotRes?.status === "PAUSED_HANDOVER";
+
+                        if (!flowHandledStrictly && accessToken) {
                           const autoRes: any = await processAutomationWebhook({
                             phoneNumberId: targetPhoneId,
                             customerPhone,

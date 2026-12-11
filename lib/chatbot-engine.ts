@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 
 export interface IncomingBotPayload {
   phoneNumberId: string;
+  wabaId?: string;
+  channelNumber?: string;
   customerPhone: string;
   customerName?: string;
   profileName?: string;
@@ -638,6 +640,8 @@ async function logBotStep(params: {
 export async function executeChatbotIncoming(input: IncomingBotPayload) {
   const {
     phoneNumberId,
+    wabaId,
+    channelNumber,
     customerPhone,
     customerName,
     profileName,
@@ -654,10 +658,26 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     forceStartNodeKey,
   } = input;
 
+  const cleanChannelDigits = String(channelNumber || "")
+    .replace(/\D/g, "")
+    .slice(-10);
+
   const waba =
-    (await prisma.wabaAccount.findFirst({
-      where: { phoneNumberId },
-    })) ||
+    (phoneNumberId
+      ? await prisma.wabaAccount.findFirst({
+          where: { phoneNumberId },
+        })
+      : null) ||
+    (wabaId
+      ? await prisma.wabaAccount.findFirst({
+          where: { wabaId },
+        })
+      : null) ||
+    (cleanChannelDigits.length >= 10
+      ? await prisma.wabaAccount.findFirst({
+          where: { displayPhone: { contains: cleanChannelDigits } },
+        })
+      : null) ||
     (await prisma.wabaAccount.findFirst({
       orderBy: { createdAt: "desc" },
     }));
@@ -691,7 +711,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     (isTestRun ? "Test User" : "there");
 
   const wabaDisplayPhone =
-    (waba as any)?.displayPhone || resolvedPhoneNumberId || "";
+    (waba as any)?.displayPhone || channelNumber || resolvedPhoneNumberId || "";
 
   let activeFlow: any = null;
   let vars: Record<string, any> = {
@@ -701,7 +721,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     sender_number: customerPhone,
     phone: customerPhone,
     customer_phone: customerPhone,
-    wabaid: (waba as any)?.wabaId || prevMeta.vars.wabaid || "",
+    wabaid: (waba as any)?.wabaId || wabaId || prevMeta.vars.wabaid || "",
     waba_number: wabaDisplayPhone,
     display_phone: wabaDisplayPhone,
     phone_number_id: resolvedPhoneNumberId,
@@ -862,10 +882,15 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
                 actionCfg.retryMessage ||
                 actionCfg.errorMessage ||
                 `${vCheck.message} Please try again.`;
-              await sendMetaWhatsappPayload(waba, customerPhone, {
-                type: "text",
-                text: { body: retryMsg },
-              });
+              await sendMetaWhatsappPayload(
+                waba,
+                customerPhone,
+                {
+                  type: "text",
+                  text: { body: retryMsg },
+                },
+                isTestRun
+              );
               nextRetryCount = prevMeta.retryCount + 1;
               await prisma.automationSessionState.update({
                 where: { id: existingSession.id },
@@ -886,11 +911,14 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
                 direction: "INBOUND",
                 status: "WAITING",
                 summary: `Validation failed: ${vCheck.message}`,
+                isTestRun,
               });
               return {
                 handled: true,
                 flowId: activeFlow.id,
                 status: "RETRY_INPUT",
+                lastNodeKey: currentNode.nodeKey,
+                variables: vars,
               };
             }
 
@@ -920,17 +948,22 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
             vars[actionCfg.addressVariable || "address"] = location.address ?? "";
           }
 
-          const selectedKey = interactiveId || text.trim();
+          const selectedKey = String(interactiveId || text || "").trim();
+          const selectedTitle = String(interactiveTitle || text || "").trim();
           vars.last_selected_id = selectedKey;
-          vars.last_selected_title = interactiveTitle || text.trim();
+          vars.last_selected_title = selectedTitle;
 
           const buttons: any[] = Array.isArray(optsCfg.buttons)
             ? optsCfg.buttons
             : [];
           const matchedBtn = buttons.find(
             (b) =>
-              String(b.id || "").toLowerCase() === selectedKey.toLowerCase() ||
-              String(b.title || "").toLowerCase() === selectedKey.toLowerCase()
+              (selectedKey &&
+                String(b.id || "").trim().toLowerCase() ===
+                  selectedKey.toLowerCase()) ||
+              (selectedTitle &&
+                String(b.title || "").trim().toLowerCase() ===
+                  selectedTitle.toLowerCase())
           );
 
           const sections: any[] = Array.isArray(optsCfg.sections)
@@ -941,8 +974,12 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
             const rows = Array.isArray(sec.rows) ? sec.rows : [];
             const found = rows.find(
               (r: any) =>
-                String(r.id || "").toLowerCase() === selectedKey.toLowerCase() ||
-                String(r.title || "").toLowerCase() === selectedKey.toLowerCase()
+                (selectedKey &&
+                  String(r.id || "").trim().toLowerCase() ===
+                    selectedKey.toLowerCase()) ||
+                (selectedTitle &&
+                  String(r.title || "").trim().toLowerCase() ===
+                    selectedTitle.toLowerCase())
             );
             if (found) {
               matchedRow = found;
@@ -964,9 +1001,12 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
               : [];
             const foundBtn = cBtns.find(
               (cb: any) =>
-                String(cb.id || "").toLowerCase() === selectedKey.toLowerCase() ||
-                String(cb.title || "").toLowerCase() ===
-                  selectedKey.toLowerCase()
+                (selectedKey &&
+                  String(cb.id || "").trim().toLowerCase() ===
+                    selectedKey.toLowerCase()) ||
+                (selectedTitle &&
+                  String(cb.title || "").trim().toLowerCase() ===
+                    selectedTitle.toLowerCase())
             );
             return foundBtn
               ? { ...foundBtn, cardIndex: cIdx, cardNext: card.nextNodeKey }
@@ -1030,6 +1070,8 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
   const maxSteps = 20;
   let finalStatus = "COMPLETED";
   let lastExecutedNodeKey: string | null = currentKey;
+  const visitedKeys = new Set<string>();
+  const trace: string[] = [];
 
   if (!isResumingWaitingNode && currentKey) {
     await logBotStep({
@@ -1050,11 +1092,19 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     process.env.NEXT_PUBLIC_APP_URL || "https://fortiuswaba.chickenkiller.com";
 
   while (currentKey && stepsExecuted < maxSteps) {
+    if (visitedKeys.has(currentKey)) {
+      trace.push(`${currentKey} (loop stopped)`);
+      break;
+    }
+    visitedKeys.add(currentKey);
+
     stepsExecuted += 1;
     const node = nodeMap.get(currentKey);
     if (!node) break;
 
     lastExecutedNodeKey = node.nodeKey;
+    trace.push(`${node.nodeKey}:${node.messageType}`);
+
     const arrowNextKey = resolveArrowNextNodeKey({
       fromKey: node.nodeKey,
       edges: flowEdges,
@@ -1837,6 +1887,10 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         action.attendeeValue || customerPhone,
         vars
       ).trim();
+      const bookingWebhookUrl = interpolateVariables(
+        action.webhookUrl || action.url || "",
+        vars
+      ).trim();
 
       const bookingRecord = {
         mode: bookingMode,
@@ -1848,6 +1902,32 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         bookedAt: new Date().toISOString(),
       };
       vars.last_booking = bookingRecord;
+
+      if (bookingWebhookUrl) {
+        try {
+          const bookRes = await fetch(bookingWebhookUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(bookingRecord),
+          });
+          if (!bookRes.ok) {
+            throw new Error(`HTTP ${bookRes.status}`);
+          }
+        } catch (bookErr: any) {
+          await logBotStep({
+            chatbotId: activeFlow.id,
+            customerPhone,
+            nodeKey: node.nodeKey,
+            nodeType: type,
+            direction: "ERROR",
+            status: "FAILED",
+            summary: `Booking webhook failed: ${
+              bookErr?.message || "Network error"
+            }`,
+            isTestRun,
+          });
+        }
+      }
 
       await logBotStep({
         chatbotId: activeFlow.id,
@@ -1866,7 +1946,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       });
       currentKey = arrowNextKey;
     } else if (type === "AGENT_NOTIFICATION") {
-      if (bodyWithFooter) {
+      if (bodyWithFooter && !isTestRun) {
         await sendMetaWhatsappPayload(
           waba,
           customerPhone,
@@ -1883,7 +1963,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         nodeKey: node.nodeKey,
         nodeType: type,
         direction: "ACTION",
-        status: "HANDOVER",
+        status: isTestRun ? "SUCCESS" : "HANDOVER",
         summary: `Handed over to live agent (${
           action.agentName || action.providerType || "Support"
         })`,
@@ -1893,34 +1973,20 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       currentKey = arrowNextKey;
     } else if (type === "DELAY") {
       const totalDelaySec = parseDelaySeconds(action);
-      if (totalDelaySec <= 10) {
-        if (totalDelaySec > 0) {
-          await new Promise((r) => setTimeout(r, totalDelaySec * 1000));
-        }
-        await logBotStep({
-          chatbotId: activeFlow.id,
-          customerPhone,
-          nodeKey: node.nodeKey,
-          nodeType: type,
-          direction: "ACTION",
-          status: "SUCCESS",
-          summary: `Delayed ${totalDelaySec}s`,
-          isTestRun,
-        });
-        currentKey = arrowNextKey;
-      } else {
-        await logBotStep({
-          chatbotId: activeFlow.id,
-          customerPhone,
-          nodeKey: node.nodeKey,
-          nodeType: type,
-          direction: "ACTION",
-          status: "SCHEDULED",
-          summary: `Scheduled delay of ${totalDelaySec}s`,
-          isTestRun,
-        });
-        currentKey = arrowNextKey;
+      if (!isTestRun && totalDelaySec > 0 && totalDelaySec <= 10) {
+        await new Promise((r) => setTimeout(r, totalDelaySec * 1000));
       }
+      await logBotStep({
+        chatbotId: activeFlow.id,
+        customerPhone,
+        nodeKey: node.nodeKey,
+        nodeType: type,
+        direction: "ACTION",
+        status: isTestRun || totalDelaySec <= 10 ? "SUCCESS" : "SCHEDULED",
+        summary: `Delayed ${totalDelaySec}s`,
+        isTestRun,
+      });
+      currentKey = arrowNextKey;
     } else {
       if (bodyWithFooter) {
         await sendMetaWhatsappPayload(
@@ -1994,6 +2060,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     flowId: activeFlow.id,
     status: finalStatus,
     lastNodeKey: lastExecutedNodeKey,
+    trace,
     variables: vars,
   };
 }

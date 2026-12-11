@@ -143,13 +143,51 @@ function safeParseObj(raw: any): Record<string, any> {
   return {};
 }
 
-function packNodeOptionsJson(n: any): string {
+function toFiniteNumber(value: unknown, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function normalizeKeywords(raw: unknown): string {
+  return String(raw || "")
+    .split(",")
+    .map((k) => k.trim())
+    .filter(Boolean)
+    .join(", ");
+}
+
+function packNodeOptionsJson(
+  n: any,
+  edgeNextMap?: Map<string, string>
+): string {
   const baseOpts = safeParseObj(n?.optionsJson);
+  delete baseOpts.__nodeExt;
+
   const actionObj = safeParseObj(n?.actionJson);
 
-  if (n?.mediaId && !actionObj.mediaId) {
-    actionObj.mediaId = String(n.mediaId);
+  if (n?.mediaId !== undefined) {
+    const cleanMediaId = String(n.mediaId || "").trim();
+    if (cleanMediaId) {
+      actionObj.mediaId = cleanMediaId;
+    } else {
+      delete actionObj.mediaId;
+    }
   }
+
+  if (n?.footerText !== undefined) {
+    const cleanFooter = String(n.footerText || "");
+    if (cleanFooter) {
+      actionObj.footerText = cleanFooter;
+    } else {
+      delete actionObj.footerText;
+    }
+  }
+
+  const nodeKey = String(n?.nodeKey || "").trim();
+  const resolvedNextNodeKey =
+    (n?.nextNodeKey ? String(n.nextNodeKey).trim() : "") ||
+    (nodeKey && edgeNextMap?.get(nodeKey)) ||
+    null;
 
   return JSON.stringify({
     ...baseOpts,
@@ -157,12 +195,16 @@ function packNodeOptionsJson(n: any): string {
       headerText: n?.headerText ?? null,
       footerText: n?.footerText ?? null,
       mediaUrl: n?.mediaUrl ?? null,
+      mediaId:
+        n?.mediaId !== undefined
+          ? String(n.mediaId || "").trim() || null
+          : actionObj.mediaId ?? null,
       mediaType: n?.mediaType ?? null,
       mediaName: n?.mediaName ?? null,
       actionJson: actionObj,
       flowId: n?.flowId ?? null,
       parentKey: n?.parentKey ?? null,
-      nextNodeKey: n?.nextNodeKey ?? null,
+      nextNodeKey: resolvedNextNodeKey,
     },
   });
 }
@@ -170,7 +212,7 @@ function packNodeOptionsJson(n: any): string {
 function hydrateNode(node: any) {
   if (!node) return node;
   const parsed = safeParseObj(node.optionsJson);
-  const ext = parsed.__nodeExt || {};
+  const ext = safeParseObj(parsed.__nodeExt);
   const cleanOptions = { ...parsed };
   delete cleanOptions.__nodeExt;
 
@@ -180,15 +222,20 @@ function hydrateNode(node: any) {
   return {
     ...node,
     headerText: node.headerText ?? ext.headerText ?? null,
-    footerText: node.footerText ?? ext.footerText ?? null,
+    footerText:
+      node.footerText ?? ext.footerText ?? parsedActionObj.footerText ?? null,
     mediaUrl: node.mediaUrl ?? ext.mediaUrl ?? null,
     mediaId:
-      node.mediaId ?? parsedActionObj.mediaId ?? cleanOptions.mediaId ?? null,
+      node.mediaId ??
+      ext.mediaId ??
+      parsedActionObj.mediaId ??
+      cleanOptions.mediaId ??
+      null,
     mediaType: node.mediaType ?? ext.mediaType ?? null,
     mediaName: node.mediaName ?? ext.mediaName ?? null,
     optionsJson: JSON.stringify(cleanOptions),
     actionJson:
-      typeof actionObj === "string" ? actionObj : JSON.stringify(actionObj),
+      typeof actionObj === "string" ? actionObj : JSON.stringify(parsedActionObj),
     flowId: node.flowId ?? ext.flowId ?? null,
     parentKey: node.parentKey ?? ext.parentKey ?? null,
     nextNodeKey: node.nextNodeKey ?? ext.nextNodeKey ?? null,
@@ -197,16 +244,8 @@ function hydrateNode(node: any) {
 
 function hydrateFlowMeta(flow: any) {
   if (!flow) return flow;
-  let parsedCanvas: Record<string, any> = {};
-  if (typeof flow.canvasJson === "string" && flow.canvasJson.trim()) {
-    try {
-      const p = JSON.parse(flow.canvasJson);
-      if (p && typeof p === "object") parsedCanvas = p;
-    } catch {
-      parsedCanvas = {};
-    }
-  }
-  const meta = parsedCanvas.__meta || {};
+  const parsedCanvas = safeParseObj(flow.canvasJson);
+  const meta = safeParseObj(parsedCanvas.__meta);
   const resolvedActive = Boolean(flow.isActive);
   const resolvedPublished = resolvedActive ? Boolean(flow.isPublished) : false;
 
@@ -214,10 +253,10 @@ function hydrateFlowMeta(flow: any) {
     ...flow,
     isActive: resolvedActive,
     isPublished: resolvedPublished,
-    version: Number(meta.version ?? 1),
+    version: toFiniteNumber(meta.version, 1),
     lastLaunchedAt: meta.lastLaunchedAt ?? null,
     builderTier: meta.builderTier || "ADVANCE",
-    defaultTimeoutMins: Number(meta.defaultTimeoutMins ?? 30),
+    defaultTimeoutMins: toFiniteNumber(meta.defaultTimeoutMins, 30),
     fallbackNodeKey: meta.fallbackNodeKey ?? null,
     testPhoneNumber: meta.testPhoneNumber ?? "",
     variablesJson:
@@ -250,10 +289,10 @@ function buildSerializedCanvasJson(params: {
   return JSON.stringify({
     ...mergedBase,
     __meta: {
-      version: Number(params.version ?? 1),
+      version: toFiniteNumber(params.version, 1),
       lastLaunchedAt: params.lastLaunchedAt ?? null,
       builderTier: params.builderTier || "ADVANCE",
-      defaultTimeoutMins: Number(params.defaultTimeoutMins) || 30,
+      defaultTimeoutMins: Math.max(1, toFiniteNumber(params.defaultTimeoutMins, 30)),
       fallbackNodeKey: params.fallbackNodeKey ?? null,
       testPhoneNumber: params.testPhoneNumber
         ? String(params.testPhoneNumber).trim()
@@ -264,6 +303,20 @@ function buildSerializedCanvasJson(params: {
           : JSON.stringify(params.variablesJson || {}),
     },
   });
+}
+
+function buildEdgeNextMap(canvasJsonStr: string): Map<string, string> {
+  const map = new Map<string, string>();
+  const parsed = safeParseObj(canvasJsonStr);
+  const connections = Array.isArray(parsed.connections) ? parsed.connections : [];
+  for (const edge of connections) {
+    const fromKey = String(edge?.fromKey || "").trim();
+    const toKey = String(edge?.toKey || "").trim();
+    if (fromKey && toKey && fromKey !== toKey && !map.has(fromKey)) {
+      map.set(fromKey, toKey);
+    }
+  }
+  return map;
 }
 
 export async function GET(req: NextRequest) {
@@ -346,7 +399,7 @@ export async function POST(req: NextRequest) {
       name,
       builderTier = "ADVANCE",
       triggerType = "KEYWORD",
-      keywords = "",
+      keywords,
       isActive = true,
       isPublished = false,
       relaunch = false,
@@ -354,8 +407,8 @@ export async function POST(req: NextRequest) {
       fallbackNodeKey = null,
       testPhoneNumber = "",
       variablesJson = "{}",
-      canvasJson = "{}",
-      nodes = [],
+      canvasJson,
+      nodes,
     } = body;
 
     if (!name || !String(name).trim()) {
@@ -391,8 +444,60 @@ export async function POST(req: NextRequest) {
       existingFlow?.userId ||
       (body.userId && isSuperAdmin ? String(body.userId) : user.userId);
 
-    const prevMeta = safeParseObj(existingFlow?.canvasJson)?.__meta || {};
-    const prevVersion = Number(prevMeta.version || 1);
+    // Resolve missing phoneNumberId / wabaAccountId / channelNumber from user's WABA accounts
+    let resolvedWabaAccountId =
+      wabaAccountId !== undefined
+        ? wabaAccountId || null
+        : existingFlow?.wabaAccountId || null;
+    let resolvedPhoneNumberId =
+      phoneNumberId !== undefined
+        ? phoneNumberId || null
+        : existingFlow?.phoneNumberId || null;
+    let resolvedChannelNumber =
+      channelNumber !== undefined
+        ? channelNumber || null
+        : existingFlow?.channelNumber || null;
+
+    if (!resolvedPhoneNumberId || !resolvedWabaAccountId || !resolvedChannelNumber) {
+      const cleanDigits = String(resolvedChannelNumber || "")
+        .replace(/\D/g, "")
+        .slice(-10);
+      const lookupFilters: any[] = [];
+      if (resolvedPhoneNumberId) {
+        lookupFilters.push({ phoneNumberId: String(resolvedPhoneNumberId) });
+      }
+      if (resolvedWabaAccountId) {
+        lookupFilters.push({ wabaId: String(resolvedWabaAccountId) });
+        lookupFilters.push({ id: String(resolvedWabaAccountId) });
+      }
+      if (cleanDigits.length >= 10) {
+        lookupFilters.push({ displayPhone: { contains: cleanDigits } });
+      }
+
+      if (lookupFilters.length > 0) {
+        const matchedAcc = await prisma.wabaAccount.findFirst({
+          where: {
+            userId: ownerUserId,
+            OR: lookupFilters,
+          },
+          select: {
+            wabaId: true,
+            phoneNumberId: true,
+            displayPhone: true,
+          },
+        });
+        if (matchedAcc) {
+          resolvedWabaAccountId = resolvedWabaAccountId || matchedAcc.wabaId;
+          resolvedPhoneNumberId =
+            resolvedPhoneNumberId || matchedAcc.phoneNumberId;
+          resolvedChannelNumber =
+            resolvedChannelNumber || matchedAcc.displayPhone;
+        }
+      }
+    }
+
+    const prevMeta = safeParseObj(existingFlow?.canvasJson).__meta || {};
+    const prevVersion = toFiniteNumber(prevMeta.version, 1);
     const nextVersion = relaunch ? prevVersion + 1 : prevVersion;
     const nextLastLaunchedAt =
       relaunch || Boolean(isPublished)
@@ -416,19 +521,26 @@ export async function POST(req: NextRequest) {
       lastLaunchedAt: nextLastLaunchedAt,
     });
 
+    const edgeNextMap = buildEdgeNextMap(serializedCanvasJson);
+
     const flowData = {
       userId: ownerUserId,
-      wabaAccountId: wabaAccountId || null,
-      phoneNumberId: phoneNumberId || null,
-      channelNumber: channelNumber || null,
+      wabaAccountId: resolvedWabaAccountId,
+      phoneNumberId: resolvedPhoneNumberId,
+      channelNumber: resolvedChannelNumber,
       name: String(name).trim(),
       mode: "CHAT_FLOW",
-      triggerType,
-      keywords: String(keywords || ""),
+      triggerType: String(triggerType || existingFlow?.triggerType || "KEYWORD"),
+      keywords:
+        keywords !== undefined
+          ? normalizeKeywords(keywords)
+          : String(existingFlow?.keywords || ""),
       isActive: resolvedActive,
       isPublished: resolvedPublished,
       canvasJson: serializedCanvasJson,
     };
+
+    const hasIncomingNodes = Array.isArray(nodes);
 
     const savedFlow = await prisma.$transaction(async (tx) => {
       const targetFlow = id
@@ -440,24 +552,38 @@ export async function POST(req: NextRequest) {
             data: flowData,
           });
 
-      await tx.chatbotNode.deleteMany({
-        where: { chatbotId: targetFlow.id },
-      });
-
-      if (Array.isArray(nodes) && nodes.length > 0) {
-        await tx.chatbotNode.createMany({
-          data: nodes.map((n: any, idx: number) => ({
-            chatbotId: targetFlow.id,
-            nodeKey: String(n.nodeKey || `node_${idx + 1}`),
-            title: String(n.title || `Step ${idx + 1}`),
-            messageType: String(n.messageType || "SEND_MESSAGE"),
-            bodyText: String(n.bodyText || ""),
-            optionsJson: packNodeOptionsJson(n),
-            posX: Number(n.posX ?? 320),
-            posY: Number(n.posY ?? 120 + idx * 140),
-            sortOrder: Number(n.sortOrder ?? idx),
-          })),
+      if (hasIncomingNodes) {
+        await tx.chatbotNode.deleteMany({
+          where: { chatbotId: targetFlow.id },
         });
+
+        if (nodes.length > 0) {
+          const seenKeys = new Set<string>();
+          await tx.chatbotNode.createMany({
+            data: nodes.map((n: any, idx: number) => {
+              let nodeKey = String(n?.nodeKey || `node_${idx + 1}`).trim();
+              if (!nodeKey || seenKeys.has(nodeKey)) {
+                nodeKey = `node_${idx + 1}_${Date.now()}`;
+              }
+              seenKeys.add(nodeKey);
+
+              return {
+                chatbotId: targetFlow.id,
+                nodeKey,
+                title: String(n?.title || `Step ${idx + 1}`).trim(),
+                messageType: String(n?.messageType || "SEND_MESSAGE").trim(),
+                bodyText: String(n?.bodyText || ""),
+                optionsJson: packNodeOptionsJson(
+                  { ...n, nodeKey },
+                  edgeNextMap
+                ),
+                posX: toFiniteNumber(n?.posX, 320),
+                posY: toFiniteNumber(n?.posY, 120 + idx * 140),
+                sortOrder: toFiniteNumber(n?.sortOrder, idx),
+              };
+            }),
+          });
+        }
       }
 
       return tx.chatbotConfig.findUnique({

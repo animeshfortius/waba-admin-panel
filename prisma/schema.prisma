@@ -357,26 +357,30 @@ model GroupContact {
 
 // Automation Tools Models (Visual Flow Builder, AI Chatbot, WhatsApp Flows, QR Codes)
 model ChatbotConfig {
-  id             String        @id @default(cuid())
-  userId         String        @default("admin")
+  id             String                @id @default(cuid())
+  userId         String                @default("admin")
   wabaAccountId  String?
   phoneNumberId  String?
   channelNumber  String?
   name           String
-  mode           String        @default("CHAT_FLOW")
-  triggerType    String        @default("KEYWORD")
+  mode           String                @default("CHAT_FLOW")
+  triggerType    String                @default("KEYWORD")
   keywords       String?
-  isActive       Boolean       @default(true)
-  isPublished    Boolean       @default(false)
-  aiProvider     String        @default("OPENAI")
-  aiModel        String        @default("gpt-4o-mini")
+  isActive       Boolean               @default(true)
+  isPublished    Boolean               @default(false)
+  aiProvider     String                @default("OPENAI")
+  aiModel        String                @default("gpt-4o-mini")
   aiApiKey       String?
-  aiSystemPrompt String?       @db.Text
-  fallbackText   String?       @db.Text
-  canvasJson     String?       @db.Text
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  aiSystemPrompt String?               @db.Text
+  fallbackText   String?               @db.Text
+  canvasJson     String?               @db.Text
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
   nodes          ChatbotNode[]
+  executionLogs  ChatbotExecutionLog[]
+
+  @@index([userId, mode, isActive])
+  @@index([phoneNumberId])
 }
 
 model ChatbotNode {
@@ -396,6 +400,26 @@ model ChatbotNode {
   parentKey   String?
   sortOrder   Int           @default(0)
   createdAt   DateTime      @default(now())
+
+  @@index([chatbotId, sortOrder])
+}
+
+model ChatbotExecutionLog {
+  id            String        @id @default(cuid())
+  chatbotId     String
+  chatbot       ChatbotConfig @relation(fields: [chatbotId], references: [id], onDelete: Cascade)
+  customerPhone String
+  nodeKey       String?
+  nodeType      String?
+  direction     String        @default("SYSTEM")
+  status        String        @default("SUCCESS")
+  summary       String        @db.Text
+  payloadJson   String?       @db.Text
+  isTestRun     Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+
+  @@index([chatbotId, createdAt])
+  @@index([customerPhone])
 }
 
 model WhatsAppFlowRecord {
@@ -460,6 +484,7 @@ model AutomationSessionState {
   updatedAt      DateTime @updatedAt
 
   @@unique([phoneNumberId, customerPhone])
+  @@index([chatbotId])
 }
 
 model Transaction {

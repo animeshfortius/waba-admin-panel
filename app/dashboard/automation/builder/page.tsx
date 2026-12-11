@@ -170,7 +170,7 @@ const MODULE_CATALOG: {
     label: "MULTI LIST",
     category: "Interactive Menus",
     icon: "📋",
-    desc: "Interactive list menu (up to 10 rows) with routing",
+    desc: "Interactive list menu (sections & rows) with routing",
   },
   {
     type: "DYNAMIC_LIST",
@@ -184,14 +184,14 @@ const MODULE_CATALOG: {
     label: "GOOGLE SHEET REPORT",
     category: "API & Integrations",
     icon: "📊",
-    desc: "Leads & flow data ko Google Sheet webhook mein bhejein",
+    desc: "Leads & flow data ko sheet/webhook mein direct bhejein",
   },
   {
     type: "AGENT_NOTIFICATION",
     label: "AGENT NOTIFICATION",
     category: "Handover & Timing",
     icon: "🎧",
-    desc: "Live agent handover + bot pause for this chat",
+    desc: "Send notifications to agents via Email or WhatsApp",
   },
   {
     type: "SEND_FLOW_MESSAGE",
@@ -219,7 +219,7 @@ const MODULE_CATALOG: {
     label: "GOOGLE CALENDAR BOOKING",
     category: "API & Integrations",
     icon: "📅",
-    desc: "Appointment / slot booking integration",
+    desc: "Direct appointment / slot booking webhook & event setup",
   },
   {
     type: "CATALOG_MESSAGE",
@@ -242,13 +242,30 @@ const SYSTEM_VARIABLES = [
   { label: "phone", token: "{{phone}}" },
 ];
 
+const SAMPLE_FLOWS = [
+  { id: "flow_lead_capture", label: "Lead Capture & Qualification Flow" },
+  { id: "flow_appointment_booking", label: "Appointment & Demo Booking Flow" },
+  { id: "flow_order_support", label: "Order & Support Ticket Flow" },
+];
+
+const SAMPLE_SCREENS: Record<string, string[]> = {
+  flow_lead_capture: ["FIRST_SCREEN", "CONTACT_DETAILS", "CONFIRMATION"],
+  flow_appointment_booking: ["FIRST_SCREEN", "SLOT_SELECTION", "BOOKING_SUMMARY"],
+  flow_order_support: ["FIRST_SCREEN", "ISSUE_DETAILS", "TICKET_CREATED"],
+};
+
+const SAMPLE_CATALOGS = [
+  { id: "cat_default_store", label: "Main Product Catalog" },
+  { id: "cat_services_list", label: "Services & Packages Catalog" },
+  { id: "cat_seasonal_offers", label: "Featured Offers Catalog" },
+];
+
 const INITIAL_TRIGGER_POS = { x: 85, y: 215 };
 const TRIGGER_WIDTH = 225;
 const TRIGGER_HEIGHT = 138;
 const NODE_WIDTH = 235;
 const NODE_HEIGHT = 64;
 const LAST_FLOW_STORAGE_KEY = "fortius_chatbot_builder_active_flow_id";
-const OAUTH_DRAFT_STORAGE_KEY = "fortius_google_oauth_draft_v1";
 
 function parseJsonObject<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
@@ -412,7 +429,7 @@ function createDefaultNode(
           buttonText: "Select Option",
           sections: [
             {
-              title: "Main Menu",
+              title: "Section 1",
               rows: [
                 {
                   id: "row_1",
@@ -494,11 +511,23 @@ function createDefaultNode(
           successNodeKey: "",
           failedNodeKey: "",
         }
+      : type === "MULTI_LIST"
+      ? {
+          mediaKind: "none",
+          validationType: "TEXT",
+          saveAsVariable: "user_answer",
+          retryMessage: "Please select a valid option.",
+        }
       : type === "DYNAMIC_LIST"
       ? {
           mediaKind: "none",
+          buttonText: "View Options",
+          enablePagination: false,
+          numSections: 1,
+          rowsPerSection: 1,
           sourcePath: "api_response",
           sectionTitle: "Options",
+          sectionTitleKey: "section_title",
           idKey: "id",
           titleKey: "title",
           descKey: "description",
@@ -518,6 +547,7 @@ function createDefaultNode(
       ? {
           mediaKind: "none",
           catalogMessageType: "FULL_CATALOG",
+          catalogSelectionMode: "DROPDOWN",
           catalogId: "",
           productRetailerId: "",
           validationType: "TEXT",
@@ -539,8 +569,6 @@ function createDefaultNode(
       : type === "GOOGLE_SHEET_REPORT"
       ? {
           mediaKind: "none",
-          googleSheetConnected: false,
-          googleSheetAccount: "",
           spreadsheetId: "",
           sheetName: "Sheet1",
           columnsCsv: "name, phone, email, requirement",
@@ -549,16 +577,24 @@ function createDefaultNode(
       : type === "GOOGLE_CALENDAR_BOOKING"
       ? {
           mediaKind: "none",
-          googleCalendarConnected: false,
-          googleCalendarEmail: "",
           bookingMode: "EVENT",
           eventTitle: "Demo Call with {{customer_name}}",
           dateValue: "{{current_date}}",
           timeValue: "{{booking_time}}",
           attendeeValue: "{{customer_phone}}",
+          webhookUrl: "",
         }
       : type === "AGENT_NOTIFICATION"
-      ? { mediaKind: "none", providerType: "SMTP", agentName: "Support Team" }
+      ? {
+          mediaKind: "none",
+          providerType: "EMAIL",
+          fromEmail: "",
+          recipientEmail: "",
+          ccEmail: "",
+          emailSubject: "",
+          emailBody: "",
+          agentPhone: "",
+        }
       : { mediaKind: "none" };
 
   return {
@@ -597,7 +633,6 @@ export default function ChatbotBuilderPage() {
   const [wabaAccounts, setWabaAccounts] = useState<WabaOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [checkingGoogle, setCheckingGoogle] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{
     type: "success" | "error";
     text: string;
@@ -668,6 +703,7 @@ export default function ChatbotBuilderPage() {
   const [uploadingMedia, setUploadingMedia] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const bodyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const agentBodyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [testInputText, setTestInputText] = useState<string>("hi");
   const [testCustomerName, setTestCustomerName] = useState<string>("Customer");
@@ -676,7 +712,6 @@ export default function ChatbotBuilderPage() {
   const [executionLogs, setExecutionLogs] = useState<any[]>([]);
 
   const didInitialLoad = useRef(false);
-  const handledOauthCallbackRef = useRef(false);
 
   const fetchLogs = useCallback(async (flowId: string) => {
     if (!flowId) return;
@@ -1043,186 +1078,6 @@ export default function ChatbotBuilderPage() {
     },
     []
   );
-
-  const startGoogleOAuth = (
-    service: "sheets" | "calendar",
-    node: BuilderNodeItem
-  ) => {
-    try {
-      if (typeof window !== "undefined") {
-        window.sessionStorage.setItem(
-          OAUTH_DRAFT_STORAGE_KEY,
-          JSON.stringify({
-            flowId: activeFlowId,
-            nodeKey: node.nodeKey,
-            service,
-            nodeSnapshot: node,
-            ts: Date.now(),
-          })
-        );
-      }
-    } catch {
-      // ignore storage errors
-    }
-
-    const authUrl = `/api/integrations/google/auth?service=${encodeURIComponent(
-      service
-    )}&flowId=${encodeURIComponent(activeFlowId || "")}&nodeKey=${encodeURIComponent(
-      node.nodeKey
-    )}`;
-    window.location.href = authUrl;
-  };
-
-  const handleSyncGoogleStatusFromServer = async (
-    service: "sheets" | "calendar",
-    node: BuilderNodeItem
-  ) => {
-    setCheckingGoogle(true);
-    setStatusBanner(null);
-    try {
-      const res = await fetch(
-        `/api/integrations/google/status?service=${encodeURIComponent(service)}`,
-        { cache: "no-store", credentials: "include" }
-      );
-      const data = await res.json().catch(() => ({}));
-      const curAction = parseJsonObject<Record<string, any>>(node.actionJson, {});
-
-      if (res.ok && data?.connected) {
-        const accountLabel =
-          data.email || data.account || "Connected Google Account";
-        const nextAction =
-          service === "sheets"
-            ? {
-                ...curAction,
-                googleSheetConnected: true,
-                googleSheetAccount: accountLabel,
-              }
-            : {
-                ...curAction,
-                googleCalendarConnected: true,
-                googleCalendarEmail: accountLabel,
-              };
-        updateNodeByKey(node.nodeKey, {
-          actionJson: JSON.stringify(nextAction),
-        });
-        setStatusBanner({
-          type: "success",
-          text: `Google account verified (${accountLabel}). Click Save to persist on node.`,
-        });
-      } else {
-        setStatusBanner({
-          type: "error",
-          text:
-            data?.error ||
-            "Google account is not connected yet. Click Connect Google to authorize.",
-        });
-      }
-    } catch {
-      setStatusBanner({
-        type: "error",
-        text: "Could not check Google integration status.",
-      });
-    } finally {
-      setCheckingGoogle(false);
-    }
-  };
-
-  useEffect(() => {
-    if (loading || handledOauthCallbackRef.current) return;
-    if (typeof window === "undefined") return;
-
-    const params = new URLSearchParams(window.location.search);
-    const connected = params.get("googleConnected");
-    const email = params.get("googleEmail") || "Connected Google Account";
-    const err = params.get("error");
-    const callbackNodeKey = params.get("nodeKey") || "";
-
-    if (!connected && !err) return;
-    handledOauthCallbackRef.current = true;
-
-    let draft: {
-      nodeKey?: string;
-      service?: "sheets" | "calendar";
-      nodeSnapshot?: BuilderNodeItem;
-    } | null = null;
-
-    try {
-      const rawDraft = window.sessionStorage.getItem(OAUTH_DRAFT_STORAGE_KEY);
-      if (rawDraft) {
-        draft = JSON.parse(rawDraft);
-        window.sessionStorage.removeItem(OAUTH_DRAFT_STORAGE_KEY);
-      }
-    } catch {
-      draft = null;
-    }
-
-    const targetNodeKey = callbackNodeKey || draft?.nodeKey || "";
-
-    if (connected === "1") {
-      if (targetNodeKey) {
-        setScreenView("CANVAS");
-        setEditNodeDrawerKey(targetNodeKey);
-        setSelectedNodeKey(targetNodeKey);
-
-        setNodes((prev) => {
-          const exists = prev.some((n) => n.nodeKey === targetNodeKey);
-          const baseList = exists
-            ? prev
-            : draft?.nodeSnapshot
-            ? [...prev, draft.nodeSnapshot]
-            : prev;
-
-          return baseList.map((n) => {
-            if (n.nodeKey !== targetNodeKey) return n;
-            const curAction = parseJsonObject<Record<string, any>>(n.actionJson, {});
-            const isSheet =
-              n.messageType === "GOOGLE_SHEET_REPORT" ||
-              draft?.service === "sheets";
-            const nextAction = isSheet
-              ? {
-                  ...curAction,
-                  googleSheetConnected: true,
-                  googleSheetAccount: email,
-                }
-              : {
-                  ...curAction,
-                  googleCalendarConnected: true,
-                  googleCalendarEmail: email,
-                };
-            return {
-              ...n,
-              actionJson: JSON.stringify(nextAction),
-            };
-          });
-        });
-      }
-
-      setStatusBanner({
-        type: "success",
-        text: `Google connected (${email}). Click Save on the node to store it in flow.`,
-      });
-    } else if (connected === "0" && err) {
-      if (targetNodeKey) {
-        setScreenView("CANVAS");
-        setEditNodeDrawerKey(targetNodeKey);
-      }
-      setStatusBanner({
-        type: "error",
-        text: `Google connection failed: ${decodeURIComponent(err)}`,
-      });
-    }
-
-    try {
-      const cleanUrl = new URL(window.location.href);
-      cleanUrl.searchParams.delete("googleConnected");
-      cleanUrl.searchParams.delete("googleEmail");
-      cleanUrl.searchParams.delete("error");
-      cleanUrl.searchParams.delete("nodeKey");
-      window.history.replaceState({}, "", `${cleanUrl.pathname}${cleanUrl.search}`);
-    } catch {
-      // ignore
-    }
-  }, [loading]);
 
   const handleAddNodeAfter = (type: NodeModuleType, parentKey: string | null) => {
     const sourceKey = parentKey || "trigger";
@@ -1801,6 +1656,35 @@ export default function ChatbotBuilderPage() {
     updateNodeByKey(activeEditNode.nodeKey, { bodyText: updated });
   };
 
+  const insertTokenIntoAgentBody = (token: string) => {
+    if (!activeEditNode || !token) return;
+    const cur = selectedAction.emailBody || "";
+    const ta = agentBodyTextareaRef.current;
+    if (ta && typeof ta.selectionStart === "number" && typeof ta.selectionEnd === "number") {
+      const start = ta.selectionStart;
+      const end = ta.selectionEnd;
+      const updated = `${cur.slice(0, start)}${token}${cur.slice(end)}`.slice(0, 2000);
+      updateSelectedAction({ emailBody: updated });
+      return;
+    }
+    updateSelectedAction({ emailBody: (cur ? `${cur} ${token}` : token).slice(0, 2000) });
+  };
+
+  const wrapAgentBodySelection = (prefix: string, suffix: string) => {
+    if (!activeEditNode) return;
+    const cur = selectedAction.emailBody || "";
+    const ta = agentBodyTextareaRef.current;
+    if (ta && typeof ta.selectionStart === "number" && typeof ta.selectionEnd === "number") {
+      const start = ta.selectionStart;
+      const end = ta.selectionEnd;
+      const selected = cur.slice(start, end) || "text";
+      const updated = `${cur.slice(0, start)}${prefix}${selected}${suffix}${cur.slice(end)}`.slice(0, 2000);
+      updateSelectedAction({ emailBody: updated });
+      return;
+    }
+    updateSelectedAction({ emailBody: `${cur}${prefix}text${suffix}`.slice(0, 2000) });
+  };
+
   const getOutputAnchor = useCallback(
     (key: string) => {
       if (key === "trigger") {
@@ -1878,10 +1762,50 @@ export default function ChatbotBuilderPage() {
   const showsVariableValidator =
     activeEditNode?.messageType === "ASK_QUESTION" ||
     activeEditNode?.messageType === "LOCATION_REQUEST" ||
+    activeEditNode?.messageType === "QUESTION_BUTTON" ||
     activeEditNode?.messageType === "MULTI_LIST" ||
     activeEditNode?.messageType === "DYNAMIC_LIST" ||
     activeEditNode?.messageType === "CATALOG_MESSAGE" ||
     activeEditNode?.messageType === "SEND_FLOW_MESSAGE";
+
+  const multiListSections: ListSectionOption[] = useMemo(() => {
+    if (Array.isArray(selectedOptions.sections) && selectedOptions.sections.length > 0) {
+      return selectedOptions.sections;
+    }
+    return [
+      {
+        title: "Section 1",
+        rows: [
+          {
+            id: "row_1",
+            title: "Item 1",
+            description: "Description 1",
+            nextNodeKey: "",
+          },
+        ],
+      },
+    ];
+  }, [selectedOptions.sections]);
+
+  const totalMultiListRows = useMemo(
+    () => multiListSections.reduce((sum, sec) => sum + (sec.rows?.length || 0), 0),
+    [multiListSections]
+  );
+
+  const dynamicSectionsCount = Math.max(
+    1,
+    Math.min(10, Number(selectedAction.numSections || 1))
+  );
+  const dynamicRowsPerSection = Math.max(
+    1,
+    Math.min(10, Number(selectedAction.rowsPerSection || 1))
+  );
+  const dynamicTotalRows = dynamicSectionsCount * dynamicRowsPerSection;
+
+  const activeFlowObj = useMemo(
+    () => flows.find((f) => f.id === activeFlowId) || null,
+    [flows, activeFlowId]
+  );
 
   return (
     <div className="w-full max-w-none min-w-0 space-y-3 text-xs font-sans">
@@ -2795,6 +2719,16 @@ export default function ChatbotBuilderPage() {
                     ? "Export To Google Sheet"
                     : activeEditNode.messageType === "GOOGLE_CALENDAR_BOOKING"
                     ? "Export To Google Calendar"
+                    : activeEditNode.messageType === "AGENT_NOTIFICATION"
+                    ? "Send Agent Notification"
+                    : activeEditNode.messageType === "SEND_FLOW_MESSAGE"
+                    ? "Send Flow Message"
+                    : activeEditNode.messageType === "DYNAMIC_LIST"
+                    ? "Dynamic Multi-List"
+                    : activeEditNode.messageType === "MULTI_LIST"
+                    ? "Multi List"
+                    : activeEditNode.messageType === "DELAY"
+                    ? "Delay"
                     : `Edit Node • ${activeEditNode.messageType}`}
                 </h3>
                 <button
@@ -2809,157 +2743,93 @@ export default function ChatbotBuilderPage() {
               <div className="p-4 space-y-3.5 overflow-y-auto flex-1">
                 {activeEditNode.messageType === "GOOGLE_SHEET_REPORT" ? (
                   <div className="space-y-3 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200">
-                    <div className="bg-white border border-slate-200 rounded-xl p-4 text-center space-y-2.5 shadow-2xs">
-                      <div className="text-xs font-bold text-slate-800">
-                        Google Sheets Integration
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        {selectedAction.googleSheetConnected
-                          ? `Connected: ${selectedAction.googleSheetAccount || "Google Account"}`
-                          : "Connect your Google Sheet to export chatbot leads & responses."}
-                      </div>
-                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => startGoogleOAuth("sheets", activeEditNode)}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg cursor-pointer transition"
-                        >
-                          {selectedAction.googleSheetConnected
-                            ? "Reconnect Google Sheets"
-                            : "Connect Google Sheets"}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={checkingGoogle}
-                          onClick={() =>
-                            handleSyncGoogleStatusFromServer("sheets", activeEditNode)
-                          }
-                          className="border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold px-3 py-2 rounded-lg cursor-pointer disabled:opacity-50"
-                        >
-                          {checkingGoogle ? "Checking..." : "Check Connection"}
-                        </button>
-                      </div>
+                    <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed">
+                      Direct sheet/webhook export configuration—no extra OAuth account setup required.
                     </div>
 
-                    <div className="space-y-2 pt-1">
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-semibold text-slate-700">
+                        Node Title
+                      </label>
+                      <input
+                        type="text"
+                        value={activeEditNode.title}
+                        onChange={(e) =>
+                          updateNodeByKey(activeEditNode.nodeKey, { title: e.target.value })
+                        }
+                        placeholder="Google Sheet"
+                        className="w-full border border-slate-300 rounded-lg p-2 bg-white text-[11px]"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-semibold text-slate-700">
+                        Spreadsheet ID / URL
+                      </label>
+                      <input
+                        type="text"
+                        value={selectedAction.spreadsheetId || ""}
+                        onChange={(e) =>
+                          updateSelectedAction({ spreadsheetId: e.target.value })
+                        }
+                        placeholder="Enter Google Sheet ID or URL"
+                        className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
                         <label className="block text-[11px] font-semibold text-slate-700">
-                          Node Title
+                          Sheet / Tab Name
                         </label>
                         <input
                           type="text"
-                          value={activeEditNode.title}
+                          value={selectedAction.sheetName || "Sheet1"}
                           onChange={(e) =>
-                            updateNodeByKey(activeEditNode.nodeKey, { title: e.target.value })
+                            updateSelectedAction({ sheetName: e.target.value })
                           }
-                          placeholder="Google Sheet"
+                          placeholder="Sheet1"
                           className="w-full border border-slate-300 rounded-lg p-2 bg-white text-[11px]"
                         />
                       </div>
-
                       <div className="space-y-1">
                         <label className="block text-[11px] font-semibold text-slate-700">
-                          Spreadsheet ID / URL
+                          Columns (comma separated)
                         </label>
                         <input
                           type="text"
-                          value={selectedAction.spreadsheetId || ""}
-                          onChange={(e) =>
-                            updateSelectedAction({ spreadsheetId: e.target.value })
+                          value={
+                            selectedAction.columnsCsv ||
+                            "name, phone, email, requirement"
                           }
-                          placeholder="Enter Google Sheet ID or URL"
+                          onChange={(e) =>
+                            updateSelectedAction({ columnsCsv: e.target.value })
+                          }
+                          placeholder="name, phone, service"
                           className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
                         />
                       </div>
+                    </div>
 
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="space-y-1">
-                          <label className="block text-[11px] font-semibold text-slate-700">
-                            Sheet / Tab Name
-                          </label>
-                          <input
-                            type="text"
-                            value={selectedAction.sheetName || "Sheet1"}
-                            onChange={(e) =>
-                              updateSelectedAction({ sheetName: e.target.value })
-                            }
-                            placeholder="Sheet1"
-                            className="w-full border border-slate-300 rounded-lg p-2 bg-white text-[11px]"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="block text-[11px] font-semibold text-slate-700">
-                            Columns (comma separated)
-                          </label>
-                          <input
-                            type="text"
-                            value={
-                              selectedAction.columnsCsv ||
-                              "name, phone, email, requirement"
-                            }
-                            onChange={(e) =>
-                              updateSelectedAction({ columnsCsv: e.target.value })
-                            }
-                            placeholder="name, phone, service"
-                            className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-700">
-                          Apps Script / Webhook URL (Optional fallback)
-                        </label>
-                        <input
-                          type="text"
-                          value={selectedAction.webhookUrl || ""}
-                          onChange={(e) =>
-                            updateSelectedAction({ webhookUrl: e.target.value })
-                          }
-                          placeholder="https://script.google.com/macros/s/..."
-                          className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
-                        />
-                      </div>
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-semibold text-slate-700">
+                        Apps Script / Webhook URL
+                      </label>
+                      <input
+                        type="text"
+                        value={selectedAction.webhookUrl || ""}
+                        onChange={(e) =>
+                          updateSelectedAction({ webhookUrl: e.target.value })
+                        }
+                        placeholder="https://script.google.com/macros/s/..."
+                        className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                      />
                     </div>
                   </div>
                 ) : activeEditNode.messageType === "GOOGLE_CALENDAR_BOOKING" ? (
                   <div className="space-y-3 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200">
-                    <div className="bg-white border border-slate-200 rounded-xl p-4 text-center space-y-2 shadow-2xs">
-                      <div className="text-xl font-extrabold text-blue-600 leading-none">
-                        G
-                      </div>
-                      <div className="text-xs font-bold text-slate-800">
-                        Connect your Google Account
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        {selectedAction.googleCalendarConnected
-                          ? `Connected: ${selectedAction.googleCalendarEmail || "Google Calendar"}`
-                          : "Google Calendar access required"}
-                      </div>
-                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => startGoogleOAuth("calendar", activeEditNode)}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg cursor-pointer transition inline-flex items-center gap-1.5"
-                        >
-                          <span className="font-extrabold">G</span>
-                          <span>
-                            {selectedAction.googleCalendarConnected
-                              ? "Reconnect Google"
-                              : "Connect Google"}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={checkingGoogle}
-                          onClick={() =>
-                            handleSyncGoogleStatusFromServer("calendar", activeEditNode)
-                          }
-                          className="border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold px-3 py-2 rounded-lg cursor-pointer disabled:opacity-50"
-                        >
-                          {checkingGoogle ? "Checking..." : "Check Connection"}
-                        </button>
-                      </div>
+                    <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed">
+                      Direct event / appointment booking setup using flow variables and webhook endpoint.
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
@@ -3067,6 +2937,679 @@ export default function ChatbotBuilderPage() {
                           className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
                         />
                       </div>
+
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-700">
+                          Booking Webhook URL
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedAction.webhookUrl || ""}
+                          onChange={(e) =>
+                            updateSelectedAction({ webhookUrl: e.target.value })
+                          }
+                          placeholder="https://api.example.com/calendar/book"
+                          className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : activeEditNode.messageType === "AGENT_NOTIFICATION" ? (
+                  <div className="space-y-3">
+                    <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed flex items-start gap-2">
+                      <span className="text-sky-600 font-bold mt-0.5">ⓘ</span>
+                      <span>
+                        This node allows the chatbot to <strong>send notifications</strong> to
+                        agents via different channels like WhatsApp and Email.
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        Provider Type:
+                      </label>
+                      <select
+                        value={selectedAction.providerType || "EMAIL"}
+                        onChange={(e) =>
+                          updateSelectedAction({ providerType: e.target.value })
+                        }
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white font-semibold"
+                      >
+                        <option value="EMAIL">Select Email Provider / Email</option>
+                        <option value="SMTP">SMTP Mailer</option>
+                        <option value="WHATSAPP">WhatsApp Agent Alert</option>
+                        <option value="BOTH">Email + WhatsApp</option>
+                      </select>
+                    </div>
+
+                    {(selectedAction.providerType === "WHATSAPP" ||
+                      selectedAction.providerType === "BOTH") && (
+                      <div className="space-y-1">
+                        <label className="block font-semibold text-slate-700">
+                          Agent WhatsApp Number:
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedAction.agentPhone || ""}
+                          onChange={(e) =>
+                            updateSelectedAction({ agentPhone: e.target.value })
+                          }
+                          placeholder="e.g. 919876543210"
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white font-mono"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        From Email ID:
+                      </label>
+                      <select
+                        value={selectedAction.fromEmail || ""}
+                        onChange={(e) =>
+                          updateSelectedAction({ fromEmail: e.target.value })
+                        }
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                      >
+                        <option value="">-- Select Email --</option>
+                        <option value="alerts@fortiusinfocom.com">
+                          alerts@fortiusinfocom.com
+                        </option>
+                        <option value="support@fortiusinfocom.com">
+                          support@fortiusinfocom.com
+                        </option>
+                        {selectedAction.fromEmail &&
+                          ![
+                            "alerts@fortiusinfocom.com",
+                            "support@fortiusinfocom.com",
+                          ].includes(selectedAction.fromEmail) && (
+                            <option value={selectedAction.fromEmail}>
+                              {selectedAction.fromEmail}
+                            </option>
+                          )}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        Recipient Email:
+                      </label>
+                      <input
+                        type="text"
+                        value={selectedAction.recipientEmail || ""}
+                        onChange={(e) =>
+                          updateSelectedAction({ recipientEmail: e.target.value })
+                        }
+                        placeholder="e.g. agent@example.com"
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                      />
+                      <div className="text-[10px] text-slate-400">
+                        Comma separated for multiple recipients.
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        CC Email:
+                      </label>
+                      <input
+                        type="text"
+                        value={selectedAction.ccEmail || ""}
+                        onChange={(e) =>
+                          updateSelectedAction({ ccEmail: e.target.value })
+                        }
+                        placeholder="e.g. manager@example.com"
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                      />
+                      <div className="text-[10px] text-slate-400">
+                        Comma separated for multiple CC emails.
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        Email Subject:
+                      </label>
+                      <input
+                        type="text"
+                        value={selectedAction.emailSubject || ""}
+                        onChange={(e) =>
+                          updateSelectedAction({ emailSubject: e.target.value })
+                        }
+                        placeholder="Enter email subject"
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="block font-semibold text-slate-700">
+                          Email Body:
+                        </label>
+                        <select
+                          defaultValue=""
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              insertTokenIntoAgentBody(e.target.value);
+                              e.target.value = "";
+                            }
+                          }}
+                          className="border border-slate-300 text-slate-700 rounded-lg px-2 py-1 text-[11px] font-semibold bg-white cursor-pointer"
+                        >
+                          <option value="">Select Variable</option>
+                          {SYSTEM_VARIABLES.map((v) => (
+                            <option key={v.token} value={v.token}>
+                              {v.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="flex items-center gap-2 border border-slate-200 rounded-t-lg px-2.5 py-1.5 bg-slate-50/70 font-bold text-slate-700">
+                        <button
+                          type="button"
+                          onClick={() => wrapAgentBodySelection("*", "*")}
+                          className="hover:text-emerald-700 px-1 cursor-pointer"
+                        >
+                          B
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => wrapAgentBodySelection("_", "_")}
+                          className="italic hover:text-emerald-700 px-1 cursor-pointer"
+                        >
+                          I
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => wrapAgentBodySelection("~", "~")}
+                          className="line-through hover:text-emerald-700 px-1 cursor-pointer"
+                        >
+                          S
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => wrapAgentBodySelection("```", "```")}
+                          className="font-mono hover:text-emerald-700 px-1 cursor-pointer"
+                        >
+                          &lt;/&gt;
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => insertTokenIntoAgentBody("🔔")}
+                          className="hover:text-emerald-700 px-1 cursor-pointer"
+                        >
+                          ☺
+                        </button>
+                      </div>
+
+                      <textarea
+                        ref={agentBodyTextareaRef}
+                        rows={5}
+                        value={selectedAction.emailBody || ""}
+                        onChange={(e) =>
+                          updateSelectedAction({ emailBody: e.target.value })
+                        }
+                        placeholder="Enter email content"
+                        className="w-full border border-t-0 border-slate-300 rounded-b-lg p-2.5 bg-white"
+                      />
+                    </div>
+                  </div>
+                ) : activeEditNode.messageType === "SEND_FLOW_MESSAGE" ? (
+                  <div className="space-y-3">
+                    <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed flex items-start gap-2">
+                      <span className="text-sky-600 font-bold mt-0.5">ⓘ</span>
+                      <span>
+                        This node allows the chatbot to pose a question to the user and
+                        receive their input, enhancing user engagement and providing a
+                        dynamic experience.
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        Flow Header Text
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={activeEditNode.headerText || ""}
+                        onChange={(e) =>
+                          updateNodeByKey(activeEditNode.nodeKey, {
+                            headerText: e.target.value.slice(0, 60),
+                          })
+                        }
+                        placeholder="Enter flow header text"
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                      />
+                      <div className="text-right text-[10px] text-slate-400 font-mono">
+                        {(activeEditNode.headerText || "").length}/60
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="block font-semibold text-slate-700">
+                          Flow Body Text
+                        </label>
+                        <select
+                          defaultValue=""
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              insertTokenIntoBody(e.target.value);
+                              e.target.value = "";
+                            }
+                          }}
+                          className="border border-slate-300 text-slate-700 rounded-lg px-2 py-1 text-[11px] font-semibold bg-white cursor-pointer"
+                        >
+                          <option value="">Select Variable</option>
+                          {SYSTEM_VARIABLES.map((v) => (
+                            <option key={v.token} value={v.token}>
+                              {v.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <textarea
+                        ref={bodyTextareaRef}
+                        rows={3}
+                        maxLength={1024}
+                        value={activeEditNode.bodyText}
+                        onChange={(e) =>
+                          updateNodeByKey(activeEditNode.nodeKey, {
+                            bodyText: e.target.value.slice(0, 1024),
+                          })
+                        }
+                        placeholder="Enter flow body text"
+                        className="w-full border border-slate-300 rounded-lg p-2.5 bg-white"
+                      />
+                      <div className="text-right text-[10px] text-slate-400 font-mono">
+                        {(activeEditNode.bodyText || "").length}/1024
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        Flow Footer Text
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={activeEditNode.footerText || ""}
+                        onChange={(e) =>
+                          updateNodeByKey(activeEditNode.nodeKey, {
+                            footerText: e.target.value.slice(0, 60),
+                          })
+                        }
+                        placeholder="Enter flow footer text"
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                      />
+                      <div className="text-right text-[10px] text-slate-400 font-mono">
+                        {(activeEditNode.footerText || "").length}/60
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-700">
+                          Select Flow
+                        </label>
+                        <select
+                          value={selectedAction.flowId || activeEditNode.flowId || ""}
+                          onChange={(e) => {
+                            const nextFlow = e.target.value;
+                            const firstScreen =
+                              (SAMPLE_SCREENS[nextFlow] && SAMPLE_SCREENS[nextFlow][0]) ||
+                              "FIRST_SCREEN";
+                            updateSelectedAction({
+                              flowId: nextFlow,
+                              screenId: firstScreen,
+                            });
+                            updateNodeByKey(activeEditNode.nodeKey, { flowId: nextFlow });
+                          }}
+                          className="w-full border border-emerald-400 rounded-lg p-2 bg-white font-semibold"
+                        >
+                          <option value="">-- Select Flow --</option>
+                          {SAMPLE_FLOWS.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.label}
+                            </option>
+                          ))}
+                          {activeFlowObj &&
+                            !SAMPLE_FLOWS.some((f) => f.id === activeFlowObj.id) && (
+                              <option value={activeFlowObj.id}>
+                                {activeFlowObj.name}
+                              </option>
+                            )}
+                          {(selectedAction.flowId || activeEditNode.flowId) &&
+                            !SAMPLE_FLOWS.some(
+                              (f) =>
+                                f.id === (selectedAction.flowId || activeEditNode.flowId)
+                            ) &&
+                            activeFlowObj?.id !==
+                              (selectedAction.flowId || activeEditNode.flowId) && (
+                              <option
+                                value={selectedAction.flowId || activeEditNode.flowId}
+                              >
+                                {selectedAction.flowId || activeEditNode.flowId}
+                              </option>
+                            )}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-700">
+                          Screens
+                        </label>
+                        <select
+                          value={selectedAction.screenId || ""}
+                          onChange={(e) =>
+                            updateSelectedAction({ screenId: e.target.value })
+                          }
+                          className="w-full border border-emerald-500 rounded-lg p-2 bg-white font-semibold"
+                        >
+                          <option value="">-- Select Screen --</option>
+                          {(
+                            SAMPLE_SCREENS[
+                              selectedAction.flowId || activeEditNode.flowId || ""
+                            ] || ["FIRST_SCREEN"]
+                          ).map((scr) => (
+                            <option key={scr} value={scr}>
+                              {scr}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-700">
+                          Button Text
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={20}
+                          value={selectedAction.ctaText || ""}
+                          onChange={(e) =>
+                            updateSelectedAction({
+                              ctaText: e.target.value.slice(0, 20),
+                            })
+                          }
+                          placeholder="Enter button text"
+                          className="w-full border border-slate-300 rounded-lg p-2 bg-white"
+                        />
+                        <div className="flex items-center justify-between text-[10px] text-slate-400">
+                          <span>Please Enter Button Text.</span>
+                          <span className="font-mono">
+                            {(selectedAction.ctaText || "").length}/20
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : activeEditNode.messageType === "DYNAMIC_LIST" ? (
+                  <div className="space-y-3">
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-[10px] text-amber-900 space-y-0.5">
+                      <div className="font-bold">
+                        ⚠ WhatsApp Limits: Max 10 sections | Max 10 rows total
+                      </div>
+                      <div>
+                        Section title: 24 chars | Row title: 24 chars | Description: 72 chars
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        Bot Title
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={120}
+                        value={activeEditNode.title}
+                        onChange={(e) =>
+                          updateNodeByKey(activeEditNode.nodeKey, { title: e.target.value })
+                        }
+                        placeholder="Enter bot title"
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        Header
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={activeEditNode.headerText || ""}
+                        onChange={(e) =>
+                          updateNodeByKey(activeEditNode.nodeKey, {
+                            headerText: e.target.value.slice(0, 60),
+                          })
+                        }
+                        placeholder="Enter header"
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="block font-semibold text-slate-700">
+                          Body <span className="text-rose-500">*</span>
+                        </label>
+                        <select
+                          defaultValue=""
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              insertTokenIntoBody(e.target.value);
+                              e.target.value = "";
+                            }
+                          }}
+                          className="border border-slate-300 text-slate-700 rounded-lg px-2 py-1 text-[11px] font-semibold bg-white cursor-pointer"
+                        >
+                          <option value="">Select Variable</option>
+                          {SYSTEM_VARIABLES.map((v) => (
+                            <option key={v.token} value={v.token}>
+                              {v.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <textarea
+                        ref={bodyTextareaRef}
+                        rows={3}
+                        maxLength={1024}
+                        value={activeEditNode.bodyText}
+                        onChange={(e) =>
+                          updateNodeByKey(activeEditNode.nodeKey, {
+                            bodyText: e.target.value.slice(0, 1024),
+                          })
+                        }
+                        placeholder="Enter the main message for this message type"
+                        className="w-full border border-slate-300 rounded-lg p-2.5 bg-white"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        Footer <span className="text-slate-400 font-normal">(Optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={activeEditNode.footerText || ""}
+                        onChange={(e) =>
+                          updateNodeByKey(activeEditNode.nodeKey, {
+                            footerText: e.target.value.slice(0, 60),
+                          })
+                        }
+                        placeholder="Enter footer text"
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        Menu Label Text <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={20}
+                        value={selectedAction.buttonText || selectedOptions.buttonText || ""}
+                        onChange={(e) => {
+                          const val = e.target.value.slice(0, 20);
+                          updateSelectedAction({ buttonText: val });
+                          updateSelectedOptions({ buttonText: val });
+                        }}
+                        placeholder="e.g. View Options"
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                      />
+                    </div>
+
+                    <div className="space-y-2.5 bg-sky-50/50 border border-sky-200 rounded-xl p-3">
+                      <div className="font-bold text-slate-800 text-[11px]">
+                        ⚡ Dynamic List Configuration
+                      </div>
+
+                      <label className="flex items-start gap-2 text-[11px] text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(selectedAction.enablePagination)}
+                          onChange={(e) =>
+                            updateSelectedAction({ enablePagination: e.target.checked })
+                          }
+                          className="mt-0.5"
+                        />
+                        <span>
+                          <strong>Enable Pagination / more than 10 records</strong>
+                          <span className="block text-[10px] text-slate-500">
+                            Unchecked: row-wise output ports for up to 10 records.
+                          </span>
+                        </span>
+                      </label>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="space-y-1 flex-1">
+                          <label className="block text-[10px] font-semibold text-slate-600">
+                            Number of Sections [1-10]
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={10}
+                            value={dynamicSectionsCount}
+                            onChange={(e) =>
+                              updateSelectedAction({
+                                numSections: Math.max(
+                                  1,
+                                  Math.min(10, Number(e.target.value) || 1)
+                                ),
+                              })
+                            }
+                            className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-mono"
+                          />
+                        </div>
+                        <div className="bg-blue-600 text-white font-bold px-3 py-1.5 rounded-lg text-[11px] shrink-0">
+                          Total rows: {dynamicTotalRows}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5 bg-white border border-slate-200 rounded-lg p-2.5">
+                        <div className="text-[10px] font-semibold text-slate-600">
+                          Rows per Section (total cannot exceed 10)
+                        </div>
+                        {Array.from({ length: dynamicSectionsCount }).map((_, sIdx) => (
+                          <div
+                            key={sIdx}
+                            className="flex items-center justify-between gap-2 text-[11px]"
+                          >
+                            <span className="font-semibold text-slate-700">
+                              Section {sIdx + 1}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                min={1}
+                                max={10}
+                                value={dynamicRowsPerSection}
+                                onChange={(e) =>
+                                  updateSelectedAction({
+                                    rowsPerSection: Math.max(
+                                      1,
+                                      Math.min(10, Number(e.target.value) || 1)
+                                    ),
+                                  })
+                                }
+                                className="w-16 border border-slate-300 rounded px-2 py-1 bg-white font-mono text-center"
+                              />
+                              <span className="text-slate-500 text-[10px]">rows</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="text-[10px] font-bold text-slate-700">
+                          JSON Response Filter Keys
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <input
+                            type="text"
+                            value={selectedAction.sectionTitleKey || ""}
+                            onChange={(e) =>
+                              updateSelectedAction({ sectionTitleKey: e.target.value })
+                            }
+                            placeholder="section_title"
+                            className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono text-[10px]"
+                          />
+                          <input
+                            type="text"
+                            value={selectedAction.titleKey || "title"}
+                            onChange={(e) =>
+                              updateSelectedAction({ titleKey: e.target.value })
+                            }
+                            placeholder="item_title *"
+                            className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono text-[10px]"
+                          />
+                          <input
+                            type="text"
+                            value={selectedAction.descKey || "description"}
+                            onChange={(e) =>
+                              updateSelectedAction({ descKey: e.target.value })
+                            }
+                            placeholder="item_desc"
+                            className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono text-[10px]"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="block text-[10px] font-semibold text-slate-700">
+                          Fetch Data From Variable:
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedAction.sourcePath || ""}
+                          onChange={(e) =>
+                            updateSelectedAction({ sourcePath: e.target.value })
+                          }
+                          placeholder="e.g. {{api_response}} or api_response.items"
+                          className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono text-[11px]"
+                        />
+                      </div>
+
+                      <div className="bg-white border border-slate-200 rounded-lg p-2 space-y-1">
+                        <div className="flex items-center justify-between text-[10px] font-bold text-slate-700">
+                          <span>Output Ports Preview</span>
+                          <span className="bg-slate-100 px-1.5 py-0.5 rounded font-mono">
+                            {dynamicTotalRows} row{dynamicTotalRows === 1 ? "" : "s"}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 font-mono">
+                          id: {selectedAction.idKey || "id"} • title:{" "}
+                          {selectedAction.titleKey || "title"} • desc:{" "}
+                          {selectedAction.descKey || "description"}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 ) : (
@@ -3097,7 +3640,8 @@ export default function ChatbotBuilderPage() {
 
                     <div className="space-y-1">
                       <label className="block font-semibold text-slate-700">
-                        Header Text <span className="text-slate-400 font-normal">(Optional)</span>
+                        Header Text{" "}
+                        <span className="text-slate-400 font-normal">(Optional)</span>
                       </label>
                       <input
                         type="text"
@@ -3306,7 +3850,8 @@ export default function ChatbotBuilderPage() {
 
                     <div className="space-y-1">
                       <label className="block font-semibold text-slate-700">
-                        Footer <span className="text-slate-400 font-normal">(Optional)</span>
+                        Footer{" "}
+                        <span className="text-slate-400 font-normal">(Optional)</span>
                       </label>
                       <input
                         type="text"
@@ -3393,6 +3938,209 @@ export default function ChatbotBuilderPage() {
                         />
                       </div>
                     )}
+                  </div>
+                )}
+
+                {activeEditNode.messageType === "MULTI_LIST" && (
+                  <div className="space-y-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-semibold text-slate-700">
+                        Menu Label Text (max 20 chars):
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={20}
+                        value={selectedOptions.buttonText || ""}
+                        onChange={(e) =>
+                          updateSelectedOptions({
+                            buttonText: e.target.value.slice(0, 20),
+                          })
+                        }
+                        placeholder="e.g. Select Option"
+                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-700 text-[11px]">
+                        Sections ({multiListSections.length}/10) • Rows ({totalMultiListRows}/10)
+                      </span>
+                      {multiListSections.length < 10 && totalMultiListRows < 10 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextSecs = [
+                              ...multiListSections,
+                              {
+                                title: `Section ${multiListSections.length + 1}`,
+                                rows: [
+                                  {
+                                    id: `row_${Date.now()}`,
+                                    title: `Option ${totalMultiListRows + 1}`,
+                                    description: "",
+                                    nextNodeKey: "",
+                                  },
+                                ],
+                              },
+                            ];
+                            updateSelectedOptions({ sections: nextSecs });
+                          }}
+                          className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] cursor-pointer"
+                        >
+                          + Section
+                        </button>
+                      )}
+                    </div>
+
+                    {multiListSections.map((sec, sIdx) => (
+                      <div
+                        key={sIdx}
+                        className="space-y-2 bg-white p-2.5 rounded-lg border border-slate-200"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            maxLength={24}
+                            value={sec.title}
+                            onChange={(e) => {
+                              const nextSecs = [...multiListSections];
+                              nextSecs[sIdx] = {
+                                ...nextSecs[sIdx],
+                                title: e.target.value.slice(0, 24),
+                              };
+                              updateSelectedOptions({ sections: nextSecs });
+                            }}
+                            placeholder={`Section ${sIdx + 1} Title`}
+                            className="flex-1 border border-slate-300 rounded px-2 py-1 text-[11px] font-semibold"
+                          />
+                          <button
+                            type="button"
+                            title="Add Row"
+                            onClick={() => {
+                              if (totalMultiListRows >= 10) return;
+                              const nextSecs = [...multiListSections];
+                              const curRows = nextSecs[sIdx].rows || [];
+                              nextSecs[sIdx] = {
+                                ...nextSecs[sIdx],
+                                rows: [
+                                  ...curRows,
+                                  {
+                                    id: `row_${sIdx}_${curRows.length + 1}`,
+                                    title: `Item ${curRows.length + 1}`,
+                                    description: "",
+                                    nextNodeKey: "",
+                                  },
+                                ],
+                              };
+                              updateSelectedOptions({ sections: nextSecs });
+                            }}
+                            className="w-6 h-6 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold cursor-pointer"
+                          >
+                            +
+                          </button>
+                          {multiListSections.length > 1 && (
+                            <button
+                              type="button"
+                              title="Delete Section"
+                              onClick={() => {
+                                const nextSecs = multiListSections.filter(
+                                  (_, i) => i !== sIdx
+                                );
+                                updateSelectedOptions({ sections: nextSecs });
+                              }}
+                              className="w-6 h-6 rounded bg-rose-50 text-rose-600 border border-rose-200 font-bold cursor-pointer"
+                            >
+                              🗑
+                            </button>
+                          )}
+                        </div>
+
+                        {(sec.rows || []).map((row, rIdx) => (
+                          <div
+                            key={row.id || rIdx}
+                            className="space-y-1 bg-slate-50 p-2 rounded border border-slate-100"
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                maxLength={24}
+                                value={row.title}
+                                onChange={(e) => {
+                                  const nextSecs = [...multiListSections];
+                                  const nextRows = [...(nextSecs[sIdx].rows || [])];
+                                  nextRows[rIdx] = {
+                                    ...nextRows[rIdx],
+                                    title: e.target.value.slice(0, 24),
+                                  };
+                                  nextSecs[sIdx] = { ...nextSecs[sIdx], rows: nextRows };
+                                  updateSelectedOptions({ sections: nextSecs });
+                                }}
+                                placeholder="Row title (max 24)"
+                                className="flex-1 border border-slate-300 rounded px-2 py-1 bg-white text-[11px]"
+                              />
+                              {(sec.rows || []).length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextSecs = [...multiListSections];
+                                    nextSecs[sIdx] = {
+                                      ...nextSecs[sIdx],
+                                      rows: (nextSecs[sIdx].rows || []).filter(
+                                        (_, i) => i !== rIdx
+                                      ),
+                                    };
+                                    updateSelectedOptions({ sections: nextSecs });
+                                  }}
+                                  className="text-rose-600 font-bold px-1 cursor-pointer"
+                                >
+                                  ✕
+                                </button>
+                              )}
+                            </div>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <input
+                                type="text"
+                                maxLength={72}
+                                value={row.description || ""}
+                                onChange={(e) => {
+                                  const nextSecs = [...multiListSections];
+                                  const nextRows = [...(nextSecs[sIdx].rows || [])];
+                                  nextRows[rIdx] = {
+                                    ...nextRows[rIdx],
+                                    description: e.target.value.slice(0, 72),
+                                  };
+                                  nextSecs[sIdx] = { ...nextSecs[sIdx], rows: nextRows };
+                                  updateSelectedOptions({ sections: nextSecs });
+                                }}
+                                placeholder="Description (optional)"
+                                className="border border-slate-300 rounded px-2 py-1 bg-white text-[10px]"
+                              />
+                              <select
+                                value={row.nextNodeKey || ""}
+                                onChange={(e) => {
+                                  const nextSecs = [...multiListSections];
+                                  const nextRows = [...(nextSecs[sIdx].rows || [])];
+                                  nextRows[rIdx] = {
+                                    ...nextRows[rIdx],
+                                    nextNodeKey: e.target.value,
+                                  };
+                                  nextSecs[sIdx] = { ...nextSecs[sIdx], rows: nextRows };
+                                  updateSelectedOptions({ sections: nextSecs });
+                                }}
+                                className="border border-slate-300 rounded px-2 py-1 bg-white text-[10px]"
+                              >
+                                <option value="">Next Step</option>
+                                {nodes.map((n) => (
+                                  <option key={n.nodeKey} value={n.nodeKey}>
+                                    → {n.title}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
                   </div>
                 )}
 
@@ -3548,52 +4296,6 @@ export default function ChatbotBuilderPage() {
                         </select>
                       </div>
                     ))}
-                  </div>
-                )}
-
-                {activeEditNode.messageType === "DYNAMIC_LIST" && (
-                  <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                    <div className="font-bold text-slate-700 text-[11px]">
-                      Dynamic List Source
-                    </div>
-                    <input
-                      type="text"
-                      value={selectedAction.sourcePath || ""}
-                      onChange={(e) =>
-                        updateSelectedAction({ sourcePath: e.target.value })
-                      }
-                      placeholder="Variable/JSON path (e.g. api_response.items)"
-                      className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
-                    />
-                    <div className="grid grid-cols-3 gap-1.5">
-                      <input
-                        type="text"
-                        value={selectedAction.idKey || "id"}
-                        onChange={(e) =>
-                          updateSelectedAction({ idKey: e.target.value })
-                        }
-                        placeholder="id key"
-                        className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
-                      />
-                      <input
-                        type="text"
-                        value={selectedAction.titleKey || "title"}
-                        onChange={(e) =>
-                          updateSelectedAction({ titleKey: e.target.value })
-                        }
-                        placeholder="title key"
-                        className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
-                      />
-                      <input
-                        type="text"
-                        value={selectedAction.descKey || "description"}
-                        onChange={(e) =>
-                          updateSelectedAction({ descKey: e.target.value })
-                        }
-                        placeholder="desc key"
-                        className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
-                      />
-                    </div>
                   </div>
                 )}
 
@@ -3756,9 +4458,28 @@ export default function ChatbotBuilderPage() {
 
                 {activeEditNode.messageType === "CATALOG_MESSAGE" && (
                   <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                    <div className="font-bold text-slate-700 text-[11px]">
-                      Catalog Settings
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-700 text-[11px]">
+                        Catalog Settings
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateSelectedAction({
+                            catalogSelectionMode:
+                              selectedAction.catalogSelectionMode === "CUSTOM_ID"
+                                ? "DROPDOWN"
+                                : "CUSTOM_ID",
+                          })
+                        }
+                        className="text-emerald-700 font-semibold text-[10px] underline cursor-pointer"
+                      >
+                        {selectedAction.catalogSelectionMode === "CUSTOM_ID"
+                          ? "Choose Catalog"
+                          : "Enter Custom ID"}
+                      </button>
                     </div>
+
                     <select
                       value={selectedAction.catalogMessageType || "FULL_CATALOG"}
                       onChange={(e) =>
@@ -3771,16 +4492,47 @@ export default function ChatbotBuilderPage() {
                       <option value="SINGLE_PRODUCT">Single Product</option>
                       <option value="MULTI_PRODUCT_LIST">Multi-Product List</option>
                     </select>
-                    <input
-                      type="text"
-                      value={selectedAction.catalogId || activeEditNode.flowId || ""}
-                      onChange={(e) => {
-                        updateSelectedAction({ catalogId: e.target.value });
-                        updateNodeByKey(activeEditNode.nodeKey, { flowId: e.target.value });
-                      }}
-                      placeholder="Meta Catalog ID"
-                      className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
-                    />
+
+                    {selectedAction.catalogSelectionMode === "CUSTOM_ID" ? (
+                      <input
+                        type="text"
+                        value={selectedAction.catalogId || activeEditNode.flowId || ""}
+                        onChange={(e) => {
+                          updateSelectedAction({ catalogId: e.target.value });
+                          updateNodeByKey(activeEditNode.nodeKey, { flowId: e.target.value });
+                        }}
+                        placeholder="Enter Meta Catalog ID"
+                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                      />
+                    ) : (
+                      <select
+                        value={selectedAction.catalogId || activeEditNode.flowId || ""}
+                        onChange={(e) => {
+                          updateSelectedAction({ catalogId: e.target.value });
+                          updateNodeByKey(activeEditNode.nodeKey, { flowId: e.target.value });
+                        }}
+                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-semibold"
+                      >
+                        <option value="">-- Choose Catalog --</option>
+                        {SAMPLE_CATALOGS.map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            {cat.label}
+                          </option>
+                        ))}
+                        {(selectedAction.catalogId || activeEditNode.flowId) &&
+                          !SAMPLE_CATALOGS.some(
+                            (c) =>
+                              c.id === (selectedAction.catalogId || activeEditNode.flowId)
+                          ) && (
+                            <option
+                              value={selectedAction.catalogId || activeEditNode.flowId}
+                            >
+                              {selectedAction.catalogId || activeEditNode.flowId}
+                            </option>
+                          )}
+                      </select>
+                    )}
+
                     <input
                       type="text"
                       value={selectedAction.productRetailerId || ""}
@@ -3790,44 +4542,6 @@ export default function ChatbotBuilderPage() {
                       placeholder="Product Retailer ID (optional / for single product)"
                       className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
                     />
-                  </div>
-                )}
-
-                {activeEditNode.messageType === "SEND_FLOW_MESSAGE" && (
-                  <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                    <div className="font-bold text-slate-700 text-[11px]">
-                      WhatsApp Flow Settings
-                    </div>
-                    <input
-                      type="text"
-                      value={selectedAction.flowId || activeEditNode.flowId || ""}
-                      onChange={(e) => {
-                        updateSelectedAction({ flowId: e.target.value });
-                        updateNodeByKey(activeEditNode.nodeKey, { flowId: e.target.value });
-                      }}
-                      placeholder="Published Meta Flow ID"
-                      className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        value={selectedAction.screenId || "FIRST_SCREEN"}
-                        onChange={(e) =>
-                          updateSelectedAction({ screenId: e.target.value })
-                        }
-                        placeholder="Screen ID"
-                        className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
-                      />
-                      <input
-                        type="text"
-                        value={selectedAction.ctaText || "Open Form"}
-                        onChange={(e) =>
-                          updateSelectedAction({ ctaText: e.target.value.slice(0, 20) })
-                        }
-                        placeholder="Button Text"
-                        className="border border-slate-300 rounded-lg p-1.5 bg-white"
-                      />
-                    </div>
                   </div>
                 )}
 
@@ -4340,30 +5054,4 @@ export default function ChatbotBuilderPage() {
       )}
     </div>
   );
-}
-
-import { NextResponse } from "next/server";
-import { getValidGoogleAccessToken } from "@/lib/googleIntegrations";
-
-export async function GET() {
-  try {
-    const { accessToken, email } = await getValidGoogleAccessToken();
-    if (!accessToken) {
-      return NextResponse.json({
-        success: true,
-        connected: false,
-        email: null,
-      });
-    }
-    return NextResponse.json({
-      success: true,
-      connected: true,
-      email: email || "Connected Google Account",
-    });
-  } catch (err: any) {
-    return NextResponse.json(
-      { success: false, connected: false, error: err?.message || "Status error" },
-      { status: 500 }
-    );
-  }
 }

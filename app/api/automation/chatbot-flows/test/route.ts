@@ -27,6 +27,12 @@ function extractTokenValue(raw: string | null | undefined): string | null {
   return cleaned || null;
 }
 
+function normalizeIndianTestPhone(rawPhone: unknown): string {
+  const digits = String(rawPhone || "").replace(/\D/g, "");
+  if (digits.length === 10) return `91${digits}`;
+  return digits;
+}
+
 async function getCurrentUser(req?: NextRequest) {
   try {
     const cookieStore = await cookies();
@@ -211,6 +217,7 @@ export async function POST(req: NextRequest) {
     const {
       flowId,
       phoneNumberId,
+      wabaId,
       customerPhone,
       customerName,
       profileName,
@@ -221,7 +228,7 @@ export async function POST(req: NextRequest) {
       startNodeKey,
     } = body;
 
-    const cleanedPhone = String(customerPhone || "").replace(/\D/g, "");
+    const cleanedPhone = normalizeIndianTestPhone(customerPhone);
     if (!flowId || cleanedPhone.length < 7) {
       return NextResponse.json(
         {
@@ -240,19 +247,26 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const fallbackWaba = !access.flow.phoneNumberId
-      ? await prisma.wabaAccount.findFirst({
-          where: { userId: access.flow.userId },
-          orderBy: { createdAt: "desc" },
-          select: { phoneNumberId: true },
-        })
-      : null;
+    const fallbackWaba =
+      !access.flow.phoneNumberId || !access.flow.wabaAccountId
+        ? await prisma.wabaAccount.findFirst({
+            where: { userId: access.flow.userId },
+            orderBy: { createdAt: "desc" },
+            select: { phoneNumberId: true, wabaId: true, displayPhone: true },
+          })
+        : null;
 
     const resolvedPhoneNumberId =
       phoneNumberId ||
       access.flow.phoneNumberId ||
       fallbackWaba?.phoneNumberId ||
       "test_phone_number_id";
+
+    const resolvedWabaId =
+      wabaId ||
+      access.flow.wabaAccountId ||
+      fallbackWaba?.wabaId ||
+      "";
 
     const resolvedProfileName = String(
       profileName || customerName || variables?.profilename || "Live Tester"
@@ -261,12 +275,21 @@ export async function POST(req: NextRequest) {
     const mergedVariables = {
       sender_number: cleanedPhone,
       phone: cleanedPhone,
+      wabaid: resolvedWabaId,
       profilename: resolvedProfileName,
+      customer_name: resolvedProfileName,
       ...(variables && typeof variables === "object" ? variables : {}),
     };
 
+    const cleanStartNodeKey =
+      typeof startNodeKey === "string" && startNodeKey.trim()
+        ? startNodeKey.trim()
+        : undefined;
+
     const result = await executeChatbotIncoming({
       phoneNumberId: resolvedPhoneNumberId,
+      wabaId: resolvedWabaId || undefined,
+      channelNumber: access.flow.channelNumber || fallbackWaba?.displayPhone || undefined,
       customerPhone: cleanedPhone,
       customerName: resolvedProfileName,
       profileName: resolvedProfileName,
@@ -276,7 +299,7 @@ export async function POST(req: NextRequest) {
       interactiveTitle,
       isTestRun: true,
       forceFlowId: String(flowId),
-      forceStartNodeKey: startNodeKey,
+      forceStartNodeKey: cleanStartNodeKey,
     });
 
     const logs = await getSafeLogs(String(flowId));

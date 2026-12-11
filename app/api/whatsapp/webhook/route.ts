@@ -765,6 +765,7 @@ export async function POST(req: Request) {
                       const runtimeVariables: Record<string, any> = {
                         sender_number: customerPhone,
                         phone: customerPhone,
+                        wabaid: wabaAccount?.wabaId || session.wabaId || "",
                         profilename: rawContactName || customerPhone,
                         customer_name: rawContactName || customerPhone,
                         ...(parsed.flowReply?.parsedData &&
@@ -777,6 +778,8 @@ export async function POST(req: Request) {
                       try {
                         const dynamicBotRes: any = await executeChatbotIncoming({
                           phoneNumberId: targetPhoneId,
+                          wabaId: wabaAccount?.wabaId || session.wabaId || undefined,
+                          channelNumber,
                           customerPhone,
                           customerName: contactName || undefined,
                           profileName: rawContactName || contactName || undefined,
@@ -809,8 +812,6 @@ export async function POST(req: Request) {
                           });
                         }
 
-                        // Agar chatbot engine ne flow handle kiya hai ya user ka jawab wait kar raha hai,
-                        // to fallback automation/AI engines na chalayein taaki arrow flow disturb na ho.
                         const waitingForAnswer =
                           dynamicBotRes?.status === "WAITING_INPUT" ||
                           dynamicBotRes?.status === "WAITING_FOR_INPUT" ||

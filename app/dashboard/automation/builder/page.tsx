@@ -574,7 +574,6 @@ export default function ChatbotBuilderPage() {
   const [testDrawerOpen, setTestDrawerOpen] = useState<boolean>(false);
   const [zoomPercent, setZoomPercent] = useState<number>(100);
 
-  // Active Flow State
   const [activeFlowId, setActiveFlowId] = useState<string>("");
   const [flowName, setFlowName] = useState<string>("Test Chat Boat");
   const [selectedWabaId, setSelectedWabaId] = useState<string>("");
@@ -601,7 +600,6 @@ export default function ChatbotBuilderPage() {
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [selectedNodeKey, setSelectedNodeKey] = useState<string>("");
 
-  // Node Drag State
   const canvasSurfaceRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
     targetKey: string;
@@ -613,17 +611,14 @@ export default function ChatbotBuilderPage() {
   } | null>(null);
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
 
-  // Drag-to-Connect Arrow State
   const [connectingFromKey, setConnectingFromKey] = useState<string | null>(null);
   const [pointerCanvasPos, setPointerCanvasPos] = useState<{ x: number; y: number } | null>(null);
   const [hoverTargetKey, setHoverTargetKey] = useState<string | null>(null);
 
-  // Media Upload & Body Textarea Ref
   const [uploadingMedia, setUploadingMedia] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const bodyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // Live Test & Logs State
   const [testInputText, setTestInputText] = useState<string>("hi");
   const [testCustomerName, setTestCustomerName] = useState<string>("Customer");
   const [testingNow, setTestingNow] = useState<boolean>(false);
@@ -1751,13 +1746,11 @@ export default function ChatbotBuilderPage() {
           )}
         </div>
       ) : (
-        /* ================= CANVAS VIEW ================= */
         <div
           className={`relative w-full min-h-[680px] bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden ${
             draggingKey || connectingFromKey ? "select-none" : ""
           } ${connectingFromKey ? "cursor-grabbing" : ""}`}
         >
-          {/* Top Floating Flow Header Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-200 bg-white z-20">
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -1819,7 +1812,6 @@ export default function ChatbotBuilderPage() {
             </div>
           </div>
 
-          {/* Canvas Area */}
           <div
             ref={canvasSurfaceRef}
             onClick={() => {
@@ -1841,7 +1833,6 @@ export default function ChatbotBuilderPage() {
               }}
               onClick={(e) => e.stopPropagation()}
             >
-              {/* SVG Curved Connectors Layer */}
               <svg
                 width={canvasBounds.width}
                 height={canvasBounds.height}
@@ -1978,7 +1969,6 @@ export default function ChatbotBuilderPage() {
                 })()}
               </svg>
 
-              {/* Start Trigger Node Card */}
               <div
                 style={{
                   left: `${triggerPos.x}px`,
@@ -2093,7 +2083,6 @@ export default function ChatbotBuilderPage() {
                 </div>
               </div>
 
-              {/* Flow Step Nodes */}
               {nodes.map((node, index) => {
                 const isSelected =
                   editNodeDrawerKey === node.nodeKey || selectedNodeKey === node.nodeKey;
@@ -2230,7 +2219,6 @@ export default function ChatbotBuilderPage() {
             </div>
           </div>
 
-          {/* Bottom-Left Canvas Zoom & Controls Bar */}
           <div className="absolute bottom-4 left-4 z-20 inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl shadow-sm p-1">
             <button
               type="button"
@@ -2265,7 +2253,6 @@ export default function ChatbotBuilderPage() {
             )}
           </div>
 
-          {/* Right Slide-Over Drawer: Whatsapp Event Keyword */}
           {triggerDrawerOpen && (
             <div className="fixed inset-y-0 right-0 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl z-50 flex flex-col justify-between">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
@@ -2374,7 +2361,6 @@ export default function ChatbotBuilderPage() {
             </div>
           )}
 
-          {/* Right Slide-Over Drawer: Edit Node */}
           {activeEditNode && (
             <div className="fixed inset-y-0 right-0 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl z-50 flex flex-col justify-between">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
@@ -2572,7 +2558,7 @@ export default function ChatbotBuilderPage() {
                   />
 
                   <div className="flex items-center justify-between text-[10px] text-slate-400">
-                    <span>Supports {{variables}} and formatting.</span>
+                    <span>Supports {"{{variables}}"} and formatting.</span>
                     <span className="font-mono">
                       {(activeEditNode.bodyText || "").length}/1024
                     </span>
@@ -2595,7 +2581,6 @@ export default function ChatbotBuilderPage() {
                   )}
                 </div>
 
-                {/* Media Kind Selector */}
                 <div className="flex items-center gap-2 pt-1">
                   {[
                     { kind: "none", icon: "✉", title: "Text Only" },
@@ -2642,7 +2627,6 @@ export default function ChatbotBuilderPage() {
                   />
                 </div>
 
-                {/* ACTION BUTTON */}
                 {activeEditNode.messageType === "ACTION_BUTTON" && (
                   <div className="space-y-2.5 pt-1">
                     <div className="flex items-center gap-2">
@@ -2716,7 +2700,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* VARIABLE & META VALIDATORS (ASK_QUESTION, LOCATION_REQUEST, MULTI_LIST, DYNAMIC_LIST, CATALOG_MESSAGE, SEND_FLOW_MESSAGE) */}
                 {showsVariableValidator && (
                   <div className="space-y-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div className="space-y-1">
@@ -2805,7 +2788,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* QUESTION BUTTON */}
                 {activeEditNode.messageType === "QUESTION_BUTTON" && (
                   <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div className="flex items-center justify-between">
@@ -2873,7 +2855,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* DYNAMIC LIST CONFIG */}
                 {activeEditNode.messageType === "DYNAMIC_LIST" && (
                   <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div className="font-bold text-slate-700 text-[11px]">
@@ -2920,7 +2901,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* CAROUSEL CONFIG */}
                 {activeEditNode.messageType === "SEND_CAROUSEL" && (
                   <div className="space-y-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div className="flex items-center justify-between">
@@ -3078,7 +3058,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* CATALOG MESSAGE CONFIG */}
                 {activeEditNode.messageType === "CATALOG_MESSAGE" && (
                   <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div className="font-bold text-slate-700 text-[11px]">
@@ -3118,7 +3097,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* WHATSAPP FLOW CONFIG */}
                 {activeEditNode.messageType === "SEND_FLOW_MESSAGE" && (
                   <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div className="font-bold text-slate-700 text-[11px]">
@@ -3157,7 +3135,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* WEBHOOK CONFIG */}
                 {activeEditNode.messageType === "WEBHOOK_CONFIG" && (
                   <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div className="grid grid-cols-3 gap-2">
@@ -3256,7 +3233,6 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                {/* DELAY CONFIG */}
                 {activeEditNode.messageType === "DELAY" && (
                   <div className="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div className="space-y-1">
@@ -3341,7 +3317,6 @@ export default function ChatbotBuilderPage() {
             </div>
           )}
 
-          {/* Live Tester Slide-Over Drawer */}
           {testDrawerOpen && (
             <div className="fixed inset-y-0 right-0 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl z-50 flex flex-col justify-between">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
@@ -3417,7 +3392,6 @@ export default function ChatbotBuilderPage() {
         </div>
       )}
 
-      {/* ================= ADD / EDIT CHATBOT FLOW MODAL ================= */}
       {flowModalOpen && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
           <form
@@ -3527,7 +3501,6 @@ export default function ChatbotBuilderPage() {
         </div>
       )}
 
-      {/* ================= RELAUNCH CONFIRMATION MODAL ================= */}
       {relaunchTargetFlow && (
         <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 text-center space-y-4">
@@ -3562,7 +3535,6 @@ export default function ChatbotBuilderPage() {
         </div>
       )}
 
-      {/* ================= DELETE FLOW CONFIRMATION MODAL ================= */}
       {deleteTargetFlow && (
         <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 text-center space-y-4">
@@ -3595,7 +3567,6 @@ export default function ChatbotBuilderPage() {
         </div>
       )}
 
-      {/* ================= DELETE NODE CONFIRMATION MODAL ================= */}
       {deleteNodeConfirm && (
         <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 text-center space-y-4">

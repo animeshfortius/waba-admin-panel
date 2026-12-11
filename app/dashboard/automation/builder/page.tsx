@@ -536,7 +536,26 @@ function createDefaultNode(
       : type === "DELAY"
       ? { mediaKind: "none", delayValue: 2, delayUnit: "SECONDS", seconds: 2 }
       : type === "GOOGLE_SHEET_REPORT"
-      ? { mediaKind: "none", webhookUrl: "" }
+      ? {
+          mediaKind: "none",
+          googleSheetConnected: false,
+          googleSheetAccount: "",
+          spreadsheetId: "",
+          sheetName: "Sheet1",
+          columnsCsv: "name, phone, email, requirement",
+          webhookUrl: "",
+        }
+      : type === "GOOGLE_CALENDAR_BOOKING"
+      ? {
+          mediaKind: "none",
+          googleCalendarConnected: false,
+          googleCalendarEmail: "",
+          bookingMode: "EVENT",
+          eventTitle: "Demo Call with {{customer_name}}",
+          dateValue: "{{current_date}}",
+          timeValue: "{{booking_time}}",
+          attendeeValue: "{{customer_phone}}",
+        }
       : type === "AGENT_NOTIFICATION"
       ? { mediaKind: "none", providerType: "SMTP", agentName: "Support Team" }
       : { mediaKind: "none" };
@@ -548,6 +567,10 @@ function createDefaultNode(
         ? "Message"
         : type === "ACTION_BUTTON"
         ? "Action Button"
+        : type === "GOOGLE_SHEET_REPORT"
+        ? "Google Sheet"
+        : type === "GOOGLE_CALENDAR_BOOKING"
+        ? "Google Calendar"
         : mod?.label || `Step ${index + 1}`,
     messageType: type,
     bodyText: "",
@@ -578,7 +601,6 @@ export default function ChatbotBuilderPage() {
     text: string;
   } | null>(null);
 
-  // Start on LIST until a real saved flow is explicitly opened or created
   const [screenView, setScreenView] = useState<"LIST" | "CANVAS">("LIST");
 
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -638,6 +660,8 @@ export default function ChatbotBuilderPage() {
   const [connectingFromKey, setConnectingFromKey] = useState<string | null>(null);
   const [pointerCanvasPos, setPointerCanvasPos] = useState<{ x: number; y: number } | null>(null);
   const [hoverTargetKey, setHoverTargetKey] = useState<string | null>(null);
+  const hoverTargetRef = useRef<string | null>(null);
+  const connectStartClientRef = useRef<{ x: number; y: number } | null>(null);
 
   const [uploadingMedia, setUploadingMedia] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -721,6 +745,7 @@ export default function ChatbotBuilderPage() {
       setConnectingFromKey(null);
       setPointerCanvasPos(null);
       setHoverTargetKey(null);
+      hoverTargetRef.current = null;
       setTestResult(null);
       fetchLogs(flow.id);
       if (openCanvas) {
@@ -752,7 +777,6 @@ export default function ChatbotBuilderPage() {
           setSelectedChannelNumber((prev) => prev || channels[0].displayPhone);
         }
 
-        // Only restore an explicitly referenced/saved flow; never open dummy/uncreated canvas automatically
         const persistedId = readPersistedFlowId();
         const matchedFlow = persistedId
           ? list.find((f) => f.id === persistedId) || null
@@ -806,7 +830,15 @@ export default function ChatbotBuilderPage() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!selectedEdgeId || screenView !== "CANVAS") return;
+      if (screenView !== "CANVAS") return;
+      if (e.key === "Escape" && connectingFromKey) {
+        setConnectingFromKey(null);
+        setPointerCanvasPos(null);
+        setHoverTargetKey(null);
+        hoverTargetRef.current = null;
+        return;
+      }
+      if (!selectedEdgeId) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.key === "Delete" || e.key === "Backspace") {
@@ -816,10 +848,46 @@ export default function ChatbotBuilderPage() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedEdgeId, screenView, removeEdgeById]);
+  }, [selectedEdgeId, connectingFromKey, screenView, removeEdgeById]);
 
   useEffect(() => {
     if (!connectingFromKey) return;
+
+    const findTargetKeyAtPoint = (clientX: number, clientY: number): string | null => {
+      const surface = canvasSurfaceRef.current;
+      if (!surface) return null;
+      const rect = surface.getBoundingClientRect();
+      const scale = zoomPercent / 100;
+      const cx = (clientX - rect.left + surface.scrollLeft) / scale;
+      const cy = (clientY - rect.top + surface.scrollTop) / scale;
+
+      for (const n of nodes) {
+        if (n.nodeKey === connectingFromKey) continue;
+        const nx = n.posX ?? 435;
+        const ny = n.posY ?? 165;
+        if (
+          cx >= nx - 20 &&
+          cx <= nx + NODE_WIDTH + 20 &&
+          cy >= ny - 16 &&
+          cy <= ny + NODE_HEIGHT + 16
+        ) {
+          return n.nodeKey;
+        }
+      }
+
+      if (connectingFromKey !== "trigger") {
+        if (
+          cx >= triggerPos.x - 20 &&
+          cx <= triggerPos.x + TRIGGER_WIDTH + 20 &&
+          cy >= triggerPos.y - 16 &&
+          cy <= triggerPos.y + TRIGGER_HEIGHT + 16
+        ) {
+          return "trigger";
+        }
+      }
+
+      return null;
+    };
 
     const handleConnectMove = (e: MouseEvent) => {
       const surface = canvasSurfaceRef.current;
@@ -829,15 +897,38 @@ export default function ChatbotBuilderPage() {
       const x = (e.clientX - rect.left + surface.scrollLeft) / scale;
       const y = (e.clientY - rect.top + surface.scrollTop) / scale;
       setPointerCanvasPos({ x, y });
+
+      const hitKey = findTargetKeyAtPoint(e.clientX, e.clientY);
+      hoverTargetRef.current = hitKey;
+      setHoverTargetKey(hitKey);
     };
 
-    const handleConnectUp = () => {
-      if (hoverTargetKey && hoverTargetKey !== connectingFromKey) {
-        addConnectionEdge(connectingFromKey, hoverTargetKey);
+    const handleConnectUp = (e: MouseEvent) => {
+      const finalTarget =
+        hoverTargetRef.current || findTargetKeyAtPoint(e.clientX, e.clientY);
+      const startPt = connectStartClientRef.current;
+      const dist = startPt
+        ? Math.hypot(e.clientX - startPt.x, e.clientY - startPt.y)
+        : 999;
+
+      if (finalTarget && finalTarget !== connectingFromKey) {
+        addConnectionEdge(connectingFromKey, finalTarget);
+        setConnectingFromKey(null);
+        setPointerCanvasPos(null);
+        setHoverTargetKey(null);
+        hoverTargetRef.current = null;
+        connectStartClientRef.current = null;
+        return;
       }
-      setConnectingFromKey(null);
-      setPointerCanvasPos(null);
-      setHoverTargetKey(null);
+
+      // If user dragged and dropped on empty canvas, cancel; if they just clicked the dot (<6px), keep click-to-connect active
+      if (dist >= 6) {
+        setConnectingFromKey(null);
+        setPointerCanvasPos(null);
+        setHoverTargetKey(null);
+        hoverTargetRef.current = null;
+        connectStartClientRef.current = null;
+      }
     };
 
     window.addEventListener("mousemove", handleConnectMove);
@@ -846,7 +937,7 @@ export default function ChatbotBuilderPage() {
       window.removeEventListener("mousemove", handleConnectMove);
       window.removeEventListener("mouseup", handleConnectUp);
     };
-  }, [connectingFromKey, hoverTargetKey, zoomPercent, addConnectionEdge]);
+  }, [connectingFromKey, zoomPercent, nodes, triggerPos, addConnectionEdge]);
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
@@ -1806,7 +1897,7 @@ export default function ChatbotBuilderPage() {
         <div
           className={`relative w-full min-h-[680px] bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden ${
             draggingKey || connectingFromKey ? "select-none" : ""
-          } ${connectingFromKey ? "cursor-grabbing" : ""}`}
+          } ${connectingFromKey ? "cursor-crosshair" : ""}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-200 bg-white z-20">
             <div className="flex flex-wrap items-center gap-2">
@@ -1833,6 +1924,26 @@ export default function ChatbotBuilderPage() {
                 🧪 Live Test
               </button>
 
+              {connectingFromKey && (
+                <div className="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-300 text-emerald-800 px-2.5 py-1 rounded-lg">
+                  <span className="font-semibold text-[11px]">
+                    Connecting from <strong>{getNodeLabelByKey(connectingFromKey)}</strong> — click or drop on target node
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConnectingFromKey(null);
+                      setPointerCanvasPos(null);
+                      setHoverTargetKey(null);
+                      hoverTargetRef.current = null;
+                    }}
+                    className="text-rose-600 hover:text-rose-700 font-bold px-1 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
+
               {selectedEdgeObj && (
                 <div className="inline-flex items-center gap-2 bg-sky-50 border border-sky-200 text-sky-800 px-2.5 py-1 rounded-lg">
                   <span className="font-semibold text-[11px]">
@@ -1853,7 +1964,7 @@ export default function ChatbotBuilderPage() {
 
             <div className="flex items-center gap-2">
               <span className="hidden md:inline text-[11px] text-slate-400">
-                Drag <strong className="text-emerald-600">●</strong> dot for multiple arrows • Click arrow to remove
+                Drag or click <strong className="text-emerald-600">●</strong> dot to connect arrows • Click arrow to remove
               </span>
               <button
                 type="button"
@@ -1877,6 +1988,12 @@ export default function ChatbotBuilderPage() {
             onClick={() => {
               setNodeMenuAnchorKey(null);
               setSelectedEdgeId(null);
+              if (connectingFromKey) {
+                setConnectingFromKey(null);
+                setPointerCanvasPos(null);
+                setHoverTargetKey(null);
+                hoverTargetRef.current = null;
+              }
             }}
             className="relative w-full h-[620px] overflow-auto"
             style={{
@@ -1891,7 +2008,17 @@ export default function ChatbotBuilderPage() {
                 height: `${canvasBounds.height}px`,
                 transform: `scale(${zoomPercent / 100})`,
               }}
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                setNodeMenuAnchorKey(null);
+                setSelectedEdgeId(null);
+                if (connectingFromKey) {
+                  setConnectingFromKey(null);
+                  setPointerCanvasPos(null);
+                  setHoverTargetKey(null);
+                  hoverTargetRef.current = null;
+                }
+              }}
             >
               <svg
                 width={canvasBounds.width}
@@ -2038,11 +2165,13 @@ export default function ChatbotBuilderPage() {
                 onMouseDown={(e) => startDraggingTarget(e, "trigger")}
                 onMouseEnter={() => {
                   if (connectingFromKey && connectingFromKey !== "trigger") {
+                    hoverTargetRef.current = "trigger";
                     setHoverTargetKey("trigger");
                   }
                 }}
                 onMouseLeave={() => {
                   if (hoverTargetKey === "trigger") {
+                    hoverTargetRef.current = null;
                     setHoverTargetKey(null);
                   }
                 }}
@@ -2053,6 +2182,17 @@ export default function ChatbotBuilderPage() {
                     setConnectingFromKey(null);
                     setPointerCanvasPos(null);
                     setHoverTargetKey(null);
+                    hoverTargetRef.current = null;
+                  }
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (connectingFromKey && connectingFromKey !== "trigger") {
+                    addConnectionEdge(connectingFromKey, "trigger");
+                    setConnectingFromKey(null);
+                    setPointerCanvasPos(null);
+                    setHoverTargetKey(null);
+                    hoverTargetRef.current = null;
                   }
                 }}
                 className={`absolute z-20 bg-white rounded-xl border-2 shadow-sm overflow-visible cursor-grab active:cursor-grabbing ${
@@ -2102,22 +2242,31 @@ export default function ChatbotBuilderPage() {
                 >
                   <button
                     type="button"
-                    title="Drag dot to connect arrow to any module (2, 3+ allowed)"
+                    title="Drag or click dot to connect arrow to any module"
                     onMouseDown={(e) => {
                       e.stopPropagation();
+                      connectStartClientRef.current = { x: e.clientX, y: e.clientY };
                       setConnectingFromKey("trigger");
                       setPointerCanvasPos(getOutputAnchor("trigger"));
                     }}
-                    className="w-3.5 h-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 border-2 border-white shadow cursor-grab active:cursor-grabbing"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                    }}
+                    className={`w-3.5 h-3.5 rounded-full border-2 border-white shadow cursor-grab active:cursor-grabbing ${
+                      connectingFromKey === "trigger"
+                        ? "bg-amber-500 scale-125"
+                        : "bg-emerald-600 hover:bg-emerald-700"
+                    }`}
                   />
                   <button
                     type="button"
                     title="Add connected module"
-                    onClick={() =>
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setNodeMenuAnchorKey((prev) =>
                         prev === "trigger" ? null : "trigger"
-                      )
-                    }
+                      );
+                    }}
                     className="w-5 h-5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center shadow-xs cursor-pointer"
                   >
                     +
@@ -2163,11 +2312,13 @@ export default function ChatbotBuilderPage() {
                     onMouseDown={(e) => startDraggingTarget(e, node.nodeKey)}
                     onMouseEnter={() => {
                       if (connectingFromKey && connectingFromKey !== node.nodeKey) {
+                        hoverTargetRef.current = node.nodeKey;
                         setHoverTargetKey(node.nodeKey);
                       }
                     }}
                     onMouseLeave={() => {
                       if (hoverTargetKey === node.nodeKey) {
+                        hoverTargetRef.current = null;
                         setHoverTargetKey(null);
                       }
                     }}
@@ -2178,9 +2329,19 @@ export default function ChatbotBuilderPage() {
                         setConnectingFromKey(null);
                         setPointerCanvasPos(null);
                         setHoverTargetKey(null);
+                        hoverTargetRef.current = null;
                       }
                     }}
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (connectingFromKey && connectingFromKey !== node.nodeKey) {
+                        addConnectionEdge(connectingFromKey, node.nodeKey);
+                        setConnectingFromKey(null);
+                        setPointerCanvasPos(null);
+                        setHoverTargetKey(null);
+                        hoverTargetRef.current = null;
+                        return;
+                      }
                       if (dragRef.current?.moved) return;
                       setSelectedNodeKey(node.nodeKey);
                       setTriggerDrawerOpen(false);
@@ -2195,7 +2356,7 @@ export default function ChatbotBuilderPage() {
                     }`}
                   >
                     <div
-                      title="Drop arrow here"
+                      title="Drop or click here to connect incoming arrow"
                       className={`absolute -left-2 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-white shadow transition ${
                         isDropTarget ? "bg-emerald-600 scale-125" : "bg-slate-400"
                       }`}
@@ -2233,13 +2394,21 @@ export default function ChatbotBuilderPage() {
                     >
                       <button
                         type="button"
-                        title="Drag dot to connect arrow to any module (2, 3+ allowed)"
+                        title="Drag or click dot to connect arrow to any module"
                         onMouseDown={(e) => {
                           e.stopPropagation();
+                          connectStartClientRef.current = { x: e.clientX, y: e.clientY };
                           setConnectingFromKey(node.nodeKey);
                           setPointerCanvasPos(getOutputAnchor(node.nodeKey));
                         }}
-                        className="w-3.5 h-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 border-2 border-white shadow cursor-grab active:cursor-grabbing"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                        }}
+                        className={`w-3.5 h-3.5 rounded-full border-2 border-white shadow cursor-grab active:cursor-grabbing ${
+                          connectingFromKey === node.nodeKey
+                            ? "bg-amber-500 scale-125"
+                            : "bg-emerald-600 hover:bg-emerald-700"
+                        }`}
                       />
                       <button
                         type="button"
@@ -2437,7 +2606,11 @@ export default function ChatbotBuilderPage() {
             <div className="fixed inset-y-0 right-0 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl z-50 flex flex-col justify-between">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-800">
-                  Edit Node • {activeEditNode.messageType}
+                  {activeEditNode.messageType === "GOOGLE_SHEET_REPORT"
+                    ? "Export To Google Sheet"
+                    : activeEditNode.messageType === "GOOGLE_CALENDAR_BOOKING"
+                    ? "Export To Google Calendar"
+                    : `Edit Node • ${activeEditNode.messageType}`}
                 </h3>
                 <button
                   type="button"
@@ -2449,255 +2622,513 @@ export default function ChatbotBuilderPage() {
               </div>
 
               <div className="p-4 space-y-3.5 overflow-y-auto flex-1">
-                <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed flex items-start gap-2">
-                  <span className="text-sky-600 font-bold mt-0.5">ⓘ</span>
-                  <span>
-                    Configure <strong>{activeEditNode.title || "Node"}</strong> for
-                    WhatsApp Cloud API. Supports variables, validation rules, API
-                    responses, and interactive payloads.
-                  </span>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block font-semibold text-slate-700">
-                    Node Title:
-                  </label>
-                  <input
-                    type="text"
-                    value={activeEditNode.title}
-                    onChange={(e) =>
-                      updateNodeByKey(activeEditNode.nodeKey, { title: e.target.value })
-                    }
-                    placeholder="Enter node title"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block font-semibold text-slate-700">
-                    Header Text <span className="text-slate-400 font-normal">(Optional)</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={activeEditNode.headerText || ""}
-                    onChange={(e) =>
-                      updateNodeByKey(activeEditNode.nodeKey, {
-                        headerText: e.target.value,
-                      })
-                    }
-                    placeholder="The header name of the node."
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-[11px]"
-                  />
-                </div>
-
-                {activeMediaKind !== "none" && (
-                  <div className="space-y-2 border border-slate-200 rounded-xl p-3 bg-slate-50/70">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-slate-600 capitalize">
-                        {activeMediaKind} Preview
-                      </span>
-                      <button
-                        type="button"
-                        title="Remove media"
-                        onClick={() => {
-                          updateSelectedAction({ mediaKind: "none" });
-                          updateNodeByKey(activeEditNode.nodeKey, {
-                            mediaId: "",
-                            mediaUrl: "",
-                            mediaName: "",
-                          });
-                        }}
-                        className="border border-rose-300 text-rose-600 hover:bg-rose-50 px-2 py-0.5 rounded font-bold text-[11px] cursor-pointer"
-                      >
-                        ✕
-                      </button>
+                {activeEditNode.messageType === "GOOGLE_SHEET_REPORT" ? (
+                  <div className="space-y-3 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200">
+                    <div className="bg-white border border-slate-200 rounded-xl p-4 text-center space-y-2.5 shadow-2xs">
+                      <div className="text-xs font-bold text-slate-800">
+                        Google Sheets Integration
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {selectedAction.googleSheetConnected
+                          ? `Connected: ${selectedAction.googleSheetAccount || "Google Account"}`
+                          : "Connect your Google Sheet to export chatbot leads & responses."}
+                      </div>
+                      <div className="flex items-center justify-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSelectedAction({
+                              googleSheetConnected: !selectedAction.googleSheetConnected,
+                              googleSheetAccount:
+                                selectedAction.googleSheetAccount || "Fortius Google Sheets",
+                            })
+                          }
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg cursor-pointer transition"
+                        >
+                          {selectedAction.googleSheetConnected
+                            ? "Reconnect Google Sheets"
+                            : "Connect Google Sheets"}
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-2 pt-1">
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/*,video/*,audio/*,application/pdf,.doc,.docx"
-                        disabled={uploadingMedia}
-                        onChange={(e) => handleMediaUpload(e, activeEditNode.nodeKey)}
-                        className="hidden"
-                      />
-                      <button
-                        type="button"
-                        disabled={uploadingMedia}
-                        onClick={() => fileInputRef.current?.click()}
-                        className="border border-slate-300 hover:bg-white bg-slate-100 text-slate-800 font-semibold px-3 py-1.5 rounded-lg cursor-pointer shrink-0"
-                      >
-                        {uploadingMedia ? "Uploading..." : "Choose File"}
-                      </button>
-                      <span className="text-[11px] text-slate-500 truncate">
-                        {activeEditNode.mediaName || "No file chosen"}
-                      </span>
-                    </div>
+                    <div className="space-y-2 pt-1">
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-700">
+                          Node Title
+                        </label>
+                        <input
+                          type="text"
+                          value={activeEditNode.title}
+                          onChange={(e) =>
+                            updateNodeByKey(activeEditNode.nodeKey, { title: e.target.value })
+                          }
+                          placeholder="Google Sheet"
+                          className="w-full border border-slate-300 rounded-lg p-2 bg-white text-[11px]"
+                        />
+                      </div>
 
-                    <textarea
-                      rows={2}
-                      value={activeEditNode.mediaId || activeEditNode.mediaUrl || ""}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        updateNodeByKey(activeEditNode.nodeKey, {
-                          mediaId: val,
-                          mediaUrl: val,
-                        });
-                      }}
-                      placeholder="Paste media link, Meta media ID, or {{variable}}"
-                      className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
-                    />
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-700">
+                          Spreadsheet ID / URL
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedAction.spreadsheetId || ""}
+                          onChange={(e) =>
+                            updateSelectedAction({ spreadsheetId: e.target.value })
+                          }
+                          placeholder="Enter Google Sheet ID or URL"
+                          className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-semibold text-slate-700">
+                            Sheet / Tab Name
+                          </label>
+                          <input
+                            type="text"
+                            value={selectedAction.sheetName || "Sheet1"}
+                            onChange={(e) =>
+                              updateSelectedAction({ sheetName: e.target.value })
+                            }
+                            placeholder="Sheet1"
+                            className="w-full border border-slate-300 rounded-lg p-2 bg-white text-[11px]"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-semibold text-slate-700">
+                            Columns (comma separated)
+                          </label>
+                          <input
+                            type="text"
+                            value={
+                              selectedAction.columnsCsv ||
+                              "name, phone, email, requirement"
+                            }
+                            onChange={(e) =>
+                              updateSelectedAction({ columnsCsv: e.target.value })
+                            }
+                            placeholder="name, phone, service"
+                            className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-700">
+                          Apps Script / Webhook URL (Optional fallback)
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedAction.webhookUrl || ""}
+                          onChange={(e) =>
+                            updateSelectedAction({ webhookUrl: e.target.value })
+                          }
+                          placeholder="https://script.google.com/macros/s/..."
+                          className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                        />
+                      </div>
+                    </div>
                   </div>
-                )}
-
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50/60">
-                    <div className="flex items-center gap-2 font-bold text-slate-700">
-                      <button
-                        type="button"
-                        title="Bold"
-                        onClick={() => wrapBodySelection("*", "*")}
-                        className="hover:text-emerald-700 px-1 cursor-pointer"
-                      >
-                        B
-                      </button>
-                      <button
-                        type="button"
-                        title="Italic"
-                        onClick={() => wrapBodySelection("_", "_")}
-                        className="italic hover:text-emerald-700 px-1 cursor-pointer"
-                      >
-                        I
-                      </button>
-                      <button
-                        type="button"
-                        title="Strikethrough"
-                        onClick={() => wrapBodySelection("~", "~")}
-                        className="line-through hover:text-emerald-700 px-1 cursor-pointer"
-                      >
-                        S
-                      </button>
-                      <button
-                        type="button"
-                        title="Monospace"
-                        onClick={() => wrapBodySelection("```", "```")}
-                        className="font-mono hover:text-emerald-700 px-1 cursor-pointer"
-                      >
-                        &lt;/&gt;
-                      </button>
-                      <button
-                        type="button"
-                        title="Emoji"
-                        onClick={() => insertTokenIntoBody("😊")}
-                        className="hover:text-emerald-700 px-1 cursor-pointer"
-                      >
-                        ☺
-                      </button>
+                ) : activeEditNode.messageType === "GOOGLE_CALENDAR_BOOKING" ? (
+                  <div className="space-y-3 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200">
+                    <div className="bg-white border border-slate-200 rounded-xl p-4 text-center space-y-2 shadow-2xs">
+                      <div className="text-xl font-extrabold text-blue-600 leading-none">
+                        G
+                      </div>
+                      <div className="text-xs font-bold text-slate-800">
+                        Connect your Google Account
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {selectedAction.googleCalendarConnected
+                          ? `Connected: ${selectedAction.googleCalendarEmail || "Google Calendar"}`
+                          : "Google Calendar access required"}
+                      </div>
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSelectedAction({
+                              googleCalendarConnected: !selectedAction.googleCalendarConnected,
+                              googleCalendarEmail:
+                                selectedAction.googleCalendarEmail || "Connected Account",
+                            })
+                          }
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg cursor-pointer transition inline-flex items-center gap-1.5"
+                        >
+                          <span className="font-extrabold">G</span>
+                          <span>
+                            {selectedAction.googleCalendarConnected
+                              ? "Reconnect Google"
+                              : "Connect Google"}
+                          </span>
+                        </button>
+                      </div>
                     </div>
 
-                    <select
-                      defaultValue=""
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          insertTokenIntoBody(e.target.value);
-                          e.target.value = "";
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => updateSelectedAction({ bookingMode: "EVENT" })}
+                        className={`py-2 px-3 rounded-lg font-bold border text-[11px] cursor-pointer transition ${
+                          (selectedAction.bookingMode || "EVENT") === "EVENT"
+                            ? "bg-blue-50 text-blue-700 border-blue-400"
+                            : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                        }`}
+                      >
+                        📅 Event
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateSelectedAction({ bookingMode: "APPOINTMENT_SCHEDULE" })
                         }
-                      }}
-                      className="border border-emerald-500 text-emerald-700 rounded-lg px-2 py-1 text-[11px] font-semibold bg-white cursor-pointer"
-                    >
-                      <option value="">Select Variable</option>
-                      {SYSTEM_VARIABLES.map((v) => (
-                        <option key={v.token} value={v.token}>
-                          {v.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                        className={`py-2 px-3 rounded-lg font-bold border text-[11px] cursor-pointer transition ${
+                          selectedAction.bookingMode === "APPOINTMENT_SCHEDULE"
+                            ? "bg-blue-50 text-blue-700 border-blue-400"
+                            : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                        }`}
+                      >
+                        🕒 Appointment Schedule
+                      </button>
+                    </div>
 
-                  <textarea
-                    ref={bodyTextareaRef}
-                    rows={4}
-                    maxLength={1024}
-                    value={activeEditNode.bodyText}
-                    onChange={(e) =>
-                      updateNodeByKey(activeEditNode.nodeKey, {
-                        bodyText: e.target.value.slice(0, 1024),
-                      })
-                    }
-                    placeholder="Enter question or message text"
-                    className="w-full border border-slate-300 rounded-lg p-2.5 bg-white"
-                  />
-
-                  <div className="flex items-center justify-between text-[10px] text-slate-400">
-                    <span>Supports {"{{variables}}"} and formatting.</span>
-                    <span className="font-mono">
-                      {(activeEditNode.bodyText || "").length}/1024
-                    </span>
-                  </div>
-
-                  {(activeEditNode.bodyText || activeEditNode.footerText) && (
-                    <div className="bg-emerald-50/50 border border-emerald-200/70 rounded-lg p-2 text-[11px] text-slate-700 space-y-1">
-                      <div className="text-[10px] font-semibold text-emerald-800">
-                        Resolved Preview ({livePreviewVars.profilename}):
+                    <div className="space-y-2 pt-1">
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-700">
+                          Node Title
+                        </label>
+                        <input
+                          type="text"
+                          value={activeEditNode.title}
+                          onChange={(e) =>
+                            updateNodeByKey(activeEditNode.nodeKey, { title: e.target.value })
+                          }
+                          placeholder="Google Calendar"
+                          className="w-full border border-slate-300 rounded-lg p-2 bg-white text-[11px]"
+                        />
                       </div>
-                      <div className="whitespace-pre-wrap">
-                        {renderTemplateText(activeEditNode.bodyText || "", livePreviewVars)}
+
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-700">
+                          {selectedAction.bookingMode === "APPOINTMENT_SCHEDULE"
+                            ? "Appointment Title"
+                            : "Event Title"}
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedAction.eventTitle || ""}
+                          onChange={(e) =>
+                            updateSelectedAction({ eventTitle: e.target.value })
+                          }
+                          placeholder="e.g. Demo Call with {{customer_name}}"
+                          className="w-full border border-slate-300 rounded-lg p-2 bg-white text-[11px]"
+                        />
                       </div>
-                      {activeEditNode.footerText && (
-                        <div className="text-[10px] text-slate-500 pt-0.5 border-t border-emerald-200/50">
-                          {renderTemplateText(activeEditNode.footerText, livePreviewVars)}
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-semibold text-slate-700">
+                            Date Variable / Value
+                          </label>
+                          <input
+                            type="text"
+                            value={selectedAction.dateValue || "{{current_date}}"}
+                            onChange={(e) =>
+                              updateSelectedAction({ dateValue: e.target.value })
+                            }
+                            placeholder="{{current_date}}"
+                            className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-semibold text-slate-700">
+                            Time / Slot Variable
+                          </label>
+                          <input
+                            type="text"
+                            value={selectedAction.timeValue || "{{booking_time}}"}
+                            onChange={(e) =>
+                              updateSelectedAction({ timeValue: e.target.value })
+                            }
+                            placeholder="{{booking_time}}"
+                            className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-700">
+                          Attendee Email / Phone Variable
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedAction.attendeeValue || "{{customer_phone}}"}
+                          onChange={(e) =>
+                            updateSelectedAction({ attendeeValue: e.target.value })
+                          }
+                          placeholder="{{customer_phone}} or {{customer_email}}"
+                          className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed flex items-start gap-2">
+                      <span className="text-sky-600 font-bold mt-0.5">ⓘ</span>
+                      <span>
+                        Configure <strong>{activeEditNode.title || "Node"}</strong> for
+                        WhatsApp Cloud API. Supports variables, validation rules, API
+                        responses, and interactive payloads.
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        Node Title:
+                      </label>
+                      <input
+                        type="text"
+                        value={activeEditNode.title}
+                        onChange={(e) =>
+                          updateNodeByKey(activeEditNode.nodeKey, { title: e.target.value })
+                        }
+                        placeholder="Enter node title"
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        Header Text <span className="text-slate-400 font-normal">(Optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={activeEditNode.headerText || ""}
+                        onChange={(e) =>
+                          updateNodeByKey(activeEditNode.nodeKey, {
+                            headerText: e.target.value,
+                          })
+                        }
+                        placeholder="The header name of the node."
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-[11px]"
+                      />
+                    </div>
+
+                    {activeMediaKind !== "none" && (
+                      <div className="space-y-2 border border-slate-200 rounded-xl p-3 bg-slate-50/70">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-semibold text-slate-600 capitalize">
+                            {activeMediaKind} Preview
+                          </span>
+                          <button
+                            type="button"
+                            title="Remove media"
+                            onClick={() => {
+                              updateSelectedAction({ mediaKind: "none" });
+                              updateNodeByKey(activeEditNode.nodeKey, {
+                                mediaId: "",
+                                mediaUrl: "",
+                                mediaName: "",
+                              });
+                            }}
+                            className="border border-rose-300 text-rose-600 hover:bg-rose-50 px-2 py-0.5 rounded font-bold text-[11px] cursor-pointer"
+                          >
+                            ✕
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-1">
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/*,video/*,audio/*,application/pdf,.doc,.docx"
+                            disabled={uploadingMedia}
+                            onChange={(e) => handleMediaUpload(e, activeEditNode.nodeKey)}
+                            className="hidden"
+                          />
+                          <button
+                            type="button"
+                            disabled={uploadingMedia}
+                            onClick={() => fileInputRef.current?.click()}
+                            className="border border-slate-300 hover:bg-white bg-slate-100 text-slate-800 font-semibold px-3 py-1.5 rounded-lg cursor-pointer shrink-0"
+                          >
+                            {uploadingMedia ? "Uploading..." : "Choose File"}
+                          </button>
+                          <span className="text-[11px] text-slate-500 truncate">
+                            {activeEditNode.mediaName || "No file chosen"}
+                          </span>
+                        </div>
+
+                        <textarea
+                          rows={2}
+                          value={activeEditNode.mediaId || activeEditNode.mediaUrl || ""}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            updateNodeByKey(activeEditNode.nodeKey, {
+                              mediaId: val,
+                              mediaUrl: val,
+                            });
+                          }}
+                          placeholder="Paste media link, Meta media ID, or {{variable}}"
+                          className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50/60">
+                        <div className="flex items-center gap-2 font-bold text-slate-700">
+                          <button
+                            type="button"
+                            title="Bold"
+                            onClick={() => wrapBodySelection("*", "*")}
+                            className="hover:text-emerald-700 px-1 cursor-pointer"
+                          >
+                            B
+                          </button>
+                          <button
+                            type="button"
+                            title="Italic"
+                            onClick={() => wrapBodySelection("_", "_")}
+                            className="italic hover:text-emerald-700 px-1 cursor-pointer"
+                          >
+                            I
+                          </button>
+                          <button
+                            type="button"
+                            title="Strikethrough"
+                            onClick={() => wrapBodySelection("~", "~")}
+                            className="line-through hover:text-emerald-700 px-1 cursor-pointer"
+                          >
+                            S
+                          </button>
+                          <button
+                            type="button"
+                            title="Monospace"
+                            onClick={() => wrapBodySelection("```", "```")}
+                            className="font-mono hover:text-emerald-700 px-1 cursor-pointer"
+                          >
+                            &lt;/&gt;
+                          </button>
+                          <button
+                            type="button"
+                            title="Emoji"
+                            onClick={() => insertTokenIntoBody("😊")}
+                            className="hover:text-emerald-700 px-1 cursor-pointer"
+                          >
+                            ☺
+                          </button>
+                        </div>
+
+                        <select
+                          defaultValue=""
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              insertTokenIntoBody(e.target.value);
+                              e.target.value = "";
+                            }
+                          }}
+                          className="border border-emerald-500 text-emerald-700 rounded-lg px-2 py-1 text-[11px] font-semibold bg-white cursor-pointer"
+                        >
+                          <option value="">Select Variable</option>
+                          {SYSTEM_VARIABLES.map((v) => (
+                            <option key={v.token} value={v.token}>
+                              {v.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <textarea
+                        ref={bodyTextareaRef}
+                        rows={4}
+                        maxLength={1024}
+                        value={activeEditNode.bodyText}
+                        onChange={(e) =>
+                          updateNodeByKey(activeEditNode.nodeKey, {
+                            bodyText: e.target.value.slice(0, 1024),
+                          })
+                        }
+                        placeholder="Enter question or message text"
+                        className="w-full border border-slate-300 rounded-lg p-2.5 bg-white"
+                      />
+
+                      <div className="flex items-center justify-between text-[10px] text-slate-400">
+                        <span>Supports {"{{variables}}"} and formatting.</span>
+                        <span className="font-mono">
+                          {(activeEditNode.bodyText || "").length}/1024
+                        </span>
+                      </div>
+
+                      {(activeEditNode.bodyText || activeEditNode.footerText) && (
+                        <div className="bg-emerald-50/50 border border-emerald-200/70 rounded-lg p-2 text-[11px] text-slate-700 space-y-1">
+                          <div className="text-[10px] font-semibold text-emerald-800">
+                            Resolved Preview ({livePreviewVars.profilename}):
+                          </div>
+                          <div className="whitespace-pre-wrap">
+                            {renderTemplateText(activeEditNode.bodyText || "", livePreviewVars)}
+                          </div>
+                          {activeEditNode.footerText && (
+                            <div className="text-[10px] text-slate-500 pt-0.5 border-t border-emerald-200/50">
+                              {renderTemplateText(activeEditNode.footerText, livePreviewVars)}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
-                  )}
-                </div>
 
-                <div className="flex items-center gap-2 pt-1">
-                  {[
-                    { kind: "none", icon: "✉", title: "Text Only" },
-                    { kind: "image", icon: "🖼", title: "Image" },
-                    { kind: "document", icon: "📄", title: "Document" },
-                    { kind: "audio", icon: "🎵", title: "Audio" },
-                    { kind: "video", icon: "🎥", title: "Video" },
-                  ].map((item) => (
-                    <button
-                      key={item.kind}
-                      type="button"
-                      title={item.title}
-                      onClick={() => {
-                        updateSelectedAction({ mediaKind: item.kind });
-                        if (item.kind !== "none") {
-                          updateNodeByKey(activeEditNode.nodeKey, { mediaType: item.kind });
+                    <div className="flex items-center gap-2 pt-1">
+                      {[
+                        { kind: "none", icon: "✉", title: "Text Only" },
+                        { kind: "image", icon: "🖼", title: "Image" },
+                        { kind: "document", icon: "📄", title: "Document" },
+                        { kind: "audio", icon: "🎵", title: "Audio" },
+                        { kind: "video", icon: "🎥", title: "Video" },
+                      ].map((item) => (
+                        <button
+                          key={item.kind}
+                          type="button"
+                          title={item.title}
+                          onClick={() => {
+                            updateSelectedAction({ mediaKind: item.kind });
+                            if (item.kind !== "none") {
+                              updateNodeByKey(activeEditNode.nodeKey, { mediaType: item.kind });
+                            }
+                          }}
+                          className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
+                            activeMediaKind === item.kind
+                              ? "bg-emerald-50 border-emerald-500 text-emerald-700"
+                              : "bg-white border-slate-200 text-slate-600"
+                          }`}
+                        >
+                          {item.icon}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        Footer <span className="text-slate-400 font-normal">(Optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={activeEditNode.footerText || ""}
+                        onChange={(e) =>
+                          updateNodeByKey(activeEditNode.nodeKey, {
+                            footerText: e.target.value,
+                          })
                         }
-                      }}
-                      className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
-                        activeMediaKind === item.kind
-                          ? "bg-emerald-50 border-emerald-500 text-emerald-700"
-                          : "bg-white border-slate-200 text-slate-600"
-                      }`}
-                    >
-                      {item.icon}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block font-semibold text-slate-700">
-                    Footer <span className="text-slate-400 font-normal">(Optional)</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={activeEditNode.footerText || ""}
-                    onChange={(e) =>
-                      updateNodeByKey(activeEditNode.nodeKey, {
-                        footerText: e.target.value,
-                      })
-                    }
-                    placeholder="Enter footer text (max 60 chars)"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                  />
-                </div>
+                        placeholder="Enter footer text (max 60 chars)"
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                      />
+                    </div>
+                  </>
+                )}
 
                 {activeEditNode.messageType === "ACTION_BUTTON" && (
                   <div className="space-y-2.5 pt-1">
@@ -3341,15 +3772,39 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                <div className="space-y-1.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
                   <div className="text-[11px] font-bold text-slate-700">
                     Connected Arrows (
                     {edges.filter((e) => e.fromKey === activeEditNode.nodeKey).length})
                   </div>
+
+                  <div className="flex items-center gap-2">
+                    <select
+                      defaultValue=""
+                      onChange={(e) => {
+                        const toKey = e.target.value;
+                        if (toKey) {
+                          addConnectionEdge(activeEditNode.nodeKey, toKey);
+                          e.target.value = "";
+                        }
+                      }}
+                      className="flex-1 border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-[11px] font-semibold text-slate-700"
+                    >
+                      <option value="">+ Connect arrow to node...</option>
+                      {nodes
+                        .filter((n) => n.nodeKey !== activeEditNode.nodeKey)
+                        .map((n) => (
+                          <option key={n.nodeKey} value={n.nodeKey}>
+                            → {n.title || n.nodeKey}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+
                   {edges.filter((e) => e.fromKey === activeEditNode.nodeKey).length ===
                   0 ? (
                     <div className="text-[11px] text-slate-400">
-                      Drag the green dot on the node card to draw 1, 2, or more arrows.
+                      Drag or click the green dot (●) on the card, or select a target node above to add an arrow.
                     </div>
                   ) : (
                     <div className="space-y-1">

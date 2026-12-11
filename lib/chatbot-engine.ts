@@ -65,6 +65,13 @@ function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   }
 }
 
+function extractSpreadsheetId(input?: string | null): string {
+  const raw = String(input || "").trim();
+  if (!raw) return "";
+  const match = raw.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  return match?.[1] || raw;
+}
+
 function extractCanvasConnections(
   canvasJson: string | null | undefined
 ): FlowEdgeConnection[] {
@@ -1710,20 +1717,138 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       const sheetUrl = interpolateVariables(
         action.webhookUrl || action.url,
         vars
+      ).trim();
+      const spreadsheetId = extractSpreadsheetId(
+        interpolateVariables(action.spreadsheetId, vars)
       );
+      const sheetName =
+        interpolateVariables(action.sheetName || "Sheet1", vars).trim() ||
+        "Sheet1";
+      const columns = String(action.columnsCsv || "")
+        .split(",")
+        .map((c) => c.trim())
+        .filter(Boolean);
+
+      const mergedRowData: Record<string, any> = {
+        timestamp: new Date().toISOString(),
+        flow_name: activeFlow.name || "",
+        phone: customerPhone,
+        customer_phone: customerPhone,
+        name: vars.name || vars.profilename || "",
+        ...vars,
+      };
+
+      const orderedValues =
+        columns.length > 0
+          ? columns.map((col) => {
+              const val = mergedRowData[col];
+              return typeof val === "object" && val !== null
+                ? JSON.stringify(val)
+                : String(val ?? "");
+            })
+          : Object.values(mergedRowData).map((v) =>
+              typeof v === "object" && v !== null
+                ? JSON.stringify(v)
+                : String(v ?? "")
+            );
+
+      const rowPayload = {
+        timestamp: new Date().toISOString(),
+        flowName: activeFlow.name || "",
+        spreadsheetId,
+        sheetName,
+        columns,
+        values: orderedValues,
+        row: Object.fromEntries(
+          (columns.length > 0 ? columns : Object.keys(mergedRowData)).map(
+            (k, idx) => [k, orderedValues[idx] ?? ""]
+          )
+        ),
+        phone: customerPhone,
+        variables: mergedRowData,
+      };
+
       if (sheetUrl) {
         try {
-          await fetch(sheetUrl, {
+          const sheetRes = await fetch(sheetUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              timestamp: new Date().toISOString(),
-              phone: customerPhone,
-              variables: vars,
-            }),
+            body: JSON.stringify(rowPayload),
           });
-        } catch {}
+          if (!sheetRes.ok) {
+            throw new Error(`HTTP ${sheetRes.status}`);
+          }
+          await logBotStep({
+            chatbotId: activeFlow.id,
+            customerPhone,
+            nodeKey: node.nodeKey,
+            nodeType: type,
+            direction: "ACTION",
+            status: "SUCCESS",
+            summary: `Exported row to Google Sheet (${sheetName}) via webhook`,
+            payload: rowPayload,
+            isTestRun,
+          });
+        } catch (sheetErr: any) {
+          await logBotStep({
+            chatbotId: activeFlow.id,
+            customerPhone,
+            nodeKey: node.nodeKey,
+            nodeType: type,
+            direction: "ERROR",
+            status: "FAILED",
+            summary: `Google Sheet export failed: ${
+              sheetErr?.message || "Network error"
+            }`,
+            isTestRun,
+          });
+        }
+      } else {
+        await logBotStep({
+          chatbotId: activeFlow.id,
+          customerPhone,
+          nodeKey: node.nodeKey,
+          nodeType: type,
+          direction: "ACTION",
+          status: spreadsheetId ? "SUCCESS" : "SKIPPED",
+          summary: spreadsheetId
+            ? `Prepared Google Sheet row for ${spreadsheetId} (${sheetName})`
+            : "Google Sheet node reached (no webhookUrl/spreadsheetId configured)",
+          payload: rowPayload,
+          isTestRun,
+        });
       }
+      currentKey = arrowNextKey;
+    } else if (type === "GOOGLE_CALENDAR_BOOKING") {
+      const bookingMode = String(action.bookingMode || "EVENT").toUpperCase();
+      const eventTitle = interpolateVariables(
+        action.eventTitle || `Booking with ${resolvedProfileName}`,
+        vars
+      ).trim();
+      const dateValue = interpolateVariables(
+        action.dateValue || "{{current_date}}",
+        vars
+      ).trim();
+      const timeValue = interpolateVariables(
+        action.timeValue || "{{current_time}}",
+        vars
+      ).trim();
+      const attendeeValue = interpolateVariables(
+        action.attendeeValue || customerPhone,
+        vars
+      ).trim();
+
+      const bookingRecord = {
+        mode: bookingMode,
+        title: eventTitle,
+        date: dateValue,
+        time: timeValue,
+        attendee: attendeeValue,
+        customerPhone,
+        bookedAt: new Date().toISOString(),
+      };
+      vars.last_booking = bookingRecord;
+
       await logBotStep({
         chatbotId: activeFlow.id,
         customerPhone,
@@ -1731,7 +1856,12 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         nodeType: type,
         direction: "ACTION",
         status: "SUCCESS",
-        summary: "Logged row to Google Sheet endpoint",
+        summary: `${
+          bookingMode === "APPOINTMENT_SCHEDULE"
+            ? "Appointment schedule"
+            : "Calendar event"
+        } recorded: "${eventTitle}" (${dateValue} ${timeValue})`,
+        payload: bookingRecord,
         isTestRun,
       });
       currentKey = arrowNextKey;

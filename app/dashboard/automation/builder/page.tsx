@@ -248,6 +248,7 @@ const TRIGGER_HEIGHT = 138;
 const NODE_WIDTH = 235;
 const NODE_HEIGHT = 64;
 const LAST_FLOW_STORAGE_KEY = "fortius_chatbot_builder_active_flow_id";
+const OAUTH_DRAFT_STORAGE_KEY = "fortius_google_oauth_draft_v1";
 
 function parseJsonObject<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
@@ -596,6 +597,7 @@ export default function ChatbotBuilderPage() {
   const [wabaAccounts, setWabaAccounts] = useState<WabaOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [checkingGoogle, setCheckingGoogle] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{
     type: "success" | "error";
     text: string;
@@ -674,6 +676,7 @@ export default function ChatbotBuilderPage() {
   const [executionLogs, setExecutionLogs] = useState<any[]>([]);
 
   const didInitialLoad = useRef(false);
+  const handledOauthCallbackRef = useRef(false);
 
   const fetchLogs = useCallback(async (flowId: string) => {
     if (!flowId) return;
@@ -921,7 +924,6 @@ export default function ChatbotBuilderPage() {
         return;
       }
 
-      // If user dragged and dropped on empty canvas, cancel; if they just clicked the dot (<6px), keep click-to-connect active
       if (dist >= 6) {
         setConnectingFromKey(null);
         setPointerCanvasPos(null);
@@ -1021,23 +1023,206 @@ export default function ChatbotBuilderPage() {
     [nodes, editNodeDrawerKey]
   );
 
-  const updateNodeByKey = (nodeKey: string, patch: Partial<BuilderNodeItem>) => {
-    setNodes((prev) =>
-      prev.map((n) => {
-        if (n.nodeKey !== nodeKey) return n;
-        const merged = { ...n, ...patch };
-        if (patch.mediaId !== undefined || patch.footerText !== undefined) {
-          const curAction = parseJsonObject<Record<string, any>>(merged.actionJson, {});
-          merged.actionJson = JSON.stringify({
-            ...curAction,
-            ...(patch.mediaId !== undefined ? { mediaId: patch.mediaId } : {}),
-            ...(patch.footerText !== undefined ? { footerText: patch.footerText } : {}),
-          });
-        }
-        return merged;
-      })
-    );
+  const updateNodeByKey = useCallback(
+    (nodeKey: string, patch: Partial<BuilderNodeItem>) => {
+      setNodes((prev) =>
+        prev.map((n) => {
+          if (n.nodeKey !== nodeKey) return n;
+          const merged = { ...n, ...patch };
+          if (patch.mediaId !== undefined || patch.footerText !== undefined) {
+            const curAction = parseJsonObject<Record<string, any>>(merged.actionJson, {});
+            merged.actionJson = JSON.stringify({
+              ...curAction,
+              ...(patch.mediaId !== undefined ? { mediaId: patch.mediaId } : {}),
+              ...(patch.footerText !== undefined ? { footerText: patch.footerText } : {}),
+            });
+          }
+          return merged;
+        })
+      );
+    },
+    []
+  );
+
+  const startGoogleOAuth = (
+    service: "sheets" | "calendar",
+    node: BuilderNodeItem
+  ) => {
+    try {
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem(
+          OAUTH_DRAFT_STORAGE_KEY,
+          JSON.stringify({
+            flowId: activeFlowId,
+            nodeKey: node.nodeKey,
+            service,
+            nodeSnapshot: node,
+            ts: Date.now(),
+          })
+        );
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    const authUrl = `/api/integrations/google/auth?service=${encodeURIComponent(
+      service
+    )}&flowId=${encodeURIComponent(activeFlowId || "")}&nodeKey=${encodeURIComponent(
+      node.nodeKey
+    )}`;
+    window.location.href = authUrl;
   };
+
+  const handleSyncGoogleStatusFromServer = async (
+    service: "sheets" | "calendar",
+    node: BuilderNodeItem
+  ) => {
+    setCheckingGoogle(true);
+    setStatusBanner(null);
+    try {
+      const res = await fetch(
+        `/api/integrations/google/status?service=${encodeURIComponent(service)}`,
+        { cache: "no-store", credentials: "include" }
+      );
+      const data = await res.json().catch(() => ({}));
+      const curAction = parseJsonObject<Record<string, any>>(node.actionJson, {});
+
+      if (res.ok && data?.connected) {
+        const accountLabel =
+          data.email || data.account || "Connected Google Account";
+        const nextAction =
+          service === "sheets"
+            ? {
+                ...curAction,
+                googleSheetConnected: true,
+                googleSheetAccount: accountLabel,
+              }
+            : {
+                ...curAction,
+                googleCalendarConnected: true,
+                googleCalendarEmail: accountLabel,
+              };
+        updateNodeByKey(node.nodeKey, {
+          actionJson: JSON.stringify(nextAction),
+        });
+        setStatusBanner({
+          type: "success",
+          text: `Google account verified (${accountLabel}). Click Save to persist on node.`,
+        });
+      } else {
+        setStatusBanner({
+          type: "error",
+          text:
+            data?.error ||
+            "Google account is not connected yet. Click Connect Google to authorize.",
+        });
+      }
+    } catch {
+      setStatusBanner({
+        type: "error",
+        text: "Could not check Google integration status.",
+      });
+    } finally {
+      setCheckingGoogle(false);
+    }
+  };
+
+  useEffect(() => {
+    if (loading || handledOauthCallbackRef.current) return;
+    if (typeof window === "undefined") return;
+
+    const params = new URLSearchParams(window.location.search);
+    const connected = params.get("googleConnected");
+    const email = params.get("googleEmail") || "Connected Google Account";
+    const err = params.get("error");
+    const callbackNodeKey = params.get("nodeKey") || "";
+
+    if (!connected && !err) return;
+    handledOauthCallbackRef.current = true;
+
+    let draft: {
+      nodeKey?: string;
+      service?: "sheets" | "calendar";
+      nodeSnapshot?: BuilderNodeItem;
+    } | null = null;
+
+    try {
+      const rawDraft = window.sessionStorage.getItem(OAUTH_DRAFT_STORAGE_KEY);
+      if (rawDraft) {
+        draft = JSON.parse(rawDraft);
+        window.sessionStorage.removeItem(OAUTH_DRAFT_STORAGE_KEY);
+      }
+    } catch {
+      draft = null;
+    }
+
+    const targetNodeKey = callbackNodeKey || draft?.nodeKey || "";
+
+    if (connected === "1") {
+      if (targetNodeKey) {
+        setScreenView("CANVAS");
+        setEditNodeDrawerKey(targetNodeKey);
+        setSelectedNodeKey(targetNodeKey);
+
+        setNodes((prev) => {
+          const exists = prev.some((n) => n.nodeKey === targetNodeKey);
+          const baseList = exists
+            ? prev
+            : draft?.nodeSnapshot
+            ? [...prev, draft.nodeSnapshot]
+            : prev;
+
+          return baseList.map((n) => {
+            if (n.nodeKey !== targetNodeKey) return n;
+            const curAction = parseJsonObject<Record<string, any>>(n.actionJson, {});
+            const isSheet =
+              n.messageType === "GOOGLE_SHEET_REPORT" ||
+              draft?.service === "sheets";
+            const nextAction = isSheet
+              ? {
+                  ...curAction,
+                  googleSheetConnected: true,
+                  googleSheetAccount: email,
+                }
+              : {
+                  ...curAction,
+                  googleCalendarConnected: true,
+                  googleCalendarEmail: email,
+                };
+            return {
+              ...n,
+              actionJson: JSON.stringify(nextAction),
+            };
+          });
+        });
+      }
+
+      setStatusBanner({
+        type: "success",
+        text: `Google connected (${email}). Click Save on the node to store it in flow.`,
+      });
+    } else if (connected === "0" && err) {
+      if (targetNodeKey) {
+        setScreenView("CANVAS");
+        setEditNodeDrawerKey(targetNodeKey);
+      }
+      setStatusBanner({
+        type: "error",
+        text: `Google connection failed: ${decodeURIComponent(err)}`,
+      });
+    }
+
+    try {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete("googleConnected");
+      cleanUrl.searchParams.delete("googleEmail");
+      cleanUrl.searchParams.delete("error");
+      cleanUrl.searchParams.delete("nodeKey");
+      window.history.replaceState({}, "", `${cleanUrl.pathname}${cleanUrl.search}`);
+    } catch {
+      // ignore
+    }
+  }, [loading]);
 
   const handleAddNodeAfter = (type: NodeModuleType, parentKey: string | null) => {
     const sourceKey = parentKey || "trigger";
@@ -2633,21 +2818,25 @@ export default function ChatbotBuilderPage() {
                           ? `Connected: ${selectedAction.googleSheetAccount || "Google Account"}`
                           : "Connect your Google Sheet to export chatbot leads & responses."}
                       </div>
-                      <div className="flex items-center justify-center gap-2 pt-1">
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                         <button
                           type="button"
-                          onClick={() =>
-                            updateSelectedAction({
-                              googleSheetConnected: !selectedAction.googleSheetConnected,
-                              googleSheetAccount:
-                                selectedAction.googleSheetAccount || "Fortius Google Sheets",
-                            })
-                          }
+                          onClick={() => startGoogleOAuth("sheets", activeEditNode)}
                           className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg cursor-pointer transition"
                         >
                           {selectedAction.googleSheetConnected
                             ? "Reconnect Google Sheets"
                             : "Connect Google Sheets"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={checkingGoogle}
+                          onClick={() =>
+                            handleSyncGoogleStatusFromServer("sheets", activeEditNode)
+                          }
+                          className="border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold px-3 py-2 rounded-lg cursor-pointer disabled:opacity-50"
+                        >
+                          {checkingGoogle ? "Checking..." : "Check Connection"}
                         </button>
                       </div>
                     </div>
@@ -2747,16 +2936,10 @@ export default function ChatbotBuilderPage() {
                           ? `Connected: ${selectedAction.googleCalendarEmail || "Google Calendar"}`
                           : "Google Calendar access required"}
                       </div>
-                      <div className="pt-1">
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                         <button
                           type="button"
-                          onClick={() =>
-                            updateSelectedAction({
-                              googleCalendarConnected: !selectedAction.googleCalendarConnected,
-                              googleCalendarEmail:
-                                selectedAction.googleCalendarEmail || "Connected Account",
-                            })
-                          }
+                          onClick={() => startGoogleOAuth("calendar", activeEditNode)}
                           className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg cursor-pointer transition inline-flex items-center gap-1.5"
                         >
                           <span className="font-extrabold">G</span>
@@ -2765,6 +2948,16 @@ export default function ChatbotBuilderPage() {
                               ? "Reconnect Google"
                               : "Connect Google"}
                           </span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={checkingGoogle}
+                          onClick={() =>
+                            handleSyncGoogleStatusFromServer("calendar", activeEditNode)
+                          }
+                          className="border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold px-3 py-2 rounded-lg cursor-pointer disabled:opacity-50"
+                        >
+                          {checkingGoogle ? "Checking..." : "Check Connection"}
                         </button>
                       </div>
                     </div>
@@ -4147,4 +4340,30 @@ export default function ChatbotBuilderPage() {
       )}
     </div>
   );
+}
+
+import { NextResponse } from "next/server";
+import { getValidGoogleAccessToken } from "@/lib/googleIntegrations";
+
+export async function GET() {
+  try {
+    const { accessToken, email } = await getValidGoogleAccessToken();
+    if (!accessToken) {
+      return NextResponse.json({
+        success: true,
+        connected: false,
+        email: null,
+      });
+    }
+    return NextResponse.json({
+      success: true,
+      connected: true,
+      email: email || "Connected Google Account",
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, connected: false, error: err?.message || "Status error" },
+      { status: 500 }
+    );
+  }
 }

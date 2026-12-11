@@ -578,7 +578,8 @@ export default function ChatbotBuilderPage() {
     text: string;
   } | null>(null);
 
-  const [screenView, setScreenView] = useState<"LIST" | "CANVAS">("CANVAS");
+  // Start on LIST until a real saved flow is explicitly opened or created
+  const [screenView, setScreenView] = useState<"LIST" | "CANVAS">("LIST");
 
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [appliedSearch, setAppliedSearch] = useState<string>("");
@@ -606,7 +607,7 @@ export default function ChatbotBuilderPage() {
   const [zoomPercent, setZoomPercent] = useState<number>(100);
 
   const [activeFlowId, setActiveFlowId] = useState<string>("");
-  const [flowName, setFlowName] = useState<string>("Test Chat Boat");
+  const [flowName, setFlowName] = useState<string>("");
   const [selectedWabaId, setSelectedWabaId] = useState<string>("");
   const [selectedPhoneNumberId, setSelectedPhoneNumberId] = useState<string>("");
   const [selectedChannelNumber, setSelectedChannelNumber] = useState<string>("");
@@ -618,16 +619,8 @@ export default function ChatbotBuilderPage() {
   const [testPhoneNumber, setTestPhoneNumber] = useState<string>("");
 
   const [triggerPos, setTriggerPos] = useState<{ x: number; y: number }>(INITIAL_TRIGGER_POS);
-  const [nodes, setNodes] = useState<BuilderNodeItem[]>(() => {
-    const initialMsg = createDefaultNode("SEND_MESSAGE", 0, "trigger");
-    initialMsg.posX = 435;
-    initialMsg.posY = 165;
-    return [initialMsg];
-  });
-  const [edges, setEdges] = useState<FlowEdgeConnection[]>(() => {
-    const initialMsgKey = nodes[0]?.nodeKey || "step_initial";
-    return [{ id: `trigger__${initialMsgKey}`, fromKey: "trigger", toKey: initialMsgKey }];
-  });
+  const [nodes, setNodes] = useState<BuilderNodeItem[]>([]);
+  const [edges, setEdges] = useState<FlowEdgeConnection[]>([]);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [selectedNodeKey, setSelectedNodeKey] = useState<string>("");
 
@@ -759,19 +752,25 @@ export default function ChatbotBuilderPage() {
           setSelectedChannelNumber((prev) => prev || channels[0].displayPhone);
         }
 
+        // Only restore an explicitly referenced/saved flow; never open dummy/uncreated canvas automatically
         const persistedId = readPersistedFlowId();
-        const targetFlow =
-          (persistedId ? list.find((f) => f.id === persistedId) : null) ||
-          list.find((f) => f.isActive) ||
-          list[0] ||
-          null;
+        const matchedFlow = persistedId
+          ? list.find((f) => f.id === persistedId) || null
+          : null;
 
-        if (targetFlow) {
-          applyFlowToEditor(targetFlow, false);
+        if (matchedFlow) {
+          applyFlowToEditor(matchedFlow, true);
+        } else {
+          syncFlowIdToUrlAndStorage("");
+          setActiveFlowId("");
+          setNodes([]);
+          setEdges([]);
+          setScreenView("LIST");
         }
       }
     } catch (err) {
       console.error("Load flows error:", err);
+      setScreenView("LIST");
     } finally {
       setLoading(false);
     }
@@ -1045,6 +1044,7 @@ export default function ChatbotBuilderPage() {
     nextActive?: boolean;
     nextPublished?: boolean;
     actionLabel: string;
+    openCanvasOnSuccess?: boolean;
     closeEditDrawerOnSuccess?: boolean;
     closeTriggerDrawerOnSuccess?: boolean;
   }) => {
@@ -1141,7 +1141,7 @@ export default function ChatbotBuilderPage() {
           const withoutCurrent = prev.filter((f) => f.id !== saved.id);
           return [saved, ...withoutCurrent];
         });
-        applyFlowToEditor(saved, false);
+        applyFlowToEditor(saved, Boolean(options.openCanvasOnSuccess));
         if (options.closeEditDrawerOnSuccess) {
           setEditNodeDrawerKey(null);
         }
@@ -1223,6 +1223,7 @@ export default function ChatbotBuilderPage() {
       nextActive: modalActive,
       nextPublished: modalActive ? Boolean(existing?.isPublished) : false,
       actionLabel: flowModalEditingId ? "Flow updated" : "Flow added successfully",
+      openCanvasOnSuccess: !flowModalEditingId,
     });
 
     if (saved) {
@@ -1811,14 +1812,17 @@ export default function ChatbotBuilderPage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setScreenView("LIST")}
+                onClick={() => {
+                  syncFlowIdToUrlAndStorage("");
+                  setScreenView("LIST");
+                }}
                 className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold px-2.5 py-1.5 rounded-lg cursor-pointer"
               >
                 ← Flows
               </button>
 
               <div className="border border-emerald-500 text-emerald-700 bg-emerald-50/40 font-bold px-3 py-1 rounded-lg">
-                {flowName || "Test Chat Boat"}
+                {flowName || "Untitled Flow"}
               </div>
 
               <button

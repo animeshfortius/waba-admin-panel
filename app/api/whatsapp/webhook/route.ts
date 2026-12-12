@@ -358,7 +358,9 @@ function parseInboundPayload(msgObj: any) {
     longitude: null,
     locationName: null,
     locationAddress: null,
-    isInteractiveOrText: interactiveTitle !== "[Media / Interactive Message]",
+    isInteractiveOrText:
+      interactiveTitle !== "[Media / Interactive Message]" ||
+      Boolean(interactiveId),
     flowReply: null,
   };
 }
@@ -478,6 +480,9 @@ export async function POST(req: Request) {
             const phoneNumberId = metadata?.phone_number_id || "";
             const channelNumber =
               metadata?.display_phone_number || phoneNumberId || "Unknown";
+            const cleanChannelDigits = channelNumber
+              .replace(/\D/g, "")
+              .slice(-10);
 
             if (Array.isArray(value.messages)) {
               for (const msgObj of value.messages) {
@@ -522,10 +527,6 @@ export async function POST(req: Request) {
 
                 if (customerPhone) {
                   try {
-                    const cleanChannelDigits = channelNumber
-                      .replace(/\D/g, "")
-                      .slice(-10);
-
                     const wabaAccount = await findWabaByChannel({
                       phoneNumberId,
                       channelNumber,
@@ -884,10 +885,6 @@ export async function POST(req: Request) {
             }
 
             if (Array.isArray(value.statuses)) {
-              const cleanChannelDigits = channelNumber
-                .replace(/\D/g, "")
-                .slice(-10);
-
               const matchedWaba = await findWabaByChannel({
                 phoneNumberId,
                 channelNumber,

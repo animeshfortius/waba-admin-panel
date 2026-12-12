@@ -260,15 +260,15 @@ export async function POST(req: NextRequest) {
         : null;
 
     const resolvedPhoneNumberId =
-      phoneNumberId ||
-      access.flow.phoneNumberId ||
-      fallbackWaba?.phoneNumberId ||
-      "test_phone_number_id";
+      String(phoneNumberId || "").trim() ||
+      String(access.flow.phoneNumberId || "").trim() ||
+      String(fallbackWaba?.phoneNumberId || "").trim() ||
+      "";
 
     const resolvedWabaId =
-      wabaId ||
-      access.flow.wabaAccountId ||
-      fallbackWaba?.wabaId ||
+      String(wabaId || "").trim() ||
+      String(access.flow.wabaAccountId || "").trim() ||
+      String(fallbackWaba?.wabaId || "").trim() ||
       "";
 
     const resolvedProfileName = String(
@@ -298,9 +298,9 @@ export async function POST(req: NextRequest) {
       customerName: resolvedProfileName,
       profileName: resolvedProfileName,
       variables: mergedVariables,
-      text,
-      interactiveId,
-      interactiveTitle,
+      text: String(text ?? ""),
+      interactiveId: String(interactiveId ?? ""),
+      interactiveTitle: String(interactiveTitle ?? ""),
       isTestRun: true,
       forceFlowId: String(flowId),
       forceStartNodeKey: cleanStartNodeKey,

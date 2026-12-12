@@ -280,6 +280,20 @@ const NODE_WIDTH = 235;
 const NODE_HEIGHT = 64;
 const LAST_FLOW_STORAGE_KEY = "fortius_chatbot_builder_active_flow_id";
 
+function getChannelDisplayValue(acc: Partial<WabaOption>): string {
+  return String(
+    acc.displayPhone || acc.phoneNumberId || acc.wabaId || ""
+  ).trim();
+}
+
+function getChannelOptionLabel(acc: Partial<WabaOption>): string {
+  const main = getChannelDisplayValue(acc);
+  const extra = [acc.displayName, acc.phoneNumberId && acc.displayPhone ? `ID: ${acc.phoneNumberId}` : ""]
+    .filter(Boolean)
+    .join(" • ");
+  return extra ? `${main} (${extra})` : main;
+}
+
 function parseJsonObject<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
   try {
@@ -918,9 +932,10 @@ export default function ChatbotBuilderPage() {
         setWabaAccounts(channels);
 
         if (channels.length > 0) {
+          const firstVal = getChannelDisplayValue(channels[0]);
           setSelectedWabaId((prev) => prev || channels[0].wabaId);
           setSelectedPhoneNumberId((prev) => prev || channels[0].phoneNumberId);
-          setSelectedChannelNumber((prev) => prev || channels[0].displayPhone);
+          setSelectedChannelNumber((prev) => prev || firstVal);
         }
 
         const requestedId = readPersistedFlowId();
@@ -1414,7 +1429,7 @@ export default function ChatbotBuilderPage() {
     const defaultAcc = wabaAccounts[0];
     setFlowModalEditingId(null);
     setModalBotName("");
-    setModalChannelNumber(defaultAcc?.displayPhone || "");
+    setModalChannelNumber(defaultAcc ? getChannelDisplayValue(defaultAcc) : "");
     setModalWabaId(defaultAcc?.wabaId || "");
     setModalPhoneNumberId(defaultAcc?.phoneNumberId || "");
     setModalActive(true);
@@ -1424,7 +1439,7 @@ export default function ChatbotBuilderPage() {
   const openEditFlowModal = (flow: ChatbotFlowItem) => {
     setFlowModalEditingId(flow.id);
     setModalBotName(flow.name);
-    setModalChannelNumber(flow.channelNumber || "");
+    setModalChannelNumber(flow.channelNumber || flow.phoneNumberId || "");
     setModalWabaId(flow.wabaAccountId || "");
     setModalPhoneNumberId(flow.phoneNumberId || "");
     setModalActive(Boolean(flow.isActive));
@@ -5029,21 +5044,27 @@ export default function ChatbotBuilderPage() {
                         <select
                           value={btn.nextNodeKey || ""}
                           onChange={(e) => {
+                            const val = e.target.value;
                             const nextBtns = [...questionButtons];
                             nextBtns[idx] = {
                               ...nextBtns[idx],
-                              nextNodeKey: e.target.value,
+                              nextNodeKey: val,
                             };
                             updateSelectedOptions({ buttons: nextBtns });
+                            if (val) {
+                              addConnectionEdge(activeEditNode.nodeKey, val);
+                            }
                           }}
                           className="col-span-5 border border-slate-300 rounded-lg p-1.5 bg-white text-[11px]"
                         >
                           <option value="">Next Step</option>
-                          {nodes.map((n) => (
-                            <option key={n.nodeKey} value={n.nodeKey}>
-                              → {n.title}
-                            </option>
-                          ))}
+                          {nodes
+                            .filter((n) => n.nodeKey !== activeEditNode.nodeKey)
+                            .map((n) => (
+                              <option key={n.nodeKey} value={n.nodeKey}>
+                                → {n.title}
+                              </option>
+                            ))}
                         </select>
                         <button
                           type="button"
@@ -5198,21 +5219,27 @@ export default function ChatbotBuilderPage() {
                             <select
                               value={card.nextNodeKey || ""}
                               onChange={(e) => {
+                                const val = e.target.value;
                                 const nextCards = [...carouselCards];
                                 nextCards[idx] = {
                                   ...nextCards[idx],
-                                  nextNodeKey: e.target.value,
+                                  nextNodeKey: val,
                                 };
                                 updateSelectedOptions({ cards: nextCards });
+                                if (val) {
+                                  addConnectionEdge(activeEditNode.nodeKey, val);
+                                }
                               }}
                               className="border border-slate-300 rounded p-1.5 text-[11px]"
                             >
                               <option value="">Next Step</option>
-                              {nodes.map((n) => (
-                                <option key={n.nodeKey} value={n.nodeKey}>
-                                  → {n.title}
-                                </option>
-                              ))}
+                              {nodes
+                                .filter((n) => n.nodeKey !== activeEditNode.nodeKey)
+                                .map((n) => (
+                                  <option key={n.nodeKey} value={n.nodeKey}>
+                                    → {n.title}
+                                  </option>
+                                ))}
                             </select>
                           )}
                         </div>
@@ -5512,7 +5539,7 @@ export default function ChatbotBuilderPage() {
             <div className="fixed inset-y-0 right-0 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl z-50 flex flex-col justify-between">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-800">
-                  Live Flow Tester & Logs
+                  Live Flow Tester &amp; Logs
                 </h3>
                 <button
                   type="button"
@@ -5650,7 +5677,11 @@ export default function ChatbotBuilderPage() {
                     const val = e.target.value;
                     setModalChannelNumber(val);
                     const matched = wabaAccounts.find(
-                      (a) => a.displayPhone === val || a.phoneNumberId === val
+                      (a) =>
+                        getChannelDisplayValue(a) === val ||
+                        a.displayPhone === val ||
+                        a.phoneNumberId === val ||
+                        a.wabaId === val
                     );
                     if (matched) {
                       setModalWabaId(matched.wabaId);
@@ -5660,14 +5691,21 @@ export default function ChatbotBuilderPage() {
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
                 >
                   <option value="">-- Select Channel --</option>
-                  {wabaAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.displayPhone}>
-                      {acc.displayPhone}
-                    </option>
-                  ))}
+                  {wabaAccounts.map((acc) => {
+                    const optVal = getChannelDisplayValue(acc);
+                    if (!optVal) return null;
+                    return (
+                      <option key={acc.id} value={optVal}>
+                        {getChannelOptionLabel(acc)}
+                      </option>
+                    );
+                  })}
                   {modalChannelNumber &&
                     !wabaAccounts.some(
-                      (a) => a.displayPhone === modalChannelNumber
+                      (a) =>
+                        getChannelDisplayValue(a) === modalChannelNumber ||
+                        a.displayPhone === modalChannelNumber ||
+                        a.phoneNumberId === modalChannelNumber
                     ) && (
                       <option value={modalChannelNumber}>{modalChannelNumber}</option>
                     )}

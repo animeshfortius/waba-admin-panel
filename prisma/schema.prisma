@@ -102,6 +102,8 @@ model WalletTransaction {
   referenceId String?
   createdAt   DateTime @default(now())
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 model WabaAccount {
@@ -125,6 +127,9 @@ model WabaAccount {
   profilePicture String?
   createdAt      DateTime @default(now())
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([phoneNumberId])
 }
 
 model MediaLibrary {
@@ -136,6 +141,8 @@ model MediaLibrary {
   fileType   String?  @default("image")
   expiresAt  DateTime
   createdAt  DateTime @default(now())
+
+  @@index([userId])
 }
 
 model WhatsAppContact {
@@ -146,6 +153,8 @@ model WhatsAppContact {
   email       String?
   contactName String?
   createdAt   DateTime @default(now())
+
+  @@index([userId])
 }
 
 model ContactGroup {
@@ -155,6 +164,8 @@ model ContactGroup {
   totalContacts Int            @default(0)
   createdAt     DateTime       @default(now())
   contacts      GroupContact[]
+
+  @@index([userId])
 }
 
 model BlacklistNumber {
@@ -162,6 +173,8 @@ model BlacklistNumber {
   userId    String
   number    String
   createdAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 enum Role {
@@ -190,6 +203,9 @@ model WhatsAppTemplate {
   rejectedReason String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+
+  @@index([userId, status])
+  @@index([wabaId])
 }
 
 model CampaignLog {
@@ -208,6 +224,7 @@ model CampaignLog {
   readAt       DateTime?
   createdAt    DateTime  @default(now())
 
+  @@index([userId, createdAt])
   @@index([messageId])
   @@index([recipient])
 }
@@ -237,6 +254,7 @@ model ChatSession {
 
   @@index([userId, status])
   @@index([customerPhone])
+  @@index([customerPhone, channel])
 }
 
 model ChatMessage {
@@ -381,6 +399,7 @@ model ChatbotConfig {
 
   @@index([userId, mode, isActive])
   @@index([phoneNumberId])
+  @@index([wabaAccountId])
 }
 
 model ChatbotNode {
@@ -437,6 +456,9 @@ model WhatsAppFlowRecord {
   createdAt     DateTime               @default(now())
   updatedAt     DateTime               @updatedAt
   responses     WhatsAppFlowResponse[]
+
+  @@index([userId, wabaId])
+  @@index([phoneNumberId])
 }
 
 model WhatsAppFlowResponse {
@@ -472,6 +494,8 @@ model WhatsAppQrCode {
   syncedAt      DateTime @default(now())
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+
+  @@index([userId, phoneNumberId])
 }
 
 model AutomationSessionState {
@@ -485,6 +509,7 @@ model AutomationSessionState {
 
   @@unique([phoneNumberId, customerPhone])
   @@index([chatbotId])
+  @@index([updatedAt])
 }
 
 model Transaction {

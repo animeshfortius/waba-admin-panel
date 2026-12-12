@@ -229,13 +229,14 @@ function parseInboundPayload(msgObj: any) {
 
   if (type === "audio") {
     const mime = String(msgObj.audio?.mime_type || "audio/ogg").toLowerCase();
-    const ext = mime.includes("mp4") || mime.includes("m4a")
-      ? "m4a"
-      : mime.includes("mpeg") || mime.includes("mp3")
-      ? "mp3"
-      : mime.includes("webm")
-      ? "webm"
-      : "ogg";
+    const ext =
+      mime.includes("mp4") || mime.includes("m4a")
+        ? "m4a"
+        : mime.includes("mpeg") || mime.includes("mp3")
+        ? "mp3"
+        : mime.includes("webm")
+        ? "webm"
+        : "ogg";
     const cleanAudioName = msgObj.audio?.id
       ? `${msgObj.audio.id}.${ext}`
       : `audio_${Date.now()}.${ext}`;
@@ -362,6 +363,29 @@ function parseInboundPayload(msgObj: any) {
   };
 }
 
+async function findWabaByChannel(params: {
+  phoneNumberId?: string;
+  channelNumber?: string;
+}) {
+  const phoneNumberId = String(params.phoneNumberId || "").trim();
+  const cleanChannelDigits = String(params.channelNumber || "")
+    .replace(/\D/g, "")
+    .slice(-10);
+
+  if (!phoneNumberId && !cleanChannelDigits) return null;
+
+  return prisma.wabaAccount.findFirst({
+    where: {
+      OR: [
+        ...(phoneNumberId ? [{ phoneNumberId }] : []),
+        ...(cleanChannelDigits
+          ? [{ displayPhone: { contains: cleanChannelDigits } }]
+          : []),
+      ],
+    },
+  });
+}
+
 async function resolveScopedTemplateCategory(params: {
   templateName?: string | null;
   campaignName?: string | null;
@@ -449,13 +473,13 @@ export async function POST(req: Request) {
       for (const entry of body.entry || []) {
         for (const change of entry.changes || []) {
           if (change.field === "messages") {
-            const value = change.value;
-            const metadata = value.metadata;
+            const value = change.value || {};
+            const metadata = value.metadata || {};
             const phoneNumberId = metadata?.phone_number_id || "";
             const channelNumber =
               metadata?.display_phone_number || phoneNumberId || "Unknown";
 
-            if (value.messages) {
+            if (Array.isArray(value.messages)) {
               for (const msgObj of value.messages) {
                 const customerPhone = msgObj.from?.trim();
                 const messageId = msgObj.id?.trim();
@@ -502,21 +526,9 @@ export async function POST(req: Request) {
                       .replace(/\D/g, "")
                       .slice(-10);
 
-                    const wabaAccount = await prisma.wabaAccount.findFirst({
-                      where: {
-                        OR: [
-                          ...(phoneNumberId ? [{ phoneNumberId }] : []),
-                          ...(cleanChannelDigits
-                            ? [
-                                {
-                                  displayPhone: {
-                                    contains: cleanChannelDigits,
-                                  },
-                                },
-                              ]
-                            : []),
-                        ],
-                      },
+                    const wabaAccount = await findWabaByChannel({
+                      phoneNumberId,
+                      channelNumber,
                     });
 
                     const resolvedOwnerId = wabaAccount?.userId || "admin";
@@ -592,11 +604,14 @@ export async function POST(req: Request) {
                         flowFilters.push({ userId: wabaAccount.userId });
                       }
 
-                      const scopedFlows = await prisma.whatsAppFlowRecord.findMany({
-                        where:
-                          flowFilters.length > 0 ? { OR: flowFilters } : undefined,
-                        orderBy: { updatedAt: "desc" },
-                      });
+                      const scopedFlows =
+                        await prisma.whatsAppFlowRecord.findMany({
+                          where:
+                            flowFilters.length > 0
+                              ? { OR: flowFilters }
+                              : undefined,
+                          orderBy: { updatedAt: "desc" },
+                        });
 
                       matchedFlow =
                         scopedFlows.find(
@@ -743,7 +758,9 @@ export async function POST(req: Request) {
 
                     if (
                       session.isBotActive &&
-                      (messageText || parsed.interactiveId || parsed.flowReply) &&
+                      (messageText ||
+                        parsed.interactiveId ||
+                        parsed.flowReply) &&
                       parsed.isInteractiveOrText
                     ) {
                       const accessToken =
@@ -776,32 +793,39 @@ export async function POST(req: Request) {
                       };
 
                       try {
-                        const dynamicBotRes: any = await executeChatbotIncoming({
-                          phoneNumberId: targetPhoneId,
-                          wabaId: wabaAccount?.wabaId || session.wabaId || undefined,
-                          channelNumber,
-                          customerPhone,
-                          customerName: contactName || undefined,
-                          profileName: rawContactName || contactName || undefined,
-                          variables: runtimeVariables,
-                          text: messageText,
-                          interactiveId: parsed.interactiveId,
-                          interactiveTitle: parsed.interactiveTitle,
-                          flowResponseJson: parsed.flowReply?.parsedData || null,
-                          location:
-                            parsed.latitude !== null && parsed.longitude !== null
-                              ? {
-                                  latitude: parsed.latitude,
-                                  longitude: parsed.longitude,
-                                  address:
-                                    parsed.locationAddress ||
-                                    parsed.locationName ||
-                                    undefined,
-                                }
-                              : null,
-                          mediaUrl: resolvedMediaUrl || undefined,
-                          mediaType: parsed.messageType,
-                        });
+                        const dynamicBotRes: any =
+                          await executeChatbotIncoming({
+                            phoneNumberId: targetPhoneId,
+                            wabaId:
+                              wabaAccount?.wabaId ||
+                              session.wabaId ||
+                              undefined,
+                            channelNumber,
+                            customerPhone,
+                            customerName: contactName || undefined,
+                            profileName:
+                              rawContactName || contactName || undefined,
+                            variables: runtimeVariables,
+                            text: messageText,
+                            interactiveId: parsed.interactiveId,
+                            interactiveTitle: parsed.interactiveTitle,
+                            flowResponseJson:
+                              parsed.flowReply?.parsedData || null,
+                            location:
+                              parsed.latitude !== null &&
+                              parsed.longitude !== null
+                                ? {
+                                    latitude: parsed.latitude,
+                                    longitude: parsed.longitude,
+                                    address:
+                                      parsed.locationAddress ||
+                                      parsed.locationName ||
+                                      undefined,
+                                  }
+                                : null,
+                            mediaUrl: resolvedMediaUrl || undefined,
+                            mediaType: parsed.messageType,
+                          });
 
                         console.log("BOT ENGINE RESULT ->", dynamicBotRes);
 
@@ -859,27 +883,14 @@ export async function POST(req: Request) {
               }
             }
 
-            if (value.statuses) {
+            if (Array.isArray(value.statuses)) {
               const cleanChannelDigits = channelNumber
                 .replace(/\D/g, "")
                 .slice(-10);
 
-              const matchedWaba = await prisma.wabaAccount.findFirst({
-                where: {
-                  OR: [
-                    ...(phoneNumberId ? [{ phoneNumberId }] : []),
-                    ...(cleanChannelDigits
-                      ? [
-                          {
-                            displayPhone: {
-                              contains: cleanChannelDigits,
-                            },
-                          },
-                        ]
-                      : []),
-                  ],
-                },
-                select: { userId: true },
+              const matchedWaba = await findWabaByChannel({
+                phoneNumberId,
+                channelNumber,
               });
 
               for (const statusObj of value.statuses) {
@@ -954,7 +965,8 @@ export async function POST(req: Request) {
                   if (matchedLogs.length > 0) {
                     for (const log of matchedLogs) {
                       const prevCost = roundCost4(log.cost);
-                      const ownerId = log.userId || matchedWaba?.userId || "admin";
+                      const ownerId =
+                        log.userId || matchedWaba?.userId || "admin";
                       let nextCost = prevCost;
 
                       if (

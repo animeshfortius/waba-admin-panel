@@ -40,9 +40,9 @@ export async function GET(req: Request) {
     });
 
     return NextResponse.json({ success: true, chatbots });
-  } catch {
+  } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: "Failed to load chatbots" },
+      { success: false, error: error.message },
       { status: 500 }
     );
   }
@@ -118,12 +118,6 @@ export async function POST(req: Request) {
         })
       : [];
 
-    const normalizedKeywords = String(keywords || "")
-      .split(",")
-      .map((k) => k.trim())
-      .filter(Boolean)
-      .join(", ");
-
     const serializedCanvas = canvasJson
       ? typeof canvasJson === "string"
         ? canvasJson
@@ -159,9 +153,9 @@ export async function POST(req: Request) {
             name: String(name).trim(),
             mode,
             triggerType,
-            keywords: normalizedKeywords,
+            keywords,
             isActive: Boolean(isActive),
-            isPublished: Boolean(isActive) ? Boolean(isPublished) : false,
+            isPublished: Boolean(isPublished),
             aiProvider,
             aiModel,
             aiApiKey: resolvedApiKey,
@@ -189,9 +183,9 @@ export async function POST(req: Request) {
           name: String(name).trim(),
           mode,
           triggerType,
-          keywords: normalizedKeywords,
+          keywords,
           isActive: Boolean(isActive),
-          isPublished: Boolean(isActive) ? Boolean(isPublished) : false,
+          isPublished: Boolean(isPublished),
           aiProvider,
           aiModel,
           aiApiKey: String(aiApiKey || "").trim(),
@@ -205,9 +199,9 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({ success: true, chatbot: saved });
-  } catch {
+  } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: "Failed to save chatbot" },
+      { success: false, error: error.message },
       { status: 500 }
     );
   }
@@ -246,9 +240,9 @@ export async function DELETE(req: Request) {
 
     await prisma.chatbotConfig.delete({ where: { id: existing.id } });
     return NextResponse.json({ success: true });
-  } catch {
+  } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: "Failed to delete chatbot" },
+      { success: false, error: error.message },
       { status: 500 }
     );
   }

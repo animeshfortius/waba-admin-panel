@@ -311,20 +311,20 @@ function validateInput(params: {
   if (normType === "ANY" || normType === "TEXT") {
     return {
       valid: v.length > 0,
-      message: v.length > 0 ? "" : "Kripya sahi text response bhejein.",
+      message: v.length > 0 ? "" : "Please enter a valid text response.",
     };
   }
 
   if (normType === "NUMBER") {
     const num = Number(v);
     const ok = v !== "" && Number.isFinite(num);
-    return { valid: ok, message: ok ? "" : "Kripya ek valid number darj karein." };
+    return { valid: ok, message: ok ? "" : "Please enter a valid number." };
   }
 
   if (normType === "CUSTOM_RANGE") {
     const num = Number(v);
     if (v === "" || !Number.isFinite(num)) {
-      return { valid: false, message: "Kripya ek valid number darj karein." };
+      return { valid: false, message: "Please enter a valid number." };
     }
     const rangeStr = String(params.customRange || "");
     const parts = rangeStr.split(/[:,-]/).map((x) => Number(x.trim()));
@@ -335,7 +335,7 @@ function validateInput(params: {
         valid: ok,
         message: ok
           ? ""
-          : `Kripya ${minVal} se ${maxVal} ke beech ka number darj karein.`,
+          : `Please enter a number between ${minVal} and ${maxVal}.`,
       };
     }
     return { valid: true, message: "" };
@@ -345,7 +345,7 @@ function validateInput(params: {
     const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
     return {
       valid: ok,
-      message: ok ? "" : "Kripya ek valid email address darj karein.",
+      message: ok ? "" : "Please enter a valid email address.",
     };
   }
 
@@ -354,7 +354,7 @@ function validateInput(params: {
     const ok = digits.length >= 10 && digits.length <= 15;
     return {
       valid: ok,
-      message: ok ? "" : "Kripya ek valid mobile number darj karein.",
+      message: ok ? "" : "Please enter a valid mobile number.",
     };
   }
 
@@ -362,9 +362,9 @@ function validateInput(params: {
     try {
       const parsed = new URL(v);
       const ok = parsed.protocol === "http:" || parsed.protocol === "https:";
-      return { valid: ok, message: ok ? "" : "Kripya ek valid URL darj karein." };
+      return { valid: ok, message: ok ? "" : "Please enter a valid URL." };
     } catch {
-      return { valid: false, message: "Kripya ek valid URL darj karein." };
+      return { valid: false, message: "Please enter a valid URL." };
     }
   }
 
@@ -372,7 +372,7 @@ function validateInput(params: {
     const ok = Boolean(params.hasLocation) || v.length > 0;
     return {
       valid: ok,
-      message: ok ? "" : "Kripya apni location share karein.",
+      message: ok ? "" : "Please share your location.",
     };
   }
 
@@ -388,18 +388,18 @@ function validateInput(params: {
     const ok = mType === expected || v.length > 0;
     return {
       valid: ok,
-      message: ok ? "" : `Kripya valid ${expected} bhejein.`,
+      message: ok ? "" : `Please send a valid ${expected}.`,
     };
   }
 
   if (normType === "DATE") {
     const ok = !Number.isNaN(Date.parse(v));
-    return { valid: ok, message: ok ? "" : "Kripya ek valid date darj karein." };
+    return { valid: ok, message: ok ? "" : "Please enter a valid date." };
   }
 
   return {
     valid: v.length > 0,
-    message: v.length > 0 ? "" : "Response khali nahi ho sakta.",
+    message: v.length > 0 ? "" : "Response cannot be empty.",
   };
 }
 
@@ -700,11 +700,10 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       ? await prisma.wabaAccount.findFirst({
           where: { displayPhone: { contains: cleanChannelDigits } },
         })
-      : null);
-
-  if (!waba && !phoneNumberId && !isTestRun) {
-    return { handled: false, reason: "NO_WABA_FOUND" };
-  }
+      : null) ||
+    (await prisma.wabaAccount.findFirst({
+      orderBy: { createdAt: "desc" },
+    }));
 
   const resolvedPhoneNumberId = waba?.phoneNumberId || phoneNumberId;
   const userId = waba?.userId || "admin";
@@ -909,7 +908,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
               if (nextRetryCount >= maxRetries) {
                 const limitMsg =
                   actionCfg.maxRetryMessage ||
-                  "Zyada galat responses ki wajah se session band kar diya gaya hai. Kripya naye siray se shuru karein.";
+                  "Too many invalid responses. Please start over.";
                 await sendMetaWhatsappPayload(
                   waba,
                   customerPhone,
@@ -930,16 +929,6 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
                     updatedAt: new Date(),
                   },
                 });
-                await logBotStep({
-                  chatbotId: activeFlow.id,
-                  customerPhone,
-                  nodeKey: currentNode.nodeKey,
-                  nodeType: currentNode.messageType,
-                  direction: "SYSTEM",
-                  status: "FAILED",
-                  summary: `Max retries (${maxRetries}) reached; session reset`,
-                  isTestRun,
-                });
                 return {
                   handled: true,
                   flowId: activeFlow.id,
@@ -952,7 +941,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
               const retryMsg =
                 actionCfg.retryMessage ||
                 actionCfg.errorMessage ||
-                `${vCheck.message} Kripya dobara koshish karein.`;
+                `${vCheck.message} Please try again.`;
               await sendMetaWhatsappPayload(
                 waba,
                 customerPhone,

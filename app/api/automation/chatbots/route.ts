@@ -40,9 +40,9 @@ export async function GET(req: Request) {
     });
 
     return NextResponse.json({ success: true, chatbots });
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: error.message },
+      { success: false, error: "Failed to load chatbots" },
       { status: 500 }
     );
   }
@@ -88,26 +88,47 @@ export async function POST(req: Request) {
     }
 
     const ownerWhere = getOwnerWhere(tenant);
+    const seenKeys = new Set<string>();
 
     const formattedNodes = Array.isArray(nodes)
-      ? nodes.map((n: any, idx: number) => ({
-          nodeKey: n.nodeKey || `node_${idx + 1}`,
-          title: n.title || `Step ${idx + 1}`,
-          messageType: n.messageType || "SEND_MESSAGE",
-          bodyText: n.bodyText || "",
-          headerText: n.headerText || null,
-          footerText: n.footerText || null,
-          optionsJson:
-            typeof n.optionsJson === "string"
-              ? n.optionsJson
-              : JSON.stringify(n.config || n.options || {}),
-          flowId: n.flowId || null,
-          posX: typeof n.posX === "number" ? n.posX : 340 + idx * 280,
-          posY: typeof n.posY === "number" ? n.posY : 120 + (idx % 3) * 140,
-          parentKey: n.parentKey || null,
-          sortOrder: idx,
-        }))
+      ? nodes.map((n: any, idx: number) => {
+          let nodeKey = String(n?.nodeKey || `node_${idx + 1}`).trim();
+          if (!nodeKey || seenKeys.has(nodeKey)) {
+            nodeKey = `node_${idx + 1}_${Date.now()}`;
+          }
+          seenKeys.add(nodeKey);
+
+          return {
+            nodeKey,
+            title: String(n?.title || `Step ${idx + 1}`).trim(),
+            messageType: String(n?.messageType || "SEND_MESSAGE").trim(),
+            bodyText: String(n?.bodyText || ""),
+            headerText: n?.headerText || null,
+            footerText: n?.footerText || null,
+            optionsJson:
+              typeof n?.optionsJson === "string"
+                ? n.optionsJson
+                : JSON.stringify(n?.config || n?.options || {}),
+            flowId: n?.flowId || null,
+            posX: typeof n?.posX === "number" ? n.posX : 340 + idx * 280,
+            posY: typeof n?.posY === "number" ? n.posY : 120 + (idx % 3) * 140,
+            parentKey: n?.parentKey || null,
+            sortOrder: idx,
+          };
+        })
       : [];
+
+    const normalizedKeywords = String(keywords || "")
+      .split(",")
+      .map((k) => k.trim())
+      .filter(Boolean)
+      .join(", ");
+
+    const serializedCanvas = canvasJson
+      ? typeof canvasJson === "string"
+        ? canvasJson
+        : JSON.stringify(canvasJson)
+      : null;
 
     let saved;
     if (id) {
@@ -122,32 +143,35 @@ export async function POST(req: Request) {
         );
       }
 
-      await prisma.chatbotNode.deleteMany({ where: { chatbotId: existing.id } });
-      saved = await prisma.chatbotConfig.update({
-        where: { id: existing.id },
-        data: {
-          wabaAccountId: wabaAccountId || null,
-          phoneNumberId: phoneNumberId || null,
-          channelNumber: channelNumber || null,
-          name: String(name).trim(),
-          mode,
-          triggerType,
-          keywords,
-          isActive: Boolean(isActive),
-          isPublished: Boolean(isPublished),
-          aiProvider,
-          aiModel,
-          aiApiKey,
-          aiSystemPrompt,
-          fallbackText,
-          canvasJson: canvasJson
-            ? typeof canvasJson === "string"
-              ? canvasJson
-              : JSON.stringify(canvasJson)
-            : null,
-          nodes: { create: formattedNodes },
-        },
-        include: { nodes: { orderBy: { sortOrder: "asc" } } },
+      const resolvedApiKey =
+        aiApiKey !== undefined && String(aiApiKey).trim()
+          ? String(aiApiKey).trim()
+          : existing.aiApiKey;
+
+      saved = await prisma.$transaction(async (tx) => {
+        await tx.chatbotNode.deleteMany({ where: { chatbotId: existing.id } });
+        return tx.chatbotConfig.update({
+          where: { id: existing.id },
+          data: {
+            wabaAccountId: wabaAccountId || null,
+            phoneNumberId: phoneNumberId || null,
+            channelNumber: channelNumber || null,
+            name: String(name).trim(),
+            mode,
+            triggerType,
+            keywords: normalizedKeywords,
+            isActive: Boolean(isActive),
+            isPublished: Boolean(isActive) ? Boolean(isPublished) : false,
+            aiProvider,
+            aiModel,
+            aiApiKey: resolvedApiKey,
+            aiSystemPrompt,
+            fallbackText,
+            canvasJson: serializedCanvas,
+            nodes: { create: formattedNodes },
+          },
+          include: { nodes: { orderBy: { sortOrder: "asc" } } },
+        });
       });
     } else {
       const targetUserId =
@@ -165,19 +189,15 @@ export async function POST(req: Request) {
           name: String(name).trim(),
           mode,
           triggerType,
-          keywords,
+          keywords: normalizedKeywords,
           isActive: Boolean(isActive),
-          isPublished: Boolean(isPublished),
+          isPublished: Boolean(isActive) ? Boolean(isPublished) : false,
           aiProvider,
           aiModel,
-          aiApiKey,
+          aiApiKey: String(aiApiKey || "").trim(),
           aiSystemPrompt,
           fallbackText,
-          canvasJson: canvasJson
-            ? typeof canvasJson === "string"
-              ? canvasJson
-              : JSON.stringify(canvasJson)
-            : null,
+          canvasJson: serializedCanvas,
           nodes: { create: formattedNodes },
         },
         include: { nodes: { orderBy: { sortOrder: "asc" } } },
@@ -185,9 +205,9 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({ success: true, chatbot: saved });
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: error.message },
+      { success: false, error: "Failed to save chatbot" },
       { status: 500 }
     );
   }
@@ -226,9 +246,9 @@ export async function DELETE(req: Request) {
 
     await prisma.chatbotConfig.delete({ where: { id: existing.id } });
     return NextResponse.json({ success: true });
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: error.message },
+      { success: false, error: "Failed to delete chatbot" },
       { status: 500 }
     );
   }

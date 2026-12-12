@@ -4,11 +4,7 @@ import { jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { executeChatbotIncoming } from "@/lib/chatbot-engine";
 
-const CANDIDATE_SECRETS = [
-  process.env.JWT_SECRET,
-  "fortius_super_secret_key_2026",
-  "waba-panel-jwt-secret-key",
-].filter((s): s is string => Boolean(s && s.trim()));
+const JWT_SECRET = String(process.env.JWT_SECRET || "").trim();
 
 const CANDIDATE_COOKIE_NAMES = [
   "token",
@@ -28,13 +24,20 @@ function extractTokenValue(raw: string | null | undefined): string | null {
 }
 
 function normalizeIndianTestPhone(rawPhone: unknown): string {
-  const digits = String(rawPhone || "").replace(/\D/g, "");
+  let digits = String(rawPhone || "").replace(/\D/g, "");
+  if (digits.length === 11 && digits.startsWith("0")) {
+    digits = digits.slice(1);
+  }
   if (digits.length === 10) return `91${digits}`;
   return digits;
 }
 
 async function getCurrentUser(req?: NextRequest) {
   try {
+    if (!JWT_SECRET) {
+      return null;
+    }
+
     const cookieStore = await cookies();
     const allCookies = cookieStore.getAll();
 
@@ -63,62 +66,22 @@ async function getCurrentUser(req?: NextRequest) {
       }
     }
 
-    for (const rawToken of candidateValues) {
-      for (const secretStr of CANDIDATE_SECRETS) {
-        try {
-          const { payload } = await jwtVerify(
-            rawToken,
-            new TextEncoder().encode(secretStr)
-          );
-          const uid = String(
-            payload.userId || payload.id || payload.sub || ""
-          ).trim();
-          if (uid) {
-            return {
-              userId: uid,
-              role: String(payload.role || "USER"),
-            };
-          }
-        } catch {
-          // try next secret
-        }
-      }
+    const secretKey = new TextEncoder().encode(JWT_SECRET);
 
+    for (const rawToken of candidateValues) {
       try {
-        const decoded = Buffer.from(rawToken, "base64").toString("utf8");
-        const parsed = JSON.parse(decoded);
-        const uid = String(parsed?.userId || parsed?.id || "").trim();
+        const { payload } = await jwtVerify(rawToken, secretKey);
+        const uid = String(
+          payload.userId || payload.id || payload.sub || ""
+        ).trim();
         if (uid) {
           return {
             userId: uid,
-            role: String(parsed?.role || "USER"),
+            role: String(payload.role || "USER"),
           };
         }
       } catch {
-        // ignore
-      }
-
-      try {
-        const parts = rawToken.split(".");
-        if (parts.length === 3) {
-          const payloadJson = JSON.parse(
-            Buffer.from(
-              parts[1].replace(/-/g, "+").replace(/_/g, "/"),
-              "base64"
-            ).toString("utf8")
-          );
-          const uid = String(
-            payloadJson?.userId || payloadJson?.id || payloadJson?.sub || ""
-          ).trim();
-          if (uid) {
-            return {
-              userId: uid,
-              role: String(payloadJson?.role || "USER"),
-            };
-          }
-        }
-      } catch {
-        // ignore
+        // try next token
       }
     }
 
@@ -195,9 +158,9 @@ export async function GET(req: NextRequest) {
 
     const logs = await getSafeLogs(flowId);
     return NextResponse.json({ success: true, logs });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err?.message || "Failed to fetch logs" },
+      { success: false, error: "Failed to fetch logs" },
       { status: 500 }
     );
   }
@@ -289,7 +252,8 @@ export async function POST(req: NextRequest) {
     const result = await executeChatbotIncoming({
       phoneNumberId: resolvedPhoneNumberId,
       wabaId: resolvedWabaId || undefined,
-      channelNumber: access.flow.channelNumber || fallbackWaba?.displayPhone || undefined,
+      channelNumber:
+        access.flow.channelNumber || fallbackWaba?.displayPhone || undefined,
       customerPhone: cleanedPhone,
       customerName: resolvedProfileName,
       profileName: resolvedProfileName,
@@ -304,9 +268,9 @@ export async function POST(req: NextRequest) {
 
     const logs = await getSafeLogs(String(flowId));
     return NextResponse.json({ success: true, result, logs });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err?.message || "Live test failed" },
+      { success: false, error: "Live test failed" },
       { status: 500 }
     );
   }

@@ -704,6 +704,12 @@ export default function ChatbotBuilderPage() {
   const [newKeywordDraft, setNewKeywordDraft] = useState<string>("");
   const [newCustomVarKey, setNewCustomVarKey] = useState<string>("");
   const [newCustomVarVal, setNewCustomVarVal] = useState<string>("");
+  const [quickRowStepTarget, setQuickRowStepTarget] = useState<{
+    sIdx: number;
+    rIdx: number;
+  } | null>(null);
+  const [quickRowStepTitle, setQuickRowStepTitle] = useState<string>("");
+  const [quickRowStepBody, setQuickRowStepBody] = useState<string>("");
   const [nodeMenuAnchorKey, setNodeMenuAnchorKey] = useState<string | null>(null);
   const [editNodeDrawerKey, setEditNodeDrawerKey] = useState<string | null>(null);
   const [deleteNodeConfirm, setDeleteNodeConfirm] = useState<{
@@ -879,6 +885,7 @@ export default function ChatbotBuilderPage() {
       setSelectedEdgeId(null);
       setSelectedNodeKey(loadedNodes[0]?.nodeKey || "");
       setEditNodeDrawerKey(null);
+      setQuickRowStepTarget(null);
       setTriggerDrawerOpen(false);
       setNodeMenuAnchorKey(null);
       setConnectingFromKey(null);
@@ -1626,7 +1633,7 @@ export default function ChatbotBuilderPage() {
     }
   };
 
-  const handleRunLiveTest = async () => {
+  const handleRunLiveTest = async (overrideText?: string) => {
     const cleanPhone = String(testPhoneNumber || "").replace(/\D/g, "");
     if (!cleanPhone) {
       setStatusBanner({
@@ -1635,6 +1642,8 @@ export default function ChatbotBuilderPage() {
       });
       return;
     }
+
+    const effectiveText = overrideText !== undefined ? overrideText : testInputText;
 
     setTestingNow(true);
     setStatusBanner(null);
@@ -1661,6 +1670,16 @@ export default function ChatbotBuilderPage() {
         phoneNumberId: selectedPhoneNumberId,
       });
 
+      const multiListNode = nodes.find((n) => n.messageType === "MULTI_LIST");
+      const multiListOpts = parseJsonObject<Record<string, any>>(
+        multiListNode?.optionsJson,
+        {}
+      );
+      const multiListAction = parseJsonObject<Record<string, any>>(
+        multiListNode?.actionJson,
+        {}
+      );
+
       const res = await fetch("/api/automation/chatbot-flows/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1674,7 +1693,16 @@ export default function ChatbotBuilderPage() {
           customerName: resolvedName,
           profileName: resolvedName,
           variables: vars,
-          text: testInputText,
+          text: effectiveText,
+          messageText: effectiveText,
+          interactivePayload: multiListNode
+            ? {
+                type: "list",
+                buttonText: multiListOpts.buttonText || "Select Option",
+                sections: multiListOpts.sections || [],
+                saveAsVariable: multiListAction.saveAsVariable || "user_answer",
+              }
+            : undefined,
         }),
       });
       const data = await res.json();
@@ -1892,6 +1920,22 @@ export default function ChatbotBuilderPage() {
     () => multiListSections.reduce((sum, sec) => sum + (sec.rows?.length || 0), 0),
     [multiListSections]
   );
+
+  const multiListQuickRows = useMemo(() => {
+    const mNode = nodes.find((n) => n.messageType === "MULTI_LIST");
+    if (!mNode) return [];
+    const opts = parseJsonObject<{ sections?: ListSectionOption[] }>(mNode.optionsJson, {});
+    const secs = Array.isArray(opts.sections) ? opts.sections : [];
+    const list: { id: string; title: string; nextNodeKey?: string }[] = [];
+    for (const s of secs) {
+      for (const r of s.rows || []) {
+        if (r?.title) {
+          list.push({ id: r.id, title: r.title, nextNodeKey: r.nextNodeKey });
+        }
+      }
+    }
+    return list;
+  }, [nodes]);
 
   const dynamicSectionsCount = Math.max(
     1,
@@ -2511,6 +2555,7 @@ export default function ChatbotBuilderPage() {
                     onMouseDown={(e) => e.stopPropagation()}
                     onClick={() => {
                       setEditNodeDrawerKey(null);
+                      setQuickRowStepTarget(null);
                       setTriggerDrawerOpen(true);
                     }}
                     className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded-lg cursor-pointer"
@@ -2640,6 +2685,7 @@ export default function ChatbotBuilderPage() {
                       if (dragRef.current?.moved) return;
                       setSelectedNodeKey(node.nodeKey);
                       setTriggerDrawerOpen(false);
+                      setQuickRowStepTarget(null);
                       setEditNodeDrawerKey(node.nodeKey);
                     }}
                     className={`absolute z-20 bg-white rounded-xl border shadow-sm cursor-grab active:cursor-grabbing transition overflow-visible ${
@@ -2922,7 +2968,10 @@ export default function ChatbotBuilderPage() {
                 </h3>
                 <button
                   type="button"
-                  onClick={() => setEditNodeDrawerKey(null)}
+                  onClick={() => {
+                    setQuickRowStepTarget(null);
+                    setEditNodeDrawerKey(null);
+                  }}
                   className="text-slate-400 hover:text-slate-700 font-bold px-2 cursor-pointer"
                 >
                   ✕
@@ -4673,28 +4722,167 @@ export default function ChatbotBuilderPage() {
                                 placeholder="Description (optional)"
                                 className="border border-slate-300 rounded px-2 py-1 bg-white text-[10px]"
                               />
-                              <select
-                                value={row.nextNodeKey || ""}
-                                onChange={(e) => {
-                                  const nextSecs = [...multiListSections];
-                                  const nextRows = [...(nextSecs[sIdx].rows || [])];
-                                  nextRows[rIdx] = {
-                                    ...nextRows[rIdx],
-                                    nextNodeKey: e.target.value,
-                                  };
-                                  nextSecs[sIdx] = { ...nextSecs[sIdx], rows: nextRows };
-                                  updateSelectedOptions({ sections: nextSecs });
-                                }}
-                                className="border border-slate-300 rounded px-2 py-1 bg-white text-[10px]"
-                              >
-                                <option value="">Next Step</option>
-                                {nodes.map((n) => (
-                                  <option key={n.nodeKey} value={n.nodeKey}>
-                                    → {n.title}
+                              <div className="flex items-center gap-1">
+                                <select
+                                  value={row.nextNodeKey || ""}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    if (val === "__CREATE_NEW__") {
+                                      setQuickRowStepTarget({ sIdx, rIdx });
+                                      setQuickRowStepTitle(`${row.title || "Option"} Reply`);
+                                      setQuickRowStepBody(
+                                        `You selected "${row.title || "{{user_answer}}"}".`
+                                      );
+                                      return;
+                                    }
+                                    const nextSecs = [...multiListSections];
+                                    const nextRows = [...(nextSecs[sIdx].rows || [])];
+                                    nextRows[rIdx] = {
+                                      ...nextRows[rIdx],
+                                      nextNodeKey: val,
+                                    };
+                                    nextSecs[sIdx] = { ...nextSecs[sIdx], rows: nextRows };
+                                    updateSelectedOptions({ sections: nextSecs });
+                                    if (val) {
+                                      addConnectionEdge(activeEditNode.nodeKey, val);
+                                    }
+                                  }}
+                                  className="flex-1 border border-slate-300 rounded px-2 py-1 bg-white text-[10px]"
+                                >
+                                  <option value="">Next Step</option>
+                                  {nodes
+                                    .filter((n) => n.nodeKey !== activeEditNode.nodeKey)
+                                    .map((n) => (
+                                      <option key={n.nodeKey} value={n.nodeKey}>
+                                        → {n.title}
+                                      </option>
+                                    ))}
+                                  <option value="__CREATE_NEW__">
+                                    + Create New Button / Step...
                                   </option>
-                                ))}
-                              </select>
+                                </select>
+                                <button
+                                  type="button"
+                                  title="Create new next step for this row"
+                                  onClick={() => {
+                                    setQuickRowStepTarget({ sIdx, rIdx });
+                                    setQuickRowStepTitle(`${row.title || "Option"} Reply`);
+                                    setQuickRowStepBody(
+                                      `You selected "${row.title || "{{user_answer}}"}".`
+                                    );
+                                  }}
+                                  className="px-1.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] cursor-pointer shrink-0"
+                                >
+                                  +
+                                </button>
+                              </div>
                             </div>
+
+                            {quickRowStepTarget?.sIdx === sIdx &&
+                              quickRowStepTarget?.rIdx === rIdx && (
+                                <div className="mt-1.5 p-2 rounded-lg bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+                                  <div className="flex items-center justify-between text-[10px] font-bold text-emerald-900">
+                                    <span>New Next Step for &quot;{row.title}&quot;</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setQuickRowStepTarget(null)}
+                                      className="text-slate-500 hover:text-rose-600 cursor-pointer"
+                                    >
+                                      ✕
+                                    </button>
+                                  </div>
+                                  <input
+                                    type="text"
+                                    value={quickRowStepTitle}
+                                    onChange={(e) => setQuickRowStepTitle(e.target.value)}
+                                    placeholder="Step / Button Name"
+                                    className="w-full border border-slate-300 rounded px-2 py-1 bg-white text-[10px]"
+                                  />
+                                  <textarea
+                                    rows={2}
+                                    value={quickRowStepBody}
+                                    onChange={(e) => setQuickRowStepBody(e.target.value)}
+                                    placeholder="Reply message when user clicks this option"
+                                    className="w-full border border-slate-300 rounded p-1.5 bg-white text-[10px]"
+                                  />
+                                  <div className="flex justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setQuickRowStepTarget(null)}
+                                      className="px-2 py-1 rounded border border-slate-300 bg-white text-[10px] font-semibold cursor-pointer"
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const created = createDefaultNode(
+                                          "SEND_MESSAGE",
+                                          nodes.length,
+                                          activeEditNode.nodeKey
+                                        );
+                                        created.title =
+                                          quickRowStepTitle.trim() ||
+                                          `${row.title || "Option"} Reply`;
+                                        created.bodyText =
+                                          quickRowStepBody.trim() ||
+                                          `You selected ${row.title}`;
+                                        created.posX = (activeEditNode.posX ?? 435) + 290;
+                                        created.posY =
+                                          (activeEditNode.posY ?? 165) +
+                                          (sIdx * 3 + rIdx) * 95;
+
+                                        const nextSecs = [...multiListSections];
+                                        const nextRows = [
+                                          ...(nextSecs[sIdx].rows || []),
+                                        ];
+                                        nextRows[rIdx] = {
+                                          ...nextRows[rIdx],
+                                          nextNodeKey: created.nodeKey,
+                                        };
+                                        nextSecs[sIdx] = {
+                                          ...nextSecs[sIdx],
+                                          rows: nextRows,
+                                        };
+
+                                        const updatedOptionsJson = JSON.stringify({
+                                          ...selectedOptions,
+                                          sections: nextSecs,
+                                        });
+
+                                        const newEdge: FlowEdgeConnection = {
+                                          id: `${activeEditNode.nodeKey}__${created.nodeKey}`,
+                                          fromKey: activeEditNode.nodeKey,
+                                          toKey: created.nodeKey,
+                                        };
+                                        const nextEdges = [...edges, newEdge];
+
+                                        setEdges(nextEdges);
+                                        setNodes((prev) =>
+                                          syncNextNodeKeysWithEdges(
+                                            [
+                                              ...prev.map((n) =>
+                                                n.nodeKey === activeEditNode.nodeKey
+                                                  ? {
+                                                      ...n,
+                                                      optionsJson: updatedOptionsJson,
+                                                    }
+                                                  : n
+                                              ),
+                                              created,
+                                            ],
+                                            nextEdges
+                                          )
+                                        );
+                                        setQuickRowStepTarget(null);
+                                      }}
+                                      className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer"
+                                    >
+                                      + Create &amp; Link
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
                           </div>
                         ))}
                       </div>
@@ -5295,7 +5483,10 @@ export default function ChatbotBuilderPage() {
               <div className="p-4 border-t border-slate-100 flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setEditNodeDrawerKey(null)}
+                  onClick={() => {
+                    setQuickRowStepTarget(null);
+                    setEditNodeDrawerKey(null);
+                  }}
                   className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold px-4 py-2 rounded-lg cursor-pointer"
                 >
                   Close
@@ -5360,12 +5551,36 @@ export default function ChatbotBuilderPage() {
                   <button
                     type="button"
                     disabled={testingNow}
-                    onClick={handleRunLiveTest}
+                    onClick={() => handleRunLiveTest()}
                     className="bg-slate-900 text-white font-bold px-4 py-2 rounded-lg cursor-pointer"
                   >
                     {testingNow ? "Testing..." : "Run"}
                   </button>
                 </div>
+
+                {multiListQuickRows.length > 0 && (
+                  <div className="space-y-1.5 bg-emerald-50/60 border border-emerald-200 rounded-xl p-2.5">
+                    <div className="text-[10px] font-bold text-emerald-900">
+                      Simulate Multi List Option Selection:
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {multiListQuickRows.map((r, idx) => (
+                        <button
+                          key={r.id || idx}
+                          type="button"
+                          disabled={testingNow}
+                          onClick={() => {
+                            setTestInputText(r.title);
+                            handleRunLiveTest(r.title);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-600 hover:text-white text-emerald-800 border border-emerald-300 font-semibold text-[10px] cursor-pointer transition"
+                        >
+                          {r.title}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {testResult && (
                   <pre className="bg-slate-900 text-emerald-300 rounded-xl p-3 font-mono text-[10px] overflow-x-auto">

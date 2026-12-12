@@ -3,11 +3,7 @@ import { cookies } from "next/headers";
 import { jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 
-const CANDIDATE_SECRETS = [
-  process.env.JWT_SECRET,
-  "fortius_super_secret_key_2026",
-  "waba-panel-jwt-secret-key",
-].filter((s): s is string => Boolean(s && s.trim()));
+const JWT_SECRET = String(process.env.JWT_SECRET || "").trim();
 
 const CANDIDATE_COOKIE_NAMES = [
   "token",
@@ -26,28 +22,14 @@ function extractTokenValue(raw: string | null | undefined): string | null {
   return cleaned || null;
 }
 
-function decodeJwtPayload(rawToken: string): Record<string, any> | null {
-  try {
-    const parts = rawToken.split(".");
-    if (parts.length !== 3) return null;
-    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const padded = base64.padEnd(
-      base64.length + ((4 - (base64.length % 4)) % 4),
-      "="
-    );
-    const jsonStr = Buffer.from(padded, "base64").toString("utf8");
-    const parsed = JSON.parse(jsonStr);
-    return parsed && typeof parsed === "object" ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
 async function getCurrentUser(req?: NextRequest) {
   try {
+    if (!JWT_SECRET) {
+      return null;
+    }
+
     const cookieStore = await cookies();
     const allCookies = cookieStore.getAll();
-
     const candidateValues: string[] = [];
 
     const authHeader = extractTokenValue(req?.headers.get("authorization"));
@@ -73,52 +55,22 @@ async function getCurrentUser(req?: NextRequest) {
       }
     }
 
-    for (const rawToken of candidateValues) {
-      for (const secretStr of CANDIDATE_SECRETS) {
-        try {
-          const { payload } = await jwtVerify(
-            rawToken,
-            new TextEncoder().encode(secretStr)
-          );
-          const uid = String(
-            payload.userId || payload.id || payload.sub || ""
-          ).trim();
-          if (uid) {
-            return {
-              userId: uid,
-              role: String(payload.role || "USER"),
-            };
-          }
-        } catch {
-          // try next secret
-        }
-      }
+    const secretKey = new TextEncoder().encode(JWT_SECRET);
 
-      const payloadJson = decodeJwtPayload(rawToken);
-      if (payloadJson) {
+    for (const rawToken of candidateValues) {
+      try {
+        const { payload } = await jwtVerify(rawToken, secretKey);
         const uid = String(
-          payloadJson.userId || payloadJson.id || payloadJson.sub || ""
+          payload.userId || payload.id || payload.sub || ""
         ).trim();
         if (uid) {
           return {
             userId: uid,
-            role: String(payloadJson.role || "USER"),
-          };
-        }
-      }
-
-      try {
-        const decoded = Buffer.from(rawToken, "base64").toString("utf8");
-        const parsed = JSON.parse(decoded);
-        const uid = String(parsed?.userId || parsed?.id || "").trim();
-        if (uid) {
-          return {
-            userId: uid,
-            role: String(parsed?.role || "USER"),
+            role: String(payload.role || "USER"),
           };
         }
       } catch {
-        // ignore
+        // try next token
       }
     }
 
@@ -292,7 +244,10 @@ function buildSerializedCanvasJson(params: {
       version: toFiniteNumber(params.version, 1),
       lastLaunchedAt: params.lastLaunchedAt ?? null,
       builderTier: params.builderTier || "ADVANCE",
-      defaultTimeoutMins: Math.max(1, toFiniteNumber(params.defaultTimeoutMins, 30)),
+      defaultTimeoutMins: Math.max(
+        1,
+        toFiniteNumber(params.defaultTimeoutMins, 30)
+      ),
       fallbackNodeKey: params.fallbackNodeKey ?? null,
       testPhoneNumber: params.testPhoneNumber
         ? String(params.testPhoneNumber).trim()
@@ -308,7 +263,9 @@ function buildSerializedCanvasJson(params: {
 function buildEdgeNextMap(canvasJsonStr: string): Map<string, string> {
   const map = new Map<string, string>();
   const parsed = safeParseObj(canvasJsonStr);
-  const connections = Array.isArray(parsed.connections) ? parsed.connections : [];
+  const connections = Array.isArray(parsed.connections)
+    ? parsed.connections
+    : [];
   for (const edge of connections) {
     const fromKey = String(edge?.fromKey || "").trim();
     const toKey = String(edge?.toKey || "").trim();
@@ -365,6 +322,13 @@ export async function GET(req: NextRequest) {
       orderBy: { updatedAt: "desc" },
     });
 
+    if (flowId && rawFlows.length === 0) {
+      return NextResponse.json(
+        { success: false, error: "Flow not found" },
+        { status: 404 }
+      );
+    }
+
     const flows = rawFlows.map(hydrateFlowMeta);
 
     return NextResponse.json({
@@ -372,9 +336,9 @@ export async function GET(req: NextRequest) {
       flows,
       wabaAccounts,
     });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err?.message || "Failed to load chatbot flows" },
+      { success: false, error: "Failed to load chatbot flows" },
       { status: 500 }
     );
   }
@@ -444,7 +408,6 @@ export async function POST(req: NextRequest) {
       existingFlow?.userId ||
       (body.userId && isSuperAdmin ? String(body.userId) : user.userId);
 
-    // Resolve missing phoneNumberId / wabaAccountId / channelNumber from user's WABA accounts
     let resolvedWabaAccountId =
       wabaAccountId !== undefined
         ? wabaAccountId || null
@@ -596,9 +559,9 @@ export async function POST(req: NextRequest) {
       success: true,
       flow: hydrateFlowMeta(savedFlow),
     });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err?.message || "Failed to save chatbot flow" },
+      { success: false, error: "Failed to save chatbot flow" },
       { status: 500 }
     );
   }
@@ -643,9 +606,9 @@ export async function DELETE(req: NextRequest) {
 
     await prisma.chatbotConfig.delete({ where: { id } });
     return NextResponse.json({ success: true });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err?.message || "Failed to delete flow" },
+      { success: false, error: "Failed to delete flow" },
       { status: 500 }
     );
   }

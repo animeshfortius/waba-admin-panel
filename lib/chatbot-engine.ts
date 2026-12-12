@@ -56,6 +56,25 @@ interface SessionMeta {
 }
 
 const webhookCache = new Map<string, { expiresAt: number; data: any }>();
+const MAX_CACHE_SIZE = 500;
+const MAX_INPUT_RETRIES = 3;
+
+function pruneExpiredCache(nowMs = Date.now()) {
+  for (const [key, entry] of webhookCache.entries()) {
+    if (!entry || entry.expiresAt <= nowMs) {
+      webhookCache.delete(key);
+    }
+  }
+  if (webhookCache.size > MAX_CACHE_SIZE) {
+    const excess = webhookCache.size - MAX_CACHE_SIZE;
+    const keys = webhookCache.keys();
+    for (let i = 0; i < excess; i++) {
+      const nextKey = keys.next().value;
+      if (!nextKey) break;
+      webhookCache.delete(nextKey);
+    }
+  }
+}
 
 function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
@@ -292,20 +311,20 @@ function validateInput(params: {
   if (normType === "ANY" || normType === "TEXT") {
     return {
       valid: v.length > 0,
-      message: v.length > 0 ? "" : "Please enter a valid text response.",
+      message: v.length > 0 ? "" : "Kripya sahi text response bhejein.",
     };
   }
 
   if (normType === "NUMBER") {
     const num = Number(v);
     const ok = v !== "" && Number.isFinite(num);
-    return { valid: ok, message: ok ? "" : "Please enter a valid number." };
+    return { valid: ok, message: ok ? "" : "Kripya ek valid number darj karein." };
   }
 
   if (normType === "CUSTOM_RANGE") {
     const num = Number(v);
     if (v === "" || !Number.isFinite(num)) {
-      return { valid: false, message: "Please enter a valid number." };
+      return { valid: false, message: "Kripya ek valid number darj karein." };
     }
     const rangeStr = String(params.customRange || "");
     const parts = rangeStr.split(/[:,-]/).map((x) => Number(x.trim()));
@@ -314,7 +333,9 @@ function validateInput(params: {
       const ok = num >= minVal && num <= maxVal;
       return {
         valid: ok,
-        message: ok ? "" : `Please enter a value between ${minVal} and ${maxVal}.`,
+        message: ok
+          ? ""
+          : `Kripya ${minVal} se ${maxVal} ke beech ka number darj karein.`,
       };
     }
     return { valid: true, message: "" };
@@ -324,7 +345,7 @@ function validateInput(params: {
     const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
     return {
       valid: ok,
-      message: ok ? "" : "Please enter a valid email address.",
+      message: ok ? "" : "Kripya ek valid email address darj karein.",
     };
   }
 
@@ -333,7 +354,7 @@ function validateInput(params: {
     const ok = digits.length >= 10 && digits.length <= 15;
     return {
       valid: ok,
-      message: ok ? "" : "Please enter a valid mobile number.",
+      message: ok ? "" : "Kripya ek valid mobile number darj karein.",
     };
   }
 
@@ -341,9 +362,9 @@ function validateInput(params: {
     try {
       const parsed = new URL(v);
       const ok = parsed.protocol === "http:" || parsed.protocol === "https:";
-      return { valid: ok, message: ok ? "" : "Please enter a valid URL." };
+      return { valid: ok, message: ok ? "" : "Kripya ek valid URL darj karein." };
     } catch {
-      return { valid: false, message: "Please enter a valid URL." };
+      return { valid: false, message: "Kripya ek valid URL darj karein." };
     }
   }
 
@@ -351,7 +372,7 @@ function validateInput(params: {
     const ok = Boolean(params.hasLocation) || v.length > 0;
     return {
       valid: ok,
-      message: ok ? "" : "Please share a valid location.",
+      message: ok ? "" : "Kripya apni location share karein.",
     };
   }
 
@@ -367,18 +388,18 @@ function validateInput(params: {
     const ok = mType === expected || v.length > 0;
     return {
       valid: ok,
-      message: ok ? "" : `Please send a valid ${expected}.`,
+      message: ok ? "" : `Kripya valid ${expected} bhejein.`,
     };
   }
 
   if (normType === "DATE") {
     const ok = !Number.isNaN(Date.parse(v));
-    return { valid: ok, message: ok ? "" : "Please enter a valid date." };
+    return { valid: ok, message: ok ? "" : "Kripya ek valid date darj karein." };
   }
 
   return {
     valid: v.length > 0,
-    message: v.length > 0 ? "" : "Input cannot be empty.",
+    message: v.length > 0 ? "" : "Response khali nahi ho sakta.",
   };
 }
 
@@ -638,6 +659,8 @@ async function logBotStep(params: {
 }
 
 export async function executeChatbotIncoming(input: IncomingBotPayload) {
+  pruneExpiredCache();
+
   const {
     phoneNumberId,
     wabaId,
@@ -677,10 +700,11 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       ? await prisma.wabaAccount.findFirst({
           where: { displayPhone: { contains: cleanChannelDigits } },
         })
-      : null) ||
-    (await prisma.wabaAccount.findFirst({
-      orderBy: { createdAt: "desc" },
-    }));
+      : null);
+
+  if (!waba && !phoneNumberId && !isTestRun) {
+    return { handled: false, reason: "NO_WABA_FOUND" };
+  }
 
   const resolvedPhoneNumberId = waba?.phoneNumberId || phoneNumberId;
   const userId = waba?.userId || "admin";
@@ -877,11 +901,58 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
               hasLocation: Boolean(location),
               inboundMediaType: mediaType,
             });
+
             if (!vCheck.valid) {
+              nextRetryCount = prevMeta.retryCount + 1;
+              const maxRetries = Number(actionCfg.maxRetries || MAX_INPUT_RETRIES);
+
+              if (nextRetryCount >= maxRetries) {
+                const limitMsg =
+                  actionCfg.maxRetryMessage ||
+                  "Zyada galat responses ki wajah se session band kar diya gaya hai. Kripya naye siray se shuru karein.";
+                await sendMetaWhatsappPayload(
+                  waba,
+                  customerPhone,
+                  { type: "text", text: { body: limitMsg } },
+                  isTestRun
+                );
+                await prisma.automationSessionState.update({
+                  where: { id: existingSession.id },
+                  data: {
+                    currentNodeKey: null,
+                    contextJson: packSessionContext({
+                      status: "COMPLETED",
+                      retryCount: 0,
+                      expiresAt: null,
+                      lastNodeKey: currentNode.nodeKey,
+                      vars,
+                    }),
+                    updatedAt: new Date(),
+                  },
+                });
+                await logBotStep({
+                  chatbotId: activeFlow.id,
+                  customerPhone,
+                  nodeKey: currentNode.nodeKey,
+                  nodeType: currentNode.messageType,
+                  direction: "SYSTEM",
+                  status: "FAILED",
+                  summary: `Max retries (${maxRetries}) reached; session reset`,
+                  isTestRun,
+                });
+                return {
+                  handled: true,
+                  flowId: activeFlow.id,
+                  status: "MAX_RETRIES_EXCEEDED",
+                  lastNodeKey: currentNode.nodeKey,
+                  variables: vars,
+                };
+              }
+
               const retryMsg =
                 actionCfg.retryMessage ||
                 actionCfg.errorMessage ||
-                `${vCheck.message} Please try again.`;
+                `${vCheck.message} Kripya dobara koshish karein.`;
               await sendMetaWhatsappPayload(
                 waba,
                 customerPhone,
@@ -891,7 +962,6 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
                 },
                 isTestRun
               );
-              nextRetryCount = prevMeta.retryCount + 1;
               await prisma.automationSessionState.update({
                 where: { id: existingSession.id },
                 data: {
@@ -910,7 +980,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
                 nodeType: currentNode.messageType,
                 direction: "INBOUND",
                 status: "WAITING",
-                summary: `Validation failed: ${vCheck.message}`,
+                summary: `Validation failed (${nextRetryCount}/${maxRetries}): ${vCheck.message}`,
                 isTestRun,
               });
               return {
@@ -921,24 +991,24 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
                 variables: vars,
               };
             }
+          }
 
-            const saveVarName =
-              actionCfg.saveAsVariable ||
-              actionCfg.saveVariable ||
-              (currentNode.messageType === "LOCATION_REQUEST"
-                ? "customer_location"
-                : currentNode.messageType === "CAROUSEL_MESSAGE" ||
-                  currentNode.messageType === "SEND_CAROUSEL"
-                ? "selected_card"
-                : "user_answer");
+          const saveVarName =
+            actionCfg.saveAsVariable ||
+            actionCfg.saveVariable ||
+            (currentNode.messageType === "LOCATION_REQUEST"
+              ? "customer_location"
+              : currentNode.messageType === "CAROUSEL_MESSAGE" ||
+                currentNode.messageType === "SEND_CAROUSEL"
+              ? "selected_card"
+              : "user_answer");
 
-            if (saveVarName) {
-              vars[saveVarName] =
-                currentNode.messageType === "LOCATION_REQUEST" && location
-                  ? location.address ||
-                    `${location.latitude ?? ""},${location.longitude ?? ""}`
-                  : text || interactiveTitle || mediaUrl;
-            }
+          if (saveVarName) {
+            vars[saveVarName] =
+              currentNode.messageType === "LOCATION_REQUEST" && location
+                ? location.address ||
+                  `${location.latitude ?? ""},${location.longitude ?? ""}`
+                : text || interactiveTitle || interactiveId || mediaUrl;
           }
 
           if (currentNode.messageType === "LOCATION_REQUEST" && location) {
@@ -997,19 +1067,32 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
             const cBtns = Array.isArray(card.buttons)
               ? card.buttons
               : card.buttonTitle
-              ? [{ id: card.buttonId || `card_${cIdx + 1}_btn`, title: card.buttonTitle }]
+              ? [
+                  {
+                    id: card.buttonId || `card_${cIdx + 1}_btn`,
+                    title: card.buttonTitle,
+                    nextNodeKey: card.nextNodeKey,
+                  },
+                ]
               : [];
-            const foundBtn = cBtns.find(
-              (cb: any) =>
-                (selectedKey &&
-                  String(cb.id || "").trim().toLowerCase() ===
-                    selectedKey.toLowerCase()) ||
+            const foundBtn = cBtns.find((cb: any, bIdx: number) => {
+              const btnId = String(
+                cb.id || `card_${cIdx + 1}_btn_${bIdx + 1}`
+              ).trim();
+              const btnTitle = String(cb.title || "").trim();
+              return (
+                (selectedKey && btnId.toLowerCase() === selectedKey.toLowerCase()) ||
                 (selectedTitle &&
-                  String(cb.title || "").trim().toLowerCase() ===
-                    selectedTitle.toLowerCase())
-            );
+                  btnTitle &&
+                  btnTitle.toLowerCase() === selectedTitle.toLowerCase())
+              );
+            });
             return foundBtn
-              ? { ...foundBtn, cardIndex: cIdx, cardNext: card.nextNodeKey }
+              ? {
+                  ...foundBtn,
+                  cardIndex: cIdx,
+                  cardNext: card.nextNodeKey || foundBtn.nextNodeKey,
+                }
               : null;
           }, null);
 
@@ -1067,7 +1150,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
 
   let currentKey: string | null = startNodeKey;
   let stepsExecuted = 0;
-  const maxSteps = 20;
+  const maxSteps = 40;
   let finalStatus = "COMPLETED";
   let lastExecutedNodeKey: string | null = currentKey;
   const visitedKeys = new Set<string>();
@@ -1702,7 +1785,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       const cacheMs = action.reuseResponse
         ? parseCacheDurationMs(action.cacheDuration)
         : 0;
-      const cacheKey = `${method}:${url}:${reqBodyStr}`;
+      const cacheKey = `${resolvedPhoneNumberId}:${method}:${url}:${reqBodyStr}`;
 
       try {
         let apiJson: any;
@@ -1712,6 +1795,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         if (cachedEntry && cachedEntry.expiresAt > Date.now()) {
           apiJson = cachedEntry.data;
         } else {
+          if (cachedEntry) webhookCache.delete(cacheKey);
           const apiRes = await fetch(url, {
             method,
             headers: headersObj,
@@ -1727,6 +1811,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
               expiresAt: Date.now() + cacheMs,
               data: apiJson,
             });
+            pruneExpiredCache();
           }
         }
 

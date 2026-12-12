@@ -296,6 +296,17 @@ function extractPlaceholderKeys(text: string): string[] {
   return Array.from(new Set(matches.map((m) => String(m[1]).trim())));
 }
 
+function hasTemplateVariables(tpl: AccountTemplateOption): boolean {
+  const combined = [
+    tpl.headerText || "",
+    tpl.bodyText || "",
+    tpl.footerText || "",
+    tpl.components ? JSON.stringify(tpl.components) : "",
+    tpl.buttons ? JSON.stringify(tpl.buttons) : "",
+  ].join(" ");
+  return /\{\{\s*[a-zA-Z0-9_]+\s*\}\}/.test(combined);
+}
+
 function syncFlowIdToUrlAndStorage(flowId: string) {
   if (typeof window === "undefined") return;
   try {
@@ -486,6 +497,7 @@ function createDefaultNode(
   const defaultAction =
     type === "WHATSAPP_TEMPLATE"
       ? {
+          templateFilterMode: "WITH_VARIABLES",
           templateId: "",
           templateName: "",
           language: "en_US",
@@ -690,6 +702,8 @@ export default function ChatbotBuilderPage() {
 
   const [triggerDrawerOpen, setTriggerDrawerOpen] = useState<boolean>(false);
   const [newKeywordDraft, setNewKeywordDraft] = useState<string>("");
+  const [newCustomVarKey, setNewCustomVarKey] = useState<string>("");
+  const [newCustomVarVal, setNewCustomVarVal] = useState<string>("");
   const [nodeMenuAnchorKey, setNodeMenuAnchorKey] = useState<string | null>(null);
   const [editNodeDrawerKey, setEditNodeDrawerKey] = useState<string | null>(null);
   const [deleteNodeConfirm, setDeleteNodeConfirm] = useState<{
@@ -1889,6 +1903,18 @@ export default function ChatbotBuilderPage() {
   );
   const dynamicTotalRows = dynamicSectionsCount * dynamicRowsPerSection;
 
+  const templateFilterMode: "WITH_VARIABLES" | "WITHOUT_VARIABLES" =
+    selectedAction.templateFilterMode === "WITHOUT_VARIABLES"
+      ? "WITHOUT_VARIABLES"
+      : "WITH_VARIABLES";
+
+  const filteredAccountTemplates = useMemo(() => {
+    return accountTemplates.filter((tpl) => {
+      const hasVars = hasTemplateVariables(tpl);
+      return templateFilterMode === "WITH_VARIABLES" ? hasVars : !hasVars;
+    });
+  }, [accountTemplates, templateFilterMode]);
+
   const selectedTemplateObj = useMemo(() => {
     if (activeEditNode?.messageType !== "WHATSAPP_TEMPLATE") return null;
     const tplId = String(selectedAction.templateId || activeEditNode.flowId || "").trim();
@@ -1903,11 +1929,15 @@ export default function ChatbotBuilderPage() {
   }, [activeEditNode, selectedAction, accountTemplates]);
 
   const templateVariableKeys = useMemo(() => {
-    if (!selectedTemplateObj) return [];
-    const headerVars = extractPlaceholderKeys(selectedTemplateObj.headerText || "");
-    const bodyVars = extractPlaceholderKeys(selectedTemplateObj.bodyText || "");
-    return Array.from(new Set([...headerVars, ...bodyVars]));
-  }, [selectedTemplateObj]);
+    const fromTemplate = selectedTemplateObj
+      ? [
+          ...extractPlaceholderKeys(selectedTemplateObj.headerText || ""),
+          ...extractPlaceholderKeys(selectedTemplateObj.bodyText || ""),
+        ]
+      : [];
+    const mappedKeys = Object.keys(selectedAction.variableMapping || {});
+    return Array.from(new Set([...fromTemplate, ...mappedKeys]));
+  }, [selectedTemplateObj, selectedAction.variableMapping]);
 
   const selectedFlowOptionObj = useMemo(() => {
     if (activeEditNode?.messageType !== "SEND_FLOW_MESSAGE") return null;
@@ -1920,6 +1950,33 @@ export default function ChatbotBuilderPage() {
       ) || null
     );
   }, [activeEditNode, selectedAction, accountWhatsAppFlows]);
+
+  const questionButtons: ButtonOption[] = useMemo(() => {
+    if (Array.isArray(selectedOptions.buttons) && selectedOptions.buttons.length > 0) {
+      return selectedOptions.buttons.slice(0, 3);
+    }
+    return [
+      { id: "opt_1", title: "Option 1", nextNodeKey: "" },
+      { id: "opt_2", title: "Option 2", nextNodeKey: "" },
+    ];
+  }, [selectedOptions.buttons]);
+
+  const carouselCards: CarouselCardItem[] = useMemo(() => {
+    if (Array.isArray(selectedOptions.cards) && selectedOptions.cards.length > 0) {
+      return selectedOptions.cards.slice(0, 10);
+    }
+    return [
+      {
+        id: "card_1",
+        mediaUrl: "",
+        bodyText: "Featured Offer 1",
+        buttonId: "card_1_btn",
+        buttonTitle: "Select",
+        buttonUrl: "",
+        nextNodeKey: "",
+      },
+    ];
+  }, [selectedOptions.cards]);
 
   return (
     <div className="w-full max-w-none min-w-0 space-y-3 text-xs font-sans">
@@ -2826,6 +2883,7 @@ export default function ChatbotBuilderPage() {
                           <span>{kw}</span>
                           <button
                             type="button"
+                            title="Delete keyword"
                             onClick={() => handleRemoveKeyword(kw)}
                             className="text-emerald-700 hover:text-rose-600 font-bold cursor-pointer"
                           >
@@ -2889,6 +2947,45 @@ export default function ChatbotBuilderPage() {
                       </Link>
                     </div>
 
+                    <div className="space-y-1.5 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                      <div className="text-[11px] font-semibold text-slate-700">
+                        Chatbot Template Type:
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSelectedAction({ templateFilterMode: "WITH_VARIABLES" })
+                          }
+                          className={`py-1.5 px-2.5 rounded-lg font-bold border text-[11px] cursor-pointer transition ${
+                            templateFilterMode === "WITH_VARIABLES"
+                              ? "bg-emerald-600 text-white border-emerald-600"
+                              : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+                          }`}
+                        >
+                          Variable Templates
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSelectedAction({ templateFilterMode: "WITHOUT_VARIABLES" })
+                          }
+                          className={`py-1.5 px-2.5 rounded-lg font-bold border text-[11px] cursor-pointer transition ${
+                            templateFilterMode === "WITHOUT_VARIABLES"
+                              ? "bg-emerald-600 text-white border-emerald-600"
+                              : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+                          }`}
+                        >
+                          No Variable Templates
+                        </button>
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        {templateFilterMode === "WITH_VARIABLES"
+                          ? "Showing templates that contain {{variables}}."
+                          : "Showing templates without any {{variables}}."}
+                      </div>
+                    </div>
+
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
                         <label className="block font-semibold text-slate-700">
@@ -2935,15 +3032,25 @@ export default function ChatbotBuilderPage() {
                         <option value="">
                           {loadingBuilderOptions
                             ? "Loading approved templates..."
-                            : accountTemplates.length === 0
-                            ? "-- No Approved Templates Found --"
+                            : filteredAccountTemplates.length === 0
+                            ? templateFilterMode === "WITH_VARIABLES"
+                              ? "-- No Variable Templates Found --"
+                              : "-- No Non-Variable Templates Found --"
                             : "-- Select Approved Template --"}
                         </option>
-                        {accountTemplates.map((tpl) => (
+                        {filteredAccountTemplates.map((tpl) => (
                           <option key={tpl.id} value={tpl.id}>
                             {tpl.name} ({tpl.language}) • {tpl.category || "MARKETING"}
                           </option>
                         ))}
+                        {selectedTemplateObj &&
+                          !filteredAccountTemplates.some(
+                            (t) => t.id === selectedTemplateObj.id
+                          ) && (
+                            <option value={selectedTemplateObj.id}>
+                              {selectedTemplateObj.name} ({selectedTemplateObj.language}) • Selected
+                            </option>
+                          )}
                       </select>
                     </div>
 
@@ -3002,45 +3109,98 @@ export default function ChatbotBuilderPage() {
                           </div>
                         )}
 
-                        {templateVariableKeys.length > 0 && (
-                          <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                            <div className="font-bold text-slate-700 text-[11px]">
-                              Template Variables Mapping
-                            </div>
-                            {templateVariableKeys.map((vKey) => {
-                              const currentMapping =
-                                (selectedAction.variableMapping &&
-                                  selectedAction.variableMapping[vKey]) ||
-                                "";
-                              return (
-                                <div
-                                  key={vKey}
-                                  className="grid grid-cols-3 gap-2 items-center"
-                                >
-                                  <span className="font-mono text-[11px] font-bold text-slate-700 bg-white border border-slate-200 rounded px-2 py-1.5 text-center">
-                                    {`{{${vKey}}}`}
-                                  </span>
-                                  <input
-                                    type="text"
-                                    value={currentMapping}
-                                    onChange={(e) => {
-                                      const prevMap =
-                                        selectedAction.variableMapping || {};
-                                      updateSelectedAction({
-                                        variableMapping: {
-                                          ...prevMap,
-                                          [vKey]: e.target.value,
-                                        },
-                                      });
-                                    }}
-                                    placeholder="e.g. {{name}} or static value"
-                                    className="col-span-2 border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-mono text-[11px]"
-                                  />
-                                </div>
-                              );
-                            })}
+                        <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                          <div className="font-bold text-slate-700 text-[11px]">
+                            Template Variables Mapping ({templateVariableKeys.length})
                           </div>
-                        )}
+
+                          {templateVariableKeys.map((vKey) => {
+                            const currentMapping =
+                              (selectedAction.variableMapping &&
+                                selectedAction.variableMapping[vKey]) ||
+                              "";
+                            return (
+                              <div
+                                key={vKey}
+                                className="grid grid-cols-12 gap-1.5 items-center"
+                              >
+                                <span className="col-span-4 font-mono text-[10px] font-bold text-slate-700 bg-white border border-slate-200 rounded px-2 py-1.5 text-center truncate">
+                                  {`{{${vKey}}}`}
+                                </span>
+                                <input
+                                  type="text"
+                                  value={currentMapping}
+                                  onChange={(e) => {
+                                    const prevMap =
+                                      selectedAction.variableMapping || {};
+                                    updateSelectedAction({
+                                      variableMapping: {
+                                        ...prevMap,
+                                        [vKey]: e.target.value,
+                                      },
+                                    });
+                                  }}
+                                  placeholder="{{name}} or value"
+                                  className="col-span-6 border border-slate-300 rounded-lg px-2 py-1.5 bg-white font-mono text-[11px]"
+                                />
+                                <button
+                                  type="button"
+                                  title="Delete variable mapping"
+                                  onClick={() => {
+                                    const prevMap = {
+                                      ...(selectedAction.variableMapping || {}),
+                                    };
+                                    delete prevMap[vKey];
+                                    updateSelectedAction({
+                                      variableMapping: prevMap,
+                                    });
+                                  }}
+                                  className="col-span-2 h-8 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold flex items-center justify-center cursor-pointer"
+                                >
+                                  🗑
+                                </button>
+                              </div>
+                            );
+                          })}
+
+                          <div className="grid grid-cols-12 gap-1.5 items-center pt-1 border-t border-slate-200">
+                            <input
+                              type="text"
+                              value={newCustomVarKey}
+                              onChange={(e) =>
+                                setNewCustomVarKey(
+                                  e.target.value.replace(/[^a-zA-Z0-9_]/g, "")
+                                )
+                              }
+                              placeholder="var_name"
+                              className="col-span-4 border border-slate-300 rounded-lg px-2 py-1.5 bg-white font-mono text-[11px]"
+                            />
+                            <input
+                              type="text"
+                              value={newCustomVarVal}
+                              onChange={(e) => setNewCustomVarVal(e.target.value)}
+                              placeholder="{{token}} or static"
+                              className="col-span-5 border border-slate-300 rounded-lg px-2 py-1.5 bg-white font-mono text-[11px]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const cleanVar = newCustomVarKey.trim();
+                                if (!cleanVar) return;
+                                const prevMap = {
+                                  ...(selectedAction.variableMapping || {}),
+                                };
+                                prevMap[cleanVar] = newCustomVarVal.trim();
+                                updateSelectedAction({ variableMapping: prevMap });
+                                setNewCustomVarKey("");
+                                setNewCustomVarVal("");
+                              }}
+                              className="col-span-3 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] cursor-pointer"
+                            >
+                              + Add
+                            </button>
+                          </div>
+                        </div>
                       </>
                     )}
                   </div>
@@ -4478,6 +4638,7 @@ export default function ChatbotBuilderPage() {
                               {(sec.rows || []).length > 1 && (
                                 <button
                                   type="button"
+                                  title="Delete Row"
                                   onClick={() => {
                                     const nextSecs = [...multiListSections];
                                     nextSecs[sIdx] = {
@@ -4488,7 +4649,7 @@ export default function ChatbotBuilderPage() {
                                     };
                                     updateSelectedOptions({ sections: nextSecs });
                                   }}
-                                  className="text-rose-600 font-bold px-1 cursor-pointer"
+                                  className="text-rose-600 hover:bg-rose-50 rounded font-bold px-1.5 py-0.5 cursor-pointer"
                                 >
                                   ✕
                                 </button>
@@ -4633,56 +4794,61 @@ export default function ChatbotBuilderPage() {
                   <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-slate-700">
-                        Buttons (Max 3)
+                        Buttons ({questionButtons.length}/3)
                       </span>
-                      {(selectedOptions.buttons?.length || 0) < 3 && (
+                      {questionButtons.length < 3 && (
                         <button
                           type="button"
                           onClick={() => {
-                            const cur = selectedOptions.buttons || [];
+                            const nextIndex = questionButtons.length + 1;
                             updateSelectedOptions({
                               buttons: [
-                                ...cur,
+                                ...questionButtons,
                                 {
-                                  id: `btn_${cur.length + 1}`,
-                                  title: `Option ${cur.length + 1}`,
+                                  id: `btn_${Date.now()}_${nextIndex}`,
+                                  title: `Option ${nextIndex}`,
                                   nextNodeKey: "",
                                 },
                               ],
                             });
                           }}
-                          className="text-emerald-700 font-bold text-[11px] cursor-pointer"
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] cursor-pointer"
                         >
                           + Add Button
                         </button>
                       )}
                     </div>
-                    {(selectedOptions.buttons || []).map((btn, idx) => (
-                      <div key={btn.id || idx} className="grid grid-cols-2 gap-2">
+                    {questionButtons.map((btn, idx) => (
+                      <div
+                        key={btn.id || idx}
+                        className="grid grid-cols-12 gap-1.5 items-center"
+                      >
                         <input
                           type="text"
+                          maxLength={20}
                           value={btn.title}
                           onChange={(e) => {
-                            const nextBtns = [...(selectedOptions.buttons || [])];
+                            const nextBtns = [...questionButtons];
                             nextBtns[idx] = {
                               ...nextBtns[idx],
                               title: e.target.value.slice(0, 20),
                             };
                             updateSelectedOptions({ buttons: nextBtns });
                           }}
-                          className="border border-slate-300 rounded-lg p-1.5 bg-white"
+                          placeholder={`Option ${idx + 1}`}
+                          className="col-span-5 border border-slate-300 rounded-lg p-1.5 bg-white text-[11px]"
                         />
                         <select
                           value={btn.nextNodeKey || ""}
                           onChange={(e) => {
-                            const nextBtns = [...(selectedOptions.buttons || [])];
+                            const nextBtns = [...questionButtons];
                             nextBtns[idx] = {
                               ...nextBtns[idx],
                               nextNodeKey: e.target.value,
                             };
                             updateSelectedOptions({ buttons: nextBtns });
                           }}
-                          className="border border-slate-300 rounded-lg p-1.5 bg-white"
+                          className="col-span-5 border border-slate-300 rounded-lg p-1.5 bg-white text-[11px]"
                         >
                           <option value="">Next Step</option>
                           {nodes.map((n) => (
@@ -4691,6 +4857,19 @@ export default function ChatbotBuilderPage() {
                             </option>
                           ))}
                         </select>
+                        <button
+                          type="button"
+                          title="Delete Button"
+                          disabled={questionButtons.length <= 1}
+                          onClick={() => {
+                            if (questionButtons.length <= 1) return;
+                            const nextBtns = questionButtons.filter((_, i) => i !== idx);
+                            updateSelectedOptions({ buttons: nextBtns });
+                          }}
+                          className="col-span-2 h-8 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                        >
+                          🗑
+                        </button>
                       </div>
                     ))}
                   </div>
@@ -4700,21 +4879,21 @@ export default function ChatbotBuilderPage() {
                   <div className="space-y-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-700 text-[11px]">
-                        Carousel Cards ({selectedOptions.cards?.length || 0}/10)
+                        Carousel Cards ({carouselCards.length}/10)
                       </span>
-                      {(selectedOptions.cards?.length || 0) < 10 && (
+                      {carouselCards.length < 10 && (
                         <button
                           type="button"
                           onClick={() => {
-                            const cur = selectedOptions.cards || [];
+                            const nextNum = carouselCards.length + 1;
                             updateSelectedOptions({
                               cards: [
-                                ...cur,
+                                ...carouselCards,
                                 {
-                                  id: `card_${cur.length + 1}`,
+                                  id: `card_${Date.now()}_${nextNum}`,
                                   mediaUrl: "",
-                                  bodyText: `Card ${cur.length + 1}`,
-                                  buttonId: `card_${cur.length + 1}_btn`,
+                                  bodyText: `Card ${nextNum}`,
+                                  buttonId: `card_${nextNum}_btn`,
                                   buttonTitle: "Select",
                                   buttonUrl: "",
                                   nextNodeKey: "",
@@ -4722,7 +4901,7 @@ export default function ChatbotBuilderPage() {
                               ],
                             });
                           }}
-                          className="text-emerald-700 font-bold text-[11px] cursor-pointer"
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] cursor-pointer"
                         >
                           + Add Card
                         </button>
@@ -4752,25 +4931,26 @@ export default function ChatbotBuilderPage() {
                       </select>
                     </div>
 
-                    {(selectedOptions.cards || []).map((card, idx) => (
+                    {carouselCards.map((card, idx) => (
                       <div
                         key={card.id || idx}
                         className="space-y-1.5 bg-white p-2.5 rounded-lg border border-slate-200"
                       >
                         <div className="flex items-center justify-between text-[10px] font-bold text-slate-600">
                           <span>Card #{idx + 1}</span>
-                          {(selectedOptions.cards?.length || 0) > 2 && (
+                          {carouselCards.length > 1 && (
                             <button
                               type="button"
+                              title="Delete Card"
                               onClick={() => {
-                                const nextCards = (selectedOptions.cards || []).filter(
+                                const nextCards = carouselCards.filter(
                                   (_, i) => i !== idx
                                 );
                                 updateSelectedOptions({ cards: nextCards });
                               }}
-                              className="text-rose-600 cursor-pointer"
+                              className="text-rose-600 hover:bg-rose-50 px-1.5 py-0.5 rounded font-bold cursor-pointer"
                             >
-                              Remove
+                              🗑 Delete
                             </button>
                           )}
                         </div>
@@ -4778,7 +4958,7 @@ export default function ChatbotBuilderPage() {
                           type="text"
                           value={card.mediaUrl || ""}
                           onChange={(e) => {
-                            const nextCards = [...(selectedOptions.cards || [])];
+                            const nextCards = [...carouselCards];
                             nextCards[idx] = { ...nextCards[idx], mediaUrl: e.target.value };
                             updateSelectedOptions({ cards: nextCards });
                           }}
@@ -4789,7 +4969,7 @@ export default function ChatbotBuilderPage() {
                           type="text"
                           value={card.bodyText || ""}
                           onChange={(e) => {
-                            const nextCards = [...(selectedOptions.cards || [])];
+                            const nextCards = [...carouselCards];
                             nextCards[idx] = { ...nextCards[idx], bodyText: e.target.value };
                             updateSelectedOptions({ cards: nextCards });
                           }}
@@ -4801,7 +4981,7 @@ export default function ChatbotBuilderPage() {
                             type="text"
                             value={card.buttonTitle || ""}
                             onChange={(e) => {
-                              const nextCards = [...(selectedOptions.cards || [])];
+                              const nextCards = [...carouselCards];
                               nextCards[idx] = {
                                 ...nextCards[idx],
                                 buttonTitle: e.target.value.slice(0, 20),
@@ -4816,7 +4996,7 @@ export default function ChatbotBuilderPage() {
                               type="text"
                               value={card.buttonUrl || ""}
                               onChange={(e) => {
-                                const nextCards = [...(selectedOptions.cards || [])];
+                                const nextCards = [...carouselCards];
                                 nextCards[idx] = {
                                   ...nextCards[idx],
                                   buttonUrl: e.target.value,
@@ -4830,7 +5010,7 @@ export default function ChatbotBuilderPage() {
                             <select
                               value={card.nextNodeKey || ""}
                               onChange={(e) => {
-                                const nextCards = [...(selectedOptions.cards || [])];
+                                const nextCards = [...carouselCards];
                                 nextCards[idx] = {
                                   ...nextCards[idx],
                                   nextNodeKey: e.target.value,

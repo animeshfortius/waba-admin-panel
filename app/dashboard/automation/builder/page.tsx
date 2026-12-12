@@ -109,6 +109,37 @@ interface WabaOption {
   displayName?: string | null;
 }
 
+interface AccountTemplateOption {
+  id: string;
+  name: string;
+  language: string;
+  category?: string | null;
+  status: string;
+  headerType?: string | null;
+  headerText?: string | null;
+  bodyText: string;
+  footerText?: string | null;
+  buttons?: any;
+  components?: any;
+  wabaId?: string | null;
+}
+
+interface AccountWhatsAppFlowOption {
+  id: string;
+  name: string;
+  metaFlowId?: string | null;
+  wabaId?: string | null;
+  phoneNumberId?: string | null;
+  status: string;
+  screens?: string[];
+}
+
+interface AccountCatalogOption {
+  id: string;
+  name: string;
+  productCount?: number;
+}
+
 const MODULE_CATALOG: {
   type: NodeModuleType;
   label: string;
@@ -205,7 +236,7 @@ const MODULE_CATALOG: {
     label: "DELAY",
     category: "Handover & Timing",
     icon: "⏱️",
-    desc: "Seconds, Minutes ya Hours ka delay set karein",
+    desc: "Seconds ka delay set karein",
   },
   {
     type: "SEND_CAROUSEL",
@@ -242,24 +273,6 @@ const SYSTEM_VARIABLES = [
   { label: "phone", token: "{{phone}}" },
 ];
 
-const SAMPLE_FLOWS = [
-  { id: "flow_lead_capture", label: "Lead Capture & Qualification Flow" },
-  { id: "flow_appointment_booking", label: "Appointment & Demo Booking Flow" },
-  { id: "flow_order_support", label: "Order & Support Ticket Flow" },
-];
-
-const SAMPLE_SCREENS: Record<string, string[]> = {
-  flow_lead_capture: ["FIRST_SCREEN", "CONTACT_DETAILS", "CONFIRMATION"],
-  flow_appointment_booking: ["FIRST_SCREEN", "SLOT_SELECTION", "BOOKING_SUMMARY"],
-  flow_order_support: ["FIRST_SCREEN", "ISSUE_DETAILS", "TICKET_CREATED"],
-};
-
-const SAMPLE_CATALOGS = [
-  { id: "cat_default_store", label: "Main Product Catalog" },
-  { id: "cat_services_list", label: "Services & Packages Catalog" },
-  { id: "cat_seasonal_offers", label: "Featured Offers Catalog" },
-];
-
 const INITIAL_TRIGGER_POS = { x: 85, y: 215 };
 const TRIGGER_WIDTH = 225;
 const TRIGGER_HEIGHT = 138;
@@ -277,20 +290,26 @@ function parseJsonObject<T>(raw: string | null | undefined, fallback: T): T {
   }
 }
 
+function extractPlaceholderKeys(text: string): string[] {
+  if (!text) return [];
+  const matches = Array.from(text.matchAll(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g));
+  return Array.from(new Set(matches.map((m) => String(m[1]).trim())));
+}
+
 function syncFlowIdToUrlAndStorage(flowId: string) {
   if (typeof window === "undefined") return;
   try {
     const url = new URL(window.location.href);
+    window.localStorage.removeItem(LAST_FLOW_STORAGE_KEY);
     if (flowId) {
-      window.localStorage.setItem(LAST_FLOW_STORAGE_KEY, flowId);
       url.searchParams.set("flowId", flowId);
     } else {
-      window.localStorage.removeItem(LAST_FLOW_STORAGE_KEY);
       url.searchParams.delete("flowId");
+      url.searchParams.delete("id");
     }
     window.history.replaceState({}, "", `${url.pathname}${url.search}`);
   } catch {
-    // ignore storage/history errors
+    // ignore history errors
   }
 }
 
@@ -298,9 +317,7 @@ function readPersistedFlowId(): string {
   if (typeof window === "undefined") return "";
   try {
     const params = new URLSearchParams(window.location.search);
-    const fromQuery = (params.get("flowId") || params.get("id") || "").trim();
-    if (fromQuery) return fromQuery;
-    return (window.localStorage.getItem(LAST_FLOW_STORAGE_KEY) || "").trim();
+    return (params.get("flowId") || params.get("id") || "").trim();
   } catch {
     return "";
   }
@@ -467,7 +484,15 @@ function createDefaultNode(
       : {};
 
   const defaultAction =
-    type === "ACTION_BUTTON"
+    type === "WHATSAPP_TEMPLATE"
+      ? {
+          templateId: "",
+          templateName: "",
+          language: "en_US",
+          headerMediaUrl: "",
+          variableMapping: {},
+        }
+      : type === "ACTION_BUTTON"
       ? {
           mediaKind: "none",
           ctaType: "URL",
@@ -558,6 +583,7 @@ function createDefaultNode(
       ? {
           mediaKind: "none",
           flowId: "",
+          metaFlowId: "",
           screenId: "FIRST_SCREEN",
           ctaText: "Open Form",
           validationType: "TEXT",
@@ -565,7 +591,7 @@ function createDefaultNode(
           retryMessage: "Please complete the form.",
         }
       : type === "DELAY"
-      ? { mediaKind: "none", delayValue: 2, delayUnit: "SECONDS", seconds: 2 }
+      ? { delayValue: 5, delayUnit: "SECONDS", seconds: 5 }
       : type === "GOOGLE_SHEET_REPORT"
       ? {
           mediaKind: "none",
@@ -608,6 +634,8 @@ function createDefaultNode(
         ? "Google Sheet"
         : type === "GOOGLE_CALENDAR_BOOKING"
         ? "Google Calendar"
+        : type === "DELAY"
+        ? "Delay"
         : mod?.label || `Step ${index + 1}`,
     messageType: type,
     bodyText: "",
@@ -637,6 +665,12 @@ export default function ChatbotBuilderPage() {
     type: "success" | "error";
     text: string;
   } | null>(null);
+
+  const [accountTemplates, setAccountTemplates] = useState<AccountTemplateOption[]>([]);
+  const [accountWhatsAppFlows, setAccountWhatsAppFlows] = useState<AccountWhatsAppFlowOption[]>([]);
+  const [accountCatalogs, setAccountCatalogs] = useState<AccountCatalogOption[]>([]);
+  const [accountSenderEmails, setAccountSenderEmails] = useState<string[]>([]);
+  const [loadingBuilderOptions, setLoadingBuilderOptions] = useState<boolean>(false);
 
   const [screenView, setScreenView] = useState<"LIST" | "CANVAS">("LIST");
 
@@ -729,6 +763,59 @@ export default function ChatbotBuilderPage() {
     }
   }, []);
 
+  const fetchAccountBuilderOptions = useCallback(
+    async (params: { wabaId?: string; phoneNumberId?: string }) => {
+      setLoadingBuilderOptions(true);
+      try {
+        const qs = new URLSearchParams();
+        if (params.wabaId) qs.set("wabaId", params.wabaId);
+        if (params.phoneNumberId) qs.set("phoneNumberId", params.phoneNumberId);
+        qs.set("publishedOnly", "true");
+
+        const res = await fetch(
+          `/api/automation/builder-options?${qs.toString()}`,
+          {
+            cache: "no-store",
+            credentials: "include",
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.success) {
+          setAccountTemplates(
+            Array.isArray(data.templates) ? data.templates : []
+          );
+          setAccountWhatsAppFlows(
+            Array.isArray(data.flows) ? data.flows : []
+          );
+          setAccountCatalogs(
+            Array.isArray(data.catalogs) ? data.catalogs : []
+          );
+          setAccountSenderEmails(
+            Array.isArray(data.senderEmails) ? data.senderEmails : []
+          );
+        }
+      } catch {
+        // ignore network errors
+      } finally {
+        setLoadingBuilderOptions(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (screenView !== "CANVAS") return;
+    fetchAccountBuilderOptions({
+      wabaId: selectedWabaId,
+      phoneNumberId: selectedPhoneNumberId,
+    });
+  }, [
+    screenView,
+    selectedWabaId,
+    selectedPhoneNumberId,
+    fetchAccountBuilderOptions,
+  ]);
+
   const hydrateFlowNodes = useCallback((rawNodes: any[]): BuilderNodeItem[] => {
     if (!Array.isArray(rawNodes)) return [];
     return rawNodes.map((n, idx) => {
@@ -815,9 +902,9 @@ export default function ChatbotBuilderPage() {
           setSelectedChannelNumber((prev) => prev || channels[0].displayPhone);
         }
 
-        const persistedId = readPersistedFlowId();
-        const matchedFlow = persistedId
-          ? list.find((f) => f.id === persistedId) || null
+        const requestedId = readPersistedFlowId();
+        const matchedFlow = requestedId
+          ? list.find((f) => f.id === requestedId) || null
           : null;
 
         if (matchedFlow) {
@@ -1802,10 +1889,37 @@ export default function ChatbotBuilderPage() {
   );
   const dynamicTotalRows = dynamicSectionsCount * dynamicRowsPerSection;
 
-  const activeFlowObj = useMemo(
-    () => flows.find((f) => f.id === activeFlowId) || null,
-    [flows, activeFlowId]
-  );
+  const selectedTemplateObj = useMemo(() => {
+    if (activeEditNode?.messageType !== "WHATSAPP_TEMPLATE") return null;
+    const tplId = String(selectedAction.templateId || activeEditNode.flowId || "").trim();
+    const tplName = String(selectedAction.templateName || "").trim();
+    return (
+      accountTemplates.find(
+        (t) =>
+          (tplId && t.id === tplId) ||
+          (tplName && t.name === tplName)
+      ) || null
+    );
+  }, [activeEditNode, selectedAction, accountTemplates]);
+
+  const templateVariableKeys = useMemo(() => {
+    if (!selectedTemplateObj) return [];
+    const headerVars = extractPlaceholderKeys(selectedTemplateObj.headerText || "");
+    const bodyVars = extractPlaceholderKeys(selectedTemplateObj.bodyText || "");
+    return Array.from(new Set([...headerVars, ...bodyVars]));
+  }, [selectedTemplateObj]);
+
+  const selectedFlowOptionObj = useMemo(() => {
+    if (activeEditNode?.messageType !== "SEND_FLOW_MESSAGE") return null;
+    const fid = String(
+      selectedAction.metaFlowId || selectedAction.flowId || activeEditNode.flowId || ""
+    ).trim();
+    return (
+      accountWhatsAppFlows.find(
+        (f) => f.metaFlowId === fid || f.id === fid
+      ) || null
+    );
+  }, [activeEditNode, selectedAction, accountWhatsAppFlows]);
 
   return (
     <div className="w-full max-w-none min-w-0 space-y-3 text-xs font-sans">
@@ -2031,6 +2145,21 @@ export default function ChatbotBuilderPage() {
                 className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold px-3 py-1.5 rounded-lg cursor-pointer"
               >
                 🧪 Live Test
+              </button>
+
+              <button
+                type="button"
+                disabled={loadingBuilderOptions}
+                onClick={() =>
+                  fetchAccountBuilderOptions({
+                    wabaId: selectedWabaId,
+                    phoneNumberId: selectedPhoneNumberId,
+                  })
+                }
+                title="Refresh account templates, published flows & catalogs"
+                className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold px-2.5 py-1.5 rounded-lg cursor-pointer disabled:opacity-50"
+              >
+                {loadingBuilderOptions ? "Syncing..." : "↻ Sync Meta Assets"}
               </button>
 
               {connectingFromKey && (
@@ -2729,6 +2858,8 @@ export default function ChatbotBuilderPage() {
                     ? "Multi List"
                     : activeEditNode.messageType === "DELAY"
                     ? "Delay"
+                    : activeEditNode.messageType === "WHATSAPP_TEMPLATE"
+                    ? "Send Whatsapp Template Message"
                     : `Edit Node • ${activeEditNode.messageType}`}
                 </h3>
                 <button
@@ -2741,7 +2872,226 @@ export default function ChatbotBuilderPage() {
               </div>
 
               <div className="p-4 space-y-3.5 overflow-y-auto flex-1">
-                {activeEditNode.messageType === "GOOGLE_SHEET_REPORT" ? (
+                {activeEditNode.messageType === "WHATSAPP_TEMPLATE" ? (
+                  <div className="space-y-3">
+                    <div className="border border-slate-200 rounded-2xl p-4 bg-white shadow-2xs text-center space-y-2.5">
+                      <div className="text-emerald-600 font-bold text-sm flex items-center justify-center gap-1.5">
+                        <span>💬</span>
+                        <span>Configure WhatsApp Template Message</span>
+                      </div>
+                      <Link
+                        href="/dashboard/templates"
+                        target="_blank"
+                        className="inline-flex items-center justify-center gap-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold px-4 py-1.5 rounded-lg text-[11px]"
+                      >
+                        <span>⚙</span>
+                        <span>Manage WhatsApp Template</span>
+                      </Link>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label className="block font-semibold text-slate-700">
+                          Approved Template <span className="text-rose-500">*</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            fetchAccountBuilderOptions({
+                              wabaId: selectedWabaId,
+                              phoneNumberId: selectedPhoneNumberId,
+                            })
+                          }
+                          className="text-[10px] font-semibold text-emerald-700 underline cursor-pointer"
+                        >
+                          Refresh Templates
+                        </button>
+                      </div>
+                      <select
+                        value={
+                          selectedAction.templateId ||
+                          selectedTemplateObj?.id ||
+                          activeEditNode.flowId ||
+                          ""
+                        }
+                        onChange={(e) => {
+                          const pickedId = e.target.value;
+                          const tpl = accountTemplates.find((t) => t.id === pickedId);
+                          updateSelectedAction({
+                            templateId: pickedId,
+                            templateName: tpl?.name || "",
+                            language: tpl?.language || "en_US",
+                          });
+                          updateNodeByKey(activeEditNode.nodeKey, {
+                            flowId: pickedId,
+                            title: tpl?.name || "WHATSAPP TEMPLATE",
+                            headerText: tpl?.headerText || "",
+                            bodyText: tpl?.bodyText || "",
+                            footerText: tpl?.footerText || "",
+                          });
+                        }}
+                        className="w-full border border-emerald-400 rounded-lg px-3 py-2 bg-white font-semibold"
+                      >
+                        <option value="">
+                          {loadingBuilderOptions
+                            ? "Loading approved templates..."
+                            : accountTemplates.length === 0
+                            ? "-- No Approved Templates Found --"
+                            : "-- Select Approved Template --"}
+                        </option>
+                        {accountTemplates.map((tpl) => (
+                          <option key={tpl.id} value={tpl.id}>
+                            {tpl.name} ({tpl.language}) • {tpl.category || "MARKETING"}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {selectedTemplateObj && (
+                      <>
+                        <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3 space-y-1.5 text-[11px]">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-emerald-900">
+                              {selectedTemplateObj.name}
+                            </span>
+                            <span className="bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded">
+                              {selectedTemplateObj.status}
+                            </span>
+                          </div>
+                          {selectedTemplateObj.headerText && (
+                            <div className="font-bold text-slate-800">
+                              {selectedTemplateObj.headerText}
+                            </div>
+                          )}
+                          <div className="whitespace-pre-wrap text-slate-700 leading-relaxed">
+                            {selectedTemplateObj.bodyText}
+                          </div>
+                          {selectedTemplateObj.footerText && (
+                            <div className="text-[10px] text-slate-500 pt-1 border-t border-emerald-200/70">
+                              {selectedTemplateObj.footerText}
+                            </div>
+                          )}
+                        </div>
+
+                        {["IMAGE", "VIDEO", "DOCUMENT"].includes(
+                          String(selectedTemplateObj.headerType || "").toUpperCase()
+                        ) && (
+                          <div className="space-y-1">
+                            <label className="block font-semibold text-slate-700">
+                              Header Media URL / Media ID ({selectedTemplateObj.headerType})
+                            </label>
+                            <input
+                              type="text"
+                              value={
+                                selectedAction.headerMediaUrl ||
+                                activeEditNode.mediaUrl ||
+                                ""
+                              }
+                              onChange={(e) => {
+                                updateSelectedAction({
+                                  headerMediaUrl: e.target.value,
+                                });
+                                updateNodeByKey(activeEditNode.nodeKey, {
+                                  mediaUrl: e.target.value,
+                                  mediaId: e.target.value,
+                                });
+                              }}
+                              placeholder="Enter HTTPS media URL or Meta Media ID"
+                              className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white font-mono text-[11px]"
+                            />
+                          </div>
+                        )}
+
+                        {templateVariableKeys.length > 0 && (
+                          <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                            <div className="font-bold text-slate-700 text-[11px]">
+                              Template Variables Mapping
+                            </div>
+                            {templateVariableKeys.map((vKey) => {
+                              const currentMapping =
+                                (selectedAction.variableMapping &&
+                                  selectedAction.variableMapping[vKey]) ||
+                                "";
+                              return (
+                                <div
+                                  key={vKey}
+                                  className="grid grid-cols-3 gap-2 items-center"
+                                >
+                                  <span className="font-mono text-[11px] font-bold text-slate-700 bg-white border border-slate-200 rounded px-2 py-1.5 text-center">
+                                    {`{{${vKey}}}`}
+                                  </span>
+                                  <input
+                                    type="text"
+                                    value={currentMapping}
+                                    onChange={(e) => {
+                                      const prevMap =
+                                        selectedAction.variableMapping || {};
+                                      updateSelectedAction({
+                                        variableMapping: {
+                                          ...prevMap,
+                                          [vKey]: e.target.value,
+                                        },
+                                      });
+                                    }}
+                                    placeholder="e.g. {{name}} or static value"
+                                    className="col-span-2 border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-mono text-[11px]"
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                ) : activeEditNode.messageType === "DELAY" ? (
+                  <div className="space-y-3">
+                    <div className="bg-indigo-50/70 border border-indigo-200/80 rounded-xl p-3 text-[11px] text-indigo-950 leading-relaxed">
+                      This node pauses the chatbot flow for a specified number of seconds before proceeding.
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        Node Title (optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={activeEditNode.title}
+                        onChange={(e) =>
+                          updateNodeByKey(activeEditNode.nodeKey, { title: e.target.value })
+                        }
+                        placeholder="e.g., Wait 5 seconds"
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">
+                        Delay Duration <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden">
+                        <input
+                          type="number"
+                          min={1}
+                          max={3600}
+                          value={selectedAction.seconds ?? selectedAction.delayValue ?? 5}
+                          onChange={(e) => {
+                            const val = Math.max(1, Number(e.target.value) || 1);
+                            updateSelectedAction({
+                              seconds: val,
+                              delayValue: val,
+                              delayUnit: "SECONDS",
+                            });
+                          }}
+                          className="flex-1 px-3 py-2 bg-white font-mono text-slate-800 focus:outline-none"
+                        />
+                        <span className="px-3 py-2 bg-slate-50 border-l border-slate-200 font-semibold text-slate-600">
+                          Seconds
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ) : activeEditNode.messageType === "GOOGLE_SHEET_REPORT" ? (
                   <div className="space-y-3 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200">
                     <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed">
                       Direct sheet/webhook export configuration—no extra OAuth account setup required.
@@ -3001,33 +3351,58 @@ export default function ChatbotBuilderPage() {
                     )}
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
-                        From Email ID:
-                      </label>
-                      <select
-                        value={selectedAction.fromEmail || ""}
-                        onChange={(e) =>
-                          updateSelectedAction({ fromEmail: e.target.value })
-                        }
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                      >
-                        <option value="">-- Select Email --</option>
-                        <option value="alerts@fortiusinfocom.com">
-                          alerts@fortiusinfocom.com
-                        </option>
-                        <option value="support@fortiusinfocom.com">
-                          support@fortiusinfocom.com
-                        </option>
-                        {selectedAction.fromEmail &&
-                          ![
-                            "alerts@fortiusinfocom.com",
-                            "support@fortiusinfocom.com",
-                          ].includes(selectedAction.fromEmail) && (
-                            <option value={selectedAction.fromEmail}>
-                              {selectedAction.fromEmail}
+                      <div className="flex items-center justify-between">
+                        <label className="block font-semibold text-slate-700">
+                          From Email ID:
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSelectedAction({
+                              customFromEmailMode: !selectedAction.customFromEmailMode,
+                            })
+                          }
+                          className="text-[10px] font-semibold text-emerald-700 underline cursor-pointer"
+                        >
+                          {selectedAction.customFromEmailMode
+                            ? "Select Account Email"
+                            : "Enter Custom Email"}
+                        </button>
+                      </div>
+
+                      {selectedAction.customFromEmailMode ||
+                      accountSenderEmails.length === 0 ? (
+                        <input
+                          type="email"
+                          value={selectedAction.fromEmail || ""}
+                          onChange={(e) =>
+                            updateSelectedAction({ fromEmail: e.target.value })
+                          }
+                          placeholder="Enter sender email (configured in SMTP/Account)"
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                        />
+                      ) : (
+                        <select
+                          value={selectedAction.fromEmail || ""}
+                          onChange={(e) =>
+                            updateSelectedAction({ fromEmail: e.target.value })
+                          }
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                        >
+                          <option value="">-- Select Account Email --</option>
+                          {accountSenderEmails.map((em) => (
+                            <option key={em} value={em}>
+                              {em}
                             </option>
-                          )}
-                      </select>
+                          ))}
+                          {selectedAction.fromEmail &&
+                            !accountSenderEmails.includes(selectedAction.fromEmail) && (
+                              <option value={selectedAction.fromEmail}>
+                                {selectedAction.fromEmail}
+                              </option>
+                            )}
+                        </select>
+                      )}
                     </div>
 
                     <div className="space-y-1">
@@ -3040,7 +3415,7 @@ export default function ChatbotBuilderPage() {
                         onChange={(e) =>
                           updateSelectedAction({ recipientEmail: e.target.value })
                         }
-                        placeholder="e.g. agent@example.com"
+                        placeholder="e.g. agent@yourcompany.com"
                         className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
                       />
                       <div className="text-[10px] text-slate-400">
@@ -3058,7 +3433,7 @@ export default function ChatbotBuilderPage() {
                         onChange={(e) =>
                           updateSelectedAction({ ccEmail: e.target.value })
                         }
-                        placeholder="e.g. manager@example.com"
+                        placeholder="e.g. manager@yourcompany.com"
                         className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
                       />
                       <div className="text-[10px] text-slate-400">
@@ -3160,9 +3535,7 @@ export default function ChatbotBuilderPage() {
                     <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed flex items-start gap-2">
                       <span className="text-sky-600 font-bold mt-0.5">ⓘ</span>
                       <span>
-                        This node allows the chatbot to pose a question to the user and
-                        receive their input, enhancing user engagement and providing a
-                        dynamic experience.
+                        This node sends a published Meta WhatsApp Flow form from your selected WABA account and captures user responses.
                       </span>
                     </div>
 
@@ -3251,47 +3624,80 @@ export default function ChatbotBuilderPage() {
 
                     <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
                       <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-700">
-                          Select Flow
-                        </label>
+                        <div className="flex items-center justify-between">
+                          <label className="block text-[11px] font-semibold text-slate-700">
+                            Select Published Flow (Account WABA)
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              fetchAccountBuilderOptions({
+                                wabaId: selectedWabaId,
+                                phoneNumberId: selectedPhoneNumberId,
+                              })
+                            }
+                            className="text-[10px] font-semibold text-emerald-700 underline cursor-pointer"
+                          >
+                            Refresh
+                          </button>
+                        </div>
                         <select
-                          value={selectedAction.flowId || activeEditNode.flowId || ""}
+                          value={
+                            selectedAction.metaFlowId ||
+                            selectedAction.flowId ||
+                            activeEditNode.flowId ||
+                            ""
+                          }
                           onChange={(e) => {
-                            const nextFlow = e.target.value;
+                            const nextFlowVal = e.target.value;
+                            const matched = accountWhatsAppFlows.find(
+                              (f) =>
+                                f.metaFlowId === nextFlowVal || f.id === nextFlowVal
+                            );
                             const firstScreen =
-                              (SAMPLE_SCREENS[nextFlow] && SAMPLE_SCREENS[nextFlow][0]) ||
+                              (matched?.screens && matched.screens[0]) ||
                               "FIRST_SCREEN";
                             updateSelectedAction({
-                              flowId: nextFlow,
+                              flowId: matched?.id || nextFlowVal,
+                              metaFlowId: matched?.metaFlowId || nextFlowVal,
                               screenId: firstScreen,
                             });
-                            updateNodeByKey(activeEditNode.nodeKey, { flowId: nextFlow });
+                            updateNodeByKey(activeEditNode.nodeKey, {
+                              flowId: matched?.metaFlowId || nextFlowVal,
+                            });
                           }}
                           className="w-full border border-emerald-400 rounded-lg p-2 bg-white font-semibold"
                         >
-                          <option value="">-- Select Flow --</option>
-                          {SAMPLE_FLOWS.map((f) => (
-                            <option key={f.id} value={f.id}>
-                              {f.label}
-                            </option>
-                          ))}
-                          {activeFlowObj &&
-                            !SAMPLE_FLOWS.some((f) => f.id === activeFlowObj.id) && (
-                              <option value={activeFlowObj.id}>
-                                {activeFlowObj.name}
+                          <option value="">
+                            {loadingBuilderOptions
+                              ? "Loading published flows..."
+                              : accountWhatsAppFlows.length === 0
+                              ? "-- No Published WhatsApp Flows Found --"
+                              : "-- Select Published Flow --"}
+                          </option>
+                          {accountWhatsAppFlows.map((f) => {
+                            const val = f.metaFlowId || f.id;
+                            return (
+                              <option key={f.id} value={val}>
+                                {f.name} ({f.status})
+                                {f.metaFlowId ? ` • ID: ${f.metaFlowId}` : ""}
                               </option>
-                            )}
-                          {(selectedAction.flowId || activeEditNode.flowId) &&
-                            !SAMPLE_FLOWS.some(
-                              (f) =>
-                                f.id === (selectedAction.flowId || activeEditNode.flowId)
-                            ) &&
-                            activeFlowObj?.id !==
-                              (selectedAction.flowId || activeEditNode.flowId) && (
+                            );
+                          })}
+                          {(selectedAction.metaFlowId ||
+                            selectedAction.flowId ||
+                            activeEditNode.flowId) &&
+                            !selectedFlowOptionObj && (
                               <option
-                                value={selectedAction.flowId || activeEditNode.flowId}
+                                value={
+                                  selectedAction.metaFlowId ||
+                                  selectedAction.flowId ||
+                                  activeEditNode.flowId
+                                }
                               >
-                                {selectedAction.flowId || activeEditNode.flowId}
+                                {selectedAction.metaFlowId ||
+                                  selectedAction.flowId ||
+                                  activeEditNode.flowId}
                               </option>
                             )}
                         </select>
@@ -3299,26 +3705,17 @@ export default function ChatbotBuilderPage() {
 
                       <div className="space-y-1">
                         <label className="block text-[11px] font-semibold text-slate-700">
-                          Screens
+                          First Screen Name
                         </label>
-                        <select
-                          value={selectedAction.screenId || ""}
+                        <input
+                          type="text"
+                          value={selectedAction.screenId || "FIRST_SCREEN"}
                           onChange={(e) =>
                             updateSelectedAction({ screenId: e.target.value })
                           }
-                          className="w-full border border-emerald-500 rounded-lg p-2 bg-white font-semibold"
-                        >
-                          <option value="">-- Select Screen --</option>
-                          {(
-                            SAMPLE_SCREENS[
-                              selectedAction.flowId || activeEditNode.flowId || ""
-                            ] || ["FIRST_SCREEN"]
-                          ).map((scr) => (
-                            <option key={scr} value={scr}>
-                              {scr}
-                            </option>
-                          ))}
-                        </select>
+                          placeholder="e.g. FIRST_SCREEN"
+                          className="w-full border border-emerald-500 rounded-lg p-2 bg-white font-mono font-semibold"
+                        />
                       </div>
 
                       <div className="space-y-1">
@@ -4460,7 +4857,7 @@ export default function ChatbotBuilderPage() {
                   <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-700 text-[11px]">
-                        Catalog Settings
+                        Catalog Settings (Account / Meta)
                       </span>
                       <button
                         type="button"
@@ -4493,34 +4890,46 @@ export default function ChatbotBuilderPage() {
                       <option value="MULTI_PRODUCT_LIST">Multi-Product List</option>
                     </select>
 
-                    {selectedAction.catalogSelectionMode === "CUSTOM_ID" ? (
-                      <input
-                        type="text"
-                        value={selectedAction.catalogId || activeEditNode.flowId || ""}
-                        onChange={(e) => {
-                          updateSelectedAction({ catalogId: e.target.value });
-                          updateNodeByKey(activeEditNode.nodeKey, { flowId: e.target.value });
-                        }}
-                        placeholder="Enter Meta Catalog ID"
-                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
-                      />
+                    {selectedAction.catalogSelectionMode === "CUSTOM_ID" ||
+                    accountCatalogs.length === 0 ? (
+                      <div className="space-y-1">
+                        <input
+                          type="text"
+                          value={selectedAction.catalogId || activeEditNode.flowId || ""}
+                          onChange={(e) => {
+                            updateSelectedAction({ catalogId: e.target.value });
+                            updateNodeByKey(activeEditNode.nodeKey, {
+                              flowId: e.target.value,
+                            });
+                          }}
+                          placeholder="Enter Meta Commerce Catalog ID"
+                          className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                        />
+                        {accountCatalogs.length === 0 && (
+                          <div className="text-[10px] text-slate-500">
+                            No Meta catalog auto-linked yet — paste your Commerce Manager Catalog ID above or click Sync Meta Assets.
+                          </div>
+                        )}
+                      </div>
                     ) : (
                       <select
                         value={selectedAction.catalogId || activeEditNode.flowId || ""}
                         onChange={(e) => {
                           updateSelectedAction({ catalogId: e.target.value });
-                          updateNodeByKey(activeEditNode.nodeKey, { flowId: e.target.value });
+                          updateNodeByKey(activeEditNode.nodeKey, {
+                            flowId: e.target.value,
+                          });
                         }}
                         className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-semibold"
                       >
-                        <option value="">-- Choose Catalog --</option>
-                        {SAMPLE_CATALOGS.map((cat) => (
+                        <option value="">-- Choose Account Catalog --</option>
+                        {accountCatalogs.map((cat) => (
                           <option key={cat.id} value={cat.id}>
-                            {cat.label}
+                            {cat.name} (ID: {cat.id})
                           </option>
                         ))}
                         {(selectedAction.catalogId || activeEditNode.flowId) &&
-                          !SAMPLE_CATALOGS.some(
+                          !accountCatalogs.some(
                             (c) =>
                               c.id === (selectedAction.catalogId || activeEditNode.flowId)
                           ) && (
@@ -4639,42 +5048,6 @@ export default function ChatbotBuilderPage() {
                           <option value="24 hours">24 hours</option>
                         </select>
                       )}
-                    </div>
-                  </div>
-                )}
-
-                {activeEditNode.messageType === "DELAY" && (
-                  <div className="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                    <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-600">
-                        Duration Value
-                      </label>
-                      <input
-                        type="number"
-                        min="1"
-                        value={selectedAction.delayValue ?? selectedAction.seconds ?? 2}
-                        onChange={(e) => {
-                          const val = Math.max(1, Number(e.target.value) || 1);
-                          updateSelectedAction({ delayValue: val, seconds: val });
-                        }}
-                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-600">
-                        Unit
-                      </label>
-                      <select
-                        value={selectedAction.delayUnit || "SECONDS"}
-                        onChange={(e) =>
-                          updateSelectedAction({ delayUnit: e.target.value })
-                        }
-                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-semibold"
-                      >
-                        <option value="SECONDS">Seconds</option>
-                        <option value="MINUTES">Minutes</option>
-                        <option value="HOURS">Hours</option>
-                      </select>
                     </div>
                   </div>
                 )}

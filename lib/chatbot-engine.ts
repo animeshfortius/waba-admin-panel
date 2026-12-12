@@ -578,20 +578,85 @@ function buildMediaObject(
   return obj;
 }
 
+function sanitizeMetaListSections(
+  rawSections: any[],
+  vars: Record<string, any>
+): Array<{
+  title?: string;
+  rows: Array<{ id: string; title: string; description?: string }>;
+}> {
+  const cleanedSections: Array<{
+    title?: string;
+    rows: Array<{ id: string; title: string; description?: string }>;
+  }> = [];
+
+  let totalRows = 0;
+  for (let sIdx = 0; sIdx < rawSections.length; sIdx++) {
+    if (cleanedSections.length >= 10 || totalRows >= 10) break;
+    const sec = rawSections[sIdx] || {};
+    const rawRows = Array.isArray(sec.rows) ? sec.rows : [];
+    const validRows: Array<{ id: string; title: string; description?: string }> = [];
+
+    for (let rIdx = 0; rIdx < rawRows.length; rIdx++) {
+      if (totalRows >= 10) break;
+      const r = rawRows[rIdx] || {};
+      const rowTitle = interpolateVariables(
+        String(r.title || `Option ${totalRows + 1}`),
+        vars
+      )
+        .trim()
+        .slice(0, 24);
+      if (!rowTitle) continue;
+
+      const rowId = String(r.id || `opt_${sIdx + 1}_${rIdx + 1}`)
+        .trim()
+        .slice(0, 200);
+      const rowDesc = interpolateVariables(String(r.description || ""), vars)
+        .trim()
+        .slice(0, 72);
+
+      validRows.push({
+        id: rowId,
+        title: rowTitle,
+        ...(rowDesc ? { description: rowDesc } : {}),
+      });
+      totalRows += 1;
+    }
+
+    if (validRows.length > 0) {
+      const secTitle = interpolateVariables(String(sec.title || ""), vars)
+        .trim()
+        .slice(0, 24);
+      cleanedSections.push({
+        ...(secTitle ? { title: secTitle } : {}),
+        rows: validRows,
+      });
+    }
+  }
+
+  return cleanedSections;
+}
+
 async function sendMetaWhatsappPayload(
   waba: { phoneNumberId: string; accessToken: string } | null,
   to: string,
   payload: Record<string, any>,
   isTestRun?: boolean
 ): Promise<{ ok: boolean; response: any }> {
-  const token =
+  const token = String(
     waba?.accessToken ||
-    process.env.WHATSAPP_ACCESS_TOKEN ||
-    process.env.META_ACCESS_TOKEN ||
-    "";
-  const targetPhoneNumberId = waba?.phoneNumberId || "";
+      process.env.WHATSAPP_ACCESS_TOKEN ||
+      process.env.META_ACCESS_TOKEN ||
+      ""
+  ).trim();
+  const targetPhoneNumberId = String(waba?.phoneNumberId || "").trim();
 
   if (!targetPhoneNumberId || !token) {
+    console.warn("META SEND SKIPPED -> Missing phoneNumberId or accessToken", {
+      targetPhoneNumberId,
+      hasToken: Boolean(token),
+      isTestRun: Boolean(isTestRun),
+    });
     return {
       ok: Boolean(isTestRun),
       response: {
@@ -618,8 +683,23 @@ async function sendMetaWhatsappPayload(
       }),
     });
     const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      console.error("META SEND FAILED ->", {
+        status: res.status,
+        to,
+        type: payload?.type,
+        error: data?.error || data,
+      });
+    } else {
+      console.log("META SEND SUCCESS ->", {
+        to,
+        type: payload?.type,
+        wamid: data?.messages?.[0]?.id || null,
+      });
+    }
     return { ok: res.ok, response: data };
   } catch (err: any) {
+    console.error("META SEND EXCEPTION ->", err?.message || err);
     return { ok: false, response: { error: err?.message || "Meta API error" } };
   }
 }
@@ -772,6 +852,12 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
   let startNodeKey: string | null = null;
   let isResumingWaitingNode = false;
   let nextRetryCount = 0;
+  const outboundResults: Array<{
+    nodeKey: string;
+    type: string;
+    ok: boolean;
+    response: any;
+  }> = [];
 
   const isFirstMessage = !existingSession;
 
@@ -909,12 +995,17 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
                 const limitMsg =
                   actionCfg.maxRetryMessage ||
                   "Too many invalid responses. Please start over.";
-                await sendMetaWhatsappPayload(
+                const sendRes = await sendMetaWhatsappPayload(
                   waba,
                   customerPhone,
                   { type: "text", text: { body: limitMsg } },
                   isTestRun
                 );
+                outboundResults.push({
+                  nodeKey: currentNode.nodeKey,
+                  type: "MAX_RETRIES_EXCEEDED",
+                  ...sendRes,
+                });
                 await prisma.automationSessionState.update({
                   where: { id: existingSession.id },
                   data: {
@@ -934,6 +1025,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
                   flowId: activeFlow.id,
                   status: "MAX_RETRIES_EXCEEDED",
                   lastNodeKey: currentNode.nodeKey,
+                  outboundResults,
                   variables: vars,
                 };
               }
@@ -942,7 +1034,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
                 actionCfg.retryMessage ||
                 actionCfg.errorMessage ||
                 `${vCheck.message} Please try again.`;
-              await sendMetaWhatsappPayload(
+              const sendRes = await sendMetaWhatsappPayload(
                 waba,
                 customerPhone,
                 {
@@ -951,6 +1043,11 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
                 },
                 isTestRun
               );
+              outboundResults.push({
+                nodeKey: currentNode.nodeKey,
+                type: "RETRY_INPUT",
+                ...sendRes,
+              });
               await prisma.automationSessionState.update({
                 where: { id: existingSession.id },
                 data: {
@@ -977,6 +1074,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
                 flowId: activeFlow.id,
                 status: "RETRY_INPUT",
                 lastNodeKey: currentNode.nodeKey,
+                outboundResults,
                 variables: vars,
               };
             }
@@ -1085,18 +1183,32 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
               : null;
           }, null);
 
-          startNodeKey =
-            matchedBtn?.nextNodeKey ||
-            matchedRow?.nextNodeKey ||
-            matchedCardBtn?.nextNodeKey ||
-            matchedCardBtn?.cardNext ||
-            resolveArrowNextNodeKey({
-              fromKey: currentNode.nodeKey,
-              edges,
-              nodeMap: map,
-              fallbackNextKey: currentNode.nextNodeKey,
-            });
-          isResumingWaitingNode = true;
+          const isInteractiveSelectionNode =
+            currentNode.messageType === "QUESTION_BUTTON" ||
+            currentNode.messageType === "MULTI_LIST";
+
+          const hasMatchedOption = Boolean(
+            matchedBtn || matchedRow || matchedCardBtn
+          );
+
+          if (isInteractiveSelectionNode && !hasMatchedOption && !interactiveId) {
+            // User typed normal/wildcard text instead of selecting a list/button option -> restart flow from beginning
+            startNodeKey = getInitialStartNodeKey(activeFlow);
+            isResumingWaitingNode = false;
+          } else {
+            startNodeKey =
+              matchedBtn?.nextNodeKey ||
+              matchedRow?.nextNodeKey ||
+              matchedCardBtn?.nextNodeKey ||
+              matchedCardBtn?.cardNext ||
+              resolveArrowNextNodeKey({
+                fromKey: currentNode.nodeKey,
+                edges,
+                nodeMap: map,
+                fallbackNextKey: currentNode.nextNodeKey,
+              });
+            isResumingWaitingNode = true;
+          }
         }
       } else {
         activeFlow = null;
@@ -1220,7 +1332,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           filename: node.mediaName || "document.pdf",
         });
 
-        await sendMetaWhatsappPayload(
+        const sendRes = await sendMetaWhatsappPayload(
           waba,
           customerPhone,
           {
@@ -1229,8 +1341,9 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           },
           isTestRun
         );
+        outboundResults.push({ nodeKey: node.nodeKey, type, ...sendRes });
       } else {
-        await sendMetaWhatsappPayload(
+        const sendRes = await sendMetaWhatsappPayload(
           waba,
           customerPhone,
           {
@@ -1239,6 +1352,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           },
           isTestRun
         );
+        outboundResults.push({ nodeKey: node.nodeKey, type, ...sendRes });
       }
 
       await logBotStep({
@@ -1255,7 +1369,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       });
       currentKey = arrowNextKey;
     } else if (type === "ASK_QUESTION") {
-      await sendMetaWhatsappPayload(
+      const sendRes = await sendMetaWhatsappPayload(
         waba,
         customerPhone,
         {
@@ -1264,6 +1378,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         },
         isTestRun
       );
+      outboundResults.push({ nodeKey: node.nodeKey, type, ...sendRes });
       finalStatus = "WAITING_INPUT";
       await logBotStep({
         chatbotId: activeFlow.id,
@@ -1289,7 +1404,13 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         locPayload.interactive.footer = { text: footer.slice(0, 60) };
       }
 
-      await sendMetaWhatsappPayload(waba, customerPhone, locPayload, isTestRun);
+      const sendRes = await sendMetaWhatsappPayload(
+        waba,
+        customerPhone,
+        locPayload,
+        isTestRun
+      );
+      outboundResults.push({ nodeKey: node.nodeKey, type, ...sendRes });
       finalStatus = "WAITING_INPUT";
       await logBotStep({
         chatbotId: activeFlow.id,
@@ -1345,12 +1466,13 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         interactiveObj.footer = { text: footer.slice(0, 60) };
       }
 
-      await sendMetaWhatsappPayload(
+      const sendRes = await sendMetaWhatsappPayload(
         waba,
         customerPhone,
         { type: "interactive", interactive: interactiveObj },
         isTestRun
       );
+      outboundResults.push({ nodeKey: node.nodeKey, type, ...sendRes });
       finalStatus = "WAITING_INPUT";
       await logBotStep({
         chatbotId: activeFlow.id,
@@ -1398,19 +1520,21 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           ctaInteractive.footer = { text: footer.slice(0, 60) };
         }
 
-        await sendMetaWhatsappPayload(
+        const sendRes = await sendMetaWhatsappPayload(
           waba,
           customerPhone,
           { type: "interactive", interactive: ctaInteractive },
           isTestRun
         );
+        outboundResults.push({ nodeKey: node.nodeKey, type, ...sendRes });
       } else if (bodyWithFooter) {
-        await sendMetaWhatsappPayload(
+        const sendRes = await sendMetaWhatsappPayload(
           waba,
           customerPhone,
           { type: "text", text: { body: bodyWithFooter } },
           isTestRun
         );
+        outboundResults.push({ nodeKey: node.nodeKey, type, ...sendRes });
       }
 
       await logBotStep({
@@ -1425,7 +1549,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       });
       currentKey = arrowNextKey;
     } else if (type === "MULTI_LIST" || type === "DYNAMIC_LIST") {
-      let sections: any[] = [];
+      let rawSections: any[] = [];
       if (type === "DYNAMIC_LIST") {
         const listSource = getByPath(vars, action.sourcePath || "");
         const arr = Array.isArray(listSource) ? listSource : [];
@@ -1433,26 +1557,34 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           id: String(getByPath(item, action.idKey || "id") ?? idx + 1),
           title: String(
             getByPath(item, action.titleKey || "name") ?? `Item ${idx + 1}`
-          ).slice(0, 24),
+          ),
           description: String(
             getByPath(item, action.descKey || "description") ?? ""
-          ).slice(0, 72),
+          ),
         }));
-        sections = [{ title: action.sectionTitle || "Options", rows }];
+        rawSections = [{ title: action.sectionTitle || "Options", rows }];
       } else {
-        sections = Array.isArray(opts.sections) ? opts.sections : [];
+        rawSections = Array.isArray(opts.sections) ? opts.sections : [];
       }
+
+      const sections = sanitizeMetaListSections(rawSections, vars);
+      const buttonLabel = interpolateVariables(
+        String(
+          opts.buttonText ||
+            action.buttonText ||
+            action.menuLabelText ||
+            "Select Option"
+        ),
+        vars
+      )
+        .trim()
+        .slice(0, 20) || "Select Option";
 
       const interactiveObj: any = {
         type: "list",
         body: { text: body || "Please select from the list:" },
         action: {
-          button: (
-            opts.buttonText ||
-            action.buttonText ||
-            action.menuLabelText ||
-            "Select"
-          ).slice(0, 20),
+          button: buttonLabel,
           sections,
         },
       };
@@ -1463,12 +1595,13 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         interactiveObj.footer = { text: footer.slice(0, 60) };
       }
 
-      await sendMetaWhatsappPayload(
+      const sendRes = await sendMetaWhatsappPayload(
         waba,
         customerPhone,
         { type: "interactive", interactive: interactiveObj },
         isTestRun
       );
+      outboundResults.push({ nodeKey: node.nodeKey, type, ...sendRes });
       finalStatus = "WAITING_INPUT";
       await logBotStep({
         chatbotId: activeFlow.id,
@@ -1476,8 +1609,11 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         nodeKey: node.nodeKey,
         nodeType: type,
         direction: "OUTBOUND",
-        status: "WAITING",
-        summary: `Sent ${type} menu`,
+        status: sendRes.ok ? "WAITING" : "FAILED",
+        summary: sendRes.ok
+          ? `Sent ${type} menu (${sections.reduce((acc, s) => acc + s.rows.length, 0)} options)`
+          : `Failed ${type} menu: ${JSON.stringify(sendRes.response).slice(0, 200)}`,
+        payload: sendRes.response,
         isTestRun,
       });
       break;
@@ -1557,7 +1693,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         };
       });
 
-      await sendMetaWhatsappPayload(
+      const sendRes = await sendMetaWhatsappPayload(
         waba,
         customerPhone,
         {
@@ -1570,6 +1706,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         },
         isTestRun
       );
+      outboundResults.push({ nodeKey: node.nodeKey, type, ...sendRes });
       finalStatus = "WAITING_INPUT";
       await logBotStep({
         chatbotId: activeFlow.id,
@@ -1652,12 +1789,13 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       if (!interactivePayload.body) delete interactivePayload.body;
       if (!interactivePayload.footer) delete interactivePayload.footer;
 
-      await sendMetaWhatsappPayload(
+      const sendRes = await sendMetaWhatsappPayload(
         waba,
         customerPhone,
         { type: "interactive", interactive: interactivePayload },
         isTestRun
       );
+      outboundResults.push({ nodeKey: node.nodeKey, type, ...sendRes });
       await logBotStep({
         chatbotId: activeFlow.id,
         customerPhone,
@@ -1697,12 +1835,13 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         flowMsgObj.footer = { text: footer.slice(0, 60) };
       }
 
-      await sendMetaWhatsappPayload(
+      const sendRes = await sendMetaWhatsappPayload(
         waba,
         customerPhone,
         { type: "interactive", interactive: flowMsgObj },
         isTestRun
       );
+      outboundResults.push({ nodeKey: node.nodeKey, type, ...sendRes });
       finalStatus = "WAITING_INPUT";
       await logBotStep({
         chatbotId: activeFlow.id,
@@ -1733,7 +1872,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         });
       }
 
-      await sendMetaWhatsappPayload(
+      const sendRes = await sendMetaWhatsappPayload(
         waba,
         customerPhone,
         {
@@ -1746,6 +1885,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         },
         isTestRun
       );
+      outboundResults.push({ nodeKey: node.nodeKey, type, ...sendRes });
       await logBotStep({
         chatbotId: activeFlow.id,
         customerPhone,
@@ -2021,12 +2161,13 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       currentKey = arrowNextKey;
     } else if (type === "AGENT_NOTIFICATION") {
       if (bodyWithFooter && !isTestRun) {
-        await sendMetaWhatsappPayload(
+        const sendRes = await sendMetaWhatsappPayload(
           waba,
           customerPhone,
           { type: "text", text: { body: bodyWithFooter } },
           isTestRun
         );
+        outboundResults.push({ nodeKey: node.nodeKey, type, ...sendRes });
       }
       if (!isTestRun) {
         finalStatus = "PAUSED_HANDOVER";
@@ -2063,12 +2204,13 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       currentKey = arrowNextKey;
     } else {
       if (bodyWithFooter) {
-        await sendMetaWhatsappPayload(
+        const sendRes = await sendMetaWhatsappPayload(
           waba,
           customerPhone,
           { type: "text", text: { body: bodyWithFooter } },
           isTestRun
         );
+        outboundResults.push({ nodeKey: node.nodeKey, type, ...sendRes });
       }
       await logBotStep({
         chatbotId: activeFlow.id,
@@ -2135,6 +2277,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     status: finalStatus,
     lastNodeKey: lastExecutedNodeKey,
     trace,
+    outboundResults,
     variables: vars,
   };
 }

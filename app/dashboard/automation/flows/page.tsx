@@ -191,19 +191,48 @@ function resolveFlowCategory(flow: FlowRecord): string {
   return "OTHER";
 }
 
+function sanitizeUrlValue(raw: unknown): string {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  if (s.startsWith("data:")) return "";
+  return s;
+}
+
 function resolveFlowScreens(flow: FlowRecord): FlowScreen[] {
   if (Array.isArray(flow.screens) && flow.screens.length > 0) {
-    return flow.screens;
+    return flow.screens.map((scr) => ({
+      ...scr,
+      components: Array.isArray(scr?.components)
+        ? scr.components.map((c) => ({
+            ...c,
+            imageUrl: sanitizeUrlValue(c?.imageUrl),
+            mediaUrl: sanitizeUrlValue(c?.mediaUrl),
+          }))
+        : [],
+    }));
   }
   if (typeof flow.flowJson === "string" && flow.flowJson.trim()) {
     try {
       const parsed = JSON.parse(flow.flowJson);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      if (Array.isArray(parsed?.screens) && parsed.screens.length > 0) {
-        return parsed.screens;
+      const rawList = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.screens)
+        ? parsed.screens
+        : [];
+      if (rawList.length > 0) {
+        return rawList.map((scr: any) => ({
+          ...scr,
+          components: Array.isArray(scr?.components)
+            ? scr.components.map((c: any) => ({
+                ...c,
+                imageUrl: sanitizeUrlValue(c?.imageUrl),
+                mediaUrl: sanitizeUrlValue(c?.mediaUrl),
+              }))
+            : [],
+        }));
       }
     } catch {
-      // ignore invalid json
+      // ignore invalid or oversized json
     }
   }
   return [createDefaultScreen(1, "Screen 1")];
@@ -535,7 +564,18 @@ export default function WhatsAppFlowsPage() {
           cache: "no-store",
           credentials: "include",
         });
-        const data = await res.json();
+        const text = await res.text();
+        let data: any = {};
+        try {
+          data = JSON.parse(text);
+        } catch (parseErr: any) {
+          setBannerError(
+            parseErr?.message ||
+              "Invalid JSON response received while loading WhatsApp Flows."
+          );
+          setFlows([]);
+          return;
+        }
         if (!res.ok || !data?.success) {
           setBannerError(data?.error || "Failed to load WhatsApp Flows.");
           setFlows([]);
@@ -917,8 +957,9 @@ export default function WhatsAppFlowsPage() {
       });
 
       const data = await res.json().catch(() => ({}));
-      const uploadedUrl =
-        data?.url || data?.fileUrl || data?.secure_url || data?.path || "";
+      const uploadedUrl = sanitizeUrlValue(
+        data?.url || data?.fileUrl || data?.secure_url || data?.path || ""
+      );
 
       if (res.ok && uploadedUrl) {
         updateComponent(comp.id, {
@@ -930,32 +971,14 @@ export default function WhatsAppFlowsPage() {
         return;
       }
 
-      const reader = new FileReader();
-      reader.onload = () => {
-        const resultUrl = typeof reader.result === "string" ? reader.result : "";
-        if (resultUrl) {
-          updateComponent(comp.id, {
-            mediaUrl: resultUrl,
-            imageUrl: comp.type === "image" ? resultUrl : comp.imageUrl,
-            mediaName: file.name,
-          });
-          setBannerSuccess(`Selected "${file.name}" for preview/flow.`);
-        }
-      };
-      reader.readAsDataURL(file);
+      setBannerError(
+        data?.error ||
+          "File upload did not return a direct URL. Please paste a direct file URL instead of base64."
+      );
     } catch {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const resultUrl = typeof reader.result === "string" ? reader.result : "";
-        if (resultUrl) {
-          updateComponent(comp.id, {
-            mediaUrl: resultUrl,
-            imageUrl: comp.type === "image" ? resultUrl : comp.imageUrl,
-            mediaName: file.name,
-          });
-        }
-      };
-      reader.readAsDataURL(file);
+      setBannerError(
+        "Network error during file upload. Please paste a direct file URL."
+      );
     } finally {
       setUploadingCompId(null);
     }
@@ -1038,7 +1061,17 @@ export default function WhatsAppFlowsPage() {
           screens,
         }),
       });
-      const data = await res.json();
+      const text = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(text);
+      } catch (parseErr: any) {
+        setBannerError(
+          parseErr?.message ||
+            "Invalid JSON received while saving draft (check media URL length)."
+        );
+        return null;
+      }
       if (!res.ok || !data?.success) {
         setBannerError(data?.error || "Failed to save draft.");
         return null;
@@ -1097,7 +1130,17 @@ export default function WhatsAppFlowsPage() {
           screens,
         }),
       });
-      const data = await res.json();
+      const text = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(text);
+      } catch (parseErr: any) {
+        setBannerError(
+          parseErr?.message ||
+            "Invalid JSON received while publishing WhatsApp Flow."
+        );
+        return;
+      }
       if (!res.ok || !data?.success) {
         setBannerError(data?.error || "Failed to publish WhatsApp Flow.");
         return;
@@ -2345,7 +2388,9 @@ export default function WhatsAppFlowsPage() {
                           );
                         }
                         if (comp.type === "image") {
-                          const imgSrc = comp.mediaUrl || comp.imageUrl || "";
+                          const imgSrc = sanitizeUrlValue(
+                            comp.mediaUrl || comp.imageUrl || ""
+                          );
                           return (
                             <div
                               key={comp.id}
@@ -2366,7 +2411,7 @@ export default function WhatsAppFlowsPage() {
                           );
                         }
                         if (comp.type === "video") {
-                          const vidSrc = comp.mediaUrl || "";
+                          const vidSrc = sanitizeUrlValue(comp.mediaUrl || "");
                           return (
                             <div
                               key={comp.id}
@@ -2387,7 +2432,7 @@ export default function WhatsAppFlowsPage() {
                           );
                         }
                         if (comp.type === "document") {
-                          const docSrc = comp.mediaUrl || "";
+                          const docSrc = sanitizeUrlValue(comp.mediaUrl || "");
                           return (
                             <div
                               key={comp.id}

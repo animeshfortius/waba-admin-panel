@@ -215,9 +215,31 @@ function FlowReportContent() {
           return;
         }
 
-        setOnboardedNumbers(
-          Array.isArray(data.onboardedNumbers) ? data.onboardedNumbers : []
-        );
+        const numbersList: OnboardedNumberOption[] = Array.isArray(
+          data.onboardedNumbers
+        )
+          ? data.onboardedNumbers
+          : [];
+        setOnboardedNumbers(numbersList);
+
+        if (
+          !nKey &&
+          !opts?.numberKey &&
+          initialWabaId &&
+          numbersList.length > 0
+        ) {
+          const matchedInitial = numbersList.find(
+            (n) => String(n.wabaId || "").trim() === initialWabaId.trim()
+          );
+          if (matchedInitial) {
+            setSelectedNumberKey(
+              matchedInitial.phoneNumberId ||
+                matchedInitial.wabaId ||
+                matchedInitial.id
+            );
+          }
+        }
+
         setFlows(Array.isArray(data.flows) ? data.flows : []);
         setSelectedFlow(data.selectedFlow || null);
         setSchemaColumns(
@@ -235,11 +257,17 @@ function FlowReportContent() {
         if (!opts?.silent) setLoading(false);
       }
     },
-    [activeFlowId, selectedNumberKey, onboardedNumbers, initialMetaFlowId, initialWabaId]
+    [
+      activeFlowId,
+      selectedNumberKey,
+      onboardedNumbers,
+      initialMetaFlowId,
+      initialWabaId,
+    ]
   );
 
   useEffect(() => {
-    loadReport({ silent: false });
+    loadReport({ flowId: initialFlowId, numberKey: "", silent: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -387,7 +415,14 @@ function FlowReportContent() {
 
       return matchesSearch && matchesRevert;
     });
-  }, [responses, searchText, revertFilter, onboardedNumbers, activeNumberObj, initialWabaId]);
+  }, [
+    responses,
+    searchText,
+    revertFilter,
+    onboardedNumbers,
+    activeNumberObj,
+    initialWabaId,
+  ]);
 
   const totalSubmissions = responses.length;
   const revertedCount = responses.filter((r) => Boolean(r.lastRevertText)).length;
@@ -917,7 +952,11 @@ function FlowReportContent() {
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement("a");
                     a.href = url;
-                    a.download = `flow_response_${Date.now()}.json`;
+                    const safeName = (selectedFlow?.name || "WhatsApp_Flow").replace(
+                      /[^a-zA-Z0-9_-]+/g,
+                      "_"
+                    );
+                    a.download = `${safeName}_response_${Date.now()}.json`;
                     a.click();
                     URL.revokeObjectURL(url);
                   }}

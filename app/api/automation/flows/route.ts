@@ -205,8 +205,23 @@ function buildMetaFlowPayload(params: {
       } else if (c?.type === "image") {
         topChildren.push({
           type: "Image",
-          src: String(c?.imageUrl || ""),
+          src: String(c?.mediaUrl || c?.imageUrl || ""),
           alt: String(c?.label || "Image"),
+        });
+      } else if (c?.type === "video") {
+        const vidUrl = String(c?.mediaUrl || "").trim();
+        topChildren.push({
+          type: "TextBody",
+          text: vidUrl
+            ? `${String(c?.label || "Video")}: ${vidUrl}`
+            : String(c?.label || "Video"),
+        });
+      } else if (c?.type === "document") {
+        const docUrl = String(c?.mediaUrl || "").trim();
+        const docTitle = String(c?.mediaName || c?.label || "Document").trim();
+        topChildren.push({
+          type: "TextBody",
+          text: docUrl ? `${docTitle}: ${docUrl}` : docTitle,
         });
       } else if (c?.type === "dropdown") {
         payloadRef[fieldName] = `\${form.${fieldName}}`;
@@ -981,8 +996,17 @@ export async function POST(req: Request) {
 
     if (flowModel) {
       if (body?.id) {
+        const ownedFlow = await flowModel.findFirst({
+          where: { id: body.id, userId: uid },
+        });
+        if (!ownedFlow) {
+          return NextResponse.json(
+            { success: false, error: "Flow not found or access denied." },
+            { status: 404 }
+          );
+        }
         savedRecord = await flowModel.update({
-          where: { id: body.id },
+          where: { id: ownedFlow.id },
           data: {
             wabaId: targetWabaId,
             phoneNumberId: targetPhoneNumberId,

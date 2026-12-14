@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getTenantContext } from "@/lib/tenant-auth";
 
 function getFlowResponseDelegate() {
   const p = prisma as any;
@@ -16,6 +17,17 @@ export async function GET(
   context: { params: Promise<{ id: string }> | { id: string } }
 ) {
   try {
+    const tenant = await getTenantContext();
+    if (!tenant) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized session" },
+        { status: 401 }
+      );
+    }
+
+    const uid = String(
+      (tenant as any)?.userId || (tenant as any)?.id || ""
+    ).trim();
     const resolvedParams =
       context.params instanceof Promise ? await context.params : context.params;
     const responseId = String(resolvedParams?.id || "").trim();
@@ -34,9 +46,18 @@ export async function GET(
       record = await respModel.findUnique({
         where: { id: responseId },
       });
+      if (
+        record?.userId &&
+        uid &&
+        String(record.userId).trim() !== uid
+      ) {
+        return NextResponse.json(
+          { success: false, error: "Forbidden response access" },
+          { status: 403 }
+        );
+      }
     }
 
-    // Fallback: agar kisi purane chatMessage ki id se hit ho jaye
     let jsonText = "";
     if (record) {
       if (record.rawJson) {
@@ -49,11 +70,26 @@ export async function GET(
     } else {
       const msg = await prisma.chatMessage.findUnique({
         where: { id: responseId },
+        include: {
+          chatSession: {
+            select: { userId: true },
+          },
+        },
       });
       if (!msg) {
         return NextResponse.json(
           { success: false, error: "Flow response not found in database" },
           { status: 404 }
+        );
+      }
+      if (
+        msg.chatSession?.userId &&
+        uid &&
+        String(msg.chatSession.userId).trim() !== uid
+      ) {
+        return NextResponse.json(
+          { success: false, error: "Forbidden response access" },
+          { status: 403 }
         );
       }
       jsonText =
@@ -71,12 +107,11 @@ export async function GET(
         );
     }
 
-    // Pretty JSON ensure karein agar valid JSON string ho
     try {
       const parsed = JSON.parse(jsonText);
       jsonText = JSON.stringify(parsed, null, 2);
     } catch {
-      // already plain text / JSON string
+      // keep raw string if not JSON
     }
 
     const safeFileName = `flow-response-${responseId.slice(-8)}.json`;

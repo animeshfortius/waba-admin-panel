@@ -33,8 +33,10 @@ export async function POST(req: Request) {
       );
     }
 
-    const body = await req.json();
-    const uid = String((tenant as any)?.userId || (tenant as any)?.id || "").trim();
+    const body = await req.json().catch(() => ({}));
+    const uid = String(
+      (tenant as any)?.userId || (tenant as any)?.id || ""
+    ).trim();
     const to = cleanPhone(body?.to);
     const flowId = String(body?.flowId || "").trim();
     const requestedMetaFlowId = String(body?.metaFlowId || "").trim();
@@ -60,7 +62,7 @@ export async function POST(req: Request) {
     if (flowModel && (flowId || requestedMetaFlowId)) {
       flowRecord = await flowModel.findFirst({
         where: {
-          userId: uid,
+          ...(uid ? { userId: uid } : {}),
           OR: [
             ...(flowId ? [{ id: flowId }] : []),
             ...(requestedMetaFlowId ? [{ metaFlowId: requestedMetaFlowId }] : []),
@@ -76,7 +78,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Meta Flow ID is missing. Publish the flow first.",
+          error: "Meta Flow ID is missing. Publish or sync the flow first.",
         },
         { status: 400 }
       );
@@ -86,7 +88,7 @@ export async function POST(req: Request) {
       flowRecord?.wabaId || requestedWabaId || ""
     ).trim();
     const accounts = await prisma.wabaAccount.findMany({
-      where: { userId: uid },
+      where: uid ? { userId: uid } : undefined,
       orderBy: { createdAt: "desc" },
     });
 
@@ -106,8 +108,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          error:
-            "Onboarded WABA Phone Number ID or Access Token missing.",
+          error: "Onboarded WABA Phone Number ID or Access Token missing.",
         },
         { status: 400 }
       );
@@ -118,7 +119,9 @@ export async function POST(req: Request) {
     const campaignLabel = String(
       body?.campaignName || flowRecord?.name || "WhatsApp Flow"
     ).trim();
-    const messageBodyText = `Please complete: ${flowRecord?.name || "WhatsApp Flow"}`;
+    const messageBodyText = `Please complete: ${
+      flowRecord?.name || "WhatsApp Flow"
+    }`;
 
     const metaResponse = await sendWhatsAppMessage({
       phoneNumberId,
@@ -157,8 +160,7 @@ export async function POST(req: Request) {
         {
           success: false,
           error:
-            metaResponse.error?.message ||
-            "Meta rejected test flow message.",
+            metaResponse.error?.message || "Meta rejected test flow message.",
         },
         { status: 400 }
       );
@@ -171,22 +173,24 @@ export async function POST(req: Request) {
       cleanPhoneId ||
       "WhatsApp Channel";
 
-    try {
-      await prisma.campaignLog.create({
-        data: {
-          userId: uid,
-          campaignName: campaignLabel,
-          channel: channelLabel,
-          recipient: to,
-          status: "SENT",
-          messageId,
-          templateName: `FLOW_${metaFlowId}`,
-          cost: 0,
-          sentAt: new Date(),
-        },
-      });
-    } catch (logErr) {
-      console.error("Flow Test Send campaignLog error:", logErr);
+    if (uid) {
+      try {
+        await prisma.campaignLog.create({
+          data: {
+            userId: uid,
+            campaignName: campaignLabel,
+            channel: channelLabel,
+            recipient: to,
+            status: "SENT",
+            messageId,
+            templateName: `FLOW_${metaFlowId}`,
+            cost: 0,
+            sentAt: new Date(),
+          },
+        });
+      } catch (logErr) {
+        console.error("Flow Test Send campaignLog error:", logErr);
+      }
     }
 
     return NextResponse.json({

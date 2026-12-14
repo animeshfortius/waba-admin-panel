@@ -164,7 +164,11 @@ function extractSubmittedFields(rawInput: any): Record<string, any> {
         merged[k] = v
           .map((item) =>
             typeof item === "object" && item !== null
-              ? item.title || item.label || item.name || item.id || JSON.stringify(item)
+              ? item.title ||
+                item.label ||
+                item.name ||
+                item.id ||
+                JSON.stringify(item)
               : String(item)
           )
           .join(", ");
@@ -219,11 +223,15 @@ function extractFlowSchemaFields(flow: any): {
     "caption",
     "body",
     "image",
+    "video",
+    "document",
     "TextHeading",
     "TextSubheading",
     "TextBody",
     "TextCaption",
     "Image",
+    "Video",
+    "Document",
     "Footer",
     "EmbeddedLink",
   ]);
@@ -321,7 +329,11 @@ function extractFlowSchemaFields(flow: any): {
   return result;
 }
 
-function buildWabaInfo(acc: any, fallbackWabaId?: string, fallbackPhoneId?: string) {
+function buildWabaInfo(
+  acc: any,
+  fallbackWabaId?: string,
+  fallbackPhoneId?: string
+) {
   const phoneNumber = String(
     acc?.displayPhone ||
       acc?.phoneNumber ||
@@ -329,7 +341,9 @@ function buildWabaInfo(acc: any, fallbackWabaId?: string, fallbackPhoneId?: stri
       acc?.phone ||
       ""
   ).trim();
-  const wabaId = String(acc?.wabaId || acc?.waba_id || fallbackWabaId || "").trim();
+  const wabaId = String(
+    acc?.wabaId || acc?.waba_id || fallbackWabaId || ""
+  ).trim();
   const phoneNumberId = String(
     acc?.phoneNumberId || acc?.phone_number_id || fallbackPhoneId || ""
   ).trim();
@@ -370,7 +384,9 @@ export async function GET(req: Request) {
     const flowId = String(searchParams.get("flowId") || "").trim();
     const metaFlowId = String(searchParams.get("metaFlowId") || "").trim();
     const wabaId = String(searchParams.get("wabaId") || "").trim();
-    const phoneNumberId = String(searchParams.get("phoneNumberId") || "").trim();
+    const phoneNumberId = String(
+      searchParams.get("phoneNumberId") || ""
+    ).trim();
 
     const dbAny = prisma as any;
     const flowDelegate = getFlowDelegate();
@@ -405,7 +421,8 @@ export async function GET(req: Request) {
 
     for (const acc of rawOnboarded) {
       const info = buildWabaInfo(acc);
-      const uniqueKey = info.phoneNumberId || info.wabaId || String(acc?.id || "");
+      const uniqueKey =
+        info.phoneNumberId || info.wabaId || String(acc?.id || "");
       if (!uniqueKey) continue;
 
       const entry = {
@@ -582,12 +599,15 @@ export async function GET(req: Request) {
         let revertCount = 0;
         let templateName: string | null =
           item.templateName || item.campaignName || null;
-        let resolvedCost = Number(item.cost ?? item.amount ?? item.charge ?? 0);
+        let resolvedCost = Number(
+          item.cost ?? item.amount ?? item.charge ?? 0
+        );
 
         if (cleanDigits.length >= 10) {
           const session =
             (await prisma.chatSession.findFirst({
               where: {
+                userId: user.userId,
                 customerPhone: { contains: cleanDigits },
                 ...(item.wabaId ? { wabaId: item.wabaId } : {}),
               },
@@ -596,6 +616,7 @@ export async function GET(req: Request) {
             })) ||
             (await prisma.chatSession.findFirst({
               where: {
+                userId: user.userId,
                 customerPhone: { contains: cleanDigits },
               },
               orderBy: { lastMessageAt: "desc" },
@@ -619,7 +640,10 @@ export async function GET(req: Request) {
               if (!templateName && priorOutbound?.templateName) {
                 templateName = priorOutbound.templateName;
               }
-              if (resolvedCost <= 0 && Number(priorOutbound?.cost || 0) > 0) {
+              if (
+                resolvedCost <= 0 &&
+                Number(priorOutbound?.cost || 0) > 0
+              ) {
                 resolvedCost = Number(priorOutbound?.cost || 0);
               }
             }
@@ -658,19 +682,29 @@ export async function GET(req: Request) {
         };
 
         for (const col of schemaColumns) {
-          if (Object.keys(col.optionsMap).length === 0) continue;
+          let resolvedValue: any = undefined;
           for (const alias of col.aliases) {
-            const rawVal = fieldsData[alias];
-            if (rawVal !== undefined && rawVal !== null) {
-              const mapped = String(rawVal)
+            if (
+              fieldsData[alias] !== undefined &&
+              fieldsData[alias] !== null &&
+              fieldsData[alias] !== ""
+            ) {
+              resolvedValue = fieldsData[alias];
+              break;
+            }
+          }
+
+          if (resolvedValue !== undefined && resolvedValue !== null) {
+            if (Object.keys(col.optionsMap).length > 0) {
+              resolvedValue = String(resolvedValue)
                 .split(",")
                 .map((part) => {
                   const trimmed = part.trim();
                   return col.optionsMap[trimmed] || trimmed;
                 })
                 .join(", ");
-              fieldsData[alias] = mapped;
             }
+            fieldsData[col.key] = resolvedValue;
           }
         }
 
@@ -729,7 +763,10 @@ export async function GET(req: Request) {
   } catch (error: any) {
     console.error("Flow Report GET Error:", error);
     return NextResponse.json(
-      { success: false, error: error.message || "Failed to load flow report" },
+      {
+        success: false,
+        error: error.message || "Failed to load flow report",
+      },
       { status: 500 }
     );
   }

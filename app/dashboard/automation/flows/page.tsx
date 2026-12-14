@@ -19,7 +19,9 @@ type ComponentType =
   | "multi_choice"
   | "dropdown"
   | "opt_in"
-  | "image";
+  | "image"
+  | "video"
+  | "document";
 
 interface FlowComponentItem {
   id: string;
@@ -30,6 +32,8 @@ interface FlowComponentItem {
   required?: boolean;
   options?: string[];
   imageUrl?: string;
+  mediaUrl?: string;
+  mediaName?: string;
   readMoreEnabled?: boolean;
 }
 
@@ -91,6 +95,8 @@ interface PaletteItem {
   defaultHelperText?: string;
   options?: string[];
   imageUrl?: string;
+  mediaUrl?: string;
+  mediaName?: string;
   readMoreEnabled?: boolean;
 }
 
@@ -110,7 +116,9 @@ const COMPONENT_PALETTE: PaletteItem[] = [
   { group: "SELECTION", type: "multi_choice", title: "Multi Choice", badge: "☑", defaultLabel: "Label", defaultText: "", options: ["Option 1", "Option 2"] },
   { group: "SELECTION", type: "dropdown", title: "Dropdown", badge: "▾", defaultLabel: "Label", defaultText: "", options: ["Option 1", "Option 2"] },
   { group: "SELECTION", type: "opt_in", title: "Opt-in", badge: "✓", defaultLabel: "Label", defaultText: "", readMoreEnabled: false },
-  { group: "MEDIA", type: "image", title: "Image", badge: "🖼", defaultLabel: "Image", defaultText: "", imageUrl: "" },
+  { group: "MEDIA", type: "image", title: "Image", badge: "🖼", defaultLabel: "Image", defaultText: "", imageUrl: "", mediaUrl: "" },
+  { group: "MEDIA", type: "video", title: "Video", badge: "🎬", defaultLabel: "Video", defaultText: "", mediaUrl: "" },
+  { group: "MEDIA", type: "document", title: "Document", badge: "📄", defaultLabel: "Document", defaultText: "", mediaUrl: "", mediaName: "document.pdf" },
 ];
 
 const FLOW_CATEGORIES = [
@@ -201,6 +209,33 @@ function resolveFlowScreens(flow: FlowRecord): FlowScreen[] {
   return [createDefaultScreen(1, "Screen 1")];
 }
 
+function resolveResponseCellValue(
+  parsedObj: Record<string, any>,
+  col: { key: string; label: string; aliases: string[] }
+): unknown {
+  for (const alias of col.aliases) {
+    if (
+      parsedObj[alias] !== undefined &&
+      parsedObj[alias] !== null &&
+      parsedObj[alias] !== ""
+    ) {
+      return parsedObj[alias];
+    }
+  }
+  const lowerAliases = new Set(col.aliases.map((a) => a.toLowerCase()));
+  for (const [k, v] of Object.entries(parsedObj)) {
+    if (
+      lowerAliases.has(k.toLowerCase()) &&
+      v !== undefined &&
+      v !== null &&
+      v !== ""
+    ) {
+      return v;
+    }
+  }
+  return undefined;
+}
+
 export default function WhatsAppFlowsPage() {
   const [viewMode, setViewMode] = useState<"list" | "editor">("list");
   const [activeTab, setActiveTab] = useState<"build" | "responses">("build");
@@ -234,6 +269,7 @@ export default function WhatsAppFlowsPage() {
   const [editingScreenTitle, setEditingScreenTitle] = useState<boolean>(false);
   const [screenToDeleteId, setScreenToDeleteId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState<boolean>(false);
+  const [uploadingCompId, setUploadingCompId] = useState<string | null>(null);
 
   const [responses, setResponses] = useState<FlowResponseItem[]>([]);
   const [loadingResponses, setLoadingResponses] = useState<boolean>(false);
@@ -247,14 +283,12 @@ export default function WhatsAppFlowsPage() {
   const [modalFlowName, setModalFlowName] = useState<string>("");
   const [modalFlowCategory, setModalFlowCategory] = useState<string>("Customer support");
 
-  // View & Copy Publish JSON Modal State
   const [jsonModalOpen, setJsonModalOpen] = useState<boolean>(false);
   const [jsonModalTitle, setJsonModalTitle] = useState<string>("Publish Flow JSON");
   const [jsonContent, setJsonContent] = useState<string>("");
   const [loadingJson, setLoadingJson] = useState<boolean>(false);
   const [copiedJson, setCopiedJson] = useState<boolean>(false);
 
-  // Direct Panel Test Send Modal State
   const [testModalOpen, setTestModalOpen] = useState<boolean>(false);
   const [testTargetFlow, setTestTargetFlow] = useState<FlowRecord | null>(null);
   const [testPhoneNumber, setTestPhoneNumber] = useState<string>("917518900801");
@@ -286,26 +320,49 @@ export default function WhatsAppFlowsPage() {
     return channelMap.get(selectedWabaId) || wabaAccounts[0] || null;
   }, [selectedWabaId, channelMap, wabaAccounts]);
 
-  // Flow ke fields/labels ke according dynamic report columns
   const flowReportColumns = useMemo(() => {
-    const cols: { key: string; label: string }[] = [];
-    const seen = new Set<string>();
+    const cols: { key: string; label: string; aliases: string[] }[] = [];
+    const seenKeys = new Set<string>();
+    const claimedAliases = new Set<string>();
 
     for (const scr of screens) {
       for (const comp of scr.components || []) {
         if (
-          ["large_heading", "small_heading", "caption", "body", "image"].includes(
-            comp.type
-          )
+          [
+            "large_heading",
+            "small_heading",
+            "caption",
+            "body",
+            "image",
+            "video",
+            "document",
+          ].includes(comp.type)
         ) {
           continue;
         }
-        const fieldKey = String(comp.id || "").replace(/[^a-zA-Z0-9_]+/g, "_");
-        if (fieldKey && !seen.has(fieldKey)) {
-          seen.add(fieldKey);
+        const rawId = String(comp.id || "").trim();
+        const fieldKey = rawId.replace(/[^a-zA-Z0-9_]+/g, "_");
+        const rawLabel = String(comp.label || fieldKey).trim();
+        const labelSlug = rawLabel
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "_")
+          .replace(/^_|_$/g, "");
+
+        const aliases = Array.from(
+          new Set(
+            [fieldKey, rawId, labelSlug, rawLabel]
+              .map((s) => String(s || "").trim())
+              .filter(Boolean)
+          )
+        );
+
+        if (fieldKey && !seenKeys.has(fieldKey)) {
+          seenKeys.add(fieldKey);
+          aliases.forEach((a) => claimedAliases.add(a.toLowerCase()));
           cols.push({
             key: fieldKey,
-            label: String(comp.label || fieldKey).trim(),
+            label: rawLabel || fieldKey,
+            aliases,
           });
         }
       }
@@ -324,11 +381,13 @@ export default function WhatsAppFlowsPage() {
       if (obj && typeof obj === "object") {
         for (const k of Object.keys(obj)) {
           if (["flow_token", "version"].includes(k.toLowerCase())) continue;
-          if (!seen.has(k)) {
-            seen.add(k);
+          if (!seenKeys.has(k) && !claimedAliases.has(k.toLowerCase())) {
+            seenKeys.add(k);
+            claimedAliases.add(k.toLowerCase());
             cols.push({
               key: k,
               label: k.replace(/_/g, " "),
+              aliases: [k],
             });
           }
         }
@@ -366,7 +425,7 @@ export default function WhatsAppFlowsPage() {
       }
 
       const dynamicVals = flowReportColumns.map((col) => {
-        const v = obj[col.key];
+        const v = resolveResponseCellValue(obj, col);
         return typeof v === "object" && v !== null ? JSON.stringify(v) : v ?? "";
       });
 
@@ -809,7 +868,9 @@ export default function WhatsAppFlowsPage() {
       helperText: meta.defaultHelperText ?? "",
       required: false,
       options: meta.options ? [...meta.options] : undefined,
-      imageUrl: meta.imageUrl,
+      imageUrl: meta.imageUrl ?? "",
+      mediaUrl: meta.mediaUrl ?? "",
+      mediaName: meta.mediaName ?? "",
       readMoreEnabled: false,
     };
 
@@ -823,10 +884,81 @@ export default function WhatsAppFlowsPage() {
   const updateComponent = (compId: string, patch: Partial<FlowComponentItem>) => {
     updateActiveScreen((scr) => ({
       ...scr,
-      components: scr.components.map((c) =>
-        c.id === compId ? { ...c, ...patch } : c
-      ),
+      components: scr.components.map((c) => {
+        if (c.id !== compId) return c;
+        const merged = { ...c, ...patch };
+        if (patch.mediaUrl !== undefined && merged.type === "image") {
+          merged.imageUrl = patch.mediaUrl;
+        } else if (patch.imageUrl !== undefined && merged.type === "image") {
+          merged.mediaUrl = patch.imageUrl;
+        }
+        return merged;
+      }),
     }));
+  };
+
+  const handleMediaFileUpload = async (
+    comp: FlowComponentItem,
+    file: File | undefined
+  ) => {
+    if (!file) return;
+    setUploadingCompId(comp.id);
+    setBannerError("");
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("mediaType", comp.type);
+
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        credentials: "include",
+        body: formData,
+      });
+
+      const data = await res.json().catch(() => ({}));
+      const uploadedUrl =
+        data?.url || data?.fileUrl || data?.secure_url || data?.path || "";
+
+      if (res.ok && uploadedUrl) {
+        updateComponent(comp.id, {
+          mediaUrl: uploadedUrl,
+          imageUrl: comp.type === "image" ? uploadedUrl : comp.imageUrl,
+          mediaName: file.name,
+        });
+        setBannerSuccess(`Uploaded "${file.name}" successfully.`);
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const resultUrl = typeof reader.result === "string" ? reader.result : "";
+        if (resultUrl) {
+          updateComponent(comp.id, {
+            mediaUrl: resultUrl,
+            imageUrl: comp.type === "image" ? resultUrl : comp.imageUrl,
+            mediaName: file.name,
+          });
+          setBannerSuccess(`Selected "${file.name}" for preview/flow.`);
+        }
+      };
+      reader.readAsDataURL(file);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const resultUrl = typeof reader.result === "string" ? reader.result : "";
+        if (resultUrl) {
+          updateComponent(comp.id, {
+            mediaUrl: resultUrl,
+            imageUrl: comp.type === "image" ? resultUrl : comp.imageUrl,
+            mediaName: file.name,
+          });
+        }
+      };
+      reader.readAsDataURL(file);
+    } finally {
+      setUploadingCompId(null);
+    }
   };
 
   const addOptionToComponent = (compId: string) => {
@@ -1617,9 +1749,14 @@ export default function WhatsAppFlowsPage() {
                               {new Date(r.createdAt).toLocaleString()}
                             </td>
                             {flowReportColumns.map((col) => {
-                              const rawVal = parsedObj?.[col.key];
+                              const rawVal = resolveResponseCellValue(
+                                parsedObj,
+                                col
+                              );
                               const displayVal =
-                                rawVal === undefined || rawVal === null || rawVal === ""
+                                rawVal === undefined ||
+                                rawVal === null ||
+                                rawVal === ""
                                   ? "-"
                                   : typeof rawVal === "object"
                                   ? JSON.stringify(rawVal)
@@ -1780,6 +1917,11 @@ export default function WhatsAppFlowsPage() {
                       "caption",
                       "body",
                     ].includes(comp.type);
+                    const isMediaBlock = [
+                      "image",
+                      "video",
+                      "document",
+                    ].includes(comp.type);
                     const isSelectionWithOptions = [
                       "single_choice",
                       "multi_choice",
@@ -1794,6 +1936,15 @@ export default function WhatsAppFlowsPage() {
                       "paragraph_input",
                       "date_picker",
                     ].includes(comp.type);
+
+                    const currentMediaUrl =
+                      comp.mediaUrl || comp.imageUrl || "";
+                    const acceptAttr =
+                      comp.type === "image"
+                        ? "image/png,image/jpeg,image/jpg,image/webp"
+                        : comp.type === "video"
+                        ? "video/mp4,video/3gpp,video/quicktime"
+                        : ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,application/pdf";
 
                     return (
                       <div
@@ -1823,7 +1974,7 @@ export default function WhatsAppFlowsPage() {
                           </div>
 
                           <div className="flex items-center gap-3">
-                            {!isTextBlock && comp.type !== "image" && (
+                            {!isTextBlock && !isMediaBlock && (
                               <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
                                 <input
                                   type="checkbox"
@@ -1863,21 +2014,95 @@ export default function WhatsAppFlowsPage() {
                               {comp.text.length}/80
                             </div>
                           </div>
-                        ) : comp.type === "image" ? (
-                          <div className="space-y-1.5">
+                        ) : isMediaBlock ? (
+                          <div className="space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg cursor-pointer text-[11px]">
+                                {uploadingCompId === comp.id
+                                  ? "Uploading..."
+                                  : comp.type === "image"
+                                  ? "Upload Image"
+                                  : comp.type === "video"
+                                  ? "Upload Video"
+                                  : "Upload Doc"}
+                                <input
+                                  type="file"
+                                  accept={acceptAttr}
+                                  className="hidden"
+                                  onChange={(e) =>
+                                    handleMediaFileUpload(
+                                      comp,
+                                      e.target.files?.[0]
+                                    )
+                                  }
+                                />
+                              </label>
+
+                              {currentMediaUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateComponent(comp.id, {
+                                      mediaUrl: "",
+                                      imageUrl: "",
+                                      mediaName: "",
+                                    })
+                                  }
+                                  className="border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-2.5 py-1.5 rounded-lg cursor-pointer text-[11px]"
+                                >
+                                  Clear
+                                </button>
+                              )}
+
+                              {comp.mediaName && (
+                                <span className="text-[11px] font-semibold text-slate-600 truncate max-w-[200px]">
+                                  {comp.mediaName}
+                                </span>
+                              )}
+                            </div>
+
                             <input
                               type="text"
-                              value={comp.imageUrl || ""}
+                              value={currentMediaUrl}
                               onChange={(e) =>
                                 updateComponent(comp.id, {
-                                  imageUrl: e.target.value,
+                                  mediaUrl: e.target.value,
+                                  imageUrl:
+                                    comp.type === "image"
+                                      ? e.target.value
+                                      : comp.imageUrl,
                                 })
                               }
-                              placeholder="Choose Image (Upload) — Image URL"
+                              placeholder={
+                                comp.type === "image"
+                                  ? "Paste Image URL or upload file..."
+                                  : comp.type === "video"
+                                  ? "Paste Video URL (MP4) or upload file..."
+                                  : "Paste Document URL (PDF/DOC) or upload file..."
+                              }
                               className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
                             />
+
+                            {comp.type === "document" && (
+                              <input
+                                type="text"
+                                value={comp.mediaName || ""}
+                                onChange={(e) =>
+                                  updateComponent(comp.id, {
+                                    mediaName: e.target.value,
+                                  })
+                                }
+                                placeholder="Document file name (e.g. brochure.pdf)"
+                                className="w-full border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-[11px] text-slate-700"
+                              />
+                            )}
+
                             <div className="text-[10px] text-slate-400">
-                              Accepted formats: JPG &amp; PNG. Max size: 200KB. Image required.
+                              {comp.type === "image"
+                                ? "Upload file or enter direct image URL (JPG, PNG, WEBP)."
+                                : comp.type === "video"
+                                ? "Upload video file or enter direct video URL (MP4)."
+                                : "Upload document file or enter direct document URL (PDF, DOC, DOCX, XLS)."}
                             </div>
                           </div>
                         ) : (
@@ -2120,14 +2345,15 @@ export default function WhatsAppFlowsPage() {
                           );
                         }
                         if (comp.type === "image") {
+                          const imgSrc = comp.mediaUrl || comp.imageUrl || "";
                           return (
                             <div
                               key={comp.id}
                               className="border border-slate-200 rounded-xl p-2 bg-slate-50 text-center"
                             >
-                              {comp.imageUrl ? (
+                              {imgSrc ? (
                                 <img
-                                  src={comp.imageUrl}
+                                  src={imgSrc}
                                   alt={comp.label}
                                   className="w-full h-28 object-cover rounded-lg"
                                 />
@@ -2136,6 +2362,46 @@ export default function WhatsAppFlowsPage() {
                                   Image Preview
                                 </div>
                               )}
+                            </div>
+                          );
+                        }
+                        if (comp.type === "video") {
+                          const vidSrc = comp.mediaUrl || "";
+                          return (
+                            <div
+                              key={comp.id}
+                              className="border border-slate-200 rounded-xl p-2 bg-slate-50 text-center"
+                            >
+                              {vidSrc ? (
+                                <video
+                                  src={vidSrc}
+                                  controls
+                                  className="w-full h-28 object-cover rounded-lg bg-black"
+                                />
+                              ) : (
+                                <div className="h-24 flex items-center justify-center text-[11px] text-slate-400">
+                                  🎬 Video Preview
+                                </div>
+                              )}
+                            </div>
+                          );
+                        }
+                        if (comp.type === "document") {
+                          const docSrc = comp.mediaUrl || "";
+                          return (
+                            <div
+                              key={comp.id}
+                              className="border border-slate-200 rounded-xl p-2.5 bg-slate-50 flex items-center gap-2 text-left"
+                            >
+                              <span className="text-base">📄</span>
+                              <div className="min-w-0 flex-1">
+                                <div className="text-[11px] font-bold text-slate-800 truncate">
+                                  {comp.mediaName || "Document"}
+                                </div>
+                                <div className="text-[10px] text-slate-500 truncate">
+                                  {docSrc || "Attach file or URL"}
+                                </div>
+                              </div>
                             </div>
                           );
                         }
@@ -2235,7 +2501,6 @@ export default function WhatsAppFlowsPage() {
         </div>
       )}
 
-      {/* View & Copy JSON Modal (Available in both List & Editor) */}
       {jsonModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl overflow-hidden">
@@ -2282,7 +2547,6 @@ export default function WhatsAppFlowsPage() {
         </div>
       )}
 
-      {/* Direct Panel Test Send Modal (Available in both List & Editor) */}
       {testModalOpen && testTargetFlow && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
@@ -2361,7 +2625,6 @@ export default function WhatsAppFlowsPage() {
         </div>
       )}
 
-      {/* Delete Screen Modal */}
       {screenToDeleteId && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-sm p-5 space-y-4">
@@ -2389,7 +2652,6 @@ export default function WhatsAppFlowsPage() {
         </div>
       )}
 
-      {/* Configure Flow Endpoint Modal */}
       {endpointModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
@@ -2518,7 +2780,6 @@ export default function WhatsAppFlowsPage() {
         </div>
       )}
 
-      {/* WhatsApp Form / Publish Modal */}
       {publishModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">

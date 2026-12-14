@@ -117,22 +117,59 @@ function extractCanvasConnections(
   return edges;
 }
 
+function findNodeKeySmart(
+  rawKey: string | null | undefined,
+  nodeMap: Map<string, FlowNodeRecord>,
+  nodesList: FlowNodeRecord[]
+): string | null {
+  const target = String(rawKey || "").trim();
+  if (!target) return null;
+  if (nodeMap.has(target)) return target;
+
+  const lower = target.toLowerCase();
+  for (const n of nodesList) {
+    if (
+      String(n.nodeKey || "").trim().toLowerCase() === lower ||
+      String(n.id || "").trim().toLowerCase() === lower
+    ) {
+      return n.nodeKey;
+    }
+  }
+
+  const strippedTrailing = target.replace(/_\d+$/, "");
+  if (strippedTrailing && nodeMap.has(strippedTrailing)) {
+    return strippedTrailing;
+  }
+
+  return target;
+}
+
 function resolveArrowNextNodeKey(params: {
   fromKey: string;
   edges: FlowEdgeConnection[];
   nodeMap: Map<string, FlowNodeRecord>;
+  nodesList?: FlowNodeRecord[];
   fallbackNextKey?: string | null;
 }): string | null {
+  const list = params.nodesList || Array.from(params.nodeMap.values());
   const outgoing = params.edges.filter((e) => e.fromKey === params.fromKey);
   if (outgoing.length > 0) {
     for (const edge of outgoing) {
-      if (params.nodeMap.has(edge.toKey)) {
-        return edge.toKey;
+      const resolved = findNodeKeySmart(edge.toKey, params.nodeMap, list);
+      if (resolved && params.nodeMap.has(resolved)) {
+        return resolved;
       }
     }
   }
-  if (params.fallbackNextKey && params.nodeMap.has(params.fallbackNextKey)) {
-    return params.fallbackNextKey;
+  if (params.fallbackNextKey) {
+    const resolvedFallback = findNodeKeySmart(
+      params.fallbackNextKey,
+      params.nodeMap,
+      list
+    );
+    if (resolvedFallback && params.nodeMap.has(resolvedFallback)) {
+      return resolvedFallback;
+    }
   }
   return null;
 }
@@ -893,6 +930,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         fromKey: "trigger",
         edges,
         nodeMap: map,
+        nodesList: hydrated,
         fallbackNextKey: hydrated[0]?.nodeKey || null,
       }) ||
       hydrated[0]?.nodeKey ||
@@ -1127,21 +1165,27 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
             ? optsCfg.sections
             : [];
           let matchedRow: any = null;
+          let matchedRowFlatIndex = -1;
+          let runningIndex = 0;
+
           for (const sec of sections) {
             const rows = Array.isArray(sec.rows) ? sec.rows : [];
-            const found = rows.find(
-              (r: any) =>
+            for (const r of rows) {
+              const isMatch =
                 (selectedKey &&
                   String(r.id || "").trim().toLowerCase() ===
                     selectedKey.toLowerCase()) ||
                 (selectedTitle &&
                   String(r.title || "").trim().toLowerCase() ===
-                    selectedTitle.toLowerCase())
-            );
-            if (found) {
-              matchedRow = found;
-              break;
+                    selectedTitle.toLowerCase());
+              if (isMatch) {
+                matchedRow = r;
+                matchedRowFlatIndex = runningIndex;
+                break;
+              }
+              runningIndex += 1;
             }
+            if (matchedRow) break;
           }
 
           const cards: any[] = Array.isArray(optsCfg.cards)
@@ -1192,19 +1236,50 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           );
 
           if (isInteractiveSelectionNode && !hasMatchedOption && !interactiveId) {
-            // User typed normal/wildcard text instead of selecting a list/button option -> restart flow from beginning
             startNodeKey = getInitialStartNodeKey(activeFlow);
             isResumingWaitingNode = false;
           } else {
-            startNodeKey =
+            const rawTargetKey =
               matchedBtn?.nextNodeKey ||
               matchedRow?.nextNodeKey ||
               matchedCardBtn?.nextNodeKey ||
               matchedCardBtn?.cardNext ||
+              null;
+
+            let resolvedTargetKey = findNodeKeySmart(
+              rawTargetKey,
+              map,
+              hydratedNodes
+            );
+
+            if (
+              matchedRow &&
+              (!resolvedTargetKey || !map.has(resolvedTargetKey))
+            ) {
+              const outgoingFromCurrent = edges.filter(
+                (e) => e.fromKey === currentNode.nodeKey
+              );
+              if (
+                matchedRowFlatIndex >= 0 &&
+                outgoingFromCurrent[matchedRowFlatIndex]
+              ) {
+                resolvedTargetKey = findNodeKeySmart(
+                  outgoingFromCurrent[matchedRowFlatIndex].toKey,
+                  map,
+                  hydratedNodes
+                );
+              }
+            }
+
+            startNodeKey =
+              (resolvedTargetKey && map.has(resolvedTargetKey)
+                ? resolvedTargetKey
+                : null) ||
               resolveArrowNextNodeKey({
                 fromKey: currentNode.nodeKey,
                 edges,
                 nodeMap: map,
+                nodesList: hydratedNodes,
                 fallbackNextKey: currentNode.nextNodeKey,
               });
             isResumingWaitingNode = true;
@@ -1249,7 +1324,11 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
   }
   const flowEdges = extractCanvasConnections(activeFlow.canvasJson);
 
-  let currentKey: string | null = startNodeKey;
+  let currentKey: string | null = findNodeKeySmart(
+    startNodeKey,
+    nodeMap,
+    hydratedNodes
+  );
   let stepsExecuted = 0;
   const maxSteps = 40;
   let finalStatus = "COMPLETED";
@@ -1283,7 +1362,12 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     visitedKeys.add(currentKey);
 
     stepsExecuted += 1;
-    const node = nodeMap.get(currentKey);
+    const resolvedCurrentKey = findNodeKeySmart(
+      currentKey,
+      nodeMap,
+      hydratedNodes
+    );
+    const node = resolvedCurrentKey ? nodeMap.get(resolvedCurrentKey) : undefined;
     if (!node) break;
 
     lastExecutedNodeKey = node.nodeKey;
@@ -1293,6 +1377,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       fromKey: node.nodeKey,
       edges: flowEdges,
       nodeMap,
+      nodesList: hydratedNodes,
       fallbackNextKey: node.nextNodeKey,
     });
 
@@ -1568,17 +1653,18 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       }
 
       const sections = sanitizeMetaListSections(rawSections, vars);
-      const buttonLabel = interpolateVariables(
-        String(
-          opts.buttonText ||
-            action.buttonText ||
-            action.menuLabelText ||
-            "Select Option"
-        ),
-        vars
-      )
-        .trim()
-        .slice(0, 20) || "Select Option";
+      const buttonLabel =
+        interpolateVariables(
+          String(
+            opts.buttonText ||
+              action.buttonText ||
+              action.menuLabelText ||
+              "Select Option"
+          ),
+          vars
+        )
+          .trim()
+          .slice(0, 20) || "Select Option";
 
       const interactiveObj: any = {
         type: "list",
@@ -1611,8 +1697,14 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
         direction: "OUTBOUND",
         status: sendRes.ok ? "WAITING" : "FAILED",
         summary: sendRes.ok
-          ? `Sent ${type} menu (${sections.reduce((acc, s) => acc + s.rows.length, 0)} options)`
-          : `Failed ${type} menu: ${JSON.stringify(sendRes.response).slice(0, 200)}`,
+          ? `Sent ${type} menu (${sections.reduce(
+              (acc, s) => acc + s.rows.length,
+              0
+            )} options)`
+          : `Failed ${type} menu: ${JSON.stringify(sendRes.response).slice(
+              0,
+              200
+            )}`,
         payload: sendRes.response,
         isTestRun,
       });

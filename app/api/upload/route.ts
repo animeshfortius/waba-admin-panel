@@ -7,7 +7,7 @@ import { getTenantContext } from "@/lib/tenant-auth";
 type MediaCategory = "image" | "video" | "document";
 
 const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"]);
-const VIDEO_EXTS = new Set([".mp4", ".webm", ".mov"]);
+const VIDEO_EXTS = new Set([".mp4", ".webm", ".mov", ".3gp"]);
 const DOC_EXTS = new Set([
   ".pdf",
   ".txt",
@@ -16,6 +16,8 @@ const DOC_EXTS = new Set([
   ".docx",
   ".xls",
   ".xlsx",
+  ".ppt",
+  ".pptx",
 ]);
 
 const MAX_SIZE_BY_TYPE: Record<MediaCategory, number> = {
@@ -130,6 +132,13 @@ export async function POST(request: Request) {
       url: fileUrl,
       fileName: storedName,
       fileType: resolvedType,
+      mediaItem: {
+        id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        type: resolvedType,
+        source: "upload",
+        url: fileUrl,
+        fileName: storedName,
+      },
     });
   } catch (err: unknown) {
     return NextResponse.json(

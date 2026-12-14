@@ -775,6 +775,18 @@ export default function ChatbotBuilderPage() {
 
   const [testInputText, setTestInputText] = useState<string>("hi");
   const [testCustomerName, setTestCustomerName] = useState<string>("Customer");
+  const [testCustomVarsJson, setTestCustomVarsJson] = useState<string>(
+    JSON.stringify(
+      {
+        api_response: [
+          { id: "opt_1", section_title: "Options", title: "Starter Plan", description: "1000 msgs/mo" },
+          { id: "opt_2", section_title: "Options", title: "Growth Plan", description: "10000 msgs/mo" },
+        ],
+      },
+      null,
+      2
+    )
+  );
   const [testingNow, setTestingNow] = useState<boolean>(false);
   const [testResult, setTestResult] = useState<any>(null);
   const [executionLogs, setExecutionLogs] = useState<any[]>([]);
@@ -1378,6 +1390,9 @@ export default function ChatbotBuilderPage() {
             if (n.footerText) {
               actionObj.footerText = n.footerText;
             }
+            if (n.messageType === "DYNAMIC_LIST" && !actionObj.sourcePath) {
+              actionObj.sourcePath = "api_response";
+            }
             return {
               ...n,
               footerText: n.footerText || "",
@@ -1660,6 +1675,22 @@ export default function ChatbotBuilderPage() {
 
     const effectiveText = overrideText !== undefined ? overrideText : testInputText;
 
+    let extraVars: Record<string, any> = {};
+    if (testCustomVarsJson.trim()) {
+      try {
+        const parsedVars = JSON.parse(testCustomVarsJson);
+        if (parsedVars && typeof parsedVars === "object") {
+          extraVars = parsedVars;
+        }
+      } catch {
+        setStatusBanner({
+          type: "error",
+          text: "Invalid JSON in Test Variables.",
+        });
+        return;
+      }
+    }
+
     setTestingNow(true);
     setStatusBanner(null);
     try {
@@ -1678,12 +1709,15 @@ export default function ChatbotBuilderPage() {
       }
 
       const resolvedName = (testCustomerName || "Customer").trim();
-      const vars = buildRuntimeVariables({
-        customerPhone: cleanPhone,
-        customerName: resolvedName,
-        wabaId: selectedWabaId,
-        phoneNumberId: selectedPhoneNumberId,
-      });
+      const vars = {
+        ...buildRuntimeVariables({
+          customerPhone: cleanPhone,
+          customerName: resolvedName,
+          wabaId: selectedWabaId,
+          phoneNumberId: selectedPhoneNumberId,
+        }),
+        ...extraVars,
+      };
 
       const multiListNode = nodes.find((n) => n.messageType === "MULTI_LIST");
       const multiListOpts = parseJsonObject<Record<string, any>>(
@@ -4175,7 +4209,7 @@ export default function ChatbotBuilderPage() {
                         <div className="grid grid-cols-3 gap-1.5">
                           <input
                             type="text"
-                            value={selectedAction.sectionTitleKey || ""}
+                            value={selectedAction.sectionTitleKey ?? "section_title"}
                             onChange={(e) =>
                               updateSelectedAction({ sectionTitleKey: e.target.value })
                             }
@@ -4184,7 +4218,7 @@ export default function ChatbotBuilderPage() {
                           />
                           <input
                             type="text"
-                            value={selectedAction.titleKey || "title"}
+                            value={selectedAction.titleKey ?? "title"}
                             onChange={(e) =>
                               updateSelectedAction({ titleKey: e.target.value })
                             }
@@ -4193,7 +4227,7 @@ export default function ChatbotBuilderPage() {
                           />
                           <input
                             type="text"
-                            value={selectedAction.descKey || "description"}
+                            value={selectedAction.descKey ?? "description"}
                             onChange={(e) =>
                               updateSelectedAction({ descKey: e.target.value })
                             }
@@ -4209,11 +4243,11 @@ export default function ChatbotBuilderPage() {
                         </label>
                         <input
                           type="text"
-                          value={selectedAction.sourcePath || ""}
+                          value={selectedAction.sourcePath ?? "api_response"}
                           onChange={(e) =>
                             updateSelectedAction({ sourcePath: e.target.value })
                           }
-                          placeholder="e.g. {{api_response}} or api_response.items"
+                          placeholder="api_response or api_response.items"
                           className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono text-[11px]"
                         />
                       </div>
@@ -5583,6 +5617,18 @@ export default function ChatbotBuilderPage() {
                   >
                     {testingNow ? "Testing..." : "Run"}
                   </button>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-[10px] font-bold text-slate-600">
+                    Test Variables JSON (optional, e.g. api_response for Dynamic List):
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={testCustomVarsJson}
+                    onChange={(e) => setTestCustomVarsJson(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg p-2 bg-slate-50 font-mono text-[10px]"
+                  />
                 </div>
 
                 {multiListQuickRows.length > 0 && (

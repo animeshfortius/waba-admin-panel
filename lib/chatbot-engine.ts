@@ -58,6 +58,7 @@ interface SessionMeta {
 const webhookCache = new Map<string, { expiresAt: number; data: any }>();
 const MAX_CACHE_SIZE = 500;
 const MAX_INPUT_RETRIES = 3;
+const EXTERNAL_FETCH_TIMEOUT_MS = 15000;
 
 function pruneExpiredCache(nowMs = Date.now()) {
   for (const [key, entry] of webhookCache.entries()) {
@@ -687,6 +688,7 @@ async function sendMetaWhatsappPayload(
       ""
   ).trim();
   const targetPhoneNumberId = String(waba?.phoneNumberId || "").trim();
+  const graphVersion = String(process.env.META_GRAPH_VERSION || "v21.0").trim();
 
   if (!targetPhoneNumberId || !token) {
     console.warn("META SEND SKIPPED -> Missing phoneNumberId or accessToken", {
@@ -705,7 +707,7 @@ async function sendMetaWhatsappPayload(
   }
 
   try {
-    const url = `https://graph.facebook.com/v21.0/${targetPhoneNumberId}/messages`;
+    const url = `https://graph.facebook.com/${graphVersion}/${targetPhoneNumberId}/messages`;
     const res = await fetch(url, {
       method: "POST",
       headers: {
@@ -798,6 +800,10 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     forceStartNodeKey,
   } = input;
 
+  if (!customerPhone) {
+    return { handled: false, reason: "MISSING_CUSTOMER_PHONE" };
+  }
+
   const cleanChannelDigits = String(channelNumber || "")
     .replace(/\D/g, "")
     .slice(-10);
@@ -822,7 +828,11 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       orderBy: { createdAt: "desc" },
     }));
 
-  const resolvedPhoneNumberId = waba?.phoneNumberId || phoneNumberId;
+  const resolvedPhoneNumberId = String(waba?.phoneNumberId || phoneNumberId || "").trim();
+  if (!resolvedPhoneNumberId) {
+    return { handled: false, reason: "MISSING_PHONE_NUMBER_ID" };
+  }
+
   const userId = waba?.userId || "admin";
 
   const existingSession = await prisma.automationSessionState.findUnique({
@@ -841,6 +851,14 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
   }
 
   const now = new Date();
+  const isSessionExpired = Boolean(
+    prevMeta.expiresAt && new Date(prevMeta.expiresAt) <= now
+  );
+  const isFirstMessage =
+    !existingSession ||
+    prevMeta.status === "COMPLETED" ||
+    isSessionExpired;
+
   const incomingProfile = String(
     profileName || customerName || variables?.profilename || ""
   ).trim();
@@ -873,6 +891,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     current_date: now.toISOString().slice(0, 10),
     current_time: now.toTimeString().slice(0, 8),
     current_today: now.toLocaleDateString("en-US", { weekday: "long" }),
+    current_day: now.toLocaleDateString("en-US", { weekday: "long" }),
     last_message: text || interactiveTitle || "",
     text_message: text || interactiveTitle || "",
   };
@@ -895,8 +914,6 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     ok: boolean;
     response: any;
   }> = [];
-
-  const isFirstMessage = !existingSession;
 
   const loadActiveFlows = async () => {
     const candidateFlows = await prisma.chatbotConfig.findMany({
@@ -956,7 +973,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
     existingSession &&
     existingSession.chatbotId &&
     prevMeta.status === "WAITING_INPUT" &&
-    (!prevMeta.expiresAt || new Date(prevMeta.expiresAt) > new Date())
+    !isSessionExpired
   ) {
     const { candidateFlows, scopedFlows } = await loadActiveFlows();
     const overrideFlow =
@@ -997,11 +1014,12 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
           const candidateInputText =
             text ||
             interactiveTitle ||
+            interactiveId ||
             (location
               ? `${location.latitude ?? ""},${location.longitude ?? ""}`
               : "") ||
             mediaUrl ||
-            "";
+            (flowResponseJson ? JSON.stringify(flowResponseJson) : "");
 
           const requiresValidation =
             currentNode.messageType === "ASK_QUESTION" ||
@@ -1126,6 +1144,8 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
               : currentNode.messageType === "CAROUSEL_MESSAGE" ||
                 currentNode.messageType === "SEND_CAROUSEL"
               ? "selected_card"
+              : currentNode.messageType === "SEND_FLOW_MESSAGE"
+              ? "flow_response"
               : "user_answer");
 
           if (saveVarName) {
@@ -1133,6 +1153,9 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
               currentNode.messageType === "LOCATION_REQUEST" && location
                 ? location.address ||
                   `${location.latitude ?? ""},${location.longitude ?? ""}`
+                : currentNode.messageType === "SEND_FLOW_MESSAGE" &&
+                  flowResponseJson
+                ? flowResponseJson
                 : text || interactiveTitle || interactiveId || mediaUrl;
           }
 
@@ -1653,6 +1676,33 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
       }
 
       const sections = sanitizeMetaListSections(rawSections, vars);
+
+      if (sections.length === 0) {
+        const fallbackBody =
+          bodyWithFooter ||
+          action.emptyMessage ||
+          "No options available right now.";
+        const sendRes = await sendMetaWhatsappPayload(
+          waba,
+          customerPhone,
+          { type: "text", text: { body: fallbackBody } },
+          isTestRun
+        );
+        outboundResults.push({ nodeKey: node.nodeKey, type, ...sendRes });
+        await logBotStep({
+          chatbotId: activeFlow.id,
+          customerPhone,
+          nodeKey: node.nodeKey,
+          nodeType: type,
+          direction: "OUTBOUND",
+          status: "SKIPPED",
+          summary: `${type} had 0 valid options; sent fallback text`,
+          isTestRun,
+        });
+        currentKey = arrowNextKey;
+        continue;
+      }
+
       const buttonLabel =
         interpolateVariables(
           String(
@@ -2021,6 +2071,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
             method,
             headers: headersObj,
             body: method !== "GET" && reqBodyStr ? reqBodyStr : undefined,
+            signal: AbortSignal.timeout(EXTERNAL_FETCH_TIMEOUT_MS),
           });
           statusCode = apiRes.status;
           apiJson = await apiRes.json().catch(() => ({}));
@@ -2130,6 +2181,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(rowPayload),
+            signal: AbortSignal.timeout(EXTERNAL_FETCH_TIMEOUT_MS),
           });
           if (!sheetRes.ok) {
             throw new Error(`HTTP ${sheetRes.status}`);
@@ -2215,6 +2267,7 @@ export async function executeChatbotIncoming(input: IncomingBotPayload) {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(bookingRecord),
+            signal: AbortSignal.timeout(EXTERNAL_FETCH_TIMEOUT_MS),
           });
           if (!bookRes.ok) {
             throw new Error(`HTTP ${bookRes.status}`);

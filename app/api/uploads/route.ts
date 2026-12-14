@@ -93,6 +93,7 @@ export async function POST(request: Request) {
       originalName
         .replace(ext, "")
         .replace(/[^a-zA-Z0-9_-]+/g, "_")
+        .replace(/^_+|_+$/g, "")
         .slice(0, 50) || "file";
     const storedName = `${Date.now()}_${safeBase}${ext}`;
 
@@ -111,7 +112,7 @@ export async function POST(request: Request) {
     await writeFile(targetPath, buffer);
 
     const fileUrl = `/api/uploads/${encodeURIComponent(storedName)}`;
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 days
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
     await prisma.mediaLibrary.create({
       data: {
@@ -130,9 +131,12 @@ export async function POST(request: Request) {
       fileName: storedName,
       fileType: resolvedType,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { success: false, error: err?.message || "Upload failed" },
+      {
+        success: false,
+        error: err instanceof Error ? err.message : "Upload failed",
+      },
       { status: 500 }
     );
   }

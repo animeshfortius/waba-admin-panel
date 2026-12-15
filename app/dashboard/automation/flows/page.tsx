@@ -49,6 +49,7 @@ interface FlowComponentItem {
   allowedMediaType?: UploadMediaType;
   allowMultiple?: boolean;
   allowUrlInput?: boolean;
+  maxFiles?: number;
   mediaItems?: FlowAttachmentItem[];
 }
 
@@ -116,6 +117,7 @@ interface PaletteItem {
   allowedMediaType?: UploadMediaType;
   allowMultiple?: boolean;
   allowUrlInput?: boolean;
+  maxFiles?: number;
 }
 
 const COMPONENT_PALETTE: PaletteItem[] = [
@@ -142,12 +144,13 @@ const COMPONENT_PALETTE: PaletteItem[] = [
     type: "upload",
     title: "Upload",
     badge: "⬆",
-    defaultLabel: "Upload Files / URL",
+    defaultLabel: "Upload Documents / Images / Video",
     defaultText: "",
-    defaultHelperText: "Select file type, upload multiple files or share URL",
+    defaultHelperText: "Customer can select & upload multiple files directly in form",
     allowedMediaType: "all",
     allowMultiple: true,
     allowUrlInput: true,
+    maxFiles: 10,
   },
 ];
 
@@ -993,6 +996,7 @@ export default function WhatsAppFlowsPage() {
       allowedMediaType: meta.allowedMediaType ?? "all",
       allowMultiple: meta.allowMultiple ?? true,
       allowUrlInput: meta.allowUrlInput ?? true,
+      maxFiles: meta.maxFiles ?? 10,
       mediaItems: [],
     };
 
@@ -2403,13 +2407,92 @@ export default function WhatsAppFlowsPage() {
                               <input
                                 type="text"
                                 value={comp.label}
-                                maxLength={30}
+                                maxLength={45}
                                 onChange={(e) =>
                                   updateComponent(comp.id, { label: e.target.value })
                                 }
-                                placeholder="Upload Field Label"
+                                placeholder="Upload Documents / Images / Video"
                                 className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
                               />
+                            </div>
+
+                            <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-2.5 space-y-2">
+                              <div className="text-[10px] font-bold text-emerald-900 uppercase">
+                                Customer Form Upload Settings (Jab customer form bharega)
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                                <div className="flex flex-col gap-1 sm:col-span-2">
+                                  <label className="text-[10px] font-bold text-slate-500 uppercase">
+                                    Allowed File Type
+                                  </label>
+                                  <select
+                                    value={allowedType}
+                                    onChange={(e) =>
+                                      updateComponent(comp.id, {
+                                        allowedMediaType: e.target.value as UploadMediaType,
+                                      })
+                                    }
+                                    className="border border-slate-300 rounded-lg px-2 py-1.5 bg-white font-semibold text-[11px] text-slate-800"
+                                  >
+                                    <option value="all">All (Doc + Image + Video)</option>
+                                    <option value="document">Document (Max 100 MB)</option>
+                                    <option value="image">Image (Max 5 MB)</option>
+                                    <option value="video">Video (Max 16 MB)</option>
+                                  </select>
+                                </div>
+
+                                <div className="flex flex-col gap-1">
+                                  <label className="text-[10px] font-bold text-slate-500 uppercase">
+                                    Max Files
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={20}
+                                    disabled={comp.allowMultiple === false}
+                                    value={
+                                      comp.allowMultiple === false
+                                        ? 1
+                                        : comp.maxFiles ?? 10
+                                    }
+                                    onChange={(e) =>
+                                      updateComponent(comp.id, {
+                                        maxFiles: Math.max(
+                                          1,
+                                          Math.min(20, Number(e.target.value) || 10)
+                                        ),
+                                      })
+                                    }
+                                    className="border border-slate-300 rounded-lg px-2 py-1.5 bg-white font-semibold text-[11px] text-slate-800 disabled:opacity-50"
+                                  />
+                                </div>
+
+                                <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer pt-4">
+                                  <input
+                                    type="checkbox"
+                                    checked={comp.allowMultiple !== false}
+                                    onChange={(e) =>
+                                      updateComponent(comp.id, {
+                                        allowMultiple: e.target.checked,
+                                      })
+                                    }
+                                  />
+                                  <span>Multiple</span>
+                                </label>
+                              </div>
+
+                              <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={comp.allowUrlInput !== false}
+                                  onChange={(e) =>
+                                    updateComponent(comp.id, {
+                                      allowUrlInput: e.target.checked,
+                                    })
+                                  }
+                                />
+                                <span>Customer ko URL link share karne ka option bhi dein</span>
+                              </label>
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-white border border-slate-200 rounded-lg p-2.5">
@@ -2577,7 +2660,7 @@ export default function WhatsAppFlowsPage() {
                             )}
 
                             <div className="text-[10px] text-slate-400">
-                              Supports multiple files &amp; URLs (Image 5MB, Video 16MB, Document 100MB).
+                              Customer form mein multiple files &amp; URLs allow (Image 5MB, Video 16MB, Document 100MB).
                             </div>
                           </div>
                         ) : (
@@ -2890,7 +2973,7 @@ export default function WhatsAppFlowsPage() {
                               className="border border-slate-200 rounded-xl p-2.5 bg-slate-50 space-y-1.5 text-left"
                             >
                               <div className="text-[11px] font-bold text-slate-800">
-                                {comp.label || "Upload Files / URL"}
+                                {comp.label || "Upload Documents / Images / Video"}
                                 {!comp.required && (
                                   <span className="text-slate-400 font-normal">
                                     {" "}
@@ -2898,9 +2981,11 @@ export default function WhatsAppFlowsPage() {
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[10px] text-slate-500">
-                                Type: {(comp.allowedMediaType || "all").toUpperCase()}
-                                {comp.allowMultiple !== false ? " • Multi" : ""}
+                              <div className="text-[10px] font-semibold text-emerald-700">
+                                Customer Upload: {(comp.allowedMediaType || "all").toUpperCase()}
+                                {comp.allowMultiple !== false
+                                  ? ` • Multi (max ${comp.maxFiles ?? 10})`
+                                  : " • Single"}
                                 {comp.allowUrlInput !== false ? " • URL" : ""}
                               </div>
                               {items.length > 0 ? (
@@ -2916,7 +3001,7 @@ export default function WhatsAppFlowsPage() {
                                 </div>
                               ) : (
                                 <div className="text-[10px] text-slate-400">
-                                  ⬆ Upload files or paste URL
+                                  ⬆ Customer uploads multiple files / URL here
                                 </div>
                               )}
                             </div>

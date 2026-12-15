@@ -127,6 +127,30 @@ function safeParseObj(input: any): Record<string, any> | null {
   return null;
 }
 
+function formatAttachmentOrValue(val: any): string {
+  if (val === undefined || val === null) return "";
+  if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
+    return String(val);
+  }
+  if (Array.isArray(val)) {
+    return val
+      .map((item) => formatAttachmentOrValue(item))
+      .filter(Boolean)
+      .join(", ");
+  }
+  if (typeof val === "object") {
+    const fileName = String(val.fileName || val.name || val.title || "").trim();
+    const url = String(val.url || val.fileUrl || val.link || "").trim();
+    if (fileName && url) return `${fileName} (${url})`;
+    if (fileName) return fileName;
+    if (url) return url;
+    if (val.label) return String(val.label);
+    if (val.id) return String(val.id);
+    return JSON.stringify(val);
+  }
+  return String(val);
+}
+
 function extractSubmittedFields(rawInput: any): Record<string, any> {
   const merged: Record<string, any> = {};
   if (!rawInput) return merged;
@@ -162,18 +186,21 @@ function extractSubmittedFields(rawInput: any): Record<string, any> {
         merged[k] = trimmed;
       } else if (Array.isArray(v)) {
         merged[k] = v
-          .map((item) =>
-            typeof item === "object" && item !== null
-              ? item.title ||
-                item.label ||
-                item.name ||
-                item.id ||
-                JSON.stringify(item)
-              : String(item)
-          )
+          .map((item) => formatAttachmentOrValue(item))
+          .filter(Boolean)
           .join(", ");
       } else if (typeof v === "object") {
-        absorb(v);
+        const hasDirectMediaFields =
+          "url" in (v as any) ||
+          "fileName" in (v as any) ||
+          "files" in (v as any) ||
+          "urls" in (v as any) ||
+          "mediaItems" in (v as any);
+        if (hasDirectMediaFields) {
+          merged[k] = formatAttachmentOrValue(v);
+        } else {
+          absorb(v);
+        }
       } else {
         merged[k] = v;
       }

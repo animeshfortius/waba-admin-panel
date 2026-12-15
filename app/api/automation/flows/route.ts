@@ -132,14 +132,95 @@ function toMetaFlowCategory(rawCategory: string): string {
     : "OTHER";
 }
 
+function sanitizeUrlValue(raw: unknown): string {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  if (s.startsWith("data:")) return "";
+  return s;
+}
+
+function normalizeUploadComponent(comp: any) {
+  const rawItems = Array.isArray(comp?.mediaItems) ? comp.mediaItems : [];
+  const mediaItems = rawItems
+    .map((item: any, idx: number) => {
+      const url = sanitizeUrlValue(item?.url);
+      if (!url) return null;
+      const rawType = String(item?.type || "").toLowerCase();
+      const type =
+        rawType === "image" || rawType === "video" || rawType === "document"
+          ? rawType
+          : "document";
+      return {
+        id: String(item?.id || `att_${idx}`),
+        type,
+        source: item?.source === "url" ? "url" : "upload",
+        url,
+        fileName:
+          String(item?.fileName || "").trim() ||
+          url.split("/").pop()?.split("?")[0] ||
+          `attachment_${idx + 1}`,
+      };
+    })
+    .filter(Boolean);
+
+  const allowedTypeRaw = String(comp?.allowedMediaType || "all").toLowerCase();
+  const allowedMediaType =
+    allowedTypeRaw === "image" ||
+    allowedTypeRaw === "video" ||
+    allowedTypeRaw === "document"
+      ? allowedTypeRaw
+      : "all";
+
+  return {
+    ...comp,
+    allowedMediaType,
+    allowMultiple: comp?.allowMultiple !== false,
+    allowUrlInput: comp?.allowUrlInput !== false,
+    maxFiles:
+      comp?.allowMultiple === false
+        ? 1
+        : Math.max(1, Math.min(20, Number(comp?.maxFiles) || 10)),
+    mediaItems,
+  };
+}
+
+function sanitizeScreensForStorage(screens: any[]): any[] {
+  if (!Array.isArray(screens)) return [];
+  return screens.map((scr: any, sIdx: number) => ({
+    id: String(scr?.id || `scr_${sIdx + 1}`),
+    title: String(scr?.title || `Screen ${sIdx + 1}`),
+    footerLabel: String(scr?.footerLabel || "Continue"),
+    components: Array.isArray(scr?.components)
+      ? scr.components.map((c: any) => {
+          const cleanImageUrl = sanitizeUrlValue(c?.imageUrl);
+          const cleanMediaUrl = sanitizeUrlValue(c?.mediaUrl);
+          if (c?.type === "upload") {
+            return normalizeUploadComponent({
+              ...c,
+              imageUrl: cleanImageUrl,
+              mediaUrl: cleanMediaUrl,
+            });
+          }
+          return {
+            ...c,
+            imageUrl: cleanImageUrl,
+            mediaUrl: cleanMediaUrl,
+          };
+        })
+      : [],
+  }));
+}
+
 function parseScreensFromFlowJson(flowJson: unknown): any[] {
   if (!flowJson) return [];
-  if (Array.isArray(flowJson)) return flowJson;
+  if (Array.isArray(flowJson)) return sanitizeScreensForStorage(flowJson);
   if (typeof flowJson === "string") {
     try {
       const parsed = JSON.parse(flowJson);
-      if (Array.isArray(parsed)) return parsed;
-      if (Array.isArray(parsed?.screens)) return parsed.screens;
+      if (Array.isArray(parsed)) return sanitizeScreensForStorage(parsed);
+      if (Array.isArray(parsed?.screens)) {
+        return sanitizeScreensForStorage(parsed.screens);
+      }
     } catch {
       return [];
     }
@@ -148,7 +229,7 @@ function parseScreensFromFlowJson(flowJson: unknown): any[] {
     typeof flowJson === "object" &&
     Array.isArray((flowJson as any)?.screens)
   ) {
-    return (flowJson as any).screens;
+    return sanitizeScreensForStorage((flowJson as any).screens);
   }
   return [];
 }
@@ -222,6 +303,37 @@ function buildMetaFlowPayload(params: {
         topChildren.push({
           type: "TextBody",
           text: docUrl ? `${docTitle}: ${docUrl}` : docTitle,
+        });
+      } else if (c?.type === "upload") {
+        const normalizedUpload = normalizeUploadComponent(c);
+        payloadRef[fieldName] = `\${form.${fieldName}}`;
+        const allowedLabel = String(
+          normalizedUpload.allowedMediaType || "all"
+        ).toUpperCase();
+        const multiLabel =
+          normalizedUpload.allowMultiple !== false
+            ? `Multiple (max ${normalizedUpload.maxFiles})`
+            : "Single";
+        const urlLabel =
+          normalizedUpload.allowUrlInput !== false ? " + URL allowed" : "";
+        const existingAttachments = (normalizedUpload.mediaItems || [])
+          .map((m: any) => `${m.fileName} (${m.url})`)
+          .join(", ");
+
+        const helperParts = [
+          `Upload ${allowedLabel}`,
+          multiLabel + urlLabel,
+          c?.helperText ? String(c.helperText) : "",
+          existingAttachments ? `Files: ${existingAttachments}` : "",
+        ].filter(Boolean);
+
+        formChildren.push({
+          type: "TextInput",
+          name: fieldName,
+          label: String(c?.label || "Upload Files / URL"),
+          "input-type": "text",
+          required: Boolean(c?.required),
+          "helper-text": helperParts.join(" • ").slice(0, 80),
         });
       } else if (c?.type === "dropdown") {
         payloadRef[fieldName] = `\${form.${fieldName}}`;
@@ -376,7 +488,7 @@ function hydrateFlowForClient(record: any, fallbackScreens?: any[]) {
     parsedScreens.length > 0
       ? parsedScreens
       : Array.isArray(fallbackScreens)
-      ? fallbackScreens
+      ? sanitizeScreensForStorage(fallbackScreens)
       : [];
   return {
     ...record,
@@ -787,7 +899,9 @@ export async function POST(req: Request) {
     if (body?.action === "preview_json") {
       const previewName = String(body?.name || "New Flow").trim() || "New Flow";
       const previewCategory = normalizeCategoryString(body?.category);
-      const previewScreens = Array.isArray(body?.screens) ? body.screens : [];
+      const previewScreens = sanitizeScreensForStorage(
+        Array.isArray(body?.screens) ? body.screens : []
+      );
       const previewUri = body?.endpointUri
         ? String(body.endpointUri).trim()
         : null;
@@ -937,7 +1051,9 @@ export async function POST(req: Request) {
     const categoryString = normalizeCategoryString(body?.category);
     const metaCategory = toMetaFlowCategory(categoryString);
     const publish = Boolean(body?.publish);
-    const screens = Array.isArray(body?.screens) ? body.screens : [];
+    const screens = sanitizeScreensForStorage(
+      Array.isArray(body?.screens) ? body.screens : []
+    );
     const serializedFlowJson = JSON.stringify(screens);
     const endpointUri = body?.endpointUri
       ? String(body.endpointUri).trim()

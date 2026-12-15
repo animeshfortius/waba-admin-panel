@@ -23,6 +23,37 @@ function cleanPhone(raw: string): string {
   return digits;
 }
 
+function normalizeMetaScreenId(rawScreen: unknown, flowRecord?: any): string {
+  const cleaned = String(rawScreen || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+  if (cleaned) return cleaned;
+
+  try {
+    const rawJson = flowRecord?.flowJson;
+    const parsed =
+      typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
+    const screens = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.screens)
+      ? parsed.screens
+      : [];
+    const firstId = String(screens?.[0]?.id || "")
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+    if (firstId) return firstId;
+  } catch {
+    // fallback to WELCOME_SCREEN
+  }
+
+  return "WELCOME_SCREEN";
+}
+
 export async function POST(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -43,8 +74,6 @@ export async function POST(req: Request) {
     const requestedWabaId = String(body?.wabaId || "").trim();
     const ctaText =
       String(body?.ctaText || "Open Form").trim().slice(0, 20) || "Open Form";
-    const screen =
-      String(body?.screen || "WELCOME_SCREEN").trim() || "WELCOME_SCREEN";
 
     if (!to || to.length < 10) {
       return NextResponse.json(
@@ -84,6 +113,7 @@ export async function POST(req: Request) {
       );
     }
 
+    const screen = normalizeMetaScreenId(body?.screen, flowRecord);
     const wabaIdToMatch = String(
       flowRecord?.wabaId || requestedWabaId || ""
     ).trim();
@@ -119,9 +149,11 @@ export async function POST(req: Request) {
     const campaignLabel = String(
       body?.campaignName || flowRecord?.name || "WhatsApp Flow"
     ).trim();
-    const messageBodyText = `Please complete: ${
-      flowRecord?.name || "WhatsApp Flow"
-    }`;
+    const messageBodyText =
+      String(body?.bodyText || "").trim() ||
+      `Please complete: ${flowRecord?.name || "WhatsApp Flow"}`;
+    const headerText = String(body?.headerText || "").trim();
+    const footerText = String(body?.footerText || "").trim();
 
     const metaResponse = await sendWhatsAppMessage({
       phoneNumberId,
@@ -131,9 +163,24 @@ export async function POST(req: Request) {
         type: "interactive",
         interactive: {
           type: "flow",
+          ...(headerText
+            ? {
+                header: {
+                  type: "text",
+                  text: headerText.slice(0, 60),
+                },
+              }
+            : {}),
           body: {
-            text: messageBodyText,
+            text: messageBodyText.slice(0, 1024),
           },
+          ...(footerText
+            ? {
+                footer: {
+                  text: footerText.slice(0, 60),
+                },
+              }
+            : {}),
           action: {
             name: "flow",
             parameters: {
@@ -198,6 +245,7 @@ export async function POST(req: Request) {
       to,
       messageId,
       flowToken,
+      screen,
       campaignName: campaignLabel,
     });
   } catch (error: any) {

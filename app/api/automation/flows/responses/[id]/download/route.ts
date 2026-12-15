@@ -12,6 +12,27 @@ function getFlowResponseDelegate() {
   );
 }
 
+function tryParseJson(input: unknown): any {
+  if (input === null || input === undefined) return null;
+  if (typeof input === "object") return input;
+  if (typeof input !== "string") return input;
+
+  let current = input.trim();
+  for (let i = 0; i < 3; i++) {
+    try {
+      const parsed = JSON.parse(current);
+      if (typeof parsed === "string") {
+        current = parsed.trim();
+        continue;
+      }
+      return parsed;
+    } catch {
+      return current;
+    }
+  }
+  return current;
+}
+
 export async function GET(
   _req: Request,
   context: { params: Promise<{ id: string }> | { id: string } }
@@ -58,21 +79,29 @@ export async function GET(
       }
     }
 
-    let jsonText = "";
+    let payloadToExport: any = null;
     if (record) {
-      if (record.rawJson) {
-        jsonText = String(record.rawJson);
-      } else if (record.parsedData) {
-        jsonText = JSON.stringify(record.parsedData, null, 2);
-      } else {
-        jsonText = JSON.stringify(record, null, 2);
-      }
+      const rawParsed = record.rawJson ? tryParseJson(record.rawJson) : null;
+      const parsedFields = record.parsedData
+        ? tryParseJson(record.parsedData)
+        : null;
+
+      payloadToExport = {
+        responseId: record.id,
+        flowId: record.flowId || null,
+        metaFlowId: record.metaFlowId || null,
+        customerPhone: record.customerPhone || null,
+        customerName: record.customerName || null,
+        createdAt: record.createdAt || null,
+        parsedData: parsedFields,
+        rawPayload: rawParsed ?? record,
+      };
     } else {
       const msg = await prisma.chatMessage.findUnique({
         where: { id: responseId },
         include: {
           chatSession: {
-            select: { userId: true },
+            select: { userId: true, customerPhone: true, customerName: true },
           },
         },
       });
@@ -92,28 +121,25 @@ export async function GET(
           { status: 403 }
         );
       }
-      jsonText =
-        (msg as any).rawJson ||
-        JSON.stringify(
-          {
-            messageId: msg.id,
-            senderPhone: msg.senderName,
-            messageBody: msg.messageBody,
-            fileName: msg.fileName,
-            createdAt: msg.createdAt,
-          },
-          null,
-          2
-        );
+
+      const rawMsgJson = (msg as any).rawJson
+        ? tryParseJson((msg as any).rawJson)
+        : null;
+      const bodyJson = msg.messageBody ? tryParseJson(msg.messageBody) : null;
+
+      payloadToExport = {
+        messageId: msg.id,
+        customerPhone: msg.chatSession?.customerPhone || msg.senderName || null,
+        customerName: msg.chatSession?.customerName || msg.senderName || null,
+        fileName: msg.fileName || null,
+        mediaUrl: (msg as any).mediaUrl || null,
+        createdAt: msg.createdAt,
+        parsedBody: bodyJson,
+        rawPayload: rawMsgJson ?? msg.messageBody,
+      };
     }
 
-    try {
-      const parsed = JSON.parse(jsonText);
-      jsonText = JSON.stringify(parsed, null, 2);
-    } catch {
-      // keep raw string if not JSON
-    }
-
+    const jsonText = JSON.stringify(payloadToExport, null, 2);
     const safeFileName = `flow-response-${responseId.slice(-8)}.json`;
 
     return new NextResponse(jsonText, {

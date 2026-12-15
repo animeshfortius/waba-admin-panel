@@ -72,6 +72,51 @@ function formatKeyLabel(key: string): string {
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
+function formatFieldDisplayValue(val: unknown): string {
+  if (val === undefined || val === null) return "";
+  if (
+    typeof val === "string" ||
+    typeof val === "number" ||
+    typeof val === "boolean"
+  ) {
+    return String(val);
+  }
+  if (Array.isArray(val)) {
+    return val
+      .map((item) => formatFieldDisplayValue(item))
+      .filter(Boolean)
+      .join(", ");
+  }
+  if (typeof val === "object") {
+    const obj = val as Record<string, any>;
+    const fileName = String(obj.fileName || obj.name || obj.title || "").trim();
+    const url = String(obj.url || obj.fileUrl || obj.link || "").trim();
+    if (fileName && url) return `${fileName} (${url})`;
+    if (fileName) return fileName;
+    if (url) return url;
+    return JSON.stringify(obj);
+  }
+  return String(val);
+}
+
+function formatRawJsonForModal(raw?: string, fallbackObj?: Record<string, any>): string {
+  const source = raw || JSON.stringify(fallbackObj || {}, null, 2);
+  let current = String(source || "").trim();
+  for (let i = 0; i < 3; i++) {
+    try {
+      const parsed = JSON.parse(current);
+      if (typeof parsed === "string") {
+        current = parsed.trim();
+        continue;
+      }
+      return JSON.stringify(parsed, null, 2);
+    } catch {
+      return current;
+    }
+  }
+  return current;
+}
+
 function escapeXml(val: unknown): string {
   return String(val ?? "")
     .replace(/&/g, "&amp;")
@@ -311,20 +356,16 @@ function FlowReportContent() {
     col: SchemaColumn
   ): string => {
     for (const alias of col.aliases) {
-      if (
-        parsedObj[alias] !== undefined &&
-        parsedObj[alias] !== null &&
-        String(parsedObj[alias]).trim() !== ""
-      ) {
-        return typeof parsedObj[alias] === "object"
-          ? JSON.stringify(parsedObj[alias])
-          : String(parsedObj[alias]);
+      const formatted = formatFieldDisplayValue(parsedObj[alias]).trim();
+      if (formatted !== "") {
+        return formatted;
       }
     }
 
     const lowerAliases = col.aliases.map((a) => a.toLowerCase());
     for (const [k, val] of Object.entries(parsedObj)) {
-      if (val === undefined || val === null || String(val).trim() === "") {
+      const formatted = formatFieldDisplayValue(val).trim();
+      if (formatted === "") {
         continue;
       }
       const lk = k.toLowerCase();
@@ -333,7 +374,7 @@ function FlowReportContent() {
           (al) => lk === al || lk.endsWith(`_${al}`) || lk.includes(al)
         )
       ) {
-        return typeof val === "object" ? JSON.stringify(val) : String(val);
+        return formatted;
       }
     }
 
@@ -358,10 +399,11 @@ function FlowReportContent() {
       const lk = k.toLowerCase();
       if (DB_META_KEYS.has(lk)) continue;
       if (usedKeys.has(lk)) continue;
-      if (v === undefined || v === null || String(v).trim() === "") continue;
+      const formatted = formatFieldDisplayValue(v).trim();
+      if (formatted === "") continue;
       entries.push({
         field: formatKeyLabel(k),
-        value: typeof v === "object" ? JSON.stringify(v) : String(v),
+        value: formatted,
         isTrace: FLOW_TRACE_KEYS.has(lk),
       });
     }
@@ -404,7 +446,7 @@ function FlowReportContent() {
         String(resolveRowWabaId(r)).toLowerCase().includes(q) ||
         String(r.lastRevertText || "").toLowerCase().includes(q) ||
         Object.values(obj).some((v) =>
-          String(v ?? "").toLowerCase().includes(q)
+          formatFieldDisplayValue(v).toLowerCase().includes(q)
         );
 
       const hasRevert = Boolean(r.lastRevertText);
@@ -785,8 +827,7 @@ function FlowReportContent() {
                     r.parsedData && typeof r.parsedData === "object"
                       ? r.parsedData
                       : {};
-                  const rawFormatted =
-                    r.rawJson || JSON.stringify(parsedObj, null, 2);
+                  const rawFormatted = formatRawJsonForModal(r.rawJson, parsedObj);
                   const wabaNum = resolveRowWabaNumber(r);
                   const wabaCode = resolveRowWabaId(r);
                   const entries = getCustomerEntries(parsedObj);

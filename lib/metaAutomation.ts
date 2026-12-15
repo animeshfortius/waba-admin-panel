@@ -59,6 +59,48 @@ function toFullPublicUrl(rawUrl: string): string {
   return `${base}${path}`;
 }
 
+function sanitizeFlowChildren(children: any[]): any[] {
+  if (!Array.isArray(children)) return [];
+  return children.map((child: any) => {
+    if (!child || typeof child !== "object") return child;
+
+    if (child.type === "Image") {
+      const { alt, ...rest } = child;
+      const fullSrc = toFullPublicUrl(rest.src || "");
+      return {
+        ...rest,
+        ...(fullSrc ? { src: fullSrc } : {}),
+      };
+    }
+
+    if (child.type === "Form" && Array.isArray(child.children)) {
+      return {
+        ...child,
+        children: sanitizeFlowChildren(child.children),
+      };
+    }
+
+    return child;
+  });
+}
+
+function sanitizeMetaFlowJson(rawJson: Record<string, any>): Record<string, any> {
+  const screens = Array.isArray(rawJson?.screens) ? rawJson.screens : [];
+  return {
+    ...rawJson,
+    version: String(rawJson?.version || "6.0"),
+    screens: screens.map((scr: any) => ({
+      ...scr,
+      layout: scr?.layout
+        ? {
+            ...scr.layout,
+            children: sanitizeFlowChildren(scr.layout.children || []),
+          }
+        : scr?.layout,
+    })),
+  };
+}
+
 export function buildMetaFlowJsonFromScreens(
   flowTitle: string,
   rawScreens: any[] = []
@@ -165,7 +207,6 @@ export function buildMetaFlowJsonFromScreens(
           topChildren.push({
             type: "Image",
             src: fullImgUrl,
-            alt: String(comp?.mediaName || comp?.label || "Image").slice(0, 80),
           });
         } else {
           topChildren.push({
@@ -594,12 +635,14 @@ export async function createOrPublishMetaFlow(params: {
   }
 
   if (targetFlowId) {
-    const payloadJson =
+    const rawPayloadJson =
       params.flowJson &&
       typeof params.flowJson === "object" &&
       Array.isArray(params.flowJson.screens)
         ? params.flowJson
         : buildMetaFlowJsonFromScreens(params.name, params.screens);
+
+    const payloadJson = sanitizeMetaFlowJson(rawPayloadJson);
 
     await uploadMetaFlowJsonAsset({
       flowId: targetFlowId,

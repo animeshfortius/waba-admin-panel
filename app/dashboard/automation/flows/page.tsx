@@ -389,10 +389,6 @@ export default function WhatsAppFlowsPage() {
   const [screenToDeleteId, setScreenToDeleteId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState<boolean>(false);
   const [uploadingCompId, setUploadingCompId] = useState<string | null>(null);
-  const [urlDraftByCompId, setUrlDraftByCompId] = useState<Record<string, string>>({});
-  const [urlTypeDraftByCompId, setUrlTypeDraftByCompId] = useState<
-    Record<string, "image" | "video" | "document">
-  >({});
 
   const [responses, setResponses] = useState<FlowResponseItem[]>([]);
   const [loadingResponses, setLoadingResponses] = useState<boolean>(false);
@@ -1036,19 +1032,6 @@ export default function WhatsAppFlowsPage() {
     }));
   };
 
-  const syncPrimaryMediaFields = (
-    comp: FlowComponentItem,
-    nextItems: FlowAttachmentItem[]
-  ): Partial<FlowComponentItem> => {
-    const first = nextItems[0];
-    return {
-      mediaItems: nextItems,
-      mediaUrl: first?.url || "",
-      imageUrl: first?.type === "image" ? first.url : "",
-      mediaName: first?.fileName || "",
-    };
-  };
-
   const handleMediaFileUpload = async (
     comp: FlowComponentItem,
     file: File | undefined
@@ -1078,39 +1061,11 @@ export default function WhatsAppFlowsPage() {
       );
 
       if (res.ok && uploadedUrl) {
-        const resolvedType: "image" | "video" | "document" =
-          data?.fileType === "image" ||
-          data?.fileType === "video" ||
-          data?.fileType === "document"
-            ? data.fileType
-            : inferredType;
-
-        if (comp.type === "upload") {
-          const newItem: FlowAttachmentItem = {
-            id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            type: resolvedType,
-            source: "upload",
-            url: uploadedUrl,
-            fileName: data?.fileName || file.name,
-          };
-          const existing = normalizeAttachments(comp.mediaItems);
-          const maxAllowed =
-            comp.allowMultiple === false
-              ? 1
-              : Math.max(1, Math.min(20, Number(comp.maxFiles) || 10));
-          const nextList =
-            comp.allowMultiple === false
-              ? [newItem]
-              : [...existing, newItem].slice(0, maxAllowed);
-          updateComponent(comp.id, syncPrimaryMediaFields(comp, nextList));
-        } else {
-          updateComponent(comp.id, {
-            mediaUrl: uploadedUrl,
-            imageUrl: comp.type === "image" ? uploadedUrl : comp.imageUrl,
-            mediaName: data?.fileName || file.name,
-          });
-        }
-
+        updateComponent(comp.id, {
+          mediaUrl: uploadedUrl,
+          imageUrl: comp.type === "image" ? uploadedUrl : comp.imageUrl,
+          mediaName: data?.fileName || file.name,
+        });
         setBannerSuccess(`Uploaded "${file.name}" successfully.`);
         return;
       }
@@ -1126,157 +1081,6 @@ export default function WhatsAppFlowsPage() {
     } finally {
       setUploadingCompId(null);
     }
-  };
-
-  const handleMultiUploadFiles = async (
-    comp: FlowComponentItem,
-    files: FileList | null
-  ) => {
-    if (!files || files.length === 0) return;
-    setUploadingCompId(comp.id);
-    setBannerError("");
-
-    const maxAllowed =
-      comp.allowMultiple === false
-        ? 1
-        : Math.max(1, Math.min(20, Number(comp.maxFiles) || 10));
-    const existingItems = normalizeAttachments(comp.mediaItems);
-    const remainingSlots =
-      comp.allowMultiple === false
-        ? 1
-        : Math.max(0, maxAllowed - existingItems.length);
-
-    if (comp.allowMultiple !== false && remainingSlots <= 0) {
-      setBannerError(
-        `Maximum file limit (${maxAllowed}) reached for this upload field.`
-      );
-      setUploadingCompId(null);
-      return;
-    }
-
-    const fileArray = Array.from(files).slice(
-      0,
-      comp.allowMultiple === false ? 1 : remainingSlots
-    );
-    const addedItems: FlowAttachmentItem[] = [];
-    const errors: string[] = [];
-
-    for (const file of fileArray) {
-      try {
-        const formData = new FormData();
-        formData.append("file", file);
-        const inferredType = detectMediaTypeFromFileOrUrl(
-          file.name,
-          comp.allowedMediaType
-        );
-        formData.append("mediaType", inferredType);
-
-        const res = await fetch("/api/upload", {
-          method: "POST",
-          credentials: "include",
-          body: formData,
-        });
-
-        const data = await res.json().catch(() => ({}));
-        const uploadedUrl = sanitizeUrlValue(
-          data?.url || data?.fileUrl || data?.secure_url || data?.path || ""
-        );
-
-        if (res.ok && uploadedUrl) {
-          const resolvedType: "image" | "video" | "document" =
-            data?.fileType === "image" ||
-            data?.fileType === "video" ||
-            data?.fileType === "document"
-              ? data.fileType
-              : inferredType;
-
-          addedItems.push({
-            id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            type: resolvedType,
-            source: "upload",
-            url: uploadedUrl,
-            fileName: data?.fileName || file.name,
-          });
-        } else {
-          errors.push(`${file.name}: ${data?.error || "Upload failed"}`);
-        }
-      } catch {
-        errors.push(`${file.name}: Network error during upload`);
-      }
-    }
-
-    if (addedItems.length > 0) {
-      const nextList =
-        comp.allowMultiple === false
-          ? [addedItems[0]]
-          : [...existingItems, ...addedItems].slice(0, maxAllowed);
-      updateComponent(comp.id, syncPrimaryMediaFields(comp, nextList));
-      setBannerSuccess(`Uploaded ${addedItems.length} file(s) successfully.`);
-    }
-
-    if (errors.length > 0) {
-      setBannerError(errors.join(" | "));
-    }
-
-    setUploadingCompId(null);
-  };
-
-  const handleAddAttachmentUrl = (comp: FlowComponentItem) => {
-    if (comp.allowUrlInput === false) {
-      setBannerError("Direct link sharing is disabled for this upload field.");
-      return;
-    }
-
-    const rawUrl = sanitizeUrlValue(urlDraftByCompId[comp.id] || "");
-    if (!rawUrl) {
-      setBannerError("Please enter a valid file or document URL before adding.");
-      return;
-    }
-
-    const selectedType =
-      urlTypeDraftByCompId[comp.id] ||
-      detectMediaTypeFromFileOrUrl(rawUrl, comp.allowedMediaType);
-
-    const fileNameFromUrl =
-      rawUrl.split("/").pop()?.split("?")[0] || `${selectedType}_link`;
-
-    const newItem: FlowAttachmentItem = {
-      id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      type: selectedType,
-      source: "url",
-      url: rawUrl,
-      fileName: fileNameFromUrl,
-    };
-
-    const existing = normalizeAttachments(comp.mediaItems);
-    const maxAllowed =
-      comp.allowMultiple === false
-        ? 1
-        : Math.max(1, Math.min(20, Number(comp.maxFiles) || 10));
-
-    if (comp.allowMultiple !== false && existing.length >= maxAllowed) {
-      setBannerError(
-        `Maximum item limit (${maxAllowed}) reached for this upload field.`
-      );
-      return;
-    }
-
-    const nextList =
-      comp.allowMultiple === false
-        ? [newItem]
-        : [...existing, newItem].slice(0, maxAllowed);
-    updateComponent(comp.id, syncPrimaryMediaFields(comp, nextList));
-    setUrlDraftByCompId((prev) => ({ ...prev, [comp.id]: "" }));
-    setBannerSuccess(`Added ${selectedType.toUpperCase()} link.`);
-  };
-
-  const handleRemoveAttachmentItem = (
-    comp: FlowComponentItem,
-    itemId: string
-  ) => {
-    const existing = normalizeAttachments(comp.mediaItems);
-    const nextList = existing.filter((i) => i.id !== itemId);
-    updateComponent(comp.id, syncPrimaryMediaFields(comp, nextList));
   };
 
   const addOptionToComponent = (compId: string) => {
@@ -2288,25 +2092,7 @@ export default function WhatsAppFlowsPage() {
 
                     const allowedType: UploadMediaType =
                       comp.allowedMediaType || "all";
-                    const uploadAcceptAttr =
-                      allowedType === "image"
-                        ? "image/png,image/jpeg,image/jpg,image/webp,image/gif"
-                        : allowedType === "video"
-                        ? "video/mp4,video/webm,video/quicktime,video/3gp"
-                        : allowedType === "document"
-                        ? ".pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,application/pdf"
-                        : "image/*,video/*,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx";
-
-                    const attachments = normalizeAttachments(comp.mediaItems);
-                    const maxAllowedFiles =
-                      comp.allowMultiple === false
-                        ? 1
-                        : Math.max(1, Math.min(20, Number(comp.maxFiles) || 10));
                     const allowUrlInput = comp.allowUrlInput !== false;
-                    const urlDraft = urlDraftByCompId[comp.id] || "";
-                    const urlTypeDraft =
-                      urlTypeDraftByCompId[comp.id] ||
-                      (allowedType === "all" ? "document" : allowedType);
 
                     return (
                       <div
@@ -2584,176 +2370,8 @@ export default function WhatsAppFlowsPage() {
                               </div>
                             </div>
 
-                            <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2.5">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wide">
-                                  Builder / Default Media &amp; URL Attachments
-                                </span>
-                                <span className="text-[10px] font-semibold text-slate-500">
-                                  {attachments.length}/{maxAllowedFiles} attached
-                                </span>
-                              </div>
-
-                              <p className="text-[11px] text-slate-500">
-                                Upload files (Image, Video, Document) or add/update direct URLs for this field.
-                              </p>
-
-                              <div className="flex flex-wrap items-center gap-2">
-                                <label className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg cursor-pointer text-[11px]">
-                                  {uploadingCompId === comp.id
-                                    ? "Uploading..."
-                                    : comp.allowMultiple !== false
-                                    ? "Upload Files (Image / Video / Doc)"
-                                    : "Upload File (Image / Video / Doc)"}
-                                  <input
-                                    type="file"
-                                    multiple={comp.allowMultiple !== false}
-                                    accept={uploadAcceptAttr}
-                                    className="hidden"
-                                    onChange={(e) => {
-                                      handleMultiUploadFiles(comp, e.target.files);
-                                      e.target.value = "";
-                                    }}
-                                  />
-                                </label>
-
-                                {attachments.length > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      updateComponent(comp.id, {
-                                        mediaItems: [],
-                                        mediaUrl: "",
-                                        imageUrl: "",
-                                        mediaName: "",
-                                      })
-                                    }
-                                    className="border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-2.5 py-1.5 rounded-lg cursor-pointer text-[11px]"
-                                  >
-                                    Clear All ({attachments.length})
-                                  </button>
-                                )}
-                              </div>
-
-                              {allowUrlInput && (
-                                <div className="flex flex-wrap items-center gap-2 pt-1">
-                                  <select
-                                    value={urlTypeDraft}
-                                    aria-label="Attachment Link Format"
-                                    onChange={(e) =>
-                                      setUrlTypeDraftByCompId((prev) => ({
-                                        ...prev,
-                                        [comp.id]: e.target.value as
-                                          | "image"
-                                          | "video"
-                                          | "document",
-                                      }))
-                                    }
-                                    className="border border-slate-300 rounded-lg px-2.5 py-1.5 bg-slate-50 font-semibold text-[11px] text-slate-800"
-                                  >
-                                    <option value="image">Image URL</option>
-                                    <option value="video">Video URL</option>
-                                    <option value="document">Document URL</option>
-                                  </select>
-
-                                  <input
-                                    type="text"
-                                    value={urlDraft}
-                                    onChange={(e) =>
-                                      setUrlDraftByCompId((prev) => ({
-                                        ...prev,
-                                        [comp.id]: e.target.value,
-                                      }))
-                                    }
-                                    placeholder="Enter or update direct Image, Video, or Document URL..."
-                                    className="flex-1 min-w-[200px] border border-slate-300 rounded-lg px-3 py-1.5 bg-white text-[11px] text-slate-800"
-                                  />
-
-                                  <button
-                                    type="button"
-                                    onClick={() => handleAddAttachmentUrl(comp)}
-                                    className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3 py-1.5 rounded-lg cursor-pointer text-[11px]"
-                                  >
-                                    + Add URL
-                                  </button>
-                                </div>
-                              )}
-
-                              {attachments.length > 0 && (
-                                <div className="space-y-1.5 pt-1">
-                                  {attachments.map((att) => (
-                                    <div
-                                      key={att.id}
-                                      className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-[11px] space-y-1.5"
-                                    >
-                                      <div className="flex items-center justify-between gap-2">
-                                        <div className="min-w-0 flex-1">
-                                          <span className="font-bold uppercase text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 mr-1.5">
-                                            {att.type}
-                                          </span>
-                                          <span className="font-semibold text-slate-800 truncate">
-                                            {att.fileName}
-                                          </span>
-                                          <span className="text-[10px] text-slate-400 ml-1.5">
-                                            ({att.source === "url" ? "URL" : "Uploaded File"})
-                                          </span>
-                                        </div>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            handleRemoveAttachmentItem(comp, att.id)
-                                          }
-                                          className="text-rose-600 hover:text-rose-700 font-bold text-xs cursor-pointer"
-                                          title="Remove attachment"
-                                        >
-                                          ✕
-                                        </button>
-                                      </div>
-
-                                      {allowUrlInput && (
-                                        <input
-                                          type="text"
-                                          value={att.url}
-                                          onChange={(e) => {
-                                            const nextUrl = sanitizeUrlValue(
-                                              e.target.value
-                                            );
-                                            const nextItems = attachments.map(
-                                              (item) =>
-                                                item.id === att.id
-                                                  ? {
-                                                      ...item,
-                                                      url: nextUrl,
-                                                      source: "url" as const,
-                                                      fileName:
-                                                        nextUrl
-                                                          .split("/")
-                                                          .pop()
-                                                          ?.split("?")[0] ||
-                                                        item.fileName,
-                                                    }
-                                                  : item
-                                            );
-                                            updateComponent(
-                                              comp.id,
-                                              syncPrimaryMediaFields(
-                                                comp,
-                                                nextItems
-                                              )
-                                            );
-                                          }}
-                                          placeholder="Update URL..."
-                                          className="w-full border border-slate-200 rounded px-2 py-1 bg-white text-[10px] text-slate-700"
-                                        />
-                                      )}
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-
                             <div className="text-[10px] text-slate-500">
-                              Supported formats: Image (Max 5 MB), Video (Max 16 MB), Document (Max 100 MB) — file upload and URL update supported.
+                              Supported formats: Image (Max 5 MB), Video (Max 16 MB), Document (Max 100 MB) — customers can upload or share URLs in the form.
                             </div>
                           </div>
                         ) : (
@@ -3059,11 +2677,10 @@ export default function WhatsAppFlowsPage() {
                           );
                         }
                         if (comp.type === "upload") {
-                          const items = normalizeAttachments(comp.mediaItems);
                           return (
                             <div
                               key={comp.id}
-                              className="border border-slate-200 rounded-xl p-2.5 bg-slate-50 space-y-1.5 text-left"
+                              className="border border-slate-200 rounded-xl p-2.5 bg-slate-50 space-y-1 text-left"
                             >
                               <div className="text-[11px] font-bold text-slate-800">
                                 {comp.label || "Upload Files (Image / Video / Document)"}
@@ -3082,22 +2699,9 @@ export default function WhatsAppFlowsPage() {
                                   : " • Single"}
                                 {comp.allowUrlInput !== false ? " • URL" : ""}
                               </div>
-                              {items.length > 0 ? (
-                                <div className="space-y-1">
-                                  {items.map((it) => (
-                                    <div
-                                      key={it.id}
-                                      className="text-[10px] bg-white border border-slate-200 rounded px-2 py-1 truncate text-slate-700"
-                                    >
-                                      [{it.type.toUpperCase()}] {it.fileName} — {it.url}
-                                    </div>
-                                  ))}
-                                </div>
-                              ) : (
-                                <div className="text-[10px] text-slate-400">
-                                  ⬆ Customer uploads files or updates URLs here
-                                </div>
-                              )}
+                              <div className="text-[10px] text-slate-400">
+                                ⬆ Customer uploads files in WhatsApp Flow
+                              </div>
                             </div>
                           );
                         }

@@ -8,16 +8,38 @@ function cleanId(value: string): string {
     .trim();
 }
 
-function sanitizeKeyName(raw: string, fallback: string): string {
-  let cleaned = String(raw || "")
+function toAlphaUnderscoreUpper(raw: string, fallback: string): string {
+  const cleaned = String(raw || "")
+    .toUpperCase()
+    .replace(/[^A-Z]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .replace(/_+/g, "_");
+  return cleaned || fallback;
+}
+
+function toAlphaUnderscoreLower(raw: string, fallback: string): string {
+  const cleaned = String(raw || "")
     .toLowerCase()
-    .replace(/[^a-z0-9_]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  if (!cleaned) cleaned = fallback;
-  if (!/^[a-z]/.test(cleaned)) {
-    cleaned = `f_${cleaned}`;
-  }
-  return cleaned.slice(0, 40);
+    .replace(/[^a-z]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .replace(/_+/g, "_");
+  return cleaned || fallback;
+}
+
+function indexToAlpha(idx: number): string {
+  let n = Math.max(0, idx);
+  let out = "";
+  do {
+    out = String.fromCharCode(97 + (n % 26)) + out;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return out;
+}
+
+function sanitizeKeyName(raw: string, fallback: string): string {
+  const cleaned = toAlphaUnderscoreLower(raw, fallback);
+  const finalKey = /^[a-z]/.test(cleaned) ? cleaned : `f_${cleaned}`;
+  return finalKey.slice(0, 40);
 }
 
 export function buildMetaFlowJsonFromScreens(
@@ -29,12 +51,12 @@ export function buildMetaFlowJsonFromScreens(
       ? rawScreens
       : [
           {
-            id: "scr_1",
-            title: "Screen 1",
+            id: "scr_a",
+            title: "Screen A",
             footerLabel: "Continue",
             components: [
               {
-                id: "cmp_1",
+                id: "cmp_a",
                 type: "body",
                 label: "Body",
                 text: "Welcome",
@@ -46,24 +68,23 @@ export function buildMetaFlowJsonFromScreens(
   const usedScreenIds = new Set<string>();
 
   const metaScreens = sourceScreens.map((scr: any, sIdx: number) => {
+    const alphaIdx = indexToAlpha(sIdx).toUpperCase();
     let screenId =
       sIdx === 0
         ? "WELCOME_SCREEN"
-        : String(scr?.id || `SCREEN_${sIdx + 1}`)
-            .toUpperCase()
-            .replace(/[^A-Z0-9_]+/g, "_")
-            .replace(/^_+|_+$/g, "") || `SCREEN_${sIdx + 1}`;
+        : toAlphaUnderscoreUpper(scr?.id, `SCREEN_${alphaIdx}`);
 
     if (!/^[A-Z]/.test(screenId)) {
       screenId = `SCR_${screenId}`;
     }
     if (usedScreenIds.has(screenId)) {
-      screenId = `${screenId}_${sIdx + 1}`;
+      screenId = `${screenId}_${alphaIdx}`;
     }
     usedScreenIds.add(screenId);
 
     const isLastScreen = sIdx === sourceScreens.length - 1;
-    const nextScreenId = `SCREEN_${sIdx + 2}`;
+    const nextAlphaIdx = indexToAlpha(sIdx + 1).toUpperCase();
+    const nextScreenId = `SCREEN_${nextAlphaIdx}`;
     const components = Array.isArray(scr?.components) ? scr.components : [];
 
     const topChildren: any[] = [];
@@ -73,15 +94,16 @@ export function buildMetaFlowJsonFromScreens(
 
     components.forEach((comp: any, cIdx: number) => {
       const type = String(comp?.type || "body");
+      const alphaTag = `${indexToAlpha(sIdx)}_${indexToAlpha(cIdx)}`;
       const baseName = sanitizeKeyName(
-        comp?.name || comp?.label || comp?.id || `field_${sIdx + 1}_${cIdx + 1}`,
-        `field_${sIdx + 1}_${cIdx + 1}`
+        comp?.name || comp?.label || comp?.id || `field_${alphaTag}`,
+        `field_${alphaTag}`
       );
       let fieldName = baseName;
-      let suffix = 2;
+      let suffixCount = 1;
       while (usedFieldNames.has(fieldName)) {
-        fieldName = `${baseName.slice(0, 35)}_${suffix}`;
-        suffix += 1;
+        fieldName = `${baseName.slice(0, 32)}_${indexToAlpha(suffixCount)}`;
+        suffixCount += 1;
       }
       usedFieldNames.add(fieldName);
 
@@ -126,14 +148,17 @@ export function buildMetaFlowJsonFromScreens(
         const rawOpts =
           Array.isArray(comp?.options) && comp.options.length > 0
             ? comp.options
-            : ["Option 1", "Option 2"];
-        const dataSource = rawOpts.map((opt: any, oIdx: number) => ({
-          id: `opt_${oIdx + 1}`,
-          title:
-            String(opt || `Option ${oIdx + 1}`)
-              .trim()
-              .slice(0, 30) || `Option ${oIdx + 1}`,
-        }));
+            : ["Option A", "Option B"];
+        const dataSource = rawOpts.map((opt: any, oIdx: number) => {
+          const optAlpha = indexToAlpha(oIdx);
+          return {
+            id: `opt_${optAlpha}`,
+            title:
+              String(opt || `Option ${optAlpha.toUpperCase()}`)
+                .trim()
+                .slice(0, 30) || `Option ${optAlpha.toUpperCase()}`,
+          };
+        });
 
         const metaCompType =
           type === "dropdown"
@@ -257,7 +282,7 @@ export function buildMetaFlowJsonFromScreens(
       });
       layoutChildren.push({
         type: "Form",
-        name: `form_${sIdx + 1}`,
+        name: `form_${alphaIdx.toLowerCase()}`,
         children: formChildren,
       });
     } else {
@@ -271,9 +296,9 @@ export function buildMetaFlowJsonFromScreens(
     return {
       id: screenId,
       title:
-        String(scr?.title || `Screen ${sIdx + 1}`)
+        String(scr?.title || `Screen ${alphaIdx}`)
           .trim()
-          .slice(0, 25) || `Screen ${sIdx + 1}`,
+          .slice(0, 25) || `Screen ${alphaIdx}`,
       ...(isLastScreen ? { terminal: true } : {}),
       layout: {
         type: "SingleColumnLayout",
@@ -489,7 +514,6 @@ export async function createOrPublishMetaFlow(params: {
       flowJson: payloadJson,
     });
 
-    // Verify Meta has no JSON validation errors before publishing
     const verifyRes = await fetch(
       `${GRAPH_BASE}/${targetFlowId}?fields=id,status,validation_errors`,
       {

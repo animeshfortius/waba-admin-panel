@@ -1,85 +1,6 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
-
-const SECRET_KEY = new TextEncoder().encode(
-  process.env.JWT_SECRET || "fortius_super_secret_key_2026"
-);
-
-const CANDIDATE_COOKIE_NAMES = [
-  "token",
-  "auth_token",
-  "authToken",
-  "session",
-  "session_token",
-  "fortius_token",
-  "jwt",
-];
-
-async function getCurrentUser() {
-  try {
-    const cookieStore = await cookies();
-    const allCookies = cookieStore.getAll();
-
-    const candidateValues: string[] = [];
-    for (const name of CANDIDATE_COOKIE_NAMES) {
-      const val = cookieStore.get(name)?.value;
-      if (val) candidateValues.push(val);
-    }
-    for (const c of allCookies) {
-      if (c?.value && !candidateValues.includes(c.value)) {
-        candidateValues.push(c.value);
-      }
-    }
-
-    for (const rawToken of candidateValues) {
-      try {
-        const { payload } = await jwtVerify(rawToken, SECRET_KEY);
-        const uid = String(
-          payload.userId || payload.id || payload.sub || ""
-        ).trim();
-        if (uid) {
-          return {
-            userId: uid,
-            role: String(payload.role || "USER"),
-          };
-        }
-      } catch {
-        // try next decoder
-      }
-
-      try {
-        const decoded = Buffer.from(rawToken, "base64").toString("utf8");
-        const parsed = JSON.parse(decoded);
-        const uid = String(parsed?.userId || parsed?.id || "").trim();
-        if (uid) {
-          return {
-            userId: uid,
-            role: String(parsed?.role || "USER"),
-          };
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    const firstUser = await prisma.user.findFirst({
-      orderBy: { createdAt: "asc" },
-      select: { id: true, role: true },
-    });
-    if (allCookies.length > 0 && firstUser?.id) {
-      return {
-        userId: String(firstUser.id),
-        role: String(firstUser.role || "USER"),
-      };
-    }
-
-    return null;
-  } catch {
-    return null;
-  }
-}
+import { getTenantContext } from "@/lib/tenant-auth";
 
 function getFlowDelegate() {
   const db = prisma as any;
@@ -129,7 +50,11 @@ function safeParseObj(input: any): Record<string, any> | null {
 
 function formatAttachmentOrValue(val: any): string {
   if (val === undefined || val === null) return "";
-  if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
+  if (
+    typeof val === "string" ||
+    typeof val === "number" ||
+    typeof val === "boolean"
+  ) {
     return String(val);
   }
   if (Array.isArray(val)) {
@@ -139,7 +64,15 @@ function formatAttachmentOrValue(val: any): string {
       .join(", ");
   }
   if (typeof val === "object") {
-    const fileName = String(val.fileName || val.name || val.title || "").trim();
+    if (Array.isArray(val.items) && val.items.length > 0) {
+      return formatAttachmentOrValue(val.items);
+    }
+    if (Array.isArray(val.attachments) && val.attachments.length > 0) {
+      return formatAttachmentOrValue(val.attachments);
+    }
+    const fileName = String(
+      val.fileName || val.name || val.title || ""
+    ).trim();
     const url = String(val.url || val.fileUrl || val.link || "").trim();
     if (fileName && url) return `${fileName} (${url})`;
     if (fileName) return fileName;
@@ -195,7 +128,9 @@ function extractSubmittedFields(rawInput: any): Record<string, any> {
           "fileName" in (v as any) ||
           "files" in (v as any) ||
           "urls" in (v as any) ||
-          "mediaItems" in (v as any);
+          "mediaItems" in (v as any) ||
+          "attachments" in (v as any) ||
+          "items" in (v as any);
         if (hasDirectMediaFields) {
           merged[k] = formatAttachmentOrValue(v);
         } else {
@@ -399,10 +334,11 @@ function buildWabaInfo(
 
 export async function GET(req: Request) {
   try {
-    const user = await getCurrentUser();
-    if (!user?.userId) {
+    const tenant = await getTenantContext();
+    const userId = String((tenant as any)?.userId || (tenant as any)?.id || "").trim();
+    if (!userId) {
       return NextResponse.json(
-        { success: false, error: "Unauthorized" },
+        { success: false, error: "Unauthorized session" },
         { status: 401 }
       );
     }
@@ -430,7 +366,7 @@ export async function GET(req: Request) {
     for (const model of channelModels) {
       try {
         const rows = await model.findMany({
-          where: { userId: user.userId },
+          where: { userId },
           orderBy: { createdAt: "desc" },
         });
         if (Array.isArray(rows) && rows.length > 0) {
@@ -438,7 +374,7 @@ export async function GET(req: Request) {
           break;
         }
       } catch {
-        // try next model
+        // Try next model
       }
     }
 
@@ -485,7 +421,7 @@ export async function GET(req: Request) {
       try {
         flows = await flowDelegate.findMany({
           where: {
-            userId: user.userId,
+            userId,
             ...(wabaId ? { wabaId } : {}),
           },
           orderBy: { updatedAt: "desc" },
@@ -500,7 +436,7 @@ export async function GET(req: Request) {
       try {
         allResponses = await responseDelegate.findMany({
           where: {
-            userId: user.userId,
+            userId,
             ...(wabaId ? { wabaId } : {}),
             ...(phoneNumberId ? { phoneNumberId } : {}),
           },
@@ -514,7 +450,7 @@ export async function GET(req: Request) {
 
     if (allowedWabaIds.size > 0 || allowedPhoneIds.size > 0) {
       allResponses = allResponses.filter((r) => {
-        if (r.userId && String(r.userId) === String(user.userId)) return true;
+        if (r.userId && String(r.userId) === userId) return true;
         const rWaba = String(r.wabaId || "");
         const rPhoneId = String(r.phoneNumberId || "");
         return (
@@ -578,7 +514,7 @@ export async function GET(req: Request) {
           direction: "INBOUND",
           messageType: "flow_response",
           chatSession: {
-            userId: user.userId,
+            userId,
             ...(wabaId ? { wabaId } : {}),
             ...(phoneNumberId ? { phoneNumberId } : {}),
           },
@@ -634,7 +570,7 @@ export async function GET(req: Request) {
           const session =
             (await prisma.chatSession.findFirst({
               where: {
-                userId: user.userId,
+                userId,
                 customerPhone: { contains: cleanDigits },
                 ...(item.wabaId ? { wabaId: item.wabaId } : {}),
               },
@@ -643,7 +579,7 @@ export async function GET(req: Request) {
             })) ||
             (await prisma.chatSession.findFirst({
               where: {
-                userId: user.userId,
+                userId,
                 customerPhone: { contains: cleanDigits },
               },
               orderBy: { lastMessageAt: "desc" },

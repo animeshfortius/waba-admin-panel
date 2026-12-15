@@ -48,7 +48,7 @@ function normalizeMetaScreenId(rawScreen: unknown, flowRecord?: any): string {
       .replace(/^_+|_+$/g, "");
     if (firstId) return firstId;
   } catch {
-    // fallback to WELCOME_SCREEN
+    // Fallback to WELCOME_SCREEN
   }
 
   return "WELCOME_SCREEN";
@@ -155,6 +155,13 @@ export async function POST(req: Request) {
     const headerText = String(body?.headerText || "").trim();
     const footerText = String(body?.footerText || "").trim();
 
+    const extraPayload =
+      body?.actionPayload &&
+      typeof body.actionPayload === "object" &&
+      !Array.isArray(body.actionPayload)
+        ? body.actionPayload
+        : {};
+
     const metaResponse = await sendWhatsAppMessage({
       phoneNumberId,
       accessToken,
@@ -191,6 +198,7 @@ export async function POST(req: Request) {
               flow_action: "navigate",
               flow_action_payload: {
                 screen,
+                ...extraPayload,
               },
               ...(isDraft ? { mode: "draft" } : {}),
             },

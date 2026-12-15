@@ -44,7 +44,11 @@ function resolveMediaCategory(
 export async function POST(request: Request) {
   try {
     const tenant = await getTenantContext();
-    if (!tenant) {
+    const uid = String(
+      (tenant as any)?.userId || (tenant as any)?.id || ""
+    ).trim();
+
+    if (!tenant || !uid) {
       return NextResponse.json(
         { success: false, error: "Unauthorized session" },
         { status: 401 }
@@ -72,7 +76,10 @@ export async function POST(request: Request) {
 
     if (!resolvedType) {
       return NextResponse.json(
-        { success: false, error: `Unsupported file type (${ext || "unknown"})` },
+        {
+          success: false,
+          error: `Unsupported file type (${ext || "unknown"})`,
+        },
         { status: 400 }
       );
     }
@@ -118,7 +125,7 @@ export async function POST(request: Request) {
 
     await prisma.mediaLibrary.create({
       data: {
-        userId: tenant.userId,
+        userId: uid,
         mediaName: storedName,
         url: fileUrl,
         wabaNumber: "All",
@@ -131,6 +138,7 @@ export async function POST(request: Request) {
       success: true,
       url: fileUrl,
       fileName: storedName,
+      originalName,
       fileType: resolvedType,
       mediaItem: {
         id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,

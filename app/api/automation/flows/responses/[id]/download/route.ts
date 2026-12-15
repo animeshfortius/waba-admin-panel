@@ -67,11 +67,7 @@ export async function GET(
       record = await respModel.findUnique({
         where: { id: responseId },
       });
-      if (
-        record?.userId &&
-        uid &&
-        String(record.userId).trim() !== uid
-      ) {
+      if (record?.userId && uid && String(record.userId).trim() !== uid) {
         return NextResponse.json(
           { success: false, error: "Forbidden response access" },
           { status: 403 }
@@ -92,6 +88,8 @@ export async function GET(
         metaFlowId: record.metaFlowId || null,
         customerPhone: record.customerPhone || null,
         customerName: record.customerName || null,
+        fileName: record.fileName || null,
+        mediaUrl: record.mediaUrl || null,
         createdAt: record.createdAt || null,
         parsedData: parsedFields,
         rawPayload: rawParsed ?? record,
@@ -140,7 +138,8 @@ export async function GET(
     }
 
     const jsonText = JSON.stringify(payloadToExport, null, 2);
-    const safeFileName = `flow-response-${responseId.slice(-8)}.json`;
+    const cleanSuffix = responseId.replace(/[^a-zA-Z0-9_-]/g, "").slice(-8);
+    const safeFileName = `flow-response-${cleanSuffix || "export"}.json`;
 
     return new NextResponse(jsonText, {
       status: 200,

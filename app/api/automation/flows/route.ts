@@ -85,7 +85,7 @@ function normalizeCategoryString(raw: unknown): string {
           return String(parsed[0] || "OTHER").trim() || "OTHER";
         }
       } catch {
-        // fallback to trimmed string
+        // Fallback to trimmed string
       }
     }
     return trimmed || "OTHER";
@@ -314,23 +314,25 @@ function buildMetaFlowPayload(params: {
           normalizedUpload.allowMultiple !== false
             ? `Multiple (max ${normalizedUpload.maxFiles})`
             : "Single";
-        const urlLabel =
-          normalizedUpload.allowUrlInput !== false ? " + URL allowed" : "";
+        const modeLabel =
+          normalizedUpload.allowUrlInput !== false
+            ? "Files + Links allowed"
+            : "Files only";
         const existingAttachments = (normalizedUpload.mediaItems || [])
           .map((m: any) => `${m.fileName} (${m.url})`)
           .join(", ");
 
         const helperParts = [
-          `Upload ${allowedLabel}`,
-          multiLabel + urlLabel,
+          `Formats: ${allowedLabel}`,
+          `${multiLabel} • ${modeLabel}`,
           c?.helperText ? String(c.helperText) : "",
-          existingAttachments ? `Files: ${existingAttachments}` : "",
+          existingAttachments ? `Attachments: ${existingAttachments}` : "",
         ].filter(Boolean);
 
         formChildren.push({
           type: "TextInput",
           name: fieldName,
-          label: String(c?.label || "Upload Files / URL"),
+          label: String(c?.label || "Upload Files / Links"),
           "input-type": "text",
           required: Boolean(c?.required),
           "helper-text": helperParts.join(" • ").slice(0, 80),
@@ -743,7 +745,7 @@ async function deleteFlowOnMeta(
         return {
           ok: false,
           error:
-            "Published flow ko Meta seedha delete nahi karta. Pehle 'Unpublish' par click karein, phir 'Delete' karein.",
+            "Meta does not allow direct deletion of a published flow. Click 'Unpublish' first, then 'Delete'.",
         };
       }
       return { ok: false, error: msg };

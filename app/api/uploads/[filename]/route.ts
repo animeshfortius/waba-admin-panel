@@ -52,6 +52,37 @@ function safeDecodeFileName(rawName: string): string {
   }
 }
 
+async function readFromAllowedDirs(safeName: string): Promise<Buffer | null> {
+  const baseDirs = [
+    path.resolve(process.cwd(), "public", "uploads", "live-chat"),
+    path.resolve(process.cwd(), "public", "uploads"),
+    path.resolve("/tmp", "uploads", "live-chat"),
+    path.resolve("/tmp", "uploads"),
+  ];
+
+  for (const dir of baseDirs) {
+    const candidatePath = path.resolve(
+      /*turbopackIgnore: true*/ dir,
+      safeName
+    );
+    if (!candidatePath.startsWith(dir + path.sep)) {
+      continue;
+    }
+    try {
+      const buf = await readFile(
+        /*turbopackIgnore: true*/ candidatePath
+      );
+      if (buf && buf.length > 0) {
+        return buf;
+      }
+    } catch {
+      // Try next candidate directory
+    }
+  }
+
+  return null;
+}
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ filename: string }> }
@@ -104,84 +135,78 @@ export async function GET(
           })
         : null;
 
-      if (!mediaRecord && !chatRecord) {
+      const fileBuffer = await readFromAllowedDirs(safeName);
+      if (!fileBuffer && !mediaRecord && !chatRecord) {
         return NextResponse.json(
           { success: false, error: "Image not found" },
           { status: 404 }
         );
       }
-    } else {
-      const tenant = await getTenantContext();
-      if (!tenant) {
+
+      if (!fileBuffer) {
         return NextResponse.json(
-          { success: false, error: "Unauthorized session" },
-          { status: 401 }
-        );
-      }
-
-      const ownerWhere = getOwnerWhere(tenant);
-
-      const mediaRecord = await prisma.mediaLibrary.findFirst({
-        where: {
-          ...ownerWhere,
-          OR: nameAndUrlFilters,
-        },
-        select: { id: true },
-      });
-
-      const chatRecord = !mediaRecord
-        ? await prisma.chatMessage.findFirst({
-            where: {
-              OR: [
-                { fileName: safeName },
-                ...(rawName && rawName !== safeName
-                  ? [{ fileName: rawName }]
-                  : []),
-                { mediaUrl: { endsWith: `/uploads/live-chat/${safeName}` } },
-                { mediaUrl: { endsWith: `/uploads/${safeName}` } },
-                { mediaUrl: { endsWith: `/api/uploads/${safeName}` } },
-                { mediaUrl: { endsWith: `/${safeName}` } },
-              ],
-              chatSession: ownerWhere,
-            },
-            select: { id: true },
-          })
-        : null;
-
-      if (!mediaRecord && !chatRecord) {
-        return NextResponse.json(
-          { success: false, error: "File not found or access denied" },
+          { success: false, error: "File not found on server" },
           { status: 404 }
         );
       }
+
+      const contentType = MIME_TYPES[ext] || "application/octet-stream";
+
+      return new NextResponse(new Uint8Array(fileBuffer), {
+        status: 200,
+        headers: {
+          "Content-Type": contentType,
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "public, max-age=86400",
+        },
+      });
     }
 
-    const baseDirs = [
-      path.resolve(process.cwd(), "public", "uploads", "live-chat"),
-      path.resolve(process.cwd(), "public", "uploads"),
-      path.resolve("/tmp", "uploads", "live-chat"),
-      path.resolve("/tmp", "uploads"),
-    ];
-
-    let fileBuffer: Buffer | null = null;
-    for (const dir of baseDirs) {
-      const candidatePath = path.resolve(
-        /*turbopackIgnore: true*/ dir,
-        safeName
+    const tenant = await getTenantContext();
+    if (!tenant) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized session" },
+        { status: 401 }
       );
-      if (!candidatePath.startsWith(dir + path.sep)) {
-        continue;
-      }
-      try {
-        fileBuffer = await readFile(
-          /*turbopackIgnore: true*/ candidatePath
-        );
-        break;
-      } catch {
-        // Try next candidate directory
-      }
     }
 
+    const ownerWhere = getOwnerWhere(tenant);
+
+    const mediaRecord = await prisma.mediaLibrary.findFirst({
+      where: {
+        ...ownerWhere,
+        OR: nameAndUrlFilters,
+      },
+      select: { id: true },
+    });
+
+    const chatRecord = !mediaRecord
+      ? await prisma.chatMessage.findFirst({
+          where: {
+            OR: [
+              { fileName: safeName },
+              ...(rawName && rawName !== safeName
+                ? [{ fileName: rawName }]
+                : []),
+              { mediaUrl: { endsWith: `/uploads/live-chat/${safeName}` } },
+              { mediaUrl: { endsWith: `/uploads/${safeName}` } },
+              { mediaUrl: { endsWith: `/api/uploads/${safeName}` } },
+              { mediaUrl: { endsWith: `/${safeName}` } },
+            ],
+            chatSession: ownerWhere,
+          },
+          select: { id: true },
+        })
+      : null;
+
+    if (!mediaRecord && !chatRecord) {
+      return NextResponse.json(
+        { success: false, error: "File not found or access denied" },
+        { status: 404 }
+      );
+    }
+
+    const fileBuffer = await readFromAllowedDirs(safeName);
     if (!fileBuffer) {
       return NextResponse.json(
         { success: false, error: "File not found on server" },
@@ -196,9 +221,7 @@ export async function GET(
       headers: {
         "Content-Type": contentType,
         "X-Content-Type-Options": "nosniff",
-        "Cache-Control": isPublicImage
-          ? "public, max-age=86400"
-          : "private, max-age=3600",
+        "Cache-Control": "private, max-age=3600",
       },
     });
   } catch {

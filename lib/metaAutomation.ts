@@ -17,7 +17,7 @@ function sanitizeKeyName(raw: string, fallback: string): string {
   if (!/^[a-z]/.test(cleaned)) {
     cleaned = `f_${cleaned}`;
   }
-  return cleaned.slice(0, 50);
+  return cleaned.slice(0, 40);
 }
 
 export function buildMetaFlowJsonFromScreens(
@@ -66,8 +66,9 @@ export function buildMetaFlowJsonFromScreens(
     const nextScreenId = `SCREEN_${sIdx + 2}`;
     const components = Array.isArray(scr?.components) ? scr.components : [];
 
-    const children: any[] = [];
+    const topChildren: any[] = [];
     const formChildren: any[] = [];
+    const formPayload: Record<string, string> = {};
     const usedFieldNames = new Set<string>();
 
     components.forEach((comp: any, cIdx: number) => {
@@ -79,13 +80,13 @@ export function buildMetaFlowJsonFromScreens(
       let fieldName = baseName;
       let suffix = 2;
       while (usedFieldNames.has(fieldName)) {
-        fieldName = `${baseName.slice(0, 44)}_${suffix}`;
+        fieldName = `${baseName.slice(0, 35)}_${suffix}`;
         suffix += 1;
       }
       usedFieldNames.add(fieldName);
 
       if (type === "large_heading" || type === "small_heading") {
-        children.push({
+        topChildren.push({
           type: type === "large_heading" ? "TextHeading" : "TextSubheading",
           text:
             String(comp?.text || comp?.label || "Heading")
@@ -96,7 +97,7 @@ export function buildMetaFlowJsonFromScreens(
       }
 
       if (type === "caption") {
-        children.push({
+        topChildren.push({
           type: "TextCaption",
           text:
             String(comp?.text || comp?.label || "Caption")
@@ -107,12 +108,12 @@ export function buildMetaFlowJsonFromScreens(
       }
 
       if (type === "body") {
-        children.push({
+        topChildren.push({
           type: "TextBody",
           text:
             String(comp?.text || comp?.label || "Body")
               .trim()
-              .slice(0, 80) || "Body",
+              .slice(0, 4096) || "Body",
         });
         return;
       }
@@ -141,6 +142,7 @@ export function buildMetaFlowJsonFromScreens(
             ? "CheckboxGroup"
             : "RadioButtonsGroup";
 
+        formPayload[fieldName] = `\${form.${fieldName}}`;
         formChildren.push({
           type: metaCompType,
           name: fieldName,
@@ -155,6 +157,7 @@ export function buildMetaFlowJsonFromScreens(
       }
 
       if (type === "opt_in") {
+        formPayload[fieldName] = `\${form.${fieldName}}`;
         formChildren.push({
           type: "OptIn",
           name: fieldName,
@@ -168,6 +171,7 @@ export function buildMetaFlowJsonFromScreens(
       }
 
       if (type === "date_picker") {
+        formPayload[fieldName] = `\${form.${fieldName}}`;
         formChildren.push({
           type: "DatePicker",
           name: fieldName,
@@ -181,6 +185,7 @@ export function buildMetaFlowJsonFromScreens(
       }
 
       if (type === "paragraph_input") {
+        formPayload[fieldName] = `\${form.${fieldName}}`;
         formChildren.push({
           type: "TextArea",
           name: fieldName,
@@ -189,7 +194,7 @@ export function buildMetaFlowJsonFromScreens(
               .trim()
               .slice(0, 20) || "Details",
           ...(comp?.helperText
-            ? { "helper-text": String(comp.helperText).trim().slice(0, 30) }
+            ? { "helper-text": String(comp.helperText).trim().slice(0, 80) }
             : {}),
           required: Boolean(comp?.required),
         });
@@ -205,6 +210,7 @@ export function buildMetaFlowJsonFromScreens(
           ? "password"
           : "text";
 
+      formPayload[fieldName] = `\${form.${fieldName}}`;
       formChildren.push({
         type: "TextInput",
         name: fieldName,
@@ -214,7 +220,7 @@ export function buildMetaFlowJsonFromScreens(
             .slice(0, 20) || "Input",
         "input-type": inputType,
         ...(comp?.helperText
-          ? { "helper-text": String(comp.helperText).trim().slice(0, 30) }
+          ? { "helper-text": String(comp.helperText).trim().slice(0, 80) }
           : {}),
         required: Boolean(comp?.required),
       });
@@ -230,9 +236,7 @@ export function buildMetaFlowJsonFromScreens(
     const footerAction = isLastScreen
       ? {
           name: "complete",
-          payload: {
-            screen: screenId,
-          },
+          payload: formPayload,
         }
       : {
           name: "navigate",
@@ -240,22 +244,29 @@ export function buildMetaFlowJsonFromScreens(
             type: "screen",
             name: nextScreenId,
           },
-          payload: {
-            screen: screenId,
-          },
+          payload: formPayload,
         };
 
-    formChildren.push({
-      type: "Footer",
-      label: footerLabel,
-      "on-click-action": footerAction,
-    });
+    const layoutChildren: any[] = [...topChildren];
 
-    children.push({
-      type: "Form",
-      name: `form_${sIdx + 1}`,
-      children: formChildren,
-    });
+    if (formChildren.length > 0) {
+      formChildren.push({
+        type: "Footer",
+        label: footerLabel,
+        "on-click-action": footerAction,
+      });
+      layoutChildren.push({
+        type: "Form",
+        name: `form_${sIdx + 1}`,
+        children: formChildren,
+      });
+    } else {
+      layoutChildren.push({
+        type: "Footer",
+        label: footerLabel,
+        "on-click-action": footerAction,
+      });
+    }
 
     return {
       id: screenId,
@@ -266,7 +277,7 @@ export function buildMetaFlowJsonFromScreens(
       ...(isLastScreen ? { terminal: true } : {}),
       layout: {
         type: "SingleColumnLayout",
-        children,
+        children: layoutChildren,
       },
     };
   });
@@ -274,14 +285,16 @@ export function buildMetaFlowJsonFromScreens(
   // Ensure multi-screen navigation target IDs match generated screen IDs
   for (let i = 0; i < metaScreens.length - 1; i++) {
     const nextId = metaScreens[i + 1].id;
-    const formObj = metaScreens[i].layout?.children?.find(
-      (c: any) => c?.type === "Form"
-    );
-    const footerObj = formObj?.children?.find(
-      (c: any) => c?.type === "Footer"
-    );
-    if (footerObj?.["on-click-action"]?.name === "navigate") {
-      footerObj["on-click-action"].next = { type: "screen", name: nextId };
+    const screenChildren = metaScreens[i].layout?.children || [];
+    for (const ch of screenChildren) {
+      if (ch?.type === "Form" && Array.isArray(ch.children)) {
+        const footerObj = ch.children.find((item: any) => item?.type === "Footer");
+        if (footerObj?.["on-click-action"]?.name === "navigate") {
+          footerObj["on-click-action"].next = { type: "screen", name: nextId };
+        }
+      } else if (ch?.type === "Footer" && ch?.["on-click-action"]?.name === "navigate") {
+        ch["on-click-action"].next = { type: "screen", name: nextId };
+      }
     }
   }
 
@@ -298,7 +311,8 @@ async function uploadMetaFlowJsonAsset(params: {
 }) {
   const cleanFlowId = cleanId(params.flowId);
   const formData = new FormData();
-  const jsonBlob = new Blob([JSON.stringify(params.flowJson)], {
+  const jsonString = JSON.stringify(params.flowJson);
+  const jsonBlob = new Blob([jsonString], {
     type: "application/json",
   });
   formData.append("file", jsonBlob, "flow.json");
@@ -328,6 +342,17 @@ async function uploadMetaFlowJsonAsset(params: {
         "Failed to upload Flow JSON asset to Meta"
     );
   }
+
+  const assetErrors = Array.isArray(assetData?.validation_errors)
+    ? assetData.validation_errors
+    : [];
+  if (assetErrors.length > 0) {
+    const errText = assetErrors
+      .map((e: any) => e?.message || e?.error_msg || JSON.stringify(e))
+      .join(" | ");
+    throw new Error(`Flow JSON validation failed on Meta: ${errText}`);
+  }
+
   return assetData;
 }
 
@@ -377,31 +402,51 @@ export async function createOrPublishMetaFlow(params: {
   let targetFlowId = existingId;
 
   if (existingId) {
-    const updateRes = await fetch(`${GRAPH_BASE}/${existingId}`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${params.accessToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        name: params.name,
-        categories: params.categories || ["OTHER"],
-        ...(params.endpointUri ? { endpoint_uri: params.endpointUri } : {}),
-      }),
-    });
-    const updatedData = await updateRes.json().catch(() => ({}));
-    if (!updateRes.ok) {
-      const msg = String(
-        updatedData?.error?.error_user_msg || updatedData?.error?.message || ""
-      ).toLowerCase();
-      if (msg.includes("published") || msg.includes("deprecated")) {
-        targetFlowId = "";
-      } else {
-        throw new Error(
+    const checkRes = await fetch(
+      `${GRAPH_BASE}/${existingId}?fields=id,status,validation_errors`,
+      {
+        headers: { Authorization: `Bearer ${params.accessToken}` },
+        cache: "no-store",
+      }
+    );
+    const checkData = await checkRes.json().catch(() => ({}));
+    const existingStatus = String(checkData?.status || "").toUpperCase();
+
+    if (
+      !checkRes.ok ||
+      existingStatus === "PUBLISHED" ||
+      existingStatus === "DEPRECATED"
+    ) {
+      targetFlowId = "";
+    } else {
+      const updateRes = await fetch(`${GRAPH_BASE}/${existingId}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${params.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: params.name,
+          categories: params.categories || ["OTHER"],
+          ...(params.endpointUri ? { endpoint_uri: params.endpointUri } : {}),
+        }),
+      });
+      const updatedData = await updateRes.json().catch(() => ({}));
+      if (!updateRes.ok) {
+        const msg = String(
           updatedData?.error?.error_user_msg ||
             updatedData?.error?.message ||
-            "Failed to update Flow on Meta"
-        );
+            ""
+        ).toLowerCase();
+        if (msg.includes("published") || msg.includes("deprecated")) {
+          targetFlowId = "";
+        } else {
+          throw new Error(
+            updatedData?.error?.error_user_msg ||
+              updatedData?.error?.message ||
+              "Failed to update Flow on Meta"
+          );
+        }
       }
     }
   }
@@ -443,6 +488,25 @@ export async function createOrPublishMetaFlow(params: {
       accessToken: params.accessToken,
       flowJson: payloadJson,
     });
+
+    // Verify Meta has no JSON validation errors before publishing
+    const verifyRes = await fetch(
+      `${GRAPH_BASE}/${targetFlowId}?fields=id,status,validation_errors`,
+      {
+        headers: { Authorization: `Bearer ${params.accessToken}` },
+        cache: "no-store",
+      }
+    );
+    const verifyData = await verifyRes.json().catch(() => ({}));
+    const metaValErrors = Array.isArray(verifyData?.validation_errors)
+      ? verifyData.validation_errors
+      : [];
+    if (metaValErrors.length > 0) {
+      const details = metaValErrors
+        .map((e: any) => e?.message || e?.error_msg || JSON.stringify(e))
+        .join(" | ");
+      throw new Error(`Meta Flow JSON validation error: ${details}`);
+    }
   }
 
   if (params.publish && targetFlowId) {

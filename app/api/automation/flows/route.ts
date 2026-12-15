@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import {
   fetchMetaFlows,
   createOrPublishMetaFlow,
+  buildMetaFlowJsonFromScreens,
 } from "@/lib/metaAutomation";
 import { getTenantContext } from "@/lib/tenant-auth";
 
@@ -1167,6 +1168,7 @@ export async function POST(req: Request) {
 
     if (publish && selectedAcc?.wabaId && selectedAcc?.accessToken) {
       try {
+        const metaFlowJson = buildMetaFlowJsonFromScreens(name, effectiveScreens);
         const metaCreated = await createOrPublishMetaFlow({
           wabaId: String(selectedAcc.wabaId),
           accessToken: String(selectedAcc.accessToken),
@@ -1174,6 +1176,7 @@ export async function POST(req: Request) {
           categories: [metaCategory],
           endpointUri: endpointUri || undefined,
           screens: effectiveScreens,
+          flowJson: metaFlowJson,
           publish: true,
           existingMetaFlowId: metaFlowId,
         });

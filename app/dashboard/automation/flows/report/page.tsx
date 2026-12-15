@@ -340,9 +340,24 @@ function FlowReportContent() {
   );
 
   useEffect(() => {
-    loadReport({ flowId: initialFlowId, numberKey: "", silent: false });
+    setActiveFlowId(initialFlowId);
+    if (!initialWabaId) {
+      setSelectedNumberKey("");
+    } else if (onboardedNumbers.length > 0) {
+      const matched = onboardedNumbers.find(
+        (n) => String(n.wabaId || "").trim() === initialWabaId.trim()
+      );
+      if (matched) {
+        setSelectedNumberKey(matched.phoneNumberId || matched.wabaId || matched.id);
+      }
+    }
+    loadReport({
+      flowId: initialFlowId,
+      numberKey: initialWabaId ? undefined : "",
+      silent: false,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [initialFlowId, initialMetaFlowId, initialWabaId]);
 
   useEffect(() => {
     if (!autoRefresh) return;

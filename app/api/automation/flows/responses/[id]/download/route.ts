@@ -19,11 +19,14 @@ function tryParseJson(input: unknown): any {
   if (typeof input !== "string") return input;
 
   let current = input.trim();
+  if (!current) return null;
+
   for (let i = 0; i < 3; i++) {
     try {
       const parsed = JSON.parse(current);
       if (typeof parsed === "string") {
         current = parsed.trim();
+        if (!current) return null;
         continue;
       }
       return parsed;
@@ -34,12 +37,26 @@ function tryParseJson(input: unknown): any {
   return current;
 }
 
-function collectFlatFields(source: any, target: Record<string, any> = {}) {
+function collectFlatFields(
+  source: any,
+  target: Record<string, any> = {}
+): Record<string, any> {
   if (!source) return target;
   const parsed = typeof source === "string" ? tryParseJson(source) : source;
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return target;
   }
+
+  const nestedKeys = new Set([
+    "nfm_reply",
+    "response_json",
+    "parsedData",
+    "fields",
+    "values",
+    "answers",
+    "data",
+    "payload",
+  ]);
 
   for (const [k, v] of Object.entries(parsed)) {
     if (v === undefined || v === null) continue;
@@ -51,17 +68,7 @@ function collectFlatFields(source: any, target: Record<string, any> = {}) {
         target[k] = v;
       }
     } else if (typeof v === "object" && !Array.isArray(v)) {
-      const nestedKeys = [
-        "nfm_reply",
-        "response_json",
-        "parsedData",
-        "fields",
-        "values",
-        "answers",
-        "data",
-        "payload",
-      ];
-      if (nestedKeys.includes(k)) {
+      if (nestedKeys.has(k)) {
         collectFlatFields(v, target);
       } else {
         target[k] = v;
@@ -108,24 +115,28 @@ export async function GET(
       record = await respModel.findUnique({
         where: { id: responseId },
       });
-      if (record?.userId && uid && String(record.userId).trim() !== uid) {
-        return NextResponse.json(
-          { success: false, error: "Forbidden response access" },
-          { status: 403 }
-        );
+      if (record) {
+        const ownerId = String(record?.userId || "").trim();
+        if (ownerId && uid && ownerId !== uid) {
+          return NextResponse.json(
+            { success: false, error: "Forbidden response access" },
+            { status: 403 }
+          );
+        }
       }
     }
 
     let payloadToExport: any = null;
+
     if (record) {
       const rawParsed = record.rawJson ? tryParseJson(record.rawJson) : null;
       const parsedFields = record.parsedData
         ? tryParseJson(record.parsedData)
         : null;
-      const extractedFields = collectFlatFields(
-        rawParsed ?? parsedFields ?? {},
-        collectFlatFields(parsedFields ?? {})
-      );
+
+      const extractedFields: Record<string, any> = {};
+      collectFlatFields(rawParsed ?? {}, extractedFields);
+      collectFlatFields(parsedFields ?? {}, extractedFields);
 
       payloadToExport = {
         responseId: record.id,
@@ -149,17 +160,16 @@ export async function GET(
           },
         },
       });
+
       if (!msg) {
         return NextResponse.json(
           { success: false, error: "Flow response not found in database" },
           { status: 404 }
         );
       }
-      if (
-        msg.chatSession?.userId &&
-        uid &&
-        String(msg.chatSession.userId).trim() !== uid
-      ) {
+
+      const sessionOwnerId = String(msg.chatSession?.userId || "").trim();
+      if (uid && sessionOwnerId && sessionOwnerId !== uid) {
         return NextResponse.json(
           { success: false, error: "Forbidden response access" },
           { status: 403 }
@@ -170,16 +180,16 @@ export async function GET(
         ? tryParseJson((msg as any).rawJson)
         : null;
       const bodyJson = msg.messageBody ? tryParseJson(msg.messageBody) : null;
-      const extractedFields = collectFlatFields(
-        rawMsgJson ?? bodyJson ?? {},
-        collectFlatFields(bodyJson ?? {})
-      );
+
+      const extractedFields: Record<string, any> = {};
+      collectFlatFields(rawMsgJson ?? {}, extractedFields);
+      collectFlatFields(bodyJson ?? {}, extractedFields);
 
       payloadToExport = {
         messageId: msg.id,
         customerPhone: msg.chatSession?.customerPhone || msg.senderName || null,
         customerName: msg.chatSession?.customerName || msg.senderName || null,
-        fileName: msg.fileName || null,
+        fileName: (msg as any).fileName || null,
         mediaUrl: (msg as any).mediaUrl || null,
         createdAt: msg.createdAt,
         extractedFields,

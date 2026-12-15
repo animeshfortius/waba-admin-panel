@@ -459,25 +459,29 @@ model WhatsAppFlowRecord {
 
   @@index([userId, wabaId])
   @@index([phoneNumberId])
+  @@index([status])
 }
 
 model WhatsAppFlowResponse {
-  id            String              @id @default(cuid())
-  userId        String              @default("admin")
-  flowId        String?
-  flow          WhatsAppFlowRecord? @relation(fields: [flowId], references: [id], onDelete: SetNull)
-  metaFlowId    String?
-  wabaId        String?
-  phoneNumberId String?
-  customerPhone String
-  customerName  String?
-  flowToken     String?
-  rawJson       String              @db.Text
-  parsedData    Json?
-  createdAt     DateTime            @default(now())
+  id             String              @id @default(cuid())
+  userId         String              @default("admin")
+  flowId         String?
+  flow           WhatsAppFlowRecord? @relation(fields: [flowId], references: [id], onDelete: SetNull)
+  metaFlowId     String?
+  wabaId         String?
+  phoneNumberId  String?
+  customerPhone  String
+  customerName   String?
+  flowToken      String?
+  rawJson        String              @db.Text
+  parsedData     Json?
+  lastRevertText String?             @db.Text
+  lastRevertAt   DateTime?
+  createdAt      DateTime            @default(now())
 
   @@index([flowId])
   @@index([metaFlowId])
+  @@index([wabaId])
   @@index([customerPhone])
   @@index([createdAt])
 }

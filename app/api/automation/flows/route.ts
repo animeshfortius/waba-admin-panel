@@ -215,8 +215,10 @@ function parseScreensFromFlowJson(flowJson: unknown): any[] {
   if (!flowJson) return [];
   if (Array.isArray(flowJson)) return sanitizeScreensForStorage(flowJson);
   if (typeof flowJson === "string") {
+    const trimmed = flowJson.trim();
+    if (!trimmed) return [];
     try {
-      const parsed = JSON.parse(flowJson);
+      const parsed = JSON.parse(trimmed);
       if (Array.isArray(parsed)) return sanitizeScreensForStorage(parsed);
       if (Array.isArray(parsed?.screens)) {
         return sanitizeScreensForStorage(parsed.screens);
@@ -234,6 +236,15 @@ function parseScreensFromFlowJson(flowJson: unknown): any[] {
   return [];
 }
 
+function getMetaScreenId(scr: any, idx: number): string {
+  if (idx === 0) return "WELCOME_SCREEN";
+  const raw = String(scr?.id || `SCREEN_${idx + 1}`)
+    .toUpperCase()
+    .replace(/[^A-Z0-9_]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return raw || `SCREEN_${idx + 1}`;
+}
+
 function buildMetaFlowPayload(params: {
   name: string;
   category: string;
@@ -247,22 +258,18 @@ function buildMetaFlowPayload(params: {
       : [];
 
   const metaScreens = safeScreens.map((scr: any, idx: number) => {
-    const screenId =
-      idx === 0
-        ? "WELCOME_SCREEN"
-        : String(scr?.id || `SCREEN_${idx + 1}`)
-            .toUpperCase()
-            .replace(/[^A-Z0-9_]+/g, "_");
+    const screenId = getMetaScreenId(scr, idx);
     const comps = Array.isArray(scr?.components) ? scr.components : [];
     const formChildren: any[] = [];
     const topChildren: any[] = [];
     const payloadRef: Record<string, any> = {};
 
     comps.forEach((c: any, cIdx: number) => {
-      const fieldName = String(c?.id || `field_${cIdx + 1}`).replace(
-        /[^a-zA-Z0-9_]+/g,
-        "_"
-      );
+      const fieldName =
+        String(c?.id || `field_${cIdx + 1}`)
+          .replace(/[^a-zA-Z0-9_]+/g, "_")
+          .replace(/^_+|_+$/g, "") || `field_${cIdx + 1}`;
+
       if (c?.type === "large_heading") {
         topChildren.push({
           type: "TextHeading",
@@ -284,13 +291,21 @@ function buildMetaFlowPayload(params: {
           text: String(c?.text || c?.label || "Body"),
         });
       } else if (c?.type === "image") {
-        topChildren.push({
-          type: "Image",
-          src: String(c?.mediaUrl || c?.imageUrl || ""),
-          alt: String(c?.label || "Image"),
-        });
+        const imgSrc = sanitizeUrlValue(c?.mediaUrl || c?.imageUrl || "");
+        if (imgSrc) {
+          topChildren.push({
+            type: "Image",
+            src: imgSrc,
+            alt: String(c?.label || "Image"),
+          });
+        } else {
+          topChildren.push({
+            type: "TextCaption",
+            text: `${String(c?.label || "Image")} (No image URL attached)`,
+          });
+        }
       } else if (c?.type === "video") {
-        const vidUrl = String(c?.mediaUrl || "").trim();
+        const vidUrl = sanitizeUrlValue(c?.mediaUrl || "");
         topChildren.push({
           type: "TextBody",
           text: vidUrl
@@ -298,7 +313,7 @@ function buildMetaFlowPayload(params: {
             : String(c?.label || "Video"),
         });
       } else if (c?.type === "document") {
-        const docUrl = String(c?.mediaUrl || "").trim();
+        const docUrl = sanitizeUrlValue(c?.mediaUrl || "");
         const docTitle = String(c?.mediaName || c?.label || "Document").trim();
         topChildren.push({
           type: "TextBody",
@@ -318,21 +333,17 @@ function buildMetaFlowPayload(params: {
           normalizedUpload.allowUrlInput !== false
             ? "Files + Links allowed"
             : "Files only";
-        const existingAttachments = (normalizedUpload.mediaItems || [])
-          .map((m: any) => `${m.fileName} (${m.url})`)
-          .join(", ");
 
         const helperParts = [
           `Formats: ${allowedLabel}`,
           `${multiLabel} • ${modeLabel}`,
           c?.helperText ? String(c.helperText) : "",
-          existingAttachments ? `Attachments: ${existingAttachments}` : "",
         ].filter(Boolean);
 
         formChildren.push({
           type: "TextInput",
           name: fieldName,
-          label: String(c?.label || "Upload Files / Links"),
+          label: String(c?.label || "Upload Files / Links").slice(0, 20),
           "input-type": "text",
           required: Boolean(c?.required),
           "helper-text": helperParts.join(" • ").slice(0, 80),
@@ -342,7 +353,7 @@ function buildMetaFlowPayload(params: {
         formChildren.push({
           type: "Dropdown",
           name: fieldName,
-          label: String(c?.label || "Select"),
+          label: String(c?.label || "Select").slice(0, 20),
           required: Boolean(c?.required),
           "data-source": (c?.options || ["Option 1"]).map(
             (opt: string, oIdx: number) => ({
@@ -356,7 +367,7 @@ function buildMetaFlowPayload(params: {
         formChildren.push({
           type: "RadioButtonsGroup",
           name: fieldName,
-          label: String(c?.label || "Choose"),
+          label: String(c?.label || "Choose").slice(0, 20),
           required: Boolean(c?.required),
           "data-source": (c?.options || ["Option 1"]).map(
             (opt: string, oIdx: number) => ({
@@ -370,7 +381,7 @@ function buildMetaFlowPayload(params: {
         formChildren.push({
           type: "CheckboxGroup",
           name: fieldName,
-          label: String(c?.label || "Select options"),
+          label: String(c?.label || "Select options").slice(0, 20),
           required: Boolean(c?.required),
           "data-source": (c?.options || ["Option 1"]).map(
             (opt: string, oIdx: number) => ({
@@ -384,7 +395,7 @@ function buildMetaFlowPayload(params: {
         formChildren.push({
           type: "OptIn",
           name: fieldName,
-          label: String(c?.label || "Opt-in"),
+          label: String(c?.label || "Opt-in").slice(0, 40),
           required: Boolean(c?.required),
         });
       } else if (c?.type === "date_picker") {
@@ -392,16 +403,18 @@ function buildMetaFlowPayload(params: {
         formChildren.push({
           type: "DatePicker",
           name: fieldName,
-          label: String(c?.label || "Date"),
+          label: String(c?.label || "Date").slice(0, 20),
           required: Boolean(c?.required),
-          ...(c?.helperText ? { "helper-text": String(c.helperText) } : {}),
+          ...(c?.helperText
+            ? { "helper-text": String(c.helperText).slice(0, 80) }
+            : {}),
         });
       } else {
         payloadRef[fieldName] = `\${form.${fieldName}}`;
         formChildren.push({
           type: "TextInput",
           name: fieldName,
-          label: String(c?.label || "Input"),
+          label: String(c?.label || "Input").slice(0, 20),
           "input-type":
             c?.type === "number_input" || c?.type === "phone_input"
               ? "number"
@@ -411,18 +424,17 @@ function buildMetaFlowPayload(params: {
               ? "password"
               : "text",
           required: Boolean(c?.required),
-          ...(c?.helperText ? { "helper-text": String(c.helperText) } : {}),
+          ...(c?.helperText
+            ? { "helper-text": String(c.helperText).slice(0, 80) }
+            : {}),
         });
       }
     });
 
     const isLast = idx === safeScreens.length - 1;
-    const nextScreenId =
-      !isLast
-        ? String(safeScreens[idx + 1]?.id || `SCREEN_${idx + 2}`)
-            .toUpperCase()
-            .replace(/[^A-Z0-9_]+/g, "_")
-        : null;
+    const nextScreenId = !isLast
+      ? getMetaScreenId(safeScreens[idx + 1], idx + 1)
+      : null;
 
     const footerAction = isLast
       ? {
@@ -444,7 +456,7 @@ function buildMetaFlowPayload(params: {
           ...formChildren,
           {
             type: "Footer",
-            label: String(scr?.footerLabel || "Continue"),
+            label: String(scr?.footerLabel || "Continue").slice(0, 35),
             "on-click-action": footerAction,
           },
         ],
@@ -452,7 +464,7 @@ function buildMetaFlowPayload(params: {
     } else {
       layoutChildren.push({
         type: "Footer",
-        label: String(scr?.footerLabel || "Continue"),
+        label: String(scr?.footerLabel || "Continue").slice(0, 35),
         "on-click-action": footerAction,
       });
     }
@@ -489,7 +501,7 @@ function hydrateFlowForClient(record: any, fallbackScreens?: any[]) {
   const screens =
     parsedScreens.length > 0
       ? parsedScreens
-      : Array.isArray(fallbackScreens)
+      : Array.isArray(fallbackScreens) && fallbackScreens.length > 0
       ? sanitizeScreensForStorage(fallbackScreens)
       : [];
   return {
@@ -609,38 +621,66 @@ async function syncFlowsFromMeta(
       for (const mf of metaFlows || []) {
         if (!mf?.id) continue;
         const metaFlowId = String(mf.id).trim();
+        const syncedName = String(mf.name || `Flow_${metaFlowId}`).trim();
         const syncedCategory = normalizeCategoryString(mf.categories);
 
-        const existing = await flowModel.findFirst({
+        // Match by metaFlowId first, then fallback to same wabaId + exact name
+        let existing = await flowModel.findFirst({
           where: { userId: uid, metaFlowId },
         });
 
+        if (!existing && syncedName) {
+          existing = await flowModel.findFirst({
+            where: {
+              userId: uid,
+              wabaId,
+              name: syncedName,
+            },
+          });
+        }
+
         if (existing) {
+          const existingScreens = parseScreensFromFlowJson(existing.flowJson);
+          const metaScreens = parseScreensFromFlowJson(
+            mf.flow_json || mf.flowJson
+          );
+          const preservedFlowJson =
+            existingScreens.length > 0
+              ? existing.flowJson
+              : metaScreens.length > 0
+              ? JSON.stringify(metaScreens)
+              : existing.flowJson || JSON.stringify([]);
+
           await flowModel.update({
             where: { id: existing.id },
             data: {
               wabaId: existing.wabaId || wabaId,
               phoneNumberId:
                 existing.phoneNumberId || acc.phoneNumberId || null,
-              name: mf.name || existing.name,
+              metaFlowId: existing.metaFlowId || metaFlowId,
+              name: syncedName || existing.name,
               status: mf.status || existing.status,
               categories: syncedCategory,
               endpointUri: mf.endpoint_uri || existing.endpointUri,
+              flowJson: preservedFlowJson,
               syncedAt: new Date(),
             },
           });
         } else {
+          const metaScreens = parseScreensFromFlowJson(
+            mf.flow_json || mf.flowJson
+          );
           await flowModel.create({
             data: {
               userId: uid,
               wabaId,
               phoneNumberId: acc.phoneNumberId || null,
               metaFlowId,
-              name: mf.name || `Flow_${metaFlowId}`,
+              name: syncedName,
               categories: syncedCategory,
               status: mf.status || "DRAFT",
               endpointUri: mf.endpoint_uri || null,
-              flowJson: JSON.stringify([]),
+              flowJson: JSON.stringify(metaScreens),
               syncedAt: new Date(),
             },
           });
@@ -1053,10 +1093,9 @@ export async function POST(req: Request) {
     const categoryString = normalizeCategoryString(body?.category);
     const metaCategory = toMetaFlowCategory(categoryString);
     const publish = Boolean(body?.publish);
-    const screens = sanitizeScreensForStorage(
+    const incomingScreens = sanitizeScreensForStorage(
       Array.isArray(body?.screens) ? body.screens : []
     );
-    const serializedFlowJson = JSON.stringify(screens);
     const endpointUri = body?.endpointUri
       ? String(body.endpointUri).trim()
       : null;
@@ -1068,9 +1107,48 @@ export async function POST(req: Request) {
       ? String(body.phoneNumberId)
       : null;
 
-    let metaFlowId: string | null = body?.metaFlowId
-      ? String(body.metaFlowId).trim()
-      : null;
+    // Locate existing record if id or metaFlowId is passed
+    let targetRecord: any = null;
+    if (flowModel) {
+      if (body?.id) {
+        targetRecord = await flowModel.findFirst({
+          where: { id: String(body.id).trim(), userId: uid },
+        });
+        if (!targetRecord) {
+          return NextResponse.json(
+            { success: false, error: "Flow not found or access denied." },
+            { status: 404 }
+          );
+        }
+      } else if (body?.metaFlowId) {
+        targetRecord = await flowModel.findFirst({
+          where: {
+            userId: uid,
+            metaFlowId: String(body.metaFlowId).trim(),
+          },
+        });
+      } else if (targetWabaId) {
+        targetRecord = await flowModel.findFirst({
+          where: {
+            userId: uid,
+            wabaId: targetWabaId,
+            name,
+          },
+        });
+      }
+    }
+
+    // Never wipe saved screens if client sends empty screens on an existing flow
+    const existingScreens = targetRecord
+      ? parseScreensFromFlowJson(targetRecord.flowJson)
+      : [];
+    const effectiveScreens =
+      incomingScreens.length > 0 ? incomingScreens : existingScreens;
+    const serializedFlowJson = JSON.stringify(effectiveScreens);
+
+    let metaFlowId: string | null = String(
+      body?.metaFlowId || targetRecord?.metaFlowId || ""
+    ).trim() || null;
     const finalStatus = publish ? "PUBLISHED" : "DRAFT";
 
     if (publish && selectedAcc?.wabaId && selectedAcc?.accessToken) {
@@ -1081,7 +1159,7 @@ export async function POST(req: Request) {
           name,
           categories: [metaCategory],
           endpointUri: endpointUri || undefined,
-          screens,
+          screens: effectiveScreens,
           publish: true,
           existingMetaFlowId: metaFlowId,
         });
@@ -1100,7 +1178,7 @@ export async function POST(req: Request) {
     }
 
     let savedRecord: any = {
-      id: body?.id || `flow_${Date.now()}`,
+      id: targetRecord?.id || body?.id || `flow_${Date.now()}`,
       userId: uid,
       wabaId: targetWabaId,
       phoneNumberId: targetPhoneNumberId,
@@ -1113,18 +1191,9 @@ export async function POST(req: Request) {
     };
 
     if (flowModel) {
-      if (body?.id) {
-        const ownedFlow = await flowModel.findFirst({
-          where: { id: body.id, userId: uid },
-        });
-        if (!ownedFlow) {
-          return NextResponse.json(
-            { success: false, error: "Flow not found or access denied." },
-            { status: 404 }
-          );
-        }
+      if (targetRecord?.id) {
         savedRecord = await flowModel.update({
-          where: { id: ownedFlow.id },
+          where: { id: targetRecord.id },
           data: {
             wabaId: targetWabaId,
             phoneNumberId: targetPhoneNumberId,
@@ -1155,7 +1224,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      flow: hydrateFlowForClient(savedRecord, screens),
+      flow: hydrateFlowForClient(savedRecord, effectiveScreens),
     });
   } catch (error: any) {
     return NextResponse.json(

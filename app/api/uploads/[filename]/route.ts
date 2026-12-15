@@ -75,6 +75,7 @@ export async function GET(
         ...ownerWhere,
         OR: [
           { mediaName: safeName },
+          ...(rawName && rawName !== safeName ? [{ mediaName: rawName }] : []),
           { url: { endsWith: `/uploads/${safeName}` } },
           { url: { endsWith: `/live-chat/${safeName}` } },
           { url: { endsWith: `/${safeName}` } },
@@ -89,6 +90,9 @@ export async function GET(
           where: {
             OR: [
               { fileName: safeName },
+              ...(rawName && rawName !== safeName
+                ? [{ fileName: rawName }]
+                : []),
               { mediaUrl: { endsWith: `/uploads/live-chat/${safeName}` } },
               { mediaUrl: { endsWith: `/uploads/${safeName}` } },
               { mediaUrl: { endsWith: `/api/uploads/${safeName}` } },

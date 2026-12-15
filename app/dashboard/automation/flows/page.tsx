@@ -705,9 +705,17 @@ export default function WhatsAppFlowsPage() {
 
   const openJsonViewerFromBuilder = async () => {
     setCopiedJson(false);
-    setJsonModalTitle(`${flowName || "New Flow"} — Publish JSON`);
+    const activeTitleName = (flowName || "New Flow").trim() || "New Flow";
+    setJsonModalTitle(`${activeTitleName} — Publish JSON`);
     setJsonModalOpen(true);
     setLoadingJson(true);
+
+    const fallbackPayload = {
+      name: activeTitleName,
+      category: flowCategory,
+      screens,
+    };
+
     try {
       const res = await fetch("/api/automation/flows", {
         method: "POST",
@@ -715,24 +723,18 @@ export default function WhatsAppFlowsPage() {
         credentials: "include",
         body: JSON.stringify({
           action: "preview_json",
-          name: flowName,
+          name: activeTitleName,
           category: flowCategory,
           endpointUri: endpointEnabled ? endpointUri.trim() || undefined : undefined,
           screens,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       setJsonContent(
-        JSON.stringify(
-          data?.metaPayload || { name: flowName, category: flowCategory, screens },
-          null,
-          2
-        )
+        JSON.stringify(data?.metaPayload || fallbackPayload, null, 2)
       );
     } catch {
-      setJsonContent(
-        JSON.stringify({ name: flowName, category: flowCategory, screens }, null, 2)
-      );
+      setJsonContent(JSON.stringify(fallbackPayload, null, 2));
     } finally {
       setLoadingJson(false);
     }
@@ -740,14 +742,19 @@ export default function WhatsAppFlowsPage() {
 
   const openJsonViewerFromCard = (flow: FlowRecord) => {
     setCopiedJson(false);
+    setLoadingJson(false);
+    const flowScreens = resolveFlowScreens(flow);
     setJsonModalTitle(`${flow.name} — Publish JSON`);
-    const payload = flow.metaPayload || {
-      name: flow.name,
-      categories: [resolveFlowCategory(flow)],
-      status: flow.status,
-      metaFlowId: flow.metaFlowId || null,
-      screens: resolveFlowScreens(flow),
-    };
+    const payload =
+      flow.metaPayload && typeof flow.metaPayload === "object"
+        ? flow.metaPayload
+        : {
+            name: flow.name,
+            categories: [resolveFlowCategory(flow)],
+            status: flow.status,
+            metaFlowId: flow.metaFlowId || null,
+            screens: flowScreens,
+          };
     setJsonContent(JSON.stringify(payload, null, 2));
     setJsonModalOpen(true);
   };
@@ -802,6 +809,28 @@ export default function WhatsAppFlowsPage() {
     setBannerError("");
     setBannerSuccess("");
     setViewMode("editor");
+  };
+
+  const openPublishForFlow = (flow: FlowRecord) => {
+    const loadedScreens = resolveFlowScreens(flow);
+    const resolvedCat = resolveFlowCategory(flow);
+    setCurrentFlowId(flow.id);
+    setCurrentMetaFlowId(flow.metaFlowId || null);
+    setFlowName(flow.name || "New Flow");
+    setFlowCategory(resolvedCat);
+    setFlowStatus(flow.status || "DRAFT");
+    setSelectedWabaId(flow.wabaId || wabaAccounts[0]?.wabaId || "");
+    setEndpointUri(flow.endpointUri || "");
+    setEndpointEnabled(Boolean(flow.endpointUri));
+    setScreens(loadedScreens);
+    setActiveScreenId(loadedScreens[0].id);
+    setModalFlowName(flow.name || "");
+    setModalFlowCategory(
+      FLOW_CATEGORIES.includes(resolvedCat) ? resolvedCat : "Customer support"
+    );
+    setBannerError("");
+    setBannerSuccess("");
+    setPublishModalOpen(true);
   };
 
   const handleUnpublishFlow = async (flow: FlowRecord) => {
@@ -876,6 +905,10 @@ export default function WhatsAppFlowsPage() {
       }
 
       setFlows((prev) => prev.filter((item) => item.id !== flow.id));
+      if (currentFlowId === flow.id) {
+        setCurrentFlowId(null);
+        setCurrentMetaFlowId(null);
+      }
       setBannerSuccess(
         data?.warning
           ? `Flow "${flow.name}" removed from panel. (${data.warning})`
@@ -1181,6 +1214,9 @@ export default function WhatsAppFlowsPage() {
       setFlowStatus("DRAFT");
       if (data.flow?.id) setCurrentFlowId(data.flow.id);
       if (data.flow?.metaFlowId) setCurrentMetaFlowId(data.flow.metaFlowId);
+      if (Array.isArray(data.flow?.screens) && data.flow.screens.length > 0) {
+        setScreens(data.flow.screens);
+      }
       setBannerSuccess("Flow draft saved successfully.");
       await fetchFlows(false);
       setViewMode("list");
@@ -1250,6 +1286,9 @@ export default function WhatsAppFlowsPage() {
       setFlowStatus(data.flow?.status || "PUBLISHED");
       if (data.flow?.id) setCurrentFlowId(data.flow.id);
       if (data.flow?.metaFlowId) setCurrentMetaFlowId(data.flow.metaFlowId);
+      if (Array.isArray(data.flow?.screens) && data.flow.screens.length > 0) {
+        setScreens(data.flow.screens);
+      }
       setPublishModalOpen(false);
       setBannerSuccess(
         `WhatsApp Flow published on Meta (ID: ${data.flow?.metaFlowId || "synced"}).`
@@ -1480,7 +1519,9 @@ export default function WhatsAppFlowsPage() {
                             className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
                               upperStatus === "DEPRECATED"
                                 ? "bg-amber-50 text-amber-800 border-amber-200"
-                                : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : isPublished
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : "bg-sky-50 text-sky-700 border-sky-200"
                             }`}
                           >
                             {flow.status || "DRAFT"}
@@ -1532,6 +1573,15 @@ export default function WhatsAppFlowsPage() {
                         >
                           JSON
                         </button>
+                        {!isPublished && (
+                          <button
+                            type="button"
+                            onClick={() => openPublishForFlow(flow)}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                          >
+                            Publish
+                          </button>
+                        )}
                         {isPublished && flow.metaFlowId && (
                           <button
                             type="button"
@@ -1556,7 +1606,7 @@ export default function WhatsAppFlowsPage() {
                           <button
                             type="button"
                             onClick={() => openTestFlowModal(flow)}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                            className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
                           >
                             Test Send
                           </button>
@@ -1730,7 +1780,11 @@ export default function WhatsAppFlowsPage() {
                 type="button"
                 onClick={() => {
                   setModalFlowName(flowName === "New Flow" ? "" : flowName);
-                  setModalFlowCategory(flowCategory || "Customer support");
+                  setModalFlowCategory(
+                    FLOW_CATEGORIES.includes(flowCategory)
+                      ? flowCategory
+                      : "Customer support"
+                  );
                   setPublishModalOpen(true);
                 }}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-1.5 rounded-xl cursor-pointer"

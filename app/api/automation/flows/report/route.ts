@@ -6,6 +6,7 @@ function getFlowDelegate() {
   const db = prisma as any;
   return (
     db.whatsAppFlowRecord ||
+    db.whatsappFlowRecord ||
     db.whatsAppFlow ||
     db.whatsappFlow ||
     db.flow ||
@@ -560,19 +561,33 @@ export async function GET(req: Request) {
         take: 150,
       });
 
-      matchedResponses = fallbackMsgs.map((m) => ({
-        id: m.id,
-        flowId: effectiveFlowId || null,
-        metaFlowId: effectiveMetaFlowId || null,
-        wabaId: m.chatSession?.wabaId || wabaId || null,
-        phoneNumberId: m.chatSession?.phoneNumberId || phoneNumberId || null,
-        customerPhone: m.chatSession?.customerPhone || "",
-        customerName: m.chatSession?.customerName || m.senderName || null,
-        rawJson: m.rawJson || m.messageBody,
-        parsedData: extractSubmittedFields(m.rawJson || m.messageBody),
-        cost: Number(m.cost || 0),
-        createdAt: m.createdAt,
-      }));
+      matchedResponses = fallbackMsgs.map((m) => {
+        const parsedRaw =
+          safeParseObj((m as any).rawJson) || safeParseObj(m.messageBody);
+        const msgFlowId = String(
+          parsedRaw?.flowId || parsedRaw?.flow_id || effectiveFlowId || ""
+        ).trim();
+        const msgMetaId = String(
+          parsedRaw?.metaFlowId ||
+            parsedRaw?.flow_id ||
+            effectiveMetaFlowId ||
+            ""
+        ).trim();
+
+        return {
+          id: m.id,
+          flowId: msgFlowId || null,
+          metaFlowId: msgMetaId || null,
+          wabaId: m.chatSession?.wabaId || wabaId || null,
+          phoneNumberId: m.chatSession?.phoneNumberId || phoneNumberId || null,
+          customerPhone: m.chatSession?.customerPhone || "",
+          customerName: m.chatSession?.customerName || m.senderName || null,
+          rawJson: (m as any).rawJson || m.messageBody,
+          parsedData: extractSubmittedFields((m as any).rawJson || m.messageBody),
+          cost: Number((m as any).cost || 0),
+          createdAt: m.createdAt,
+        };
+      });
     }
 
     const schemaColumns = extractFlowSchemaFields(selectedFlow);

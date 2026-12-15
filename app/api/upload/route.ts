@@ -58,6 +58,7 @@ export async function POST(request: Request) {
     const formData = await request.formData();
     const file = formData.get("file");
     const mediaTypeParam = formData.get("mediaType");
+    const wabaParam = formData.get("wabaNumber") || formData.get("wabaId");
 
     if (!file || !(file instanceof File)) {
       return NextResponse.json(
@@ -69,7 +70,9 @@ export async function POST(request: Request) {
     const originalName = path.basename(file.name || "upload");
     const ext = path.extname(originalName).toLowerCase();
     const requestedType =
-      typeof mediaTypeParam === "string" ? mediaTypeParam.toLowerCase().trim() : "";
+      typeof mediaTypeParam === "string"
+        ? mediaTypeParam.toLowerCase().trim()
+        : "";
 
     const resolvedType = resolveMediaCategory(ext, requestedType || null);
 
@@ -137,13 +140,17 @@ export async function POST(request: Request) {
 
     const fileUrl = `/api/uploads/${encodeURIComponent(storedName)}`;
     const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const wabaNumber =
+      typeof wabaParam === "string" && wabaParam.trim()
+        ? wabaParam.trim()
+        : "All";
 
     await prisma.mediaLibrary.create({
       data: {
         userId: uid,
         mediaName: storedName,
         url: fileUrl,
-        wabaNumber: "All",
+        wabaNumber,
         fileType: resolvedType,
         expiresAt,
       },

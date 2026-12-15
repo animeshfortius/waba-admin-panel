@@ -28,7 +28,9 @@ function interpolateTemplate(template: string, vars: Record<string, any>): strin
 
 function getByPath(obj: any, path: string): any {
   if (!obj || !path) return undefined;
-  return path.split(".").reduce((acc, part) => (acc && typeof acc === "object" ? acc[part] : undefined), obj);
+  return path
+    .split(".")
+    .reduce((acc, part) => (acc && typeof acc === "object" ? acc[part] : undefined), obj);
 }
 
 function extractOptions(nodeConfig: any): any[] {
@@ -73,7 +75,7 @@ function buildPayloadFromNode(
           buttons: optionsList.slice(0, 3).map((opt: any, idx: number) => ({
             type: "reply",
             reply: {
-              id: String(opt.id || opt.key || `btn_${idx + 1}`),
+              id: String(opt.id || opt.key || `btn_${idx + 1}`).slice(0, 256),
               title: interpolateTemplate(
                 String(opt.label || opt.title || `Option ${idx + 1}`),
                 vars
@@ -104,7 +106,7 @@ function buildPayloadFromNode(
             {
               title: String(nodeConfig?.sectionTitle || "Select Option").slice(0, 24),
               rows: optionsList.slice(0, 10).map((opt: any, idx: number) => ({
-                id: String(opt.id || opt.key || `opt_${idx + 1}`),
+                id: String(opt.id || opt.key || `opt_${idx + 1}`).slice(0, 200),
                 title: interpolateTemplate(
                   String(opt.label || opt.title || `Option ${idx + 1}`),
                   vars
@@ -120,8 +122,9 @@ function buildPayloadFromNode(
     };
   }
 
-  if ((msgType === "SEND_FLOW_MESSAGE" || msgType === "FLOW") && (node.flowId || nodeConfig?.flowId)) {
-    const targetFlowId = node.flowId || nodeConfig?.flowId;
+  const targetFlowId = String(node.flowId || nodeConfig?.flowId || "").trim();
+  if ((msgType === "SEND_FLOW_MESSAGE" || msgType === "FLOW") && targetFlowId) {
+    const flowToken = `flow_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     return {
       type: "interactive",
       interactive: {
@@ -133,10 +136,13 @@ function buildPayloadFromNode(
           name: "flow",
           parameters: {
             flow_message_version: "3",
-            flow_token: `flow_${Date.now()}`,
+            flow_token: flowToken,
             flow_id: targetFlowId,
             flow_cta: String(nodeConfig?.buttonText || "Open Flow").slice(0, 20),
-            flow_action: "navigate",
+            flow_action: String(nodeConfig?.flowAction || "navigate"),
+            ...(nodeConfig?.flowActionPayload
+              ? { flow_action_payload: nodeConfig.flowActionPayload }
+              : {}),
           },
         },
       },
@@ -238,7 +244,8 @@ export async function processAutomationWebhook(params: {
       process.env.GEMINI_API_KEY ||
       "";
 
-    let replyText = "Thanks for messaging us! How can we assist you today?";
+    let replyText =
+      matchedBot.fallbackText || "Thanks for messaging us! How can we assist you today?";
     const systemInstruction = interpolateTemplate(
       matchedBot.aiSystemPrompt ||
         "You are a helpful WhatsApp business assistant. Keep responses clear, polite, and concise.",
@@ -295,14 +302,18 @@ export async function processAutomationWebhook(params: {
   const nodes = matchedBot.nodes || [];
   if (nodes.length === 0) return null;
 
-  let currentNode =
-    !keywordMatchedBot && session?.chatbotId === matchedBot.id && session?.currentNodeKey
-      ? nodes.find((n) => n.nodeKey === session.currentNodeKey) || nodes[0]
-      : nodes[0];
+  const canContinueSession =
+    !keywordMatchedBot &&
+    Boolean(session?.currentNodeKey) &&
+    session?.chatbotId === matchedBot.id;
+
+  let currentNode = canContinueSession
+    ? nodes.find((n) => n.nodeKey === session?.currentNodeKey) || nodes[0]
+    : nodes[0];
 
   let matchedOption: any = null;
 
-  if (!keywordMatchedBot && session?.chatbotId === matchedBot.id && session?.currentNodeKey) {
+  if (canContinueSession && session?.currentNodeKey) {
     const prevNode = nodes.find((n) => n.nodeKey === session.currentNodeKey);
     if (prevNode) {
       const prevCfg = safeParseJson<any>(prevNode.optionsJson, {});
@@ -337,9 +348,14 @@ export async function processAutomationWebhook(params: {
 
   const nodeConfig = safeParseJson<any>(currentNode.optionsJson, {});
   const msgType = String(currentNode.messageType || "SEND_A_MESSAGE").toUpperCase();
-  let updatedVars: Record<string, any> = {
+  const updatedVars: Record<string, any> = {
     ...baseVars,
-    ...(matchedOption ? { lastOption: matchedOption.label || matchedOption.title || matchedOption.id } : {}),
+    ...(matchedOption
+      ? {
+          lastOption: matchedOption.label || matchedOption.title || matchedOption.id,
+          lastOptionId: matchedOption.id || matchedOption.key || "",
+        }
+      : {}),
     ...(nodeConfig?.saveVar ? { [nodeConfig.saveVar]: rawText } : {}),
   };
 

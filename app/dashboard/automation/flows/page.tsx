@@ -146,7 +146,7 @@ const COMPONENT_PALETTE: PaletteItem[] = [
     badge: "⬆",
     defaultLabel: "Upload Files (Image / Video / Document)",
     defaultText: "",
-    defaultHelperText: "Customers can upload supported files or share direct links in the form",
+    defaultHelperText: "Paste file/image link here or send file directly in WhatsApp chat",
     allowedMediaType: "all",
     allowMultiple: true,
     allowUrlInput: true,
@@ -229,6 +229,23 @@ function sanitizeUrlValue(raw: unknown): string {
   if (!s) return "";
   if (s.startsWith("data:")) return "";
   return s;
+}
+
+function resolvePreviewUrl(raw: unknown): string {
+  const cleaned = sanitizeUrlValue(raw);
+  if (!cleaned) return "";
+  if (/^https?:\/\//i.test(cleaned)) {
+    return cleaned.replace(/^http:\/\//i, "https://");
+  }
+  const base = String(
+    process.env.NEXT_PUBLIC_APP_URL ||
+      (typeof window !== "undefined" ? window.location.origin : "") ||
+      "https://fortiuswaba.chickenkiller.com"
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  const path = cleaned.startsWith("/") ? cleaned : `/${cleaned}`;
+  return `${base}${path}`;
 }
 
 function detectMediaTypeFromFileOrUrl(
@@ -2429,8 +2446,8 @@ export default function WhatsAppFlowsPage() {
                               </div>
                             </div>
 
-                            <div className="text-[10px] text-slate-500">
-                              Supported formats: Image (Max 5 MB), Video (Max 16 MB), Document (Max 100 MB) — customers can upload or share URLs in the form.
+                            <div className="bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2 text-[10px] text-amber-900 leading-relaxed">
+                              <strong>WhatsApp Flow Limitation:</strong> WhatsApp Flow forms do not include a native file-picker button inside the screen, so customers get a text/link field in the form and can also send files directly in WhatsApp chat.
                             </div>
                           </div>
                         ) : (
@@ -2673,7 +2690,7 @@ export default function WhatsAppFlowsPage() {
                           );
                         }
                         if (comp.type === "image") {
-                          const imgSrc = sanitizeUrlValue(
+                          const imgSrc = resolvePreviewUrl(
                             comp.mediaUrl || comp.imageUrl || ""
                           );
                           return (
@@ -2696,7 +2713,7 @@ export default function WhatsAppFlowsPage() {
                           );
                         }
                         if (comp.type === "video") {
-                          const vidSrc = sanitizeUrlValue(comp.mediaUrl || "");
+                          const vidSrc = resolvePreviewUrl(comp.mediaUrl || "");
                           return (
                             <div
                               key={comp.id}
@@ -2717,7 +2734,7 @@ export default function WhatsAppFlowsPage() {
                           );
                         }
                         if (comp.type === "document") {
-                          const docSrc = sanitizeUrlValue(comp.mediaUrl || "");
+                          const docSrc = resolvePreviewUrl(comp.mediaUrl || "");
                           return (
                             <div
                               key={comp.id}
@@ -2751,15 +2768,15 @@ export default function WhatsAppFlowsPage() {
                                 )}
                               </div>
                               <div className="text-[10px] font-semibold text-emerald-700">
-                                Customer Upload:{" "}
+                                Customer Input:{" "}
                                 {(comp.allowedMediaType || "all").toUpperCase()}
                                 {comp.allowMultiple !== false
                                   ? ` • Multi (max ${comp.maxFiles ?? 10})`
                                   : " • Single"}
                                 {comp.allowUrlInput !== false ? " • URL" : ""}
                               </div>
-                              <div className="text-[10px] text-slate-400">
-                                ⬆ Customer uploads files in WhatsApp Flow
+                              <div className="text-[10px] text-amber-800">
+                                Paste link/file note in form or attach file in chat
                               </div>
                             </div>
                           );

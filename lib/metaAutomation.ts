@@ -42,6 +42,23 @@ function sanitizeKeyName(raw: string, fallback: string): string {
   return finalKey.slice(0, 40);
 }
 
+function toFullPublicUrl(rawUrl: string): string {
+  const cleaned = String(rawUrl || "").trim();
+  if (!cleaned || cleaned.startsWith("data:")) return "";
+  if (/^https?:\/\//i.test(cleaned)) {
+    return cleaned.replace(/^http:\/\//i, "https://");
+  }
+  const base = String(
+    process.env.NEXT_PUBLIC_APP_URL ||
+      process.env.APP_URL ||
+      "https://fortiuswaba.chickenkiller.com"
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  const path = cleaned.startsWith("/") ? cleaned : `/${cleaned}`;
+  return `${base}${path}`;
+}
+
 export function buildMetaFlowJsonFromScreens(
   flowTitle: string,
   rawScreens: any[] = []
@@ -136,6 +153,82 @@ export function buildMetaFlowJsonFromScreens(
             String(comp?.text || comp?.label || "Body")
               .trim()
               .slice(0, 4096) || "Body",
+        });
+        return;
+      }
+
+      if (type === "image") {
+        const fullImgUrl = toFullPublicUrl(
+          comp?.mediaUrl || comp?.imageUrl || ""
+        );
+        if (fullImgUrl && /^https:\/\//i.test(fullImgUrl)) {
+          topChildren.push({
+            type: "Image",
+            src: fullImgUrl,
+            alt: String(comp?.mediaName || comp?.label || "Image").slice(0, 80),
+          });
+        } else {
+          topChildren.push({
+            type: "TextBody",
+            text: `${String(comp?.label || "Image")}${
+              fullImgUrl ? `: ${fullImgUrl}` : " (No image attached)"
+            }`.slice(0, 4096),
+          });
+        }
+        return;
+      }
+
+      if (type === "video") {
+        const fullVidUrl = toFullPublicUrl(comp?.mediaUrl || "");
+        const vidLabel = String(comp?.mediaName || comp?.label || "Video").trim();
+        topChildren.push({
+          type: "TextBody",
+          text: (fullVidUrl ? `${vidLabel}: ${fullVidUrl}` : vidLabel).slice(
+            0,
+            4096
+          ),
+        });
+        return;
+      }
+
+      if (type === "document") {
+        const fullDocUrl = toFullPublicUrl(comp?.mediaUrl || "");
+        const docLabel = String(
+          comp?.mediaName || comp?.label || "Document"
+        ).trim();
+        topChildren.push({
+          type: "TextBody",
+          text: (fullDocUrl ? `${docLabel}: ${fullDocUrl}` : docLabel).slice(
+            0,
+            4096
+          ),
+        });
+        return;
+      }
+
+      if (type === "upload") {
+        const allowedFormat = String(comp?.allowedMediaType || "all").toUpperCase();
+        const multiText =
+          comp?.allowMultiple !== false
+            ? `Max ${Math.max(1, Math.min(20, Number(comp?.maxFiles) || 10))} files`
+            : "Single file";
+        const urlNote =
+          comp?.allowUrlInput !== false ? "Link or file ref" : "File ref";
+        const helperText = `${allowedFormat} • ${multiText} • ${urlNote}`
+          .trim()
+          .slice(0, 80);
+
+        formPayload[fieldName] = `\${form.${fieldName}}`;
+        formChildren.push({
+          type: "TextInput",
+          name: fieldName,
+          label:
+            String(comp?.label || "Upload Files")
+              .trim()
+              .slice(0, 20) || "Upload Files",
+          "input-type": "text",
+          "helper-text": helperText,
+          required: Boolean(comp?.required),
         });
         return;
       }

@@ -142,8 +142,6 @@ export function buildMetaFlowJsonFromScreens(
     usedScreenIds.add(screenId);
 
     const isLastScreen = sIdx === sourceScreens.length - 1;
-    const nextAlphaIdx = indexToAlpha(sIdx + 1).toUpperCase();
-    const nextScreenId = `SCREEN_${nextAlphaIdx}`;
     const components = Array.isArray(scr?.components) ? scr.components : [];
 
     const topChildren: any[] = [];
@@ -249,24 +247,20 @@ export function buildMetaFlowJsonFromScreens(
 
       if (type === "upload") {
         const allowedFormat = String(comp?.allowedMediaType || "all").toUpperCase();
-        const multiText =
-          comp?.allowMultiple !== false
-            ? `Max ${Math.max(1, Math.min(20, Number(comp?.maxFiles) || 10))} files`
-            : "Single file";
-        const urlNote =
-          comp?.allowUrlInput !== false ? "Link or file ref" : "File ref";
-        const helperText = `${allowedFormat} • ${multiText} • ${urlNote}`
-          .trim()
-          .slice(0, 80);
+        const maxCount = Math.max(1, Math.min(20, Number(comp?.maxFiles) || 10));
+        const helperText =
+          `Paste up to ${maxCount} ${allowedFormat} URLs (comma sep.) or send in chat`
+            .trim()
+            .slice(0, 80);
 
         formPayload[fieldName] = `\${form.${fieldName}}`;
         formChildren.push({
           type: "TextInput",
           name: fieldName,
           label:
-            String(comp?.label || "Upload Files")
+            String(comp?.label || "File / Doc Links")
               .trim()
-              .slice(0, 20) || "Upload Files",
+              .slice(0, 20) || "File / Doc Links",
           "input-type": "text",
           "helper-text": helperText,
           required: Boolean(comp?.required),
@@ -401,7 +395,7 @@ export function buildMetaFlowJsonFromScreens(
           name: "navigate",
           next: {
             type: "screen",
-            name: nextScreenId,
+            name: "NEXT_SCREEN_PLACEHOLDER",
           },
           payload: formPayload,
         };
@@ -441,7 +435,7 @@ export function buildMetaFlowJsonFromScreens(
     };
   });
 
-  // Ensure multi-screen navigation target IDs match generated screen IDs
+  // Always sync multi-screen navigation target IDs with generated screen IDs
   for (let i = 0; i < metaScreens.length - 1; i++) {
     const nextId = metaScreens[i + 1].id;
     const screenChildren = metaScreens[i].layout?.children || [];

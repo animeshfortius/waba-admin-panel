@@ -144,13 +144,13 @@ const COMPONENT_PALETTE: PaletteItem[] = [
     type: "upload",
     title: "Upload",
     badge: "⬆",
-    defaultLabel: "Upload Files (Image / Video / Document)",
+    defaultLabel: "File Link",
     defaultText: "",
-    defaultHelperText: "Paste file/image link here or send file directly in WhatsApp chat",
+    defaultHelperText: "Paste file/image/video/doc URL here or send file in WhatsApp chat",
     allowedMediaType: "all",
     allowMultiple: true,
     allowUrlInput: true,
-    maxFiles: 10,
+    maxFiles: 3,
   },
 ];
 
@@ -1055,7 +1055,7 @@ export default function WhatsAppFlowsPage() {
       allowedMediaType: meta.allowedMediaType ?? "all",
       allowMultiple: meta.allowMultiple ?? true,
       allowUrlInput: meta.allowUrlInput ?? true,
-      maxFiles: meta.maxFiles ?? 10,
+      maxFiles: meta.maxFiles ?? 3,
       mediaItems: [],
     };
 
@@ -2169,6 +2169,10 @@ export default function WhatsAppFlowsPage() {
                     const allowedType: UploadMediaType =
                       comp.allowedMediaType || "all";
                     const allowUrlInput = comp.allowUrlInput !== false;
+                    const effectiveMaxFiles =
+                      comp.allowMultiple === false
+                        ? 1
+                        : Math.max(1, Math.min(10, Number(comp.maxFiles) || 3));
 
                     return (
                       <div
@@ -2334,16 +2338,16 @@ export default function WhatsAppFlowsPage() {
                           <div className="space-y-3">
                             <div>
                               <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
-                                Field Label Shown to Customer
+                                Base Link Label Shown to Customer
                               </label>
                               <input
                                 type="text"
                                 value={comp.label}
-                                maxLength={45}
+                                maxLength={20}
                                 onChange={(e) =>
                                   updateComponent(comp.id, { label: e.target.value })
                                 }
-                                placeholder="Upload Files (Image / Video / Document)"
+                                placeholder="File Link"
                                 className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800 font-semibold"
                               />
                             </div>
@@ -2351,15 +2355,15 @@ export default function WhatsAppFlowsPage() {
                             <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2.5">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-[11px] font-bold text-emerald-950 uppercase tracking-wide">
-                                  Customer Upload Configuration
+                                  Customer Multi-Link Upload Configuration
                                 </span>
                                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white text-emerald-800 border border-emerald-200">
-                                  {getAllowedFormatLabel(allowedType)}
+                                  {effectiveMaxFiles} Link Box{effectiveMaxFiles > 1 ? "es" : ""}
                                 </span>
                               </div>
 
                               <p className="text-[11px] text-emerald-900/80">
-                                Configure which file formats customers can upload in the form and whether they can share or update direct URLs.
+                                Generates {effectiveMaxFiles} separate URL input box{effectiveMaxFiles > 1 ? "es" : ""} in WhatsApp Flow so customers can paste multiple file/image/video/doc links one by one.
                               </p>
 
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -2393,23 +2397,19 @@ export default function WhatsAppFlowsPage() {
 
                                 <div className="flex flex-col gap-1">
                                   <label className="text-[10px] font-bold text-slate-600 uppercase">
-                                    Max Files Allowed
+                                    Number of Link Boxes (1–10)
                                   </label>
                                   <input
                                     type="number"
                                     min={1}
-                                    max={20}
+                                    max={10}
                                     disabled={comp.allowMultiple === false}
-                                    value={
-                                      comp.allowMultiple === false
-                                        ? 1
-                                        : comp.maxFiles ?? 10
-                                    }
+                                    value={effectiveMaxFiles}
                                     onChange={(e) =>
                                       updateComponent(comp.id, {
                                         maxFiles: Math.max(
                                           1,
-                                          Math.min(20, Number(e.target.value) || 10)
+                                          Math.min(10, Number(e.target.value) || 3)
                                         ),
                                       })
                                     }
@@ -2425,10 +2425,13 @@ export default function WhatsAppFlowsPage() {
                                       onChange={(e) =>
                                         updateComponent(comp.id, {
                                           allowMultiple: e.target.checked,
+                                          maxFiles: e.target.checked
+                                            ? Math.max(2, comp.maxFiles || 3)
+                                            : 1,
                                         })
                                       }
                                     />
-                                    <span>Allow Multiple Files</span>
+                                    <span>Allow Multiple Link Boxes</span>
                                   </label>
                                   <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-800 cursor-pointer">
                                     <input
@@ -2444,10 +2447,14 @@ export default function WhatsAppFlowsPage() {
                                   </label>
                                 </div>
                               </div>
+
+                              <div className="text-[10px] text-emerald-900 font-medium">
+                                {getAllowedFormatLabel(allowedType)}
+                              </div>
                             </div>
 
                             <div className="bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2 text-[10px] text-amber-900 leading-relaxed">
-                              <strong>WhatsApp Flow Limitation:</strong> WhatsApp Flow forms do not include a native file-picker button inside the screen, so customers get a text/link field in the form and can also send files directly in WhatsApp chat.
+                              <strong>How Customer Shares Files:</strong> WhatsApp Flow creates separate URL fields (e.g. <em>{comp.label || "File Link"} 1</em>, <em>{comp.label || "File Link"} 2</em>...) so the customer can add multiple links easily, and can also send files directly in WhatsApp chat.
                             </div>
                           </div>
                         ) : (
@@ -2753,31 +2760,41 @@ export default function WhatsAppFlowsPage() {
                           );
                         }
                         if (comp.type === "upload") {
+                          const slotCount =
+                            comp.allowMultiple === false
+                              ? 1
+                              : Math.max(
+                                  1,
+                                  Math.min(10, Number(comp.maxFiles) || 3)
+                                );
+                          const baseLbl = (comp.label || "File Link")
+                            .trim()
+                            .slice(0, 16);
                           return (
                             <div
                               key={comp.id}
-                              className="border border-slate-200 rounded-xl p-2.5 bg-slate-50 space-y-1 text-left"
+                              className="space-y-2 text-left"
                             >
-                              <div className="text-[11px] font-bold text-slate-800">
-                                {comp.label || "Upload Files (Image / Video / Document)"}
-                                {!comp.required && (
-                                  <span className="text-slate-400 font-normal">
-                                    {" "}
-                                    (optional)
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[10px] font-semibold text-emerald-700">
-                                Customer Input:{" "}
-                                {(comp.allowedMediaType || "all").toUpperCase()}
-                                {comp.allowMultiple !== false
-                                  ? ` • Multi (max ${comp.maxFiles ?? 10})`
-                                  : " • Single"}
-                                {comp.allowUrlInput !== false ? " • URL" : ""}
-                              </div>
-                              <div className="text-[10px] text-amber-800">
-                                Paste link/file note in form or attach file in chat
-                              </div>
+                              {Array.from({ length: slotCount }).map(
+                                (_, sIdx) => (
+                                  <div key={sIdx} className="space-y-1">
+                                    <div className="text-[11px] font-semibold text-slate-700">
+                                      {slotCount > 1
+                                        ? `${baseLbl} ${sIdx + 1}`
+                                        : baseLbl}
+                                      {!(comp.required && sIdx === 0) && (
+                                        <span className="text-slate-400 font-normal">
+                                          {" "}
+                                          (optional)
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-[10px] text-slate-400 truncate">
+                                      Paste {(comp.allowedMediaType || "all").toUpperCase()} URL or send in chat
+                                    </div>
+                                  </div>
+                                )
+                              )}
                             </div>
                           );
                         }

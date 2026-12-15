@@ -286,19 +286,25 @@ function getAllowedFormatLabel(allowedType?: UploadMediaType): string {
   }
 }
 
+function mapScreenList(rawList: any[]): FlowScreen[] {
+  return rawList.map((scr: any, idx: number) => ({
+    id: String(scr?.id || `scr_${idx + 1}`),
+    title: String(scr?.title || `Screen ${idx + 1}`),
+    footerLabel: String(scr?.footerLabel || "Continue"),
+    components: Array.isArray(scr?.components)
+      ? scr.components.map((c: any) => ({
+          ...c,
+          imageUrl: sanitizeUrlValue(c?.imageUrl),
+          mediaUrl: sanitizeUrlValue(c?.mediaUrl),
+          mediaItems: normalizeAttachments(c?.mediaItems),
+        }))
+      : [],
+  }));
+}
+
 function resolveFlowScreens(flow: FlowRecord): FlowScreen[] {
   if (Array.isArray(flow.screens) && flow.screens.length > 0) {
-    return flow.screens.map((scr) => ({
-      ...scr,
-      components: Array.isArray(scr?.components)
-        ? scr.components.map((c) => ({
-            ...c,
-            imageUrl: sanitizeUrlValue(c?.imageUrl),
-            mediaUrl: sanitizeUrlValue(c?.mediaUrl),
-            mediaItems: normalizeAttachments(c?.mediaItems),
-          }))
-        : [],
-    }));
+    return mapScreenList(flow.screens);
   }
   if (typeof flow.flowJson === "string" && flow.flowJson.trim()) {
     try {
@@ -309,21 +315,15 @@ function resolveFlowScreens(flow: FlowRecord): FlowScreen[] {
         ? parsed.screens
         : [];
       if (rawList.length > 0) {
-        return rawList.map((scr: any) => ({
-          ...scr,
-          components: Array.isArray(scr?.components)
-            ? scr.components.map((c: any) => ({
-                ...c,
-                imageUrl: sanitizeUrlValue(c?.imageUrl),
-                mediaUrl: sanitizeUrlValue(c?.mediaUrl),
-                mediaItems: normalizeAttachments(c?.mediaItems),
-              }))
-            : [],
-        }));
+        return mapScreenList(rawList);
       }
     } catch {
       // Ignore invalid or oversized JSON
     }
+  }
+  const metaScreens = (flow.metaPayload as any)?.flow_json?.screens;
+  if (Array.isArray(metaScreens) && metaScreens.length > 0) {
+    return mapScreenList(metaScreens);
   }
   return [createDefaultScreen(1, "Screen 1")];
 }
@@ -1241,11 +1241,16 @@ export default function WhatsAppFlowsPage() {
     setBannerError("");
     setBannerSuccess("");
 
-    const wabaToPublish = selectedWabaId || wabaAccounts[0]?.wabaId || undefined;
-    const phoneIdToPublish =
-      activeChannel?.wabaId === wabaToPublish
-        ? activeChannel?.phoneNumberId || undefined
-        : undefined;
+    const matchedCurrentFlow = currentFlowId
+      ? flows.find((f) => f.id === currentFlowId)
+      : undefined;
+    const wabaToPublish =
+      selectedWabaId ||
+      matchedCurrentFlow?.wabaId ||
+      wabaAccounts[0]?.wabaId ||
+      undefined;
+    const matchedCh = wabaToPublish ? channelMap.get(wabaToPublish) : undefined;
+    const phoneIdToPublish = matchedCh?.phoneNumberId || undefined;
 
     try {
       const res = await fetch("/api/automation/flows", {

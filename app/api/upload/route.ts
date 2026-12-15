@@ -68,17 +68,32 @@ export async function POST(request: Request) {
 
     const originalName = path.basename(file.name || "upload");
     const ext = path.extname(originalName).toLowerCase();
+    const requestedType =
+      typeof mediaTypeParam === "string" ? mediaTypeParam.toLowerCase().trim() : "";
 
-    const resolvedType = resolveMediaCategory(
-      ext,
-      typeof mediaTypeParam === "string" ? mediaTypeParam : null
-    );
+    const resolvedType = resolveMediaCategory(ext, requestedType || null);
 
     if (!resolvedType) {
       return NextResponse.json(
         {
           success: false,
           error: `Unsupported file type (${ext || "unknown"})`,
+        },
+        { status: 400 }
+      );
+    }
+
+    if (
+      (requestedType === "image" ||
+        requestedType === "video" ||
+        requestedType === "document") &&
+      (IMAGE_EXTS.has(ext) || VIDEO_EXTS.has(ext) || DOC_EXTS.has(ext)) &&
+      requestedType !== resolvedType
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `File extension (${ext}) does not match selected media type (${requestedType}).`,
         },
         { status: 400 }
       );
@@ -139,13 +154,14 @@ export async function POST(request: Request) {
       url: fileUrl,
       fileName: storedName,
       originalName,
+      size: file.size,
       fileType: resolvedType,
       mediaItem: {
         id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         type: resolvedType,
         source: "upload",
         url: fileUrl,
-        fileName: storedName,
+        fileName: originalName || storedName,
       },
     });
   } catch (err: unknown) {

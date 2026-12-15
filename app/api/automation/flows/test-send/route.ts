@@ -88,7 +88,7 @@ export async function POST(req: Request) {
     const flowModel = getFlowDelegate();
     let flowRecord: any = null;
 
-    if (flowModel && (flowId || requestedMetaFlowId)) {
+    if (flowModel?.findFirst && (flowId || requestedMetaFlowId)) {
       flowRecord = await flowModel.findFirst({
         where: {
           ...(uid ? { userId: uid } : {}),
@@ -98,6 +98,15 @@ export async function POST(req: Request) {
           ],
         },
       });
+
+      if (!flowRecord && requestedMetaFlowId) {
+        flowRecord = await flowModel.findFirst({
+          where: {
+            metaFlowId: requestedMetaFlowId,
+            ...(requestedWabaId ? { wabaId: requestedWabaId } : {}),
+          },
+        });
+      }
     }
 
     const metaFlowId = String(

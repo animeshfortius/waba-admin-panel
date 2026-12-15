@@ -70,10 +70,28 @@ function formatAttachmentOrValue(val: any): string {
     if (Array.isArray(val.attachments) && val.attachments.length > 0) {
       return formatAttachmentOrValue(val.attachments);
     }
+    if (Array.isArray(val.files) && val.files.length > 0) {
+      return formatAttachmentOrValue(val.files);
+    }
+    if (Array.isArray(val.mediaItems) && val.mediaItems.length > 0) {
+      return formatAttachmentOrValue(val.mediaItems);
+    }
     const fileName = String(
-      val.fileName || val.name || val.title || ""
+      val.fileName ||
+        val.filename ||
+        val.originalName ||
+        val.name ||
+        val.title ||
+        ""
     ).trim();
-    const url = String(val.url || val.fileUrl || val.link || "").trim();
+    const url = String(
+      val.url ||
+        val.fileUrl ||
+        val.mediaUrl ||
+        val.cdnUrl ||
+        val.link ||
+        ""
+    ).trim();
     if (fileName && url) return `${fileName} (${url})`;
     if (fileName) return fileName;
     if (url) return url;
@@ -123,14 +141,20 @@ function extractSubmittedFields(rawInput: any): Record<string, any> {
           .filter(Boolean)
           .join(", ");
       } else if (typeof v === "object") {
+        const objAny = v as Record<string, any>;
         const hasDirectMediaFields =
-          "url" in (v as any) ||
-          "fileName" in (v as any) ||
-          "files" in (v as any) ||
-          "urls" in (v as any) ||
-          "mediaItems" in (v as any) ||
-          "attachments" in (v as any) ||
-          "items" in (v as any);
+          "url" in objAny ||
+          "fileUrl" in objAny ||
+          "mediaUrl" in objAny ||
+          "cdnUrl" in objAny ||
+          "fileName" in objAny ||
+          "filename" in objAny ||
+          "originalName" in objAny ||
+          "files" in objAny ||
+          "urls" in objAny ||
+          "mediaItems" in objAny ||
+          "attachments" in objAny ||
+          "items" in objAny;
         if (hasDirectMediaFields) {
           merged[k] = formatAttachmentOrValue(v);
         } else {
@@ -335,7 +359,9 @@ function buildWabaInfo(
 export async function GET(req: Request) {
   try {
     const tenant = await getTenantContext();
-    const userId = String((tenant as any)?.userId || (tenant as any)?.id || "").trim();
+    const userId = String(
+      (tenant as any)?.userId || (tenant as any)?.id || ""
+    ).trim();
     if (!userId) {
       return NextResponse.json(
         { success: false, error: "Unauthorized session" },

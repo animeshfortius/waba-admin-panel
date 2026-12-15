@@ -14,6 +14,7 @@ const MIME_TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
   ".webm": "video/webm",
   ".mov": "video/quicktime",
+  ".3gp": "video/3gpp",
   ".ogg": "audio/ogg",
   ".opus": "audio/opus",
   ".mp3": "audio/mpeg",
@@ -29,7 +30,18 @@ const MIME_TYPES: Record<string, string> = {
   ".xls": "application/vnd.ms-excel",
   ".xlsx":
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".ppt": "application/vnd.ms-powerpoint",
+  ".pptx":
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
+
+function safeDecodeFileName(rawName: string): string {
+  try {
+    return path.basename(decodeURIComponent(rawName));
+  } catch {
+    return path.basename(rawName);
+  }
+}
 
 export async function GET(
   _request: Request,
@@ -46,7 +58,7 @@ export async function GET(
 
     const { filename } = await context.params;
     const rawName = String(filename || "").trim();
-    const safeName = path.basename(decodeURIComponent(rawName));
+    const safeName = safeDecodeFileName(rawName);
 
     if (!safeName || safeName === "." || safeName === "..") {
       return NextResponse.json(
@@ -104,12 +116,17 @@ export async function GET(
 
     let fileBuffer: Buffer | null = null;
     for (const dir of baseDirs) {
-      const candidatePath = path.resolve(/*turbopackIgnore: true*/ dir, safeName);
+      const candidatePath = path.resolve(
+        /*turbopackIgnore: true*/ dir,
+        safeName
+      );
       if (!candidatePath.startsWith(dir + path.sep)) {
         continue;
       }
       try {
-        fileBuffer = await readFile(/*turbopackIgnore: true*/ candidatePath);
+        fileBuffer = await readFile(
+          /*turbopackIgnore: true*/ candidatePath
+        );
         break;
       } catch {
         // Try next candidate directory

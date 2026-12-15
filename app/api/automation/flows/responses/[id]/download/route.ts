@@ -8,6 +8,7 @@ function getFlowResponseDelegate() {
     p.whatsAppFlowResponse ||
     p.whatsappFlowResponse ||
     p.flowResponse ||
+    p.whatsappFlowSubmission ||
     null
   );
 }
@@ -31,6 +32,46 @@ function tryParseJson(input: unknown): any {
     }
   }
   return current;
+}
+
+function collectFlatFields(source: any, target: Record<string, any> = {}) {
+  if (!source) return target;
+  const parsed = typeof source === "string" ? tryParseJson(source) : source;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return target;
+  }
+
+  for (const [k, v] of Object.entries(parsed)) {
+    if (v === undefined || v === null) continue;
+    if (typeof v === "string") {
+      const nested = tryParseJson(v);
+      if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+        collectFlatFields(nested, target);
+      } else {
+        target[k] = v;
+      }
+    } else if (typeof v === "object" && !Array.isArray(v)) {
+      const nestedKeys = [
+        "nfm_reply",
+        "response_json",
+        "parsedData",
+        "fields",
+        "values",
+        "answers",
+        "data",
+        "payload",
+      ];
+      if (nestedKeys.includes(k)) {
+        collectFlatFields(v, target);
+      } else {
+        target[k] = v;
+      }
+    } else {
+      target[k] = v;
+    }
+  }
+
+  return target;
 }
 
 export async function GET(
@@ -63,7 +104,7 @@ export async function GET(
     const respModel = getFlowResponseDelegate();
     let record: any = null;
 
-    if (respModel) {
+    if (respModel?.findUnique) {
       record = await respModel.findUnique({
         where: { id: responseId },
       });
@@ -81,6 +122,10 @@ export async function GET(
       const parsedFields = record.parsedData
         ? tryParseJson(record.parsedData)
         : null;
+      const extractedFields = collectFlatFields(
+        rawParsed ?? parsedFields ?? {},
+        collectFlatFields(parsedFields ?? {})
+      );
 
       payloadToExport = {
         responseId: record.id,
@@ -91,6 +136,7 @@ export async function GET(
         fileName: record.fileName || null,
         mediaUrl: record.mediaUrl || null,
         createdAt: record.createdAt || null,
+        extractedFields,
         parsedData: parsedFields,
         rawPayload: rawParsed ?? record,
       };
@@ -124,6 +170,10 @@ export async function GET(
         ? tryParseJson((msg as any).rawJson)
         : null;
       const bodyJson = msg.messageBody ? tryParseJson(msg.messageBody) : null;
+      const extractedFields = collectFlatFields(
+        rawMsgJson ?? bodyJson ?? {},
+        collectFlatFields(bodyJson ?? {})
+      );
 
       payloadToExport = {
         messageId: msg.id,
@@ -132,6 +182,7 @@ export async function GET(
         fileName: msg.fileName || null,
         mediaUrl: (msg as any).mediaUrl || null,
         createdAt: msg.createdAt,
+        extractedFields,
         parsedBody: bodyJson,
         rawPayload: rawMsgJson ?? msg.messageBody,
       };

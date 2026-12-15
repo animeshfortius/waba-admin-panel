@@ -72,6 +72,13 @@ function formatKeyLabel(key: string): string {
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
+function extractFirstUrl(text: string): string | null {
+  const match = String(text || "").match(
+    /(https?:\/\/[^\s)]+|\/api\/uploads\/[^\s)]+|\/uploads\/[^\s)]+)/i
+  );
+  return match ? match[1] : null;
+}
+
 function formatFieldDisplayValue(val: unknown): string {
   if (val === undefined || val === null) return "";
   if (
@@ -97,6 +104,27 @@ function formatFieldDisplayValue(val: unknown): string {
     return JSON.stringify(obj);
   }
   return String(val);
+}
+
+function renderFormattedValueNode(text: string) {
+  const clean = String(text || "");
+  const url = extractFirstUrl(clean);
+  if (!url) {
+    return <span>{clean}</span>;
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <span>{clean}</span>
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-emerald-700 hover:text-emerald-900 underline font-bold text-[10px]"
+      >
+        Open Link ↗
+      </a>
+    </span>
+  );
 }
 
 function formatRawJsonForModal(raw?: string, fallbackObj?: Record<string, any>): string {
@@ -874,7 +902,7 @@ function FlowReportContent() {
                                     {item.field}:
                                   </span>{" "}
                                   <span className="font-semibold">
-                                    {item.value}
+                                    {renderFormattedValueNode(item.value)}
                                   </span>
                                 </span>
                               ))}
@@ -896,7 +924,7 @@ function FlowReportContent() {
                           key={col.key}
                           className="py-2.5 px-3 font-semibold text-slate-800 max-w-[200px] break-words"
                         >
-                          {getFilledValue(parsedObj, col)}
+                          {renderFormattedValueNode(getFilledValue(parsedObj, col))}
                         </td>
                       ))}
                       <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">

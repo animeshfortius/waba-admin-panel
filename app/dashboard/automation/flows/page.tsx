@@ -1094,14 +1094,20 @@ export default function WhatsAppFlowsPage() {
             fileName: data?.fileName || file.name,
           };
           const existing = normalizeAttachments(comp.mediaItems);
+          const maxAllowed =
+            comp.allowMultiple === false
+              ? 1
+              : Math.max(1, Math.min(20, Number(comp.maxFiles) || 10));
           const nextList =
-            comp.allowMultiple === false ? [newItem] : [...existing, newItem];
+            comp.allowMultiple === false
+              ? [newItem]
+              : [...existing, newItem].slice(0, maxAllowed);
           updateComponent(comp.id, syncPrimaryMediaFields(comp, nextList));
         } else {
           updateComponent(comp.id, {
             mediaUrl: uploadedUrl,
             imageUrl: comp.type === "image" ? uploadedUrl : comp.imageUrl,
-            mediaName: file.name,
+            mediaName: data?.fileName || file.name,
           });
         }
 
@@ -1130,13 +1136,32 @@ export default function WhatsAppFlowsPage() {
     setUploadingCompId(comp.id);
     setBannerError("");
 
-    const fileArray = Array.from(files);
-    const listToProcess =
-      comp.allowMultiple === false ? [fileArray[0]] : fileArray;
+    const maxAllowed =
+      comp.allowMultiple === false
+        ? 1
+        : Math.max(1, Math.min(20, Number(comp.maxFiles) || 10));
+    const existingItems = normalizeAttachments(comp.mediaItems);
+    const remainingSlots =
+      comp.allowMultiple === false
+        ? 1
+        : Math.max(0, maxAllowed - existingItems.length);
+
+    if (comp.allowMultiple !== false && remainingSlots <= 0) {
+      setBannerError(
+        `Maximum file limit (${maxAllowed}) reached for this upload field.`
+      );
+      setUploadingCompId(null);
+      return;
+    }
+
+    const fileArray = Array.from(files).slice(
+      0,
+      comp.allowMultiple === false ? 1 : remainingSlots
+    );
     const addedItems: FlowAttachmentItem[] = [];
     const errors: string[] = [];
 
-    for (const file of listToProcess) {
+    for (const file of fileArray) {
       try {
         const formData = new FormData();
         formData.append("file", file);
@@ -1181,9 +1206,10 @@ export default function WhatsAppFlowsPage() {
     }
 
     if (addedItems.length > 0) {
-      const existing = normalizeAttachments(comp.mediaItems);
       const nextList =
-        comp.allowMultiple === false ? [addedItems[0]] : [...existing, ...addedItems];
+        comp.allowMultiple === false
+          ? [addedItems[0]]
+          : [...existingItems, ...addedItems].slice(0, maxAllowed);
       updateComponent(comp.id, syncPrimaryMediaFields(comp, nextList));
       setBannerSuccess(`Uploaded ${addedItems.length} file(s) successfully.`);
     }
@@ -1196,6 +1222,11 @@ export default function WhatsAppFlowsPage() {
   };
 
   const handleAddAttachmentUrl = (comp: FlowComponentItem) => {
+    if (comp.allowUrlInput === false) {
+      setBannerError("Direct link sharing is disabled for this upload field.");
+      return;
+    }
+
     const rawUrl = sanitizeUrlValue(urlDraftByCompId[comp.id] || "");
     if (!rawUrl) {
       setBannerError("Please enter a valid file or document URL before adding.");
@@ -1218,8 +1249,22 @@ export default function WhatsAppFlowsPage() {
     };
 
     const existing = normalizeAttachments(comp.mediaItems);
+    const maxAllowed =
+      comp.allowMultiple === false
+        ? 1
+        : Math.max(1, Math.min(20, Number(comp.maxFiles) || 10));
+
+    if (comp.allowMultiple !== false && existing.length >= maxAllowed) {
+      setBannerError(
+        `Maximum item limit (${maxAllowed}) reached for this upload field.`
+      );
+      return;
+    }
+
     const nextList =
-      comp.allowMultiple === false ? [newItem] : [...existing, newItem];
+      comp.allowMultiple === false
+        ? [newItem]
+        : [...existing, newItem].slice(0, maxAllowed);
     updateComponent(comp.id, syncPrimaryMediaFields(comp, nextList));
     setUrlDraftByCompId((prev) => ({ ...prev, [comp.id]: "" }));
     setBannerSuccess(`Added ${selectedType.toUpperCase()} link.`);
@@ -2247,12 +2292,17 @@ export default function WhatsAppFlowsPage() {
                       allowedType === "image"
                         ? "image/png,image/jpeg,image/jpg,image/webp,image/gif"
                         : allowedType === "video"
-                        ? "video/mp4,video/webm,video/quicktime,video/3gpp"
+                        ? "video/mp4,video/webm,video/quicktime,video/3gp"
                         : allowedType === "document"
                         ? ".pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,application/pdf"
                         : "image/*,video/*,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx";
 
                     const attachments = normalizeAttachments(comp.mediaItems);
+                    const maxAllowedFiles =
+                      comp.allowMultiple === false
+                        ? 1
+                        : Math.max(1, Math.min(20, Number(comp.maxFiles) || 10));
+                    const allowUrlInput = comp.allowUrlInput !== false;
                     const urlDraft = urlDraftByCompId[comp.id] || "";
                     const urlTypeDraft =
                       urlTypeDraftByCompId[comp.id] ||
@@ -2341,12 +2391,13 @@ export default function WhatsAppFlowsPage() {
                                   type="file"
                                   accept={acceptAttr}
                                   className="hidden"
-                                  onChange={(e) =>
+                                  onChange={(e) => {
                                     handleMediaFileUpload(
                                       comp,
                                       e.target.files?.[0]
-                                    )
-                                  }
+                                    );
+                                    e.target.value = "";
+                                  }}
                                 />
                               </label>
 
@@ -2387,10 +2438,10 @@ export default function WhatsAppFlowsPage() {
                               }
                               placeholder={
                                 comp.type === "image"
-                                  ? "Paste Image URL or upload an image file..."
+                                  ? "Paste or update Image URL, or upload an image file..."
                                   : comp.type === "video"
-                                  ? "Paste Video URL (MP4) or upload a video file..."
-                                  : "Paste Document URL (PDF/DOC/XLS) or upload a document file..."
+                                  ? "Paste or update Video URL (MP4), or upload a video file..."
+                                  : "Paste or update Document URL (PDF/DOC/XLS), or upload a document file..."
                               }
                               className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
                             />
@@ -2446,7 +2497,7 @@ export default function WhatsAppFlowsPage() {
                               </div>
 
                               <p className="text-[11px] text-emerald-900/80">
-                                Configure which file formats customers can upload in the form and whether they can share direct links alongside files.
+                                Configure which file formats customers can upload in the form and whether they can share or update direct URLs.
                               </p>
 
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -2520,14 +2571,14 @@ export default function WhatsAppFlowsPage() {
                                   <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-800 cursor-pointer">
                                     <input
                                       type="checkbox"
-                                      checked={comp.allowUrlInput !== false}
+                                      checked={allowUrlInput}
                                       onChange={(e) =>
                                         updateComponent(comp.id, {
                                           allowUrlInput: e.target.checked,
                                         })
                                       }
                                     />
-                                    <span>Allow Link Sharing</span>
+                                    <span>Allow Link / URL Input</span>
                                   </label>
                                 </div>
                               </div>
@@ -2536,15 +2587,15 @@ export default function WhatsAppFlowsPage() {
                             <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2.5">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wide">
-                                  Builder / Team Media &amp; Link Attachments
+                                  Builder / Default Media &amp; URL Attachments
                                 </span>
                                 <span className="text-[10px] font-semibold text-slate-500">
-                                  Image • Video • Document
+                                  {attachments.length}/{maxAllowedFiles} attached
                                 </span>
                               </div>
 
                               <p className="text-[11px] text-slate-500">
-                                Upload sample or reference files (Image, Video, Document) or attach direct URLs to share with this flow.
+                                Upload files (Image, Video, Document) or add/update direct URLs for this field.
                               </p>
 
                               <div className="flex flex-wrap items-center gap-2">
@@ -2584,79 +2635,117 @@ export default function WhatsAppFlowsPage() {
                                 )}
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-2 pt-1">
-                                <select
-                                  value={urlTypeDraft}
-                                  aria-label="Attachment Link Format"
-                                  onChange={(e) =>
-                                    setUrlTypeDraftByCompId((prev) => ({
-                                      ...prev,
-                                      [comp.id]: e.target.value as
-                                        | "image"
-                                        | "video"
-                                        | "document",
-                                    }))
-                                  }
-                                  className="border border-slate-300 rounded-lg px-2.5 py-1.5 bg-slate-50 font-semibold text-[11px] text-slate-800"
-                                >
-                                  <option value="image">Image Link</option>
-                                  <option value="video">Video Link</option>
-                                  <option value="document">Document Link</option>
-                                </select>
+                              {allowUrlInput && (
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                  <select
+                                    value={urlTypeDraft}
+                                    aria-label="Attachment Link Format"
+                                    onChange={(e) =>
+                                      setUrlTypeDraftByCompId((prev) => ({
+                                        ...prev,
+                                        [comp.id]: e.target.value as
+                                          | "image"
+                                          | "video"
+                                          | "document",
+                                      }))
+                                    }
+                                    className="border border-slate-300 rounded-lg px-2.5 py-1.5 bg-slate-50 font-semibold text-[11px] text-slate-800"
+                                  >
+                                    <option value="image">Image URL</option>
+                                    <option value="video">Video URL</option>
+                                    <option value="document">Document URL</option>
+                                  </select>
 
-                                <input
-                                  type="text"
-                                  value={urlDraft}
-                                  onChange={(e) =>
-                                    setUrlDraftByCompId((prev) => ({
-                                      ...prev,
-                                      [comp.id]: e.target.value,
-                                    }))
-                                  }
-                                  placeholder="Enter direct Image, Video, or Document URL..."
-                                  className="flex-1 min-w-[200px] border border-slate-300 rounded-lg px-3 py-1.5 bg-white text-[11px] text-slate-800"
-                                />
+                                  <input
+                                    type="text"
+                                    value={urlDraft}
+                                    onChange={(e) =>
+                                      setUrlDraftByCompId((prev) => ({
+                                        ...prev,
+                                        [comp.id]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="Enter or update direct Image, Video, or Document URL..."
+                                    className="flex-1 min-w-[200px] border border-slate-300 rounded-lg px-3 py-1.5 bg-white text-[11px] text-slate-800"
+                                  />
 
-                                <button
-                                  type="button"
-                                  onClick={() => handleAddAttachmentUrl(comp)}
-                                  className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3 py-1.5 rounded-lg cursor-pointer text-[11px]"
-                                >
-                                  + Add Link
-                                </button>
-                              </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAddAttachmentUrl(comp)}
+                                    className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3 py-1.5 rounded-lg cursor-pointer text-[11px]"
+                                  >
+                                    + Add URL
+                                  </button>
+                                </div>
+                              )}
 
                               {attachments.length > 0 && (
                                 <div className="space-y-1.5 pt-1">
                                   {attachments.map((att) => (
                                     <div
                                       key={att.id}
-                                      className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px]"
+                                      className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-[11px] space-y-1.5"
                                     >
-                                      <div className="min-w-0 flex-1">
-                                        <span className="font-bold uppercase text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 mr-1.5">
-                                          {att.type}
-                                        </span>
-                                        <span className="font-semibold text-slate-800 truncate">
-                                          {att.fileName}
-                                        </span>
-                                        <span className="text-[10px] text-slate-400 ml-1.5">
-                                          ({att.source === "url" ? "Link" : "File"})
-                                        </span>
-                                        <div className="text-[10px] text-slate-500 truncate">
-                                          {att.url}
+                                      <div className="flex items-center justify-between gap-2">
+                                        <div className="min-w-0 flex-1">
+                                          <span className="font-bold uppercase text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 mr-1.5">
+                                            {att.type}
+                                          </span>
+                                          <span className="font-semibold text-slate-800 truncate">
+                                            {att.fileName}
+                                          </span>
+                                          <span className="text-[10px] text-slate-400 ml-1.5">
+                                            ({att.source === "url" ? "URL" : "Uploaded File"})
+                                          </span>
                                         </div>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleRemoveAttachmentItem(comp, att.id)
+                                          }
+                                          className="text-rose-600 hover:text-rose-700 font-bold text-xs cursor-pointer"
+                                          title="Remove attachment"
+                                        >
+                                          ✕
+                                        </button>
                                       </div>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleRemoveAttachmentItem(comp, att.id)
-                                        }
-                                        className="text-rose-600 hover:text-rose-700 font-bold text-xs cursor-pointer"
-                                        title="Remove attachment"
-                                      >
-                                        ✕
-                                      </button>
+
+                                      {allowUrlInput && (
+                                        <input
+                                          type="text"
+                                          value={att.url}
+                                          onChange={(e) => {
+                                            const nextUrl = sanitizeUrlValue(
+                                              e.target.value
+                                            );
+                                            const nextItems = attachments.map(
+                                              (item) =>
+                                                item.id === att.id
+                                                  ? {
+                                                      ...item,
+                                                      url: nextUrl,
+                                                      source: "url" as const,
+                                                      fileName:
+                                                        nextUrl
+                                                          .split("/")
+                                                          .pop()
+                                                          ?.split("?")[0] ||
+                                                        item.fileName,
+                                                    }
+                                                  : item
+                                            );
+                                            updateComponent(
+                                              comp.id,
+                                              syncPrimaryMediaFields(
+                                                comp,
+                                                nextItems
+                                              )
+                                            );
+                                          }}
+                                          placeholder="Update URL..."
+                                          className="w-full border border-slate-200 rounded px-2 py-1 bg-white text-[10px] text-slate-700"
+                                        />
+                                      )}
                                     </div>
                                   ))}
                                 </div>
@@ -2664,7 +2753,7 @@ export default function WhatsAppFlowsPage() {
                             </div>
 
                             <div className="text-[10px] text-slate-500">
-                              Supported formats: Image (Max 5 MB), Video (Max 16 MB), Document (Max 100 MB) — file upload and link sharing supported.
+                              Supported formats: Image (Max 5 MB), Video (Max 16 MB), Document (Max 100 MB) — file upload and URL update supported.
                             </div>
                           </div>
                         ) : (
@@ -2991,7 +3080,7 @@ export default function WhatsAppFlowsPage() {
                                 {comp.allowMultiple !== false
                                   ? ` • Multi (max ${comp.maxFiles ?? 10})`
                                   : " • Single"}
-                                {comp.allowUrlInput !== false ? " • Link" : ""}
+                                {comp.allowUrlInput !== false ? " • URL" : ""}
                               </div>
                               {items.length > 0 ? (
                                 <div className="space-y-1">
@@ -3000,13 +3089,13 @@ export default function WhatsAppFlowsPage() {
                                       key={it.id}
                                       className="text-[10px] bg-white border border-slate-200 rounded px-2 py-1 truncate text-slate-700"
                                     >
-                                      [{it.type.toUpperCase()}] {it.fileName}
+                                      [{it.type.toUpperCase()}] {it.fileName} — {it.url}
                                     </div>
                                   ))}
                                 </div>
                               ) : (
                                 <div className="text-[10px] text-slate-400">
-                                  ⬆ Customer uploads files or shares links here
+                                  ⬆ Customer uploads files or updates URLs here
                                 </div>
                               )}
                             </div>

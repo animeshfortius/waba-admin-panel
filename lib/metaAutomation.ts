@@ -9,11 +9,15 @@ function cleanId(value: string): string {
 }
 
 function sanitizeKeyName(raw: string, fallback: string): string {
-  const cleaned = String(raw || "")
+  let cleaned = String(raw || "")
     .toLowerCase()
     .replace(/[^a-z0-9_]+/g, "_")
     .replace(/^_+|_+$/g, "");
-  return cleaned || fallback;
+  if (!cleaned) cleaned = fallback;
+  if (!/^[a-z]/.test(cleaned)) {
+    cleaned = `f_${cleaned}`;
+  }
+  return cleaned.slice(0, 50);
 }
 
 export function buildMetaFlowJsonFromScreens(
@@ -39,28 +43,54 @@ export function buildMetaFlowJsonFromScreens(
           },
         ];
 
+  const usedScreenIds = new Set<string>();
+
   const metaScreens = sourceScreens.map((scr: any, sIdx: number) => {
-    const screenId = sIdx === 0 ? "WELCOME_SCREEN" : `SCREEN_${sIdx + 1}`;
+    let screenId =
+      sIdx === 0
+        ? "WELCOME_SCREEN"
+        : String(scr?.id || `SCREEN_${sIdx + 1}`)
+            .toUpperCase()
+            .replace(/[^A-Z0-9_]+/g, "_")
+            .replace(/^_+|_+$/g, "") || `SCREEN_${sIdx + 1}`;
+
+    if (!/^[A-Z]/.test(screenId)) {
+      screenId = `SCR_${screenId}`;
+    }
+    if (usedScreenIds.has(screenId)) {
+      screenId = `${screenId}_${sIdx + 1}`;
+    }
+    usedScreenIds.add(screenId);
+
     const isLastScreen = sIdx === sourceScreens.length - 1;
     const nextScreenId = `SCREEN_${sIdx + 2}`;
     const components = Array.isArray(scr?.components) ? scr.components : [];
 
     const children: any[] = [];
     const formChildren: any[] = [];
+    const usedFieldNames = new Set<string>();
 
     components.forEach((comp: any, cIdx: number) => {
       const type = String(comp?.type || "body");
-      const fieldName = sanitizeKeyName(
-        comp?.label || comp?.name || `field_${sIdx + 1}_${cIdx + 1}`,
+      const baseName = sanitizeKeyName(
+        comp?.name || comp?.label || comp?.id || `field_${sIdx + 1}_${cIdx + 1}`,
         `field_${sIdx + 1}_${cIdx + 1}`
       );
+      let fieldName = baseName;
+      let suffix = 2;
+      while (usedFieldNames.has(fieldName)) {
+        fieldName = `${baseName.slice(0, 44)}_${suffix}`;
+        suffix += 1;
+      }
+      usedFieldNames.add(fieldName);
 
       if (type === "large_heading" || type === "small_heading") {
         children.push({
           type: type === "large_heading" ? "TextHeading" : "TextSubheading",
           text:
-            String(comp?.text || comp?.label || "Heading").slice(0, 80) ||
-            "Heading",
+            String(comp?.text || comp?.label || "Heading")
+              .trim()
+              .slice(0, 80) || "Heading",
         });
         return;
       }
@@ -69,8 +99,9 @@ export function buildMetaFlowJsonFromScreens(
         children.push({
           type: "TextCaption",
           text:
-            String(comp?.text || comp?.label || "Caption").slice(0, 80) ||
-            "Caption",
+            String(comp?.text || comp?.label || "Caption")
+              .trim()
+              .slice(0, 80) || "Caption",
         });
         return;
       }
@@ -79,7 +110,9 @@ export function buildMetaFlowJsonFromScreens(
         children.push({
           type: "TextBody",
           text:
-            String(comp?.text || comp?.label || "Body").slice(0, 80) || "Body",
+            String(comp?.text || comp?.label || "Body")
+              .trim()
+              .slice(0, 80) || "Body",
         });
         return;
       }
@@ -96,8 +129,9 @@ export function buildMetaFlowJsonFromScreens(
         const dataSource = rawOpts.map((opt: any, oIdx: number) => ({
           id: `opt_${oIdx + 1}`,
           title:
-            String(opt || `Option ${oIdx + 1}`).slice(0, 30) ||
-            `Option ${oIdx + 1}`,
+            String(opt || `Option ${oIdx + 1}`)
+              .trim()
+              .slice(0, 30) || `Option ${oIdx + 1}`,
         }));
 
         const metaCompType =
@@ -110,7 +144,10 @@ export function buildMetaFlowJsonFromScreens(
         formChildren.push({
           type: metaCompType,
           name: fieldName,
-          label: String(comp?.label || "Select").slice(0, 20) || "Select",
+          label:
+            String(comp?.label || "Select")
+              .trim()
+              .slice(0, 20) || "Select",
           required: Boolean(comp?.required),
           "data-source": dataSource,
         });
@@ -121,7 +158,10 @@ export function buildMetaFlowJsonFromScreens(
         formChildren.push({
           type: "OptIn",
           name: fieldName,
-          label: String(comp?.label || "I agree").slice(0, 20) || "I agree",
+          label:
+            String(comp?.label || "I agree")
+              .trim()
+              .slice(0, 20) || "I agree",
           required: Boolean(comp?.required),
         });
         return;
@@ -131,7 +171,10 @@ export function buildMetaFlowJsonFromScreens(
         formChildren.push({
           type: "DatePicker",
           name: fieldName,
-          label: String(comp?.label || "Date").slice(0, 20) || "Date",
+          label:
+            String(comp?.label || "Date")
+              .trim()
+              .slice(0, 20) || "Date",
           required: Boolean(comp?.required),
         });
         return;
@@ -141,9 +184,12 @@ export function buildMetaFlowJsonFromScreens(
         formChildren.push({
           type: "TextArea",
           name: fieldName,
-          label: String(comp?.label || "Details").slice(0, 20) || "Details",
+          label:
+            String(comp?.label || "Details")
+              .trim()
+              .slice(0, 20) || "Details",
           ...(comp?.helperText
-            ? { "helper-text": String(comp.helperText).slice(0, 30) }
+            ? { "helper-text": String(comp.helperText).trim().slice(0, 30) }
             : {}),
           required: Boolean(comp?.required),
         });
@@ -162,20 +208,24 @@ export function buildMetaFlowJsonFromScreens(
       formChildren.push({
         type: "TextInput",
         name: fieldName,
-        label: String(comp?.label || "Input").slice(0, 20) || "Input",
+        label:
+          String(comp?.label || "Input")
+            .trim()
+            .slice(0, 20) || "Input",
         "input-type": inputType,
         ...(comp?.helperText
-          ? { "helper-text": String(comp.helperText).slice(0, 30) }
+          ? { "helper-text": String(comp.helperText).trim().slice(0, 30) }
           : {}),
         required: Boolean(comp?.required),
       });
     });
 
     const footerLabel =
-      String(scr?.footerLabel || (isLastScreen ? "Submit" : "Continue")).slice(
-        0,
-        35
-      ) || (isLastScreen ? "Submit" : "Continue");
+      String(
+        scr?.footerLabel || (isLastScreen ? "Submit" : "Continue")
+      )
+        .trim()
+        .slice(0, 35) || (isLastScreen ? "Submit" : "Continue");
 
     const footerAction = isLastScreen
       ? {
@@ -210,8 +260,9 @@ export function buildMetaFlowJsonFromScreens(
     return {
       id: screenId,
       title:
-        String(scr?.title || `Screen ${sIdx + 1}`).slice(0, 25) ||
-        `Screen ${sIdx + 1}`,
+        String(scr?.title || `Screen ${sIdx + 1}`)
+          .trim()
+          .slice(0, 25) || `Screen ${sIdx + 1}`,
       ...(isLastScreen ? { terminal: true } : {}),
       layout: {
         type: "SingleColumnLayout",
@@ -219,6 +270,20 @@ export function buildMetaFlowJsonFromScreens(
       },
     };
   });
+
+  // Ensure multi-screen navigation target IDs match generated screen IDs
+  for (let i = 0; i < metaScreens.length - 1; i++) {
+    const nextId = metaScreens[i + 1].id;
+    const formObj = metaScreens[i].layout?.children?.find(
+      (c: any) => c?.type === "Form"
+    );
+    const footerObj = formObj?.children?.find(
+      (c: any) => c?.type === "Footer"
+    );
+    if (footerObj?.["on-click-action"]?.name === "navigate") {
+      footerObj["on-click-action"].next = { type: "screen", name: nextId };
+    }
+  }
 
   return {
     version: "6.0",
@@ -248,10 +313,17 @@ async function uploadMetaFlowJsonAsset(params: {
     body: formData,
   });
 
-  const assetData = await assetRes.json();
+  const assetData = await assetRes.json().catch(() => ({}));
   if (!assetRes.ok) {
+    const validationMsg = Array.isArray(assetData?.error?.error_data?.details)
+      ? assetData.error.error_data.details
+          .map((d: any) => d?.message || d?.error_msg)
+          .filter(Boolean)
+          .join(" | ")
+      : "";
     throw new Error(
-      assetData?.error?.error_user_msg ||
+      validationMsg ||
+        assetData?.error?.error_user_msg ||
         assetData?.error?.message ||
         "Failed to upload Flow JSON asset to Meta"
     );
@@ -266,7 +338,7 @@ export async function fetchMetaFlows(wabaId: string, accessToken: string) {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(
       data?.error?.error_user_msg ||
@@ -284,7 +356,7 @@ export async function fetchMetaFlowAssets(flowId: string, accessToken: string) {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) return null;
   return data.data?.[0]?.flow_json || null;
 }
@@ -296,6 +368,7 @@ export async function createOrPublishMetaFlow(params: {
   categories?: string[];
   endpointUri?: string;
   screens?: any[];
+  flowJson?: Record<string, any>;
   publish?: boolean;
   existingMetaFlowId?: string | null;
 }) {
@@ -304,7 +377,6 @@ export async function createOrPublishMetaFlow(params: {
   let targetFlowId = existingId;
 
   if (existingId) {
-    // Update metadata on existing Meta flow (best-effort if already published)
     const updateRes = await fetch(`${GRAPH_BASE}/${existingId}`, {
       method: "POST",
       headers: {
@@ -322,7 +394,6 @@ export async function createOrPublishMetaFlow(params: {
       const msg = String(
         updatedData?.error?.error_user_msg || updatedData?.error?.message || ""
       ).toLowerCase();
-      // If flow is already published/deprecated, create a fresh flow with the chosen name
       if (msg.includes("published") || msg.includes("deprecated")) {
         targetFlowId = "";
       } else {
@@ -348,7 +419,7 @@ export async function createOrPublishMetaFlow(params: {
         ...(params.endpointUri ? { endpoint_uri: params.endpointUri } : {}),
       }),
     });
-    const created = await createRes.json();
+    const created = await createRes.json().catch(() => ({}));
     if (!createRes.ok) {
       throw new Error(
         created?.error?.error_user_msg ||
@@ -360,11 +431,17 @@ export async function createOrPublishMetaFlow(params: {
   }
 
   if (targetFlowId) {
-    const flowJson = buildMetaFlowJsonFromScreens(params.name, params.screens);
+    const payloadJson =
+      params.flowJson &&
+      typeof params.flowJson === "object" &&
+      Array.isArray(params.flowJson.screens)
+        ? params.flowJson
+        : buildMetaFlowJsonFromScreens(params.name, params.screens);
+
     await uploadMetaFlowJsonAsset({
       flowId: targetFlowId,
       accessToken: params.accessToken,
-      flowJson,
+      flowJson: payloadJson,
     });
   }
 
@@ -373,7 +450,7 @@ export async function createOrPublishMetaFlow(params: {
       method: "POST",
       headers: { Authorization: `Bearer ${params.accessToken}` },
     });
-    const pubData = await pubRes.json();
+    const pubData = await pubRes.json().catch(() => ({}));
     if (!pubRes.ok) {
       throw new Error(
         pubData?.error?.error_user_msg ||
@@ -396,7 +473,7 @@ export async function fetchMetaQrCodes(
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(
       data?.error?.error_user_msg ||
@@ -425,7 +502,7 @@ export async function createMetaQrCode(params: {
       generate_qr_image: params.generateQrImage || "PNG",
     }),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(
       data?.error?.error_user_msg ||
@@ -456,7 +533,7 @@ export async function sendWhatsAppMessage(params: {
       ...params.payload,
     }),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(
       data?.error?.error_user_msg ||

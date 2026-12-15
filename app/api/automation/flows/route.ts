@@ -624,7 +624,6 @@ async function syncFlowsFromMeta(
         const syncedName = String(mf.name || `Flow_${metaFlowId}`).trim();
         const syncedCategory = normalizeCategoryString(mf.categories);
 
-        // Match by metaFlowId first, then fallback to same wabaId + exact name
         let existing = await flowModel.findFirst({
           where: { userId: uid, metaFlowId },
         });
@@ -654,7 +653,7 @@ async function syncFlowsFromMeta(
           await flowModel.update({
             where: { id: existing.id },
             data: {
-              wabaId: existing.wabaId || wabaId,
+              wabaId,
               phoneNumberId:
                 existing.phoneNumberId || acc.phoneNumberId || null,
               metaFlowId: existing.metaFlowId || metaFlowId,
@@ -1099,15 +1098,7 @@ export async function POST(req: Request) {
     const endpointUri = body?.endpointUri
       ? String(body.endpointUri).trim()
       : null;
-    const targetWabaId =
-      String(selectedAcc?.wabaId || requestedWabaId || "").trim() || null;
-    const targetPhoneNumberId = selectedAcc?.phoneNumberId
-      ? String(selectedAcc.phoneNumberId)
-      : body?.phoneNumberId
-      ? String(body.phoneNumberId)
-      : null;
 
-    // Locate existing record if id or metaFlowId is passed
     let targetRecord: any = null;
     if (flowModel) {
       if (body?.id) {
@@ -1127,18 +1118,42 @@ export async function POST(req: Request) {
             metaFlowId: String(body.metaFlowId).trim(),
           },
         });
-      } else if (targetWabaId) {
-        targetRecord = await flowModel.findFirst({
-          where: {
-            userId: uid,
-            wabaId: targetWabaId,
-            name,
-          },
-        });
       }
     }
 
-    // Never wipe saved screens if client sends empty screens on an existing flow
+    const targetWabaId = String(
+      selectedAcc?.wabaId ||
+        requestedWabaId ||
+        targetRecord?.wabaId ||
+        ""
+    ).trim();
+
+    if (!targetWabaId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Please select an onboarded WABA channel before saving or publishing a flow.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (flowModel && !targetRecord) {
+      targetRecord = await flowModel.findFirst({
+        where: {
+          userId: uid,
+          wabaId: targetWabaId,
+          name,
+        },
+      });
+    }
+
+    const targetPhoneNumberId = selectedAcc?.phoneNumberId
+      ? String(selectedAcc.phoneNumberId)
+      : body?.phoneNumberId
+      ? String(body.phoneNumberId)
+      : targetRecord?.phoneNumberId || null;
+
     const existingScreens = targetRecord
       ? parseScreensFromFlowJson(targetRecord.flowJson)
       : [];
@@ -1146,9 +1161,8 @@ export async function POST(req: Request) {
       incomingScreens.length > 0 ? incomingScreens : existingScreens;
     const serializedFlowJson = JSON.stringify(effectiveScreens);
 
-    let metaFlowId: string | null = String(
-      body?.metaFlowId || targetRecord?.metaFlowId || ""
-    ).trim() || null;
+    let metaFlowId: string | null =
+      String(body?.metaFlowId || targetRecord?.metaFlowId || "").trim() || null;
     const finalStatus = publish ? "PUBLISHED" : "DRAFT";
 
     if (publish && selectedAcc?.wabaId && selectedAcc?.accessToken) {

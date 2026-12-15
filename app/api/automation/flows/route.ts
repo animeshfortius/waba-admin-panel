@@ -140,11 +140,51 @@ function sanitizeUrlValue(raw: unknown): string {
   return s;
 }
 
-function normalizeUploadComponent(comp: any) {
+function resolvePublicImageUrlForFlow(raw: unknown, req?: Request): string {
+  const cleaned = sanitizeUrlValue(raw);
+  if (!cleaned) return "";
+
+  if (/^https?:\/\//i.test(cleaned)) {
+    return cleaned.replace(/^http:\/\//i, "https://");
+  }
+
+  const envBase = String(
+    process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
+
+  let reqOrigin = "";
+  if (req) {
+    try {
+      const urlObj = new URL(req.url);
+      const forwardedHost =
+        req.headers.get("x-forwarded-host") || req.headers.get("host") || "";
+      const forwardedProto =
+        req.headers.get("x-forwarded-proto") ||
+        urlObj.protocol.replace(":", "") ||
+        "https";
+      if (forwardedHost.trim()) {
+        reqOrigin = `${forwardedProto.trim()}://${forwardedHost.trim()}`;
+      } else {
+        reqOrigin = urlObj.origin;
+      }
+    } catch {
+      reqOrigin = "";
+    }
+  }
+
+  const base = (envBase || reqOrigin).replace(/\/+$/, "");
+  const cleanPath = cleaned.startsWith("/") ? cleaned : `/${cleaned}`;
+  if (!base) return cleanPath;
+  return `${base}${cleanPath}`.replace(/^http:\/\//i, "https://");
+}
+
+function normalizeUploadComponent(comp: any, req?: Request) {
   const rawItems = Array.isArray(comp?.mediaItems) ? comp.mediaItems : [];
   const mediaItems = rawItems
     .map((item: any, idx: number) => {
-      const url = sanitizeUrlValue(item?.url);
+      const url = resolvePublicImageUrlForFlow(item?.url, req);
       if (!url) return null;
       return {
         id: String(item?.id || `att_${idx}`),
@@ -172,7 +212,7 @@ function normalizeUploadComponent(comp: any) {
   };
 }
 
-function sanitizeScreensForStorage(screens: any[]): any[] {
+function sanitizeScreensForStorage(screens: any[], req?: Request): any[] {
   if (!Array.isArray(screens)) return [];
   return screens.map((scr: any, sIdx: number) => ({
     id: String(scr?.id || `scr_${sIdx + 1}`),
@@ -182,36 +222,40 @@ function sanitizeScreensForStorage(screens: any[]): any[] {
       ? scr.components
           .filter((c: any) => c?.type !== "video" && c?.type !== "document")
           .map((c: any) => {
-            const cleanImageUrl = sanitizeUrlValue(c?.imageUrl);
-            const cleanMediaUrl = sanitizeUrlValue(c?.mediaUrl);
+            const cleanImageUrl = resolvePublicImageUrlForFlow(c?.imageUrl, req);
+            const cleanMediaUrl = resolvePublicImageUrlForFlow(c?.mediaUrl, req);
+            const resolvedUrl = cleanMediaUrl || cleanImageUrl;
             if (c?.type === "upload") {
-              return normalizeUploadComponent({
-                ...c,
-                imageUrl: cleanImageUrl,
-                mediaUrl: cleanMediaUrl,
-              });
+              return normalizeUploadComponent(
+                {
+                  ...c,
+                  imageUrl: resolvedUrl,
+                  mediaUrl: resolvedUrl,
+                },
+                req
+              );
             }
             return {
               ...c,
-              imageUrl: cleanImageUrl,
-              mediaUrl: cleanMediaUrl,
+              imageUrl: resolvedUrl,
+              mediaUrl: resolvedUrl,
             };
           })
       : [],
   }));
 }
 
-function parseScreensFromFlowJson(flowJson: unknown): any[] {
+function parseScreensFromFlowJson(flowJson: unknown, req?: Request): any[] {
   if (!flowJson) return [];
-  if (Array.isArray(flowJson)) return sanitizeScreensForStorage(flowJson);
+  if (Array.isArray(flowJson)) return sanitizeScreensForStorage(flowJson, req);
   if (typeof flowJson === "string") {
     const trimmed = flowJson.trim();
     if (!trimmed) return [];
     try {
       const parsed = JSON.parse(trimmed);
-      if (Array.isArray(parsed)) return sanitizeScreensForStorage(parsed);
+      if (Array.isArray(parsed)) return sanitizeScreensForStorage(parsed, req);
       if (Array.isArray(parsed?.screens)) {
-        return sanitizeScreensForStorage(parsed.screens);
+        return sanitizeScreensForStorage(parsed.screens, req);
       }
     } catch {
       return [];
@@ -221,7 +265,7 @@ function parseScreensFromFlowJson(flowJson: unknown): any[] {
     typeof flowJson === "object" &&
     Array.isArray((flowJson as any)?.screens)
   ) {
-    return sanitizeScreensForStorage((flowJson as any).screens);
+    return sanitizeScreensForStorage((flowJson as any).screens, req);
   }
   return [];
 }
@@ -235,12 +279,15 @@ function getMetaScreenId(scr: any, idx: number): string {
   return raw || `SCREEN_${idx + 1}`;
 }
 
-function buildMetaFlowPayload(params: {
-  name: string;
-  category: string;
-  screens: any[];
-  endpointUri?: string | null;
-}) {
+function buildMetaFlowPayload(
+  params: {
+    name: string;
+    category: string;
+    screens: any[];
+    endpointUri?: string | null;
+  },
+  req?: Request
+) {
   const metaCategory = toMetaFlowCategory(params.category);
   const safeScreens =
     Array.isArray(params.screens) && params.screens.length > 0
@@ -283,7 +330,10 @@ function buildMetaFlowPayload(params: {
           text: String(c?.text || c?.label || "Body"),
         });
       } else if (c?.type === "image") {
-        const imgSrc = sanitizeUrlValue(c?.mediaUrl || c?.imageUrl || "");
+        const imgSrc = resolvePublicImageUrlForFlow(
+          c?.mediaUrl || c?.imageUrl || "",
+          req
+        );
         if (imgSrc) {
           topChildren.push({
             type: "Image",
@@ -310,7 +360,7 @@ function buildMetaFlowPayload(params: {
           ).slice(0, 80),
         });
       } else if (c?.type === "upload") {
-        const normalizedUpload = normalizeUploadComponent(c);
+        const normalizedUpload = normalizeUploadComponent(c, req);
         payloadRef[fieldName] = `\${form.${fieldName}}`;
         const multiLabel =
           normalizedUpload.allowMultiple !== false
@@ -481,27 +531,34 @@ function buildMetaFlowPayload(params: {
   };
 }
 
-function hydrateFlowForClient(record: any, fallbackScreens?: any[]) {
+function hydrateFlowForClient(
+  record: any,
+  fallbackScreens?: any[],
+  req?: Request
+) {
   if (!record) return record;
-  const parsedScreens = parseScreensFromFlowJson(record.flowJson);
+  const parsedScreens = parseScreensFromFlowJson(record.flowJson, req);
   const categoryStr = normalizeCategoryString(record.categories);
   const screens =
     parsedScreens.length > 0
       ? parsedScreens
       : Array.isArray(fallbackScreens) && fallbackScreens.length > 0
-      ? sanitizeScreensForStorage(fallbackScreens)
+      ? sanitizeScreensForStorage(fallbackScreens, req)
       : [];
   return {
     ...record,
     category: categoryStr,
     categories: [categoryStr],
     screens,
-    metaPayload: buildMetaFlowPayload({
-      name: record.name || "Untitled Flow",
-      category: categoryStr,
-      screens,
-      endpointUri: record.endpointUri,
-    }),
+    metaPayload: buildMetaFlowPayload(
+      {
+        name: record.name || "Untitled Flow",
+        category: categoryStr,
+        screens,
+        endpointUri: record.endpointUri,
+      },
+      req
+    ),
   };
 }
 
@@ -874,7 +931,7 @@ export async function GET(req: Request) {
       }
     }
 
-    const flows = (rawFlows || []).map((r) => hydrateFlowForClient(r));
+    const flows = (rawFlows || []).map((r) => hydrateFlowForClient(r, undefined, req));
 
     return NextResponse.json({
       success: true,
@@ -931,19 +988,23 @@ export async function POST(req: Request) {
       const previewName = String(body?.name || "New Flow").trim() || "New Flow";
       const previewCategory = normalizeCategoryString(body?.category);
       const previewScreens = sanitizeScreensForStorage(
-        Array.isArray(body?.screens) ? body.screens : []
+        Array.isArray(body?.screens) ? body.screens : [],
+        req
       );
       const previewUri = body?.endpointUri
         ? String(body.endpointUri).trim()
         : null;
       return NextResponse.json({
         success: true,
-        metaPayload: buildMetaFlowPayload({
-          name: previewName,
-          category: previewCategory,
-          screens: previewScreens,
-          endpointUri: previewUri,
-        }),
+        metaPayload: buildMetaFlowPayload(
+          {
+            name: previewName,
+            category: previewCategory,
+            screens: previewScreens,
+            endpointUri: previewUri,
+          },
+          req
+        ),
       });
     }
 
@@ -1005,7 +1066,7 @@ export async function POST(req: Request) {
         success: true,
         status: "DEPRECATED",
         message: "Flow unpublished (DEPRECATED) on Meta.",
-        flow: updatedFlow ? hydrateFlowForClient(updatedFlow) : null,
+        flow: updatedFlow ? hydrateFlowForClient(updatedFlow, undefined, req) : null,
       });
     }
 
@@ -1083,7 +1144,8 @@ export async function POST(req: Request) {
     const metaCategory = toMetaFlowCategory(categoryString);
     const publish = Boolean(body?.publish);
     const incomingScreens = sanitizeScreensForStorage(
-      Array.isArray(body?.screens) ? body.screens : []
+      Array.isArray(body?.screens) ? body.screens : [],
+      req
     );
     const endpointUri = body?.endpointUri
       ? String(body.endpointUri).trim()
@@ -1146,7 +1208,7 @@ export async function POST(req: Request) {
       : targetRecord?.phoneNumberId || null;
 
     const existingScreens = targetRecord
-      ? parseScreensFromFlowJson(targetRecord.flowJson)
+      ? parseScreensFromFlowJson(targetRecord.flowJson, req)
       : [];
     const effectiveScreens =
       incomingScreens.length > 0 ? incomingScreens : existingScreens;
@@ -1158,12 +1220,15 @@ export async function POST(req: Request) {
 
     if (publish && selectedAcc?.wabaId && selectedAcc?.accessToken) {
       try {
-        const builtPayload = buildMetaFlowPayload({
-          name,
-          category: metaCategory,
-          screens: effectiveScreens,
-          endpointUri,
-        });
+        const builtPayload = buildMetaFlowPayload(
+          {
+            name,
+            category: metaCategory,
+            screens: effectiveScreens,
+            endpointUri,
+          },
+          req
+        );
         const metaFlowJson =
           buildMetaFlowJsonFromScreens(name, effectiveScreens) ||
           builtPayload.flow_json;
@@ -1240,7 +1305,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      flow: hydrateFlowForClient(savedRecord, effectiveScreens),
+      flow: hydrateFlowForClient(savedRecord, effectiveScreens, req),
     });
   } catch (error: any) {
     return NextResponse.json(

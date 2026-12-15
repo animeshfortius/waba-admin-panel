@@ -215,7 +215,7 @@ function resolveFlowCategory(flow: FlowRecord): string {
 function sanitizeUrlValue(raw: unknown): string {
   const s = String(raw || "").trim();
   if (!s) return "";
-  if (s.startsWith("data:")) return "";
+  if (s.startsWith("data:") || s.startsWith("blob:")) return "";
   return s;
 }
 
@@ -244,37 +244,40 @@ function clampUrlCount(comp: FlowComponentItem): number {
 }
 
 function mapScreenList(rawList: any[]): FlowScreen[] {
-  return rawList.map((scr: any, idx: number) => ({
-    id: String(scr?.id || `scr_${idx + 1}`),
-    title: String(scr?.title || `Screen ${idx + 1}`),
-    footerLabel: String(scr?.footerLabel || "Continue"),
-    components: Array.isArray(scr?.components)
-      ? scr.components
-          .filter((c: any) =>
-            [
-              "large_heading",
-              "small_heading",
-              "caption",
-              "body",
-              "text_input",
-              "number_input",
-              "password_input",
-              "email_input",
-              "phone_input",
-              "paragraph_input",
-              "date_picker",
-              "url_input",
-              "single_choice",
-              "multi_choice",
-              "dropdown",
-              "opt_in",
-              "image",
-            ].includes(String(c?.type || ""))
-          )
-          .map((c: any) => ({
+  return rawList
+    .filter((scr: any) => Array.isArray(scr?.components))
+    .map((scr: any, idx: number) => ({
+      id: String(scr?.id || `scr_${idx + 1}`),
+      title: String(scr?.title || `Screen ${idx + 1}`),
+      footerLabel: String(scr?.footerLabel || "Continue"),
+      components: scr.components
+        .filter((c: any) =>
+          [
+            "large_heading",
+            "small_heading",
+            "caption",
+            "body",
+            "text_input",
+            "number_input",
+            "password_input",
+            "email_input",
+            "phone_input",
+            "paragraph_input",
+            "date_picker",
+            "url_input",
+            "single_choice",
+            "multi_choice",
+            "dropdown",
+            "opt_in",
+            "image",
+          ].includes(String(c?.type || ""))
+        )
+        .map((c: any) => {
+          const cleanMedia = sanitizeUrlValue(c?.mediaUrl || c?.imageUrl);
+          return {
             ...c,
-            imageUrl: sanitizeUrlValue(c?.imageUrl),
-            mediaUrl: sanitizeUrlValue(c?.mediaUrl),
+            imageUrl: cleanMedia,
+            mediaUrl: cleanMedia,
             maxUrls:
               c?.type === "url_input"
                 ? Math.max(
@@ -282,14 +285,15 @@ function mapScreenList(rawList: any[]): FlowScreen[] {
                     Math.min(MAX_URL_LINKS, Number(c?.maxUrls) || MAX_URL_LINKS)
                   )
                 : c?.maxUrls,
-          }))
-      : [],
-  }));
+          };
+        }),
+    }));
 }
 
 function resolveFlowScreens(flow: FlowRecord): FlowScreen[] {
   if (Array.isArray(flow.screens) && flow.screens.length > 0) {
-    return mapScreenList(flow.screens);
+    const mapped = mapScreenList(flow.screens);
+    if (mapped.length > 0) return mapped;
   }
   if (typeof flow.flowJson === "string" && flow.flowJson.trim()) {
     try {
@@ -300,7 +304,8 @@ function resolveFlowScreens(flow: FlowRecord): FlowScreen[] {
         ? parsed.screens
         : [];
       if (rawList.length > 0) {
-        return mapScreenList(rawList);
+        const mapped = mapScreenList(rawList);
+        if (mapped.length > 0) return mapped;
       }
     } catch {
       // Ignore invalid or oversized JSON
@@ -308,7 +313,8 @@ function resolveFlowScreens(flow: FlowRecord): FlowScreen[] {
   }
   const metaScreens = (flow.metaPayload as any)?.flow_json?.screens;
   if (Array.isArray(metaScreens) && metaScreens.length > 0) {
-    return mapScreenList(metaScreens);
+    const mapped = mapScreenList(metaScreens);
+    if (mapped.length > 0) return mapped;
   }
   return [createDefaultScreen(1, "Screen 1")];
 }

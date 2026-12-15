@@ -85,6 +85,14 @@ function collectFlatFields(
   return target;
 }
 
+function safeJsonStringify(value: unknown): string {
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return JSON.stringify({ error: "Unable to serialize payload" }, null, 2);
+  }
+}
+
 export async function GET(
   _req: Request,
   context: { params: Promise<{ id: string }> | { id: string } }
@@ -220,7 +228,7 @@ export async function GET(
       };
     }
 
-    const jsonText = JSON.stringify(payloadToExport, null, 2);
+    const jsonText = safeJsonStringify(payloadToExport);
     const cleanSuffix = responseId.replace(/[^a-zA-Z0-9_-]/g, "").slice(-8);
     const safeFileName = `flow-response-${cleanSuffix || "export"}.json`;
 

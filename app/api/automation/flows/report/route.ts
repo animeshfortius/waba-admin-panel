@@ -138,6 +138,24 @@ function extractSubmittedFields(rawInput: any): Record<string, any> {
 
   const seen = new WeakSet<object>();
 
+  const setIfMeaningful = (key: string, candidate: any) => {
+    const existing = merged[key];
+    const hasExisting =
+      existing !== undefined &&
+      existing !== null &&
+      String(existing).trim() !== "";
+    const hasCandidate =
+      candidate !== undefined &&
+      candidate !== null &&
+      String(candidate).trim() !== "";
+
+    if (hasCandidate && !hasExisting) {
+      merged[key] = candidate;
+    } else if (!hasExisting && merged[key] === undefined) {
+      merged[key] = candidate;
+    }
+  };
+
   const absorb = (obj: any) => {
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return;
     if (seen.has(obj)) return;
@@ -152,12 +170,13 @@ function extractSubmittedFields(rawInput: any): Record<string, any> {
           absorb(nested);
           continue;
         }
-        merged[k] = trimmed;
+        setIfMeaningful(k, trimmed);
       } else if (Array.isArray(v)) {
-        merged[k] = v
+        const formatted = v
           .map((item) => formatAttachmentOrValue(item, seen))
           .filter(Boolean)
           .join(", ");
+        setIfMeaningful(k, formatted);
       } else if (typeof v === "object") {
         const objAny = v as Record<string, any>;
         const hasDirectMediaFields =
@@ -174,12 +193,12 @@ function extractSubmittedFields(rawInput: any): Record<string, any> {
           "attachments" in objAny ||
           "items" in objAny;
         if (hasDirectMediaFields) {
-          merged[k] = formatAttachmentOrValue(v, seen);
+          setIfMeaningful(k, formatAttachmentOrValue(v, seen));
         } else {
           absorb(v);
         }
       } else {
-        merged[k] = v;
+        setIfMeaningful(k, v);
       }
     }
   };
@@ -552,7 +571,7 @@ export async function GET(req: Request) {
       });
     }
 
-    if (matchedResponses.length === 0 && allResponses.length === 0) {
+    if (matchedResponses.length === 0) {
       const fallbackMsgs = await prisma.chatMessage.findMany({
         where: {
           direction: "INBOUND",
@@ -578,7 +597,7 @@ export async function GET(req: Request) {
         take: 150,
       });
 
-      matchedResponses = fallbackMsgs.map((m) => {
+      const mappedFallback = fallbackMsgs.map((m) => {
         const parsedRaw =
           safeParseObj((m as any).rawJson) || safeParseObj(m.messageBody);
         const msgFlowId = String(
@@ -607,6 +626,19 @@ export async function GET(req: Request) {
           createdAt: m.createdAt,
         };
       });
+
+      matchedResponses =
+        effectiveFlowId || effectiveMetaFlowId
+          ? mappedFallback.filter((item) => {
+              const matchId =
+                effectiveFlowId &&
+                String(item.flowId || "") === String(effectiveFlowId);
+              const matchMeta =
+                effectiveMetaFlowId &&
+                String(item.metaFlowId || "") === String(effectiveMetaFlowId);
+              return Boolean(matchId || matchMeta);
+            })
+          : mappedFallback;
     }
 
     const schemaColumns = extractFlowSchemaFields(selectedFlow);

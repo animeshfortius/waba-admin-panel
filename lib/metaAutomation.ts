@@ -61,29 +61,35 @@ function toFullPublicUrl(rawUrl: string): string {
 
 function sanitizeFlowChildren(children: any[]): any[] {
   if (!Array.isArray(children)) return [];
-  return children
-    .filter((child: any) => child?.type !== "Video" && child?.type !== "Document")
-    .map((child: any) => {
-      if (!child || typeof child !== "object") return child;
+  const result: any[] = [];
 
-      if (child.type === "Image") {
-        const { alt, ...rest } = child;
-        const fullSrc = toFullPublicUrl(rest.src || "");
-        return {
-          ...rest,
-          ...(fullSrc ? { src: fullSrc } : {}),
-        };
+  for (const child of children) {
+    if (!child || typeof child !== "object") continue;
+    if (child.type === "Video" || child.type === "Document") continue;
+
+    if (child.type === "Image") {
+      const fullSrc = toFullPublicUrl(child.src || "");
+      if (fullSrc && /^https:\/\//i.test(fullSrc)) {
+        result.push({
+          type: "Image",
+          src: fullSrc,
+        });
       }
+      continue;
+    }
 
-      if (child.type === "Form" && Array.isArray(child.children)) {
-        return {
-          ...child,
-          children: sanitizeFlowChildren(child.children),
-        };
-      }
+    if (child.type === "Form" && Array.isArray(child.children)) {
+      result.push({
+        ...child,
+        children: sanitizeFlowChildren(child.children),
+      });
+      continue;
+    }
 
-      return child;
-    });
+    result.push(child);
+  }
+
+  return result;
 }
 
 function sanitizeMetaFlowJson(rawJson: Record<string, any>): Record<string, any> {

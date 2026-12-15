@@ -4,6 +4,15 @@ import path from "path";
 import { prisma } from "@/lib/prisma";
 import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
 
+const PUBLIC_IMAGE_EXTS = new Set([
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".webp",
+  ".gif",
+  ".svg",
+]);
+
 const MIME_TYPES: Record<string, string> = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -48,14 +57,6 @@ export async function GET(
   context: { params: Promise<{ filename: string }> }
 ) {
   try {
-    const tenant = await getTenantContext();
-    if (!tenant) {
-      return NextResponse.json(
-        { success: false, error: "Unauthorized session" },
-        { status: 401 }
-      );
-    }
-
     const { filename } = await context.params;
     const rawName = String(filename || "").trim();
     const safeName = safeDecodeFileName(rawName);
@@ -67,46 +68,92 @@ export async function GET(
       );
     }
 
-    const ownerWhere = getOwnerWhere(tenant);
+    const ext = path.extname(safeName).toLowerCase();
+    const isPublicImage = PUBLIC_IMAGE_EXTS.has(ext);
 
-    const mediaRecord = await prisma.mediaLibrary.findFirst({
-      where: {
-        ...ownerWhere,
-        OR: [
-          { mediaName: safeName },
-          ...(rawName && rawName !== safeName ? [{ mediaName: rawName }] : []),
-          { url: { endsWith: `/uploads/${safeName}` } },
-          { url: { endsWith: `/live-chat/${safeName}` } },
-          { url: { endsWith: `/${safeName}` } },
-        ],
-      },
-      select: { id: true },
-    });
+    const nameAndUrlFilters = [
+      { mediaName: safeName },
+      ...(rawName && rawName !== safeName ? [{ mediaName: rawName }] : []),
+      { url: { endsWith: `/uploads/${safeName}` } },
+      { url: { endsWith: `/api/uploads/${safeName}` } },
+      { url: { endsWith: `/live-chat/${safeName}` } },
+      { url: { endsWith: `/${safeName}` } },
+    ];
 
-    const chatRecord = !mediaRecord
-      ? await prisma.chatMessage.findFirst({
-          where: {
-            OR: [
-              { fileName: safeName },
-              ...(rawName && rawName !== safeName
-                ? [{ fileName: rawName }]
-                : []),
-              { mediaUrl: { endsWith: `/uploads/live-chat/${safeName}` } },
-              { mediaUrl: { endsWith: `/uploads/${safeName}` } },
-              { mediaUrl: { endsWith: `/api/uploads/${safeName}` } },
-              { mediaUrl: { endsWith: `/${safeName}` } },
-            ],
-            chatSession: ownerWhere,
-          },
-          select: { id: true },
-        })
-      : null;
+    if (isPublicImage) {
+      const mediaRecord = await prisma.mediaLibrary.findFirst({
+        where: { OR: nameAndUrlFilters },
+        select: { id: true },
+      });
 
-    if (!mediaRecord && !chatRecord) {
-      return NextResponse.json(
-        { success: false, error: "File not found or access denied" },
-        { status: 404 }
-      );
+      const chatRecord = !mediaRecord
+        ? await prisma.chatMessage.findFirst({
+            where: {
+              OR: [
+                { fileName: safeName },
+                ...(rawName && rawName !== safeName
+                  ? [{ fileName: rawName }]
+                  : []),
+                { mediaUrl: { endsWith: `/uploads/live-chat/${safeName}` } },
+                { mediaUrl: { endsWith: `/uploads/${safeName}` } },
+                { mediaUrl: { endsWith: `/api/uploads/${safeName}` } },
+                { mediaUrl: { endsWith: `/${safeName}` } },
+              ],
+            },
+            select: { id: true },
+          })
+        : null;
+
+      if (!mediaRecord && !chatRecord) {
+        return NextResponse.json(
+          { success: false, error: "Image not found" },
+          { status: 404 }
+        );
+      }
+    } else {
+      const tenant = await getTenantContext();
+      if (!tenant) {
+        return NextResponse.json(
+          { success: false, error: "Unauthorized session" },
+          { status: 401 }
+        );
+      }
+
+      const ownerWhere = getOwnerWhere(tenant);
+
+      const mediaRecord = await prisma.mediaLibrary.findFirst({
+        where: {
+          ...ownerWhere,
+          OR: nameAndUrlFilters,
+        },
+        select: { id: true },
+      });
+
+      const chatRecord = !mediaRecord
+        ? await prisma.chatMessage.findFirst({
+            where: {
+              OR: [
+                { fileName: safeName },
+                ...(rawName && rawName !== safeName
+                  ? [{ fileName: rawName }]
+                  : []),
+                { mediaUrl: { endsWith: `/uploads/live-chat/${safeName}` } },
+                { mediaUrl: { endsWith: `/uploads/${safeName}` } },
+                { mediaUrl: { endsWith: `/api/uploads/${safeName}` } },
+                { mediaUrl: { endsWith: `/${safeName}` } },
+              ],
+              chatSession: ownerWhere,
+            },
+            select: { id: true },
+          })
+        : null;
+
+      if (!mediaRecord && !chatRecord) {
+        return NextResponse.json(
+          { success: false, error: "File not found or access denied" },
+          { status: 404 }
+        );
+      }
     }
 
     const baseDirs = [
@@ -142,7 +189,6 @@ export async function GET(
       );
     }
 
-    const ext = path.extname(safeName).toLowerCase();
     const contentType = MIME_TYPES[ext] || "application/octet-stream";
 
     return new NextResponse(new Uint8Array(fileBuffer), {
@@ -150,7 +196,9 @@ export async function GET(
       headers: {
         "Content-Type": contentType,
         "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, max-age=3600",
+        "Cache-Control": isPublicImage
+          ? "public, max-age=86400"
+          : "private, max-age=3600",
       },
     });
   } catch {

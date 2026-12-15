@@ -44,8 +44,9 @@ function normalizeMetaScreenId(rawScreen: unknown, flowRecord?: any): string {
       : Array.isArray(parsed?.screens)
       ? parsed.screens
       : [];
-    const firstId = sanitizeScreenId(screens?.[0]?.id);
-    if (firstId) return firstId;
+    if (screens.length > 0) {
+      return "WELCOME_SCREEN";
+    }
   } catch {
     // Fallback to WELCOME_SCREEN
   }
@@ -119,6 +120,7 @@ export async function POST(req: Request) {
       flowRecord = await flowModel.findFirst({
         where: {
           userId: uid,
+          ...(requestedWabaId ? { wabaId: requestedWabaId } : {}),
           OR: [
             ...(flowId ? [{ id: flowId }] : []),
             ...(requestedMetaFlowId ? [{ metaFlowId: requestedMetaFlowId }] : []),
@@ -126,12 +128,14 @@ export async function POST(req: Request) {
         },
       });
 
-      if (!flowRecord && requestedMetaFlowId) {
+      if (!flowRecord && (flowId || requestedMetaFlowId)) {
         flowRecord = await flowModel.findFirst({
           where: {
             userId: uid,
-            metaFlowId: requestedMetaFlowId,
-            ...(requestedWabaId ? { wabaId: requestedWabaId } : {}),
+            OR: [
+              ...(flowId ? [{ id: flowId }] : []),
+              ...(requestedMetaFlowId ? [{ metaFlowId: requestedMetaFlowId }] : []),
+            ],
           },
         });
       }

@@ -23,13 +23,16 @@ function cleanPhone(raw: string): string {
   return digits;
 }
 
-function normalizeMetaScreenId(rawScreen: unknown, flowRecord?: any): string {
-  const cleaned = String(rawScreen || "")
+function sanitizeScreenId(raw: unknown): string {
+  return String(raw || "")
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9_]+/g, "_")
     .replace(/^_+|_+$/g, "");
+}
 
+function normalizeMetaScreenId(rawScreen: unknown, flowRecord?: any): string {
+  const cleaned = sanitizeScreenId(rawScreen);
   if (cleaned) return cleaned;
 
   try {
@@ -41,17 +44,33 @@ function normalizeMetaScreenId(rawScreen: unknown, flowRecord?: any): string {
       : Array.isArray(parsed?.screens)
       ? parsed.screens
       : [];
-    const firstId = String(screens?.[0]?.id || "")
-      .trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9_]+/g, "_")
-      .replace(/^_+|_+$/g, "");
+    const firstId = sanitizeScreenId(screens?.[0]?.id);
     if (firstId) return firstId;
   } catch {
     // Fallback to WELCOME_SCREEN
   }
 
   return "WELCOME_SCREEN";
+}
+
+function sanitizeActionPayload(raw: unknown): Record<string, any> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return {};
+  }
+  const clean: Record<string, any> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, any>)) {
+    const safeKey = String(k || "").trim();
+    if (!safeKey || safeKey === "screen") continue;
+    if (
+      v === undefined ||
+      typeof v === "function" ||
+      typeof v === "symbol"
+    ) {
+      continue;
+    }
+    clean[safeKey] = v;
+  }
+  return clean;
 }
 
 export async function POST(req: Request) {
@@ -68,6 +87,14 @@ export async function POST(req: Request) {
     const uid = String(
       (tenant as any)?.userId || (tenant as any)?.id || ""
     ).trim();
+
+    if (!uid) {
+      return NextResponse.json(
+        { success: false, error: "Invalid tenant user context" },
+        { status: 401 }
+      );
+    }
+
     const to = cleanPhone(body?.to);
     const flowId = String(body?.flowId || "").trim();
     const requestedMetaFlowId = String(body?.metaFlowId || "").trim();
@@ -91,7 +118,7 @@ export async function POST(req: Request) {
     if (flowModel?.findFirst && (flowId || requestedMetaFlowId)) {
       flowRecord = await flowModel.findFirst({
         where: {
-          ...(uid ? { userId: uid } : {}),
+          userId: uid,
           OR: [
             ...(flowId ? [{ id: flowId }] : []),
             ...(requestedMetaFlowId ? [{ metaFlowId: requestedMetaFlowId }] : []),
@@ -102,6 +129,7 @@ export async function POST(req: Request) {
       if (!flowRecord && requestedMetaFlowId) {
         flowRecord = await flowModel.findFirst({
           where: {
+            userId: uid,
             metaFlowId: requestedMetaFlowId,
             ...(requestedWabaId ? { wabaId: requestedWabaId } : {}),
           },
@@ -126,8 +154,9 @@ export async function POST(req: Request) {
     const wabaIdToMatch = String(
       flowRecord?.wabaId || requestedWabaId || ""
     ).trim();
+
     const accounts = await prisma.wabaAccount.findMany({
-      where: uid ? { userId: uid } : undefined,
+      where: { userId: uid },
       orderBy: { createdAt: "desc" },
     });
 
@@ -154,7 +183,8 @@ export async function POST(req: Request) {
     }
 
     const flowToken = `flow_test_${Date.now()}`;
-    const isDraft = String(flowRecord?.status || "").toUpperCase() === "DRAFT";
+    const flowStatus = String(flowRecord?.status || "").toUpperCase();
+    const isDraft = flowStatus === "DRAFT";
     const campaignLabel = String(
       body?.campaignName || flowRecord?.name || "WhatsApp Flow"
     ).trim();
@@ -163,13 +193,7 @@ export async function POST(req: Request) {
       `Please complete: ${flowRecord?.name || "WhatsApp Flow"}`;
     const headerText = String(body?.headerText || "").trim();
     const footerText = String(body?.footerText || "").trim();
-
-    const extraPayload =
-      body?.actionPayload &&
-      typeof body.actionPayload === "object" &&
-      !Array.isArray(body.actionPayload)
-        ? body.actionPayload
-        : {};
+    const extraPayload = sanitizeActionPayload(body?.actionPayload);
 
     const metaResponse = await sendWhatsAppMessage({
       phoneNumberId,
@@ -237,24 +261,22 @@ export async function POST(req: Request) {
       cleanPhoneId ||
       "WhatsApp Channel";
 
-    if (uid) {
-      try {
-        await prisma.campaignLog.create({
-          data: {
-            userId: uid,
-            campaignName: campaignLabel,
-            channel: channelLabel,
-            recipient: to,
-            status: "SENT",
-            messageId,
-            templateName: `FLOW_${metaFlowId}`,
-            cost: 0,
-            sentAt: new Date(),
-          },
-        });
-      } catch (logErr) {
-        console.error("Flow Test Send campaignLog error:", logErr);
-      }
+    try {
+      await prisma.campaignLog.create({
+        data: {
+          userId: uid,
+          campaignName: campaignLabel,
+          channel: channelLabel,
+          recipient: to,
+          status: "SENT",
+          messageId,
+          templateName: `FLOW_${metaFlowId}`,
+          cost: 0,
+          sentAt: new Date(),
+        },
+      });
+    } catch (logErr) {
+      console.error("Flow Test Send campaignLog error:", logErr);
     }
 
     return NextResponse.json({
@@ -263,6 +285,7 @@ export async function POST(req: Request) {
       messageId,
       flowToken,
       screen,
+      mode: isDraft ? "draft" : "published",
       campaignName: campaignLabel,
     });
   } catch (error: any) {

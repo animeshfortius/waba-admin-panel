@@ -15,24 +15,12 @@ type ComponentType =
   | "phone_input"
   | "paragraph_input"
   | "date_picker"
+  | "url_input"
   | "single_choice"
   | "multi_choice"
   | "dropdown"
   | "opt_in"
-  | "image"
-  | "video"
-  | "document"
-  | "upload";
-
-type UploadMediaType = "all" | "image" | "video" | "document";
-
-interface FlowAttachmentItem {
-  id: string;
-  type: "image" | "video" | "document";
-  source: "upload" | "url";
-  url: string;
-  fileName: string;
-}
+  | "image";
 
 interface FlowComponentItem {
   id: string;
@@ -46,11 +34,8 @@ interface FlowComponentItem {
   mediaUrl?: string;
   mediaName?: string;
   readMoreEnabled?: boolean;
-  allowedMediaType?: UploadMediaType;
-  allowMultiple?: boolean;
-  allowUrlInput?: boolean;
-  maxFiles?: number;
-  mediaItems?: FlowAttachmentItem[];
+  allowMultipleUrls?: boolean;
+  maxUrls?: number;
 }
 
 interface FlowScreen {
@@ -102,7 +87,7 @@ interface FlowResponseItem {
 }
 
 interface PaletteItem {
-  group: "TEXT" | "TEXT ELEMENTS" | "SELECTION" | "MEDIA";
+  group: "TEXT" | "TEXT ANSWER" | "SELECTION" | "MEDIA";
   type: ComponentType;
   title: string;
   badge: string;
@@ -114,44 +99,47 @@ interface PaletteItem {
   mediaUrl?: string;
   mediaName?: string;
   readMoreEnabled?: boolean;
-  allowedMediaType?: UploadMediaType;
-  allowMultiple?: boolean;
-  allowUrlInput?: boolean;
-  maxFiles?: number;
+  allowMultipleUrls?: boolean;
+  maxUrls?: number;
 }
 
+const MAX_URL_LINKS = 5;
+
 const COMPONENT_PALETTE: PaletteItem[] = [
+  // TEXT
   { group: "TEXT", type: "large_heading", title: "Large heading", badge: "H1", defaultLabel: "Large heading", defaultText: "Large heading" },
   { group: "TEXT", type: "small_heading", title: "Small heading", badge: "H2", defaultLabel: "Small heading", defaultText: "Small heading" },
   { group: "TEXT", type: "caption", title: "Caption", badge: "T", defaultLabel: "Caption", defaultText: "Caption" },
   { group: "TEXT", type: "body", title: "Body", badge: "¶", defaultLabel: "Body", defaultText: "Body" },
-  { group: "TEXT ELEMENTS", type: "text_input", title: "Text", badge: "Aa", defaultLabel: "Label", defaultText: "", defaultHelperText: "" },
-  { group: "TEXT ELEMENTS", type: "number_input", title: "Number", badge: "#", defaultLabel: "Label", defaultText: "", defaultHelperText: "" },
-  { group: "TEXT ELEMENTS", type: "password_input", title: "Password", badge: "**", defaultLabel: "Label", defaultText: "", defaultHelperText: "" },
-  { group: "TEXT ELEMENTS", type: "email_input", title: "Email", badge: "@", defaultLabel: "Label", defaultText: "", defaultHelperText: "" },
-  { group: "TEXT ELEMENTS", type: "phone_input", title: "Phone", badge: "☎", defaultLabel: "Label", defaultText: "", defaultHelperText: "" },
-  { group: "TEXT ELEMENTS", type: "paragraph_input", title: "Paragraph", badge: "≡", defaultLabel: "Label", defaultText: "", defaultHelperText: "" },
-  { group: "TEXT ELEMENTS", type: "date_picker", title: "Date Picker", badge: "📅", defaultLabel: "Label", defaultText: "", defaultHelperText: "" },
-  { group: "SELECTION", type: "single_choice", title: "Single Choice", badge: "◉", defaultLabel: "Label", defaultText: "", options: ["Option 1", "Option 2"] },
-  { group: "SELECTION", type: "multi_choice", title: "Multi Choice", badge: "☑", defaultLabel: "Label", defaultText: "", options: ["Option 1", "Option 2"] },
-  { group: "SELECTION", type: "dropdown", title: "Dropdown", badge: "▾", defaultLabel: "Label", defaultText: "", options: ["Option 1", "Option 2"] },
-  { group: "SELECTION", type: "opt_in", title: "Opt-in", badge: "✓", defaultLabel: "Label", defaultText: "", readMoreEnabled: false },
-  { group: "MEDIA", type: "image", title: "Image", badge: "🖼", defaultLabel: "Image", defaultText: "", imageUrl: "", mediaUrl: "" },
-  { group: "MEDIA", type: "video", title: "Video", badge: "🎬", defaultLabel: "Video", defaultText: "", mediaUrl: "" },
-  { group: "MEDIA", type: "document", title: "Document", badge: "📄", defaultLabel: "Document", defaultText: "", mediaUrl: "", mediaName: "document.pdf" },
+
+  // TEXT ANSWER
+  { group: "TEXT ANSWER", type: "text_input", title: "Text", badge: "Aa", defaultLabel: "Text", defaultText: "", defaultHelperText: "" },
+  { group: "TEXT ANSWER", type: "number_input", title: "Number", badge: "#", defaultLabel: "Number", defaultText: "", defaultHelperText: "" },
+  { group: "TEXT ANSWER", type: "password_input", title: "Password", badge: "**", defaultLabel: "Password", defaultText: "", defaultHelperText: "" },
+  { group: "TEXT ANSWER", type: "email_input", title: "Email", badge: "@", defaultLabel: "Email", defaultText: "", defaultHelperText: "" },
+  { group: "TEXT ANSWER", type: "phone_input", title: "Phone", badge: "☎", defaultLabel: "Phone", defaultText: "", defaultHelperText: "" },
+  { group: "TEXT ANSWER", type: "paragraph_input", title: "Paragraph", badge: "≡", defaultLabel: "Paragraph", defaultText: "", defaultHelperText: "" },
+  { group: "TEXT ANSWER", type: "date_picker", title: "Date Picker", badge: "📅", defaultLabel: "Date", defaultText: "", defaultHelperText: "" },
   {
-    group: "MEDIA",
-    type: "upload",
-    title: "Upload",
-    badge: "⬆",
-    defaultLabel: "File Link",
+    group: "TEXT ANSWER",
+    type: "url_input",
+    title: "URL Links (Max 5)",
+    badge: "🔗",
+    defaultLabel: "Website / File URL",
     defaultText: "",
-    defaultHelperText: "Paste file/image/video/doc URL here or send file in WhatsApp chat",
-    allowedMediaType: "all",
-    allowMultiple: true,
-    allowUrlInput: true,
-    maxFiles: 3,
+    defaultHelperText: "Enter valid https:// link",
+    allowMultipleUrls: true,
+    maxUrls: MAX_URL_LINKS,
   },
+
+  // SELECTION
+  { group: "SELECTION", type: "single_choice", title: "Single Choice", badge: "◉", defaultLabel: "Single Choice", defaultText: "", options: ["Option 1", "Option 2"] },
+  { group: "SELECTION", type: "multi_choice", title: "Multi Choice", badge: "☑", defaultLabel: "Multi Choice", defaultText: "", options: ["Option 1", "Option 2"] },
+  { group: "SELECTION", type: "dropdown", title: "Dropdown", badge: "▾", defaultLabel: "Dropdown", defaultText: "", options: ["Option 1", "Option 2"] },
+  { group: "SELECTION", type: "opt_in", title: "Opt-in", badge: "✓", defaultLabel: "I agree to terms", defaultText: "", readMoreEnabled: false },
+
+  // MEDIA
+  { group: "MEDIA", type: "image", title: "Image", badge: "🖼", defaultLabel: "Image", defaultText: "", imageUrl: "", mediaUrl: "" },
 ];
 
 const FLOW_CATEGORIES = [
@@ -240,67 +228,19 @@ function resolvePreviewUrl(raw: unknown): string {
   const base = String(
     process.env.NEXT_PUBLIC_APP_URL ||
       (typeof window !== "undefined" ? window.location.origin : "") ||
-      "https://fortiuswaba.chickenkiller.com"
+      ""
   )
     .trim()
     .replace(/\/+$/, "");
   const path = cleaned.startsWith("/") ? cleaned : `/${cleaned}`;
-  return `${base}${path}`;
+  return base ? `${base}${path}` : path;
 }
 
-function detectMediaTypeFromFileOrUrl(
-  fileNameOrUrl: string,
-  fallback?: UploadMediaType
-): "image" | "video" | "document" {
-  const clean = String(fileNameOrUrl || "").split("?")[0].toLowerCase();
-  if (/\.(png|jpg|jpeg|webp|gif)$/.test(clean)) return "image";
-  if (/\.(mp4|webm|mov|3gp)$/.test(clean)) return "video";
-  if (/\.(pdf|doc|docx|xls|xlsx|ppt|pptx|txt|csv)$/.test(clean)) return "document";
-  if (fallback === "image" || fallback === "video" || fallback === "document") {
-    return fallback;
-  }
-  return "document";
-}
-
-function normalizeAttachments(items: unknown): FlowAttachmentItem[] {
-  if (!Array.isArray(items)) return [];
-  return items
-    .map((item, idx) => {
-      const url = sanitizeUrlValue((item as any)?.url);
-      if (!url) return null;
-      const rawType = String((item as any)?.type || "").toLowerCase();
-      const type: "image" | "video" | "document" =
-        rawType === "image" || rawType === "video" || rawType === "document"
-          ? rawType
-          : detectMediaTypeFromFileOrUrl(url);
-      const source: "upload" | "url" =
-        (item as any)?.source === "url" ? "url" : "upload";
-      const fileName =
-        String((item as any)?.fileName || "").trim() ||
-        url.split("/").pop()?.split("?")[0] ||
-        `attachment_${idx + 1}`;
-      return {
-        id: String((item as any)?.id || `att_${idx}_${Date.now()}`),
-        type,
-        source,
-        url,
-        fileName,
-      };
-    })
-    .filter(Boolean) as FlowAttachmentItem[];
-}
-
-function getAllowedFormatLabel(allowedType?: UploadMediaType): string {
-  switch (allowedType) {
-    case "image":
-      return "Images Only (JPG, PNG, WEBP, GIF — Max 5 MB)";
-    case "video":
-      return "Videos Only (MP4, WEBM, MOV, 3GP — Max 16 MB)";
-    case "document":
-      return "Documents Only (PDF, DOC, DOCX, XLS, XLSX, PPT, TXT, CSV — Max 100 MB)";
-    default:
-      return "All Supported Formats (Image • Video • Document)";
-  }
+function clampUrlCount(comp: FlowComponentItem): number {
+  if (comp.allowMultipleUrls === false) return 1;
+  const parsed = Number(comp.maxUrls);
+  if (!Number.isFinite(parsed) || parsed < 1) return MAX_URL_LINKS;
+  return Math.max(1, Math.min(MAX_URL_LINKS, Math.floor(parsed)));
 }
 
 function mapScreenList(rawList: any[]): FlowScreen[] {
@@ -309,12 +249,40 @@ function mapScreenList(rawList: any[]): FlowScreen[] {
     title: String(scr?.title || `Screen ${idx + 1}`),
     footerLabel: String(scr?.footerLabel || "Continue"),
     components: Array.isArray(scr?.components)
-      ? scr.components.map((c: any) => ({
-          ...c,
-          imageUrl: sanitizeUrlValue(c?.imageUrl),
-          mediaUrl: sanitizeUrlValue(c?.mediaUrl),
-          mediaItems: normalizeAttachments(c?.mediaItems),
-        }))
+      ? scr.components
+          .filter((c: any) =>
+            [
+              "large_heading",
+              "small_heading",
+              "caption",
+              "body",
+              "text_input",
+              "number_input",
+              "password_input",
+              "email_input",
+              "phone_input",
+              "paragraph_input",
+              "date_picker",
+              "url_input",
+              "single_choice",
+              "multi_choice",
+              "dropdown",
+              "opt_in",
+              "image",
+            ].includes(String(c?.type || ""))
+          )
+          .map((c: any) => ({
+            ...c,
+            imageUrl: sanitizeUrlValue(c?.imageUrl),
+            mediaUrl: sanitizeUrlValue(c?.mediaUrl),
+            maxUrls:
+              c?.type === "url_input"
+                ? Math.max(
+                    1,
+                    Math.min(MAX_URL_LINKS, Number(c?.maxUrls) || MAX_URL_LINKS)
+                  )
+                : c?.maxUrls,
+          }))
       : [],
   }));
 }
@@ -396,7 +364,7 @@ export default function WhatsAppFlowsPage() {
   const [flowStatus, setFlowStatus] = useState<string>("DRAFT");
   const [endpointEnabled, setEndpointEnabled] = useState<boolean>(false);
   const [endpointUri, setEndpointUri] = useState<string>("");
-  const [selectedApp, setSelectedApp] = useState<string>("Fortius Infocom PSP");
+  const [selectedApp, setSelectedApp] = useState<string>("");
 
   const [screens, setScreens] = useState<FlowScreen[]>([
     createDefaultScreen(1, "Screen 1"),
@@ -427,12 +395,11 @@ export default function WhatsAppFlowsPage() {
 
   const [testModalOpen, setTestModalOpen] = useState<boolean>(false);
   const [testTargetFlow, setTestTargetFlow] = useState<FlowRecord | null>(null);
-  const [testPhoneNumber, setTestPhoneNumber] = useState<string>("917518900801");
+  const [testPhoneNumber, setTestPhoneNumber] = useState<string>("");
   const [testCtaText, setTestCtaText] = useState<string>("Open Form");
   const [testScreenName, setTestScreenName] = useState<string>("WELCOME_SCREEN");
   const [sendingTestFlow, setSendingTestFlow] = useState<boolean>(false);
 
-  const [endpointModalOpen, setEndpointModalOpen] = useState<boolean>(false);
   const [keyStatusText, setKeyStatusText] = useState<string>("");
   const [endpointActionLoading, setEndpointActionLoading] = useState<boolean>(false);
 
@@ -464,15 +431,9 @@ export default function WhatsAppFlowsPage() {
     for (const scr of screens) {
       for (const comp of scr.components || []) {
         if (
-          [
-            "large_heading",
-            "small_heading",
-            "caption",
-            "body",
-            "image",
-            "video",
-            "document",
-          ].includes(comp.type)
+          ["large_heading", "small_heading", "caption", "body", "image"].includes(
+            comp.type
+          )
         ) {
           continue;
         }
@@ -484,12 +445,16 @@ export default function WhatsAppFlowsPage() {
           .replace(/[^a-z0-9]+/g, "_")
           .replace(/^_|_$/g, "");
 
+        const baseAliases = [fieldKey, rawId, labelSlug, rawLabel];
+        if (comp.type === "url_input") {
+          const count = clampUrlCount(comp);
+          for (let i = 1; i <= count; i++) {
+            baseAliases.push(`${fieldKey}_${i}`, `url_${i}`, `${labelSlug}_${i}`);
+          }
+        }
+
         const aliases = Array.from(
-          new Set(
-            [fieldKey, rawId, labelSlug, rawLabel]
-              .map((s) => String(s || "").trim())
-              .filter(Boolean)
-          )
+          new Set(baseAliases.map((s) => String(s || "").trim()).filter(Boolean))
         );
 
         if (fieldKey && !seenKeys.has(fieldKey)) {
@@ -637,6 +602,7 @@ export default function WhatsAppFlowsPage() {
     responsesInitializedRef.current = false;
     seenResponseIdsRef.current = new Set();
     setNewResponseCount(0);
+    setResponses([]);
     fetchFlowResponses(false);
 
     const intervalId = setInterval(() => {
@@ -730,6 +696,7 @@ export default function WhatsAppFlowsPage() {
     const fallbackPayload = {
       name: activeTitleName,
       category: flowCategory,
+      endpointUri: endpointEnabled ? endpointUri.trim() || undefined : undefined,
       screens,
     };
 
@@ -770,6 +737,7 @@ export default function WhatsAppFlowsPage() {
             categories: [resolveFlowCategory(flow)],
             status: flow.status,
             metaFlowId: flow.metaFlowId || null,
+            endpointUri: flow.endpointUri || null,
             screens: flowScreens,
           };
     setJsonContent(JSON.stringify(payload, null, 2));
@@ -798,6 +766,7 @@ export default function WhatsAppFlowsPage() {
     }
     setEndpointEnabled(false);
     setEndpointUri("");
+    setKeyStatusText("");
     setScreens([first]);
     setActiveScreenId(first.id);
     setActiveTab("build");
@@ -818,6 +787,7 @@ export default function WhatsAppFlowsPage() {
     setSelectedWabaId(flow.wabaId || wabaAccounts[0]?.wabaId || "");
     setEndpointUri(flow.endpointUri || "");
     setEndpointEnabled(Boolean(flow.endpointUri));
+    setKeyStatusText("");
     setScreens(loadedScreens);
     setActiveScreenId(loadedScreens[0].id);
     setActiveTab("build");
@@ -828,6 +798,29 @@ export default function WhatsAppFlowsPage() {
     setViewMode("editor");
   };
 
+  const openPublishModal = (params?: {
+    flow?: FlowRecord;
+    name?: string;
+    category?: string;
+  }) => {
+    const resolvedCat =
+      params?.category ??
+      (params?.flow ? resolveFlowCategory(params.flow) : flowCategory);
+    const defaultWaba =
+      params?.flow?.wabaId ||
+      selectedWabaId ||
+      wabaAccounts[0]?.wabaId ||
+      "";
+    setSelectedWabaId(defaultWaba);
+    setModalFlowName(params?.name ?? (params?.flow?.name || ""));
+    setModalFlowCategory(
+      FLOW_CATEGORIES.includes(resolvedCat) ? resolvedCat : "Customer support"
+    );
+    setBannerError("");
+    setBannerSuccess("");
+    setPublishModalOpen(true);
+  };
+
   const openPublishForFlow = (flow: FlowRecord) => {
     const loadedScreens = resolveFlowScreens(flow);
     const resolvedCat = resolveFlowCategory(flow);
@@ -836,18 +829,15 @@ export default function WhatsAppFlowsPage() {
     setFlowName(flow.name || "New Flow");
     setFlowCategory(resolvedCat);
     setFlowStatus(flow.status || "DRAFT");
-    setSelectedWabaId(flow.wabaId || wabaAccounts[0]?.wabaId || "");
     setEndpointUri(flow.endpointUri || "");
     setEndpointEnabled(Boolean(flow.endpointUri));
     setScreens(loadedScreens);
     setActiveScreenId(loadedScreens[0].id);
-    setModalFlowName(flow.name || "");
-    setModalFlowCategory(
-      FLOW_CATEGORIES.includes(resolvedCat) ? resolvedCat : "Customer support"
-    );
-    setBannerError("");
-    setBannerSuccess("");
-    setPublishModalOpen(true);
+    openPublishModal({
+      flow,
+      name: flow.name || "",
+      category: resolvedCat,
+    });
   };
 
   const handleUnpublishFlow = async (flow: FlowRecord) => {
@@ -1052,11 +1042,8 @@ export default function WhatsAppFlowsPage() {
       mediaUrl: meta.mediaUrl ?? "",
       mediaName: meta.mediaName ?? "",
       readMoreEnabled: false,
-      allowedMediaType: meta.allowedMediaType ?? "all",
-      allowMultiple: meta.allowMultiple ?? true,
-      allowUrlInput: meta.allowUrlInput ?? true,
-      maxFiles: meta.maxFiles ?? 3,
-      mediaItems: [],
+      allowMultipleUrls: meta.allowMultipleUrls ?? true,
+      maxUrls: meta.maxUrls ?? MAX_URL_LINKS,
     };
 
     updateActiveScreen((scr) => ({
@@ -1072,17 +1059,23 @@ export default function WhatsAppFlowsPage() {
       components: scr.components.map((c) => {
         if (c.id !== compId) return c;
         const merged = { ...c, ...patch };
-        if (patch.mediaUrl !== undefined && merged.type === "image") {
+        if (patch.mediaUrl !== undefined) {
           merged.imageUrl = patch.mediaUrl;
-        } else if (patch.imageUrl !== undefined && merged.type === "image") {
+        } else if (patch.imageUrl !== undefined) {
           merged.mediaUrl = patch.imageUrl;
+        }
+        if (merged.type === "url_input" && merged.maxUrls !== undefined) {
+          merged.maxUrls = Math.max(
+            1,
+            Math.min(MAX_URL_LINKS, Number(merged.maxUrls) || MAX_URL_LINKS)
+          );
         }
         return merged;
       }),
     }));
   };
 
-  const handleMediaFileUpload = async (
+  const handleImageFileUpload = async (
     comp: FlowComponentItem,
     file: File | undefined
   ) => {
@@ -1093,11 +1086,7 @@ export default function WhatsAppFlowsPage() {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const inferredType =
-        comp.type === "upload"
-          ? detectMediaTypeFromFileOrUrl(file.name, comp.allowedMediaType)
-          : comp.type;
-      formData.append("mediaType", inferredType);
+      formData.append("mediaType", "image");
 
       const res = await fetch("/api/upload", {
         method: "POST",
@@ -1113,20 +1102,20 @@ export default function WhatsAppFlowsPage() {
       if (res.ok && uploadedUrl) {
         updateComponent(comp.id, {
           mediaUrl: uploadedUrl,
-          imageUrl: comp.type === "image" ? uploadedUrl : comp.imageUrl,
+          imageUrl: uploadedUrl,
           mediaName: data?.fileName || file.name,
         });
-        setBannerSuccess(`Uploaded "${file.name}" successfully.`);
+        setBannerSuccess(`Uploaded image "${file.name}" successfully.`);
         return;
       }
 
       setBannerError(
         data?.error ||
-          "File upload did not return a direct URL. Please provide a valid file URL instead."
+          "Image upload did not return a direct URL. Please provide a valid image URL."
       );
     } catch {
       setBannerError(
-        "Network error during file upload. Please try again or paste a direct file URL."
+        "Network error during image upload. Please try again or paste a direct image URL."
       );
     } finally {
       setUploadingCompId(null);
@@ -1217,7 +1206,7 @@ export default function WhatsAppFlowsPage() {
       } catch (parseErr: any) {
         setBannerError(
           parseErr?.message ||
-            "Invalid JSON received while saving draft. Please verify media URLs."
+            "Invalid JSON received while saving draft. Please verify image URLs."
         );
         return null;
       }
@@ -1342,9 +1331,11 @@ export default function WhatsAppFlowsPage() {
         body: JSON.stringify({
           action,
           flowId: currentFlowId,
+          metaFlowId: currentMetaFlowId,
           wabaId: selectedWabaId || wabaAccounts[0]?.wabaId || undefined,
+          phoneNumberId: activeChannel?.phoneNumberId || undefined,
           endpointUri: endpointUri.trim(),
-          appName: selectedApp,
+          appName: selectedApp.trim() || undefined,
         }),
       });
       const data = await res.json();
@@ -1373,6 +1364,9 @@ export default function WhatsAppFlowsPage() {
     return matchesSearch && matchesStatus;
   });
 
+  const showSideBySideEndpoint =
+    viewMode === "editor" && activeTab === "build" && endpointEnabled;
+
   return (
     <>
       {viewMode === "list" ? (
@@ -1386,7 +1380,7 @@ export default function WhatsAppFlowsPage() {
                 3. WhatsApp Flows
               </h1>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                Select an onboarded WABA channel to build interactive WhatsApp forms and screens, sync with Meta, publish or unpublish flows, and manage submissions.
+                Build interactive WhatsApp Flows with Meta-supported components, multi-URL capture (up to 5 links), and optional endpoint setup.
               </p>
             </div>
 
@@ -1562,6 +1556,12 @@ export default function WhatsAppFlowsPage() {
                               {matchedCh?.displayName || "WABA"}
                             </span>{" "}
                             • <span className="font-mono">{flow.wabaId}</span>
+                          </div>
+                        )}
+                        {flow.endpointUri && (
+                          <div className="text-[10px] text-indigo-700 truncate">
+                            Endpoint:{" "}
+                            <span className="font-mono">{flow.endpointUri}</span>
                           </div>
                         )}
                         {flow.metaFlowId ? (
@@ -1766,7 +1766,7 @@ export default function WhatsAppFlowsPage() {
                 type="button"
                 onClick={() => {
                   setEndpointEnabled(false);
-                  setEndpointModalOpen(true);
+                  setKeyStatusText("");
                 }}
                 className={`border font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] ${
                   !endpointEnabled
@@ -1780,7 +1780,7 @@ export default function WhatsAppFlowsPage() {
                 type="button"
                 onClick={() => {
                   setEndpointEnabled(true);
-                  setEndpointModalOpen(true);
+                  setKeyStatusText("");
                 }}
                 className={`border font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] ${
                   endpointEnabled
@@ -1800,15 +1800,12 @@ export default function WhatsAppFlowsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setModalFlowName(flowName === "New Flow" ? "" : flowName);
-                  setModalFlowCategory(
-                    FLOW_CATEGORIES.includes(flowCategory)
-                      ? flowCategory
-                      : "Customer support"
-                  );
-                  setPublishModalOpen(true);
-                }}
+                onClick={() =>
+                  openPublishModal({
+                    name: flowName === "New Flow" ? "" : flowName,
+                    category: flowCategory,
+                  })
+                }
                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-1.5 rounded-xl cursor-pointer"
               >
                 Publish Flow
@@ -2041,8 +2038,19 @@ export default function WhatsAppFlowsPage() {
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-              <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-3 space-y-2">
+            <div
+              className={`grid grid-cols-1 gap-4 items-start ${
+                showSideBySideEndpoint
+                  ? "xl:grid-cols-12"
+                  : "lg:grid-cols-12"
+              }`}
+            >
+              {/* Screens Sidebar */}
+              <div
+                className={`${
+                  showSideBySideEndpoint ? "xl:col-span-2" : "lg:col-span-2"
+                } bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-3 space-y-2`}
+              >
                 <div className="flex items-center justify-between px-1">
                   <span className="font-bold text-slate-700">Screens</span>
                   <button
@@ -2093,7 +2101,12 @@ export default function WhatsAppFlowsPage() {
                 </div>
               </div>
 
-              <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4 relative">
+              {/* Screen Components Editor */}
+              <div
+                className={`${
+                  showSideBySideEndpoint ? "xl:col-span-4" : "lg:col-span-6"
+                } bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4 relative`}
+              >
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   {editingScreenTitle && activeScreen ? (
                     <div className="flex items-center gap-2">
@@ -2136,12 +2149,8 @@ export default function WhatsAppFlowsPage() {
                       "caption",
                       "body",
                     ].includes(comp.type);
-                    const isMediaBlock = [
-                      "image",
-                      "video",
-                      "document",
-                    ].includes(comp.type);
-                    const isUploadBlock = comp.type === "upload";
+                    const isImageBlock = comp.type === "image";
+                    const isUrlInputBlock = comp.type === "url_input";
                     const isSelectionWithOptions = [
                       "single_choice",
                       "multi_choice",
@@ -2157,22 +2166,9 @@ export default function WhatsAppFlowsPage() {
                       "date_picker",
                     ].includes(comp.type);
 
-                    const currentMediaUrl =
+                    const currentImageUrl =
                       comp.mediaUrl || comp.imageUrl || "";
-                    const acceptAttr =
-                      comp.type === "image"
-                        ? "image/png,image/jpeg,image/jpg,image/webp"
-                        : comp.type === "video"
-                        ? "video/mp4,video/3gpp,video/quicktime"
-                        : ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,application/pdf";
-
-                    const allowedType: UploadMediaType =
-                      comp.allowedMediaType || "all";
-                    const allowUrlInput = comp.allowUrlInput !== false;
-                    const effectiveMaxFiles =
-                      comp.allowMultiple === false
-                        ? 1
-                        : Math.max(1, Math.min(10, Number(comp.maxFiles) || 3));
+                    const effectiveMaxUrls = clampUrlCount(comp);
 
                     return (
                       <div
@@ -2202,7 +2198,7 @@ export default function WhatsAppFlowsPage() {
                           </div>
 
                           <div className="flex items-center gap-3">
-                            {!isTextBlock && !isMediaBlock && (
+                            {!isTextBlock && !isImageBlock && (
                               <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
                                 <input
                                   type="checkbox"
@@ -2242,23 +2238,19 @@ export default function WhatsAppFlowsPage() {
                               {comp.text.length}/80
                             </div>
                           </div>
-                        ) : isMediaBlock ? (
+                        ) : isImageBlock ? (
                           <div className="space-y-2">
                             <div className="flex flex-wrap items-center gap-2">
                               <label className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg cursor-pointer text-[11px]">
                                 {uploadingCompId === comp.id
                                   ? "Uploading..."
-                                  : comp.type === "image"
-                                  ? "Upload Image"
-                                  : comp.type === "video"
-                                  ? "Upload Video"
-                                  : "Upload Document"}
+                                  : "Upload Image"}
                                 <input
                                   type="file"
-                                  accept={acceptAttr}
+                                  accept="image/png,image/jpeg,image/jpg,image/webp"
                                   className="hidden"
                                   onChange={(e) => {
-                                    handleMediaFileUpload(
+                                    handleImageFileUpload(
                                       comp,
                                       e.target.files?.[0]
                                     );
@@ -2267,7 +2259,7 @@ export default function WhatsAppFlowsPage() {
                                 />
                               </label>
 
-                              {currentMediaUrl && (
+                              {currentImageUrl && (
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -2292,54 +2284,20 @@ export default function WhatsAppFlowsPage() {
 
                             <input
                               type="text"
-                              value={currentMediaUrl}
+                              value={currentImageUrl}
                               onChange={(e) =>
                                 updateComponent(comp.id, {
                                   mediaUrl: e.target.value,
-                                  imageUrl:
-                                    comp.type === "image"
-                                      ? e.target.value
-                                      : comp.imageUrl,
+                                  imageUrl: e.target.value,
                                 })
                               }
-                              placeholder={
-                                comp.type === "image"
-                                  ? "Paste or update Image URL, or upload an image file..."
-                                  : comp.type === "video"
-                                  ? "Paste or update Video URL (MP4), or upload a video file..."
-                                  : "Paste or update Document URL (PDF/DOC/XLS), or upload a document file..."
-                              }
+                              placeholder="Paste Image URL (JPG/PNG/WEBP) or upload an image..."
                               className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
                             />
-
-                            {comp.type === "document" && (
-                              <input
-                                type="text"
-                                value={comp.mediaName || ""}
-                                onChange={(e) =>
-                                  updateComponent(comp.id, {
-                                    mediaName: e.target.value,
-                                  })
-                                }
-                                placeholder="Document file name (e.g. brochure.pdf)"
-                                className="w-full border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-[11px] text-slate-700"
-                              />
-                            )}
-
-                            <div className="text-[10px] text-slate-500">
-                              {comp.type === "image"
-                                ? "Supported Image Formats: JPG, JPEG, PNG, WEBP (Max 5 MB) or direct image URL."
-                                : comp.type === "video"
-                                ? "Supported Video Formats: MP4, MOV, 3GP (Max 16 MB) or direct video URL."
-                                : "Supported Document Formats: PDF, DOC, DOCX, XLS, XLSX, PPT, TXT (Max 100 MB) or direct document URL."}
-                            </div>
                           </div>
-                        ) : isUploadBlock ? (
-                          <div className="space-y-3">
+                        ) : isUrlInputBlock ? (
+                          <div className="space-y-2.5">
                             <div>
-                              <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
-                                Base Link Label Shown to Customer
-                              </label>
                               <input
                                 type="text"
                                 value={comp.label}
@@ -2347,114 +2305,82 @@ export default function WhatsAppFlowsPage() {
                                 onChange={(e) =>
                                   updateComponent(comp.id, { label: e.target.value })
                                 }
-                                placeholder="File Link"
-                                className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800 font-semibold"
+                                placeholder="URL Field Label"
+                                className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
                               />
+                              <div className="text-right text-[10px] text-slate-400">
+                                {comp.label.length}/20
+                              </div>
                             </div>
 
-                            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2.5">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-bold text-emerald-950 uppercase tracking-wide">
-                                  Customer Multi-Link Upload Configuration
-                                </span>
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white text-emerald-800 border border-emerald-200">
-                                  {effectiveMaxFiles} Link Box{effectiveMaxFiles > 1 ? "es" : ""}
-                                </span>
+                            <div>
+                              <input
+                                type="text"
+                                value={comp.helperText || ""}
+                                maxLength={30}
+                                onChange={(e) =>
+                                  updateComponent(comp.id, {
+                                    helperText: e.target.value,
+                                  })
+                                }
+                                placeholder="Helper text (e.g. https://example.com)"
+                                className="w-full border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-[11px] text-slate-700"
+                              />
+                              <div className="text-right text-[10px] text-slate-400">
+                                {(comp.helperText || "").length}/30
                               </div>
+                            </div>
 
-                              <p className="text-[11px] text-emerald-900/80">
-                                Generates {effectiveMaxFiles} separate URL input box{effectiveMaxFiles > 1 ? "es" : ""} in WhatsApp Flow so customers can paste multiple file/image/video/doc links one by one.
-                              </p>
-
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                <div className="flex flex-col gap-1">
-                                  <label className="text-[10px] font-bold text-slate-600 uppercase">
-                                    Allowed Formats
-                                  </label>
-                                  <select
-                                    value={allowedType}
+                            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <label className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-950 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={comp.allowMultipleUrls !== false}
                                     onChange={(e) =>
                                       updateComponent(comp.id, {
-                                        allowedMediaType: e.target.value as UploadMediaType,
+                                        allowMultipleUrls: e.target.checked,
+                                        maxUrls: e.target.checked
+                                          ? Math.max(2, comp.maxUrls || MAX_URL_LINKS)
+                                          : 1,
                                       })
                                     }
-                                    className="border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-semibold text-[11px] text-slate-800"
-                                  >
-                                    <option value="all">
-                                      All Formats (Image / Video / Document)
-                                    </option>
-                                    <option value="image">
-                                      Images Only (JPG, PNG, WEBP)
-                                    </option>
-                                    <option value="video">
-                                      Videos Only (MP4, MOV, WEBM)
-                                    </option>
-                                    <option value="document">
-                                      Documents Only (PDF, DOC, XLS, CSV)
-                                    </option>
-                                  </select>
-                                </div>
+                                  />
+                                  <span>Multiple URLs (Max {MAX_URL_LINKS} Links)</span>
+                                </label>
 
-                                <div className="flex flex-col gap-1">
-                                  <label className="text-[10px] font-bold text-slate-600 uppercase">
-                                    Number of Link Boxes (1–10)
-                                  </label>
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    max={10}
-                                    disabled={comp.allowMultiple === false}
-                                    value={effectiveMaxFiles}
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[10px] font-bold text-slate-600 uppercase">
+                                    Links Count:
+                                  </span>
+                                  <select
+                                    disabled={comp.allowMultipleUrls === false}
+                                    value={effectiveMaxUrls}
                                     onChange={(e) =>
                                       updateComponent(comp.id, {
-                                        maxFiles: Math.max(
+                                        maxUrls: Math.max(
                                           1,
-                                          Math.min(10, Number(e.target.value) || 3)
+                                          Math.min(
+                                            MAX_URL_LINKS,
+                                            Number(e.target.value) || MAX_URL_LINKS
+                                          )
                                         ),
                                       })
                                     }
-                                    className="border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-semibold text-[11px] text-slate-800 disabled:opacity-50"
-                                  />
-                                </div>
-
-                                <div className="flex flex-col justify-end gap-1.5 pb-0.5">
-                                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-800 cursor-pointer">
-                                    <input
-                                      type="checkbox"
-                                      checked={comp.allowMultiple !== false}
-                                      onChange={(e) =>
-                                        updateComponent(comp.id, {
-                                          allowMultiple: e.target.checked,
-                                          maxFiles: e.target.checked
-                                            ? Math.max(2, comp.maxFiles || 3)
-                                            : 1,
-                                        })
-                                      }
-                                    />
-                                    <span>Allow Multiple Link Boxes</span>
-                                  </label>
-                                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-800 cursor-pointer">
-                                    <input
-                                      type="checkbox"
-                                      checked={allowUrlInput}
-                                      onChange={(e) =>
-                                        updateComponent(comp.id, {
-                                          allowUrlInput: e.target.checked,
-                                        })
-                                      }
-                                    />
-                                    <span>Allow Link / URL Input</span>
-                                  </label>
+                                    className="border border-slate-300 rounded-lg px-2 py-1 bg-white font-bold text-[11px] text-slate-800 disabled:opacity-50"
+                                  >
+                                    {[1, 2, 3, 4, 5].map((num) => (
+                                      <option key={num} value={num}>
+                                        {num} {num === 1 ? "Link" : "Links"}
+                                      </option>
+                                    ))}
+                                  </select>
                                 </div>
                               </div>
-
-                              <div className="text-[10px] text-emerald-900 font-medium">
-                                {getAllowedFormatLabel(allowedType)}
+                              <div className="text-[10px] text-emerald-900">
+                                Renders {effectiveMaxUrls} URL input box
+                                {effectiveMaxUrls > 1 ? "es" : ""} (up to {MAX_URL_LINKS} links maximum) for customer submission.
                               </div>
-                            </div>
-
-                            <div className="bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2 text-[10px] text-amber-900 leading-relaxed">
-                              <strong>How Customer Shares Files:</strong> WhatsApp Flow creates separate URL fields (e.g. <em>{comp.label || "File Link"} 1</em>, <em>{comp.label || "File Link"} 2</em>...) so the customer can add multiple links easily, and can also send files directly in WhatsApp chat.
                             </div>
                           </div>
                         ) : (
@@ -2601,7 +2527,7 @@ export default function WhatsAppFlowsPage() {
                     <div className="mt-2 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 space-y-3 z-30">
                       <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                         <span className="font-bold text-slate-800">
-                          Select Component
+                          Select Meta Flow Component
                         </span>
                         <button
                           type="button"
@@ -2612,7 +2538,7 @@ export default function WhatsAppFlowsPage() {
                         </button>
                       </div>
 
-                      {(["TEXT", "TEXT ELEMENTS", "SELECTION", "MEDIA"] as const).map(
+                      {(["TEXT", "TEXT ANSWER", "SELECTION", "MEDIA"] as const).map(
                         (grp) => (
                           <div key={grp} className="space-y-1.5">
                             <div className="text-[10px] font-bold text-slate-400">
@@ -2645,7 +2571,126 @@ export default function WhatsAppFlowsPage() {
                 </div>
               </div>
 
-              <div className="lg:col-span-4 flex flex-col items-center space-y-3">
+              {/* Side-by-Side Endpoint Setup Panel (when "With endpoint" is active) */}
+              {showSideBySideEndpoint && (
+                <div className="xl:col-span-3 bg-white rounded-2xl border border-emerald-200 shadow-2xs p-4 space-y-3.5">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                    <div>
+                      <h3 className="text-xs font-bold text-slate-900">
+                        Endpoint Setup
+                      </h3>
+                      <p className="text-[10px] text-slate-500">
+                        RSA encryption key, endpoint URI, app link &amp; health check
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEndpointEnabled(false)}
+                      className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                      title="Hide Endpoint Panel"
+                    >
+                      ✕
+                    </button>
+                  </div>
+
+                  {keyStatusText && (
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-[11px] font-semibold text-emerald-900">
+                      {keyStatusText}
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <div className="font-bold text-slate-800 text-[11px]">
+                      1. Generate &amp; Register Key Pair
+                    </div>
+                    <button
+                      type="button"
+                      disabled={endpointActionLoading}
+                      onClick={() => handleEndpointAction("generate_key")}
+                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                    >
+                      Generate &amp; Register Key Pair
+                    </button>
+                  </div>
+
+                  <div className="space-y-1 pt-2 border-t border-slate-100">
+                    <div className="font-bold text-slate-800 text-[11px]">
+                      2. Verify Public Key
+                    </div>
+                    <button
+                      type="button"
+                      disabled={endpointActionLoading}
+                      onClick={() => handleEndpointAction("check_key")}
+                      className="w-full border border-slate-300 hover:bg-slate-50 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                    >
+                      Check Key Status
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                    <div className="font-bold text-slate-800 text-[11px]">
+                      3. Set Endpoint URI
+                    </div>
+                    <input
+                      type="url"
+                      value={endpointUri}
+                      onChange={(e) => setEndpointUri(e.target.value)}
+                      placeholder="https://your-domain.com/api/v1/meta/webhook"
+                      className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white text-slate-800 text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      disabled={endpointActionLoading}
+                      onClick={() => handleEndpointAction("save_uri")}
+                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                    >
+                      Save Endpoint URI
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                    <div className="font-bold text-slate-800 text-[11px]">
+                      4. Connect WhatsApp App
+                    </div>
+                    <input
+                      type="text"
+                      value={selectedApp}
+                      onChange={(e) => setSelectedApp(e.target.value)}
+                      placeholder="Enter Meta App ID or App Name"
+                      className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white text-slate-800 text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      disabled={endpointActionLoading}
+                      onClick={() => handleEndpointAction("connect_app")}
+                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                    >
+                      Connect to App
+                    </button>
+                  </div>
+
+                  <div className="space-y-1 pt-2 border-t border-slate-100">
+                    <div className="font-bold text-slate-800 text-[11px]">
+                      5. Health Check
+                    </div>
+                    <button
+                      type="button"
+                      disabled={endpointActionLoading}
+                      onClick={() => handleEndpointAction("health_check")}
+                      className="w-full border border-slate-300 hover:bg-slate-50 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                    >
+                      Run Health Check
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Live Phone Preview */}
+              <div
+                className={`${
+                  showSideBySideEndpoint ? "xl:col-span-3" : "lg:col-span-4"
+                } flex flex-col items-center space-y-3`}
+              >
                 <div className="w-[290px] rounded-[34px] border-[6px] border-slate-900 bg-white shadow-lg overflow-hidden">
                   <div className="bg-emerald-700 text-white px-4 py-2.5 flex items-center justify-between text-[11px] font-bold">
                     <span>✕</span>
@@ -2719,55 +2764,9 @@ export default function WhatsAppFlowsPage() {
                             </div>
                           );
                         }
-                        if (comp.type === "video") {
-                          const vidSrc = resolvePreviewUrl(comp.mediaUrl || "");
-                          return (
-                            <div
-                              key={comp.id}
-                              className="border border-slate-200 rounded-xl p-2 bg-slate-50 text-center"
-                            >
-                              {vidSrc ? (
-                                <video
-                                  src={vidSrc}
-                                  controls
-                                  className="w-full h-28 object-cover rounded-lg bg-black"
-                                />
-                              ) : (
-                                <div className="h-24 flex items-center justify-center text-[11px] text-slate-400">
-                                  🎬 Video Preview
-                                </div>
-                              )}
-                            </div>
-                          );
-                        }
-                        if (comp.type === "document") {
-                          const docSrc = resolvePreviewUrl(comp.mediaUrl || "");
-                          return (
-                            <div
-                              key={comp.id}
-                              className="border border-slate-200 rounded-xl p-2.5 bg-slate-50 flex items-center gap-2 text-left"
-                            >
-                              <span className="text-base">📄</span>
-                              <div className="min-w-0 flex-1">
-                                <div className="text-[11px] font-bold text-slate-800 truncate">
-                                  {comp.mediaName || "Document"}
-                                </div>
-                                <div className="text-[10px] text-slate-500 truncate">
-                                  {docSrc || "Attach file or link"}
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        }
-                        if (comp.type === "upload") {
-                          const slotCount =
-                            comp.allowMultiple === false
-                              ? 1
-                              : Math.max(
-                                  1,
-                                  Math.min(10, Number(comp.maxFiles) || 3)
-                                );
-                          const baseLbl = (comp.label || "File Link")
+                        if (comp.type === "url_input") {
+                          const slotCount = clampUrlCount(comp);
+                          const baseLbl = (comp.label || "URL")
                             .trim()
                             .slice(0, 16);
                           return (
@@ -2790,7 +2789,7 @@ export default function WhatsAppFlowsPage() {
                                       )}
                                     </div>
                                     <div className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-[10px] text-slate-400 truncate">
-                                      Paste {(comp.allowedMediaType || "all").toUpperCase()} URL or send in chat
+                                      {comp.helperText || "https://..."}
                                     </div>
                                   </div>
                                 )
@@ -2965,7 +2964,7 @@ export default function WhatsAppFlowsPage() {
                   type="text"
                   value={testPhoneNumber}
                   onChange={(e) => setTestPhoneNumber(e.target.value)}
-                  placeholder="917518900801"
+                  placeholder="91XXXXXXXXXX"
                   className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white text-slate-800"
                 />
               </div>
@@ -3040,134 +3039,6 @@ export default function WhatsAppFlowsPage() {
               >
                 Delete
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {endpointModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">
-                Configure Flow Endpoint
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEndpointModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4">
-              {keyStatusText && (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 text-[11px] font-semibold text-emerald-900">
-                  {keyStatusText}
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <div className="font-bold text-slate-800">
-                  1. Generate &amp; Register Key Pair
-                </div>
-                <p className="text-[11px] text-slate-500">
-                  Generate an RSA key pair and register the public key with Meta for encrypted communication.
-                </p>
-                <button
-                  type="button"
-                  disabled={endpointActionLoading}
-                  onClick={() => handleEndpointAction("generate_key")}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                >
-                  Generate &amp; Register Key Pair
-                </button>
-              </div>
-
-              <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                <div className="font-bold text-slate-800">
-                  2. Verify Public Key
-                </div>
-                <p className="text-[11px] text-slate-500">
-                  Check Meta&apos;s current status for the signature of your public key.
-                </p>
-                <button
-                  type="button"
-                  disabled={endpointActionLoading}
-                  onClick={() => handleEndpointAction("check_key")}
-                  className="border border-slate-300 hover:bg-slate-50 text-slate-800 font-bold px-3.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                >
-                  Check Key Status
-                </button>
-              </div>
-
-              <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                <div className="font-bold text-slate-800">
-                  3. Set Endpoint URI
-                </div>
-                <input
-                  type="url"
-                  value={endpointUri}
-                  onChange={(e) => setEndpointUri(e.target.value)}
-                  placeholder="https://your-domain.com/api/v1/meta/webhook"
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white text-slate-800"
-                />
-                <button
-                  type="button"
-                  disabled={endpointActionLoading}
-                  onClick={() => handleEndpointAction("save_uri")}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                >
-                  Save Endpoint URI
-                </button>
-              </div>
-
-              <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                <div className="font-bold text-slate-800">
-                  4. Connect WhatsApp App
-                </div>
-                <select
-                  value={selectedApp}
-                  onChange={(e) => setSelectedApp(e.target.value)}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white font-semibold text-slate-800"
-                >
-                  <option value="Fortius Infocom PSP">Fortius Infocom PSP</option>
-                  <option value="Fortius WABA App">Fortius WABA App</option>
-                </select>
-                <button
-                  type="button"
-                  disabled={endpointActionLoading}
-                  onClick={() => handleEndpointAction("connect_app")}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                >
-                  Connect to App
-                </button>
-              </div>
-
-              <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                <div className="font-bold text-slate-800">
-                  5. Health Check
-                </div>
-                <button
-                  type="button"
-                  disabled={endpointActionLoading}
-                  onClick={() => handleEndpointAction("health_check")}
-                  className="border border-slate-300 hover:bg-slate-50 text-slate-800 font-bold px-3.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                >
-                  Run Health Check
-                </button>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setEndpointModalOpen(false)}
-                  className="border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold px-4 py-1.5 rounded-xl cursor-pointer"
-                >
-                  Close
-                </button>
-              </div>
             </div>
           </div>
         </div>

@@ -39,13 +39,17 @@ function tryParseJson(input: unknown): any {
 
 function collectFlatFields(
   source: any,
-  target: Record<string, any> = {}
+  target: Record<string, any> = {},
+  seen: WeakSet<object> = new WeakSet()
 ): Record<string, any> {
   if (!source) return target;
   const parsed = typeof source === "string" ? tryParseJson(source) : source;
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return target;
   }
+
+  if (seen.has(parsed)) return target;
+  seen.add(parsed);
 
   const nestedKeys = new Set([
     "nfm_reply",
@@ -63,13 +67,13 @@ function collectFlatFields(
     if (typeof v === "string") {
       const nested = tryParseJson(v);
       if (nested && typeof nested === "object" && !Array.isArray(nested)) {
-        collectFlatFields(nested, target);
+        collectFlatFields(nested, target, seen);
       } else {
         target[k] = v;
       }
     } else if (typeof v === "object" && !Array.isArray(v)) {
       if (nestedKeys.has(k)) {
-        collectFlatFields(v, target);
+        collectFlatFields(v, target, seen);
       } else {
         target[k] = v;
       }
@@ -144,8 +148,17 @@ export async function GET(
         metaFlowId: record.metaFlowId || null,
         customerPhone: record.customerPhone || null,
         customerName: record.customerName || null,
-        fileName: record.fileName || null,
-        mediaUrl: record.mediaUrl || null,
+        fileName:
+          record.fileName ||
+          extractedFields.fileName ||
+          extractedFields.file_name ||
+          null,
+        mediaUrl:
+          record.mediaUrl ||
+          extractedFields.mediaUrl ||
+          extractedFields.media_url ||
+          extractedFields.url ||
+          null,
         createdAt: record.createdAt || null,
         extractedFields,
         parsedData: parsedFields,
@@ -189,8 +202,17 @@ export async function GET(
         messageId: msg.id,
         customerPhone: msg.chatSession?.customerPhone || msg.senderName || null,
         customerName: msg.chatSession?.customerName || msg.senderName || null,
-        fileName: (msg as any).fileName || null,
-        mediaUrl: (msg as any).mediaUrl || null,
+        fileName:
+          (msg as any).fileName ||
+          extractedFields.fileName ||
+          extractedFields.file_name ||
+          null,
+        mediaUrl:
+          (msg as any).mediaUrl ||
+          extractedFields.mediaUrl ||
+          extractedFields.media_url ||
+          extractedFields.url ||
+          null,
         createdAt: msg.createdAt,
         extractedFields,
         parsedBody: bodyJson,

@@ -1,6 +1,13 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo, Suspense } from "react";
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  Suspense,
+} from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 
@@ -42,7 +49,7 @@ interface FlowResponseItem {
   customerPhone?: string;
   customerName?: string | null;
   rawJson?: string;
-  parsedData?: Record<string, any> | null;
+  parsedData?: Record<string, any> | string | null;
   revertCount?: number;
   lastRevertText?: string | null;
   lastRevertAt?: string | null;
@@ -64,6 +71,39 @@ const DB_META_KEYS = new Set([
 ]);
 
 const FLOW_TRACE_KEYS = new Set(["screen", "flow_token"]);
+
+function parseResponseObject(
+  parsedData: FlowResponseItem["parsedData"],
+  rawJson?: string
+): Record<string, any> {
+  if (parsedData && typeof parsedData === "object" && !Array.isArray(parsedData)) {
+    return parsedData;
+  }
+  const candidates = [
+    typeof parsedData === "string" ? parsedData : "",
+    typeof rawJson === "string" ? rawJson : "",
+  ];
+  for (const raw of candidates) {
+    let current = raw.trim();
+    if (!current) continue;
+    for (let i = 0; i < 3; i++) {
+      try {
+        const parsed = JSON.parse(current);
+        if (typeof parsed === "string") {
+          current = parsed.trim();
+          continue;
+        }
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          return parsed;
+        }
+        break;
+      } catch {
+        break;
+      }
+    }
+  }
+  return {};
+}
 
 function formatKeyLabel(key: string): string {
   return key
@@ -101,7 +141,11 @@ function formatFieldDisplayValue(val: unknown): string {
     if (fileName && url) return `${fileName} (${url})`;
     if (fileName) return fileName;
     if (url) return url;
-    return JSON.stringify(obj);
+    try {
+      return JSON.stringify(obj);
+    } catch {
+      return "";
+    }
   }
   return String(val);
 }
@@ -127,7 +171,10 @@ function renderFormattedValueNode(text: string) {
   );
 }
 
-function formatRawJsonForModal(raw?: string, fallbackObj?: Record<string, any>): string {
+function formatRawJsonForModal(
+  raw?: string,
+  fallbackObj?: Record<string, any>
+): string {
   const source = raw || JSON.stringify(fallbackObj || {}, null, 2);
   let current = String(source || "").trim();
   for (let i = 0; i < 3; i++) {
@@ -162,8 +209,7 @@ function downloadExcelReportFile(
 ) {
   const headerXml = `<Row ss:StyleID="Header">${headers
     .map(
-      (h) =>
-        `<Cell><Data ss:Type="String">${escapeXml(h)}</Data></Cell>`
+      (h) => `<Cell><Data ss:Type="String">${escapeXml(h)}</Data></Cell>`
     )
     .join("")}</Row>`;
 
@@ -203,7 +249,7 @@ function downloadExcelReportFile(
  </Worksheet>
 </Workbook>`;
 
-  const blob = new Blob([workbookXml], {
+  const blob = new Blob(["\uFEFF", workbookXml], {
     type: "application/vnd.ms-excel;charset=utf-8;",
   });
   const url = URL.createObjectURL(blob);
@@ -222,7 +268,9 @@ function FlowReportContent() {
   const initialMetaFlowId = searchParams.get("metaFlowId") || "";
   const initialWabaId = searchParams.get("wabaId") || "";
 
-  const [onboardedNumbers, setOnboardedNumbers] = useState<OnboardedNumberOption[]>([]);
+  const [onboardedNumbers, setOnboardedNumbers] = useState<
+    OnboardedNumberOption[]
+  >([]);
   const [selectedNumberKey, setSelectedNumberKey] = useState<string>("");
   const [flows, setFlows] = useState<FlowRecord[]>([]);
   const [selectedFlow, setSelectedFlow] = useState<FlowRecord | null>(null);
@@ -232,13 +280,24 @@ function FlowReportContent() {
   const [loading, setLoading] = useState<boolean>(true);
   const [autoRefresh, setAutoRefresh] = useState<boolean>(false);
   const [searchText, setSearchText] = useState<string>("");
-  const [revertFilter, setRevertFilter] = useState<"ALL" | "REVERTED" | "PENDING">("ALL");
+  const [revertFilter, setRevertFilter] = useState<
+    "ALL" | "REVERTED" | "PENDING"
+  >("ALL");
   const [errorMsg, setErrorMsg] = useState<string>("");
 
   const [jsonModalOpen, setJsonModalOpen] = useState<boolean>(false);
   const [jsonModalTitle, setJsonModalTitle] = useState<string>("");
   const [jsonModalBody, setJsonModalBody] = useState<string>("");
   const [copiedJson, setCopiedJson] = useState<boolean>(false);
+
+  const activeFlowIdRef = useRef<string>(activeFlowId);
+  activeFlowIdRef.current = activeFlowId;
+
+  const selectedNumberKeyRef = useRef<string>(selectedNumberKey);
+  selectedNumberKeyRef.current = selectedNumberKey;
+
+  const onboardedNumbersRef = useRef<OnboardedNumberOption[]>(onboardedNumbers);
+  onboardedNumbersRef.current = onboardedNumbers;
 
   const activeNumberObj = useMemo(() => {
     if (!selectedNumberKey) return null;
@@ -255,12 +314,15 @@ function FlowReportContent() {
       setErrorMsg("");
       try {
         const params = new URLSearchParams();
-        const fId = opts?.flowId !== undefined ? opts.flowId : activeFlowId;
+        const fId =
+          opts?.flowId !== undefined ? opts.flowId : activeFlowIdRef.current;
         const nKey =
-          opts?.numberKey !== undefined ? opts.numberKey : selectedNumberKey;
+          opts?.numberKey !== undefined
+            ? opts.numberKey
+            : selectedNumberKeyRef.current;
 
         const chosenNumber = nKey
-          ? onboardedNumbers.find(
+          ? onboardedNumbersRef.current.find(
               (n) => (n.phoneNumberId || n.wabaId || n.id) === nKey
             )
           : null;
@@ -294,10 +356,11 @@ function FlowReportContent() {
           ? data.onboardedNumbers
           : [];
         setOnboardedNumbers(numbersList);
+        onboardedNumbersRef.current = numbersList;
 
         if (
           !nKey &&
-          !opts?.numberKey &&
+          opts?.numberKey === undefined &&
           initialWabaId &&
           numbersList.length > 0
         ) {
@@ -305,11 +368,12 @@ function FlowReportContent() {
             (n) => String(n.wabaId || "").trim() === initialWabaId.trim()
           );
           if (matchedInitial) {
-            setSelectedNumberKey(
+            const matchedKey =
               matchedInitial.phoneNumberId ||
-                matchedInitial.wabaId ||
-                matchedInitial.id
-            );
+              matchedInitial.wabaId ||
+              matchedInitial.id;
+            setSelectedNumberKey(matchedKey);
+            selectedNumberKeyRef.current = matchedKey;
           }
         }
 
@@ -321,6 +385,7 @@ function FlowReportContent() {
 
         if (!fId && data.selectedFlow?.id) {
           setActiveFlowId(data.selectedFlow.id);
+          activeFlowIdRef.current = data.selectedFlow.id;
         }
 
         setResponses(Array.isArray(data.responses) ? data.responses : []);
@@ -330,34 +395,33 @@ function FlowReportContent() {
         if (!opts?.silent) setLoading(false);
       }
     },
-    [
-      activeFlowId,
-      selectedNumberKey,
-      onboardedNumbers,
-      initialMetaFlowId,
-      initialWabaId,
-    ]
+    [initialMetaFlowId, initialWabaId]
   );
 
   useEffect(() => {
     setActiveFlowId(initialFlowId);
+    activeFlowIdRef.current = initialFlowId;
+
     if (!initialWabaId) {
       setSelectedNumberKey("");
-    } else if (onboardedNumbers.length > 0) {
-      const matched = onboardedNumbers.find(
+      selectedNumberKeyRef.current = "";
+    } else if (onboardedNumbersRef.current.length > 0) {
+      const matched = onboardedNumbersRef.current.find(
         (n) => String(n.wabaId || "").trim() === initialWabaId.trim()
       );
       if (matched) {
-        setSelectedNumberKey(matched.phoneNumberId || matched.wabaId || matched.id);
+        const key = matched.phoneNumberId || matched.wabaId || matched.id;
+        setSelectedNumberKey(key);
+        selectedNumberKeyRef.current = key;
       }
     }
+
     loadReport({
       flowId: initialFlowId,
       numberKey: initialWabaId ? undefined : "",
       silent: false,
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialFlowId, initialMetaFlowId, initialWabaId]);
+  }, [initialFlowId, initialMetaFlowId, initialWabaId, loadReport]);
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -367,13 +431,20 @@ function FlowReportContent() {
     return () => clearInterval(interval);
   }, [autoRefresh, loadReport]);
 
+  const parsedResponsesMap = useMemo(() => {
+    const map = new Map<string, Record<string, any>>();
+    for (const r of responses) {
+      map.set(r.id, parseResponseObject(r.parsedData, r.rawJson));
+    }
+    return map;
+  }, [responses]);
+
   const reportColumns = useMemo(() => {
     const cols: SchemaColumn[] = [...schemaColumns];
     const seen = new Set(cols.map((c) => c.key.toLowerCase()));
 
     for (const r of responses) {
-      const obj =
-        r.parsedData && typeof r.parsedData === "object" ? r.parsedData : {};
+      const obj = parsedResponsesMap.get(r.id) || {};
       for (const k of Object.keys(obj)) {
         const lk = k.toLowerCase();
         if (DB_META_KEYS.has(lk) || FLOW_TRACE_KEYS.has(lk)) continue;
@@ -392,7 +463,7 @@ function FlowReportContent() {
     }
 
     return cols;
-  }, [schemaColumns, responses]);
+  }, [schemaColumns, responses, parsedResponsesMap]);
 
   const getFilledValue = (
     parsedObj: Record<string, any>,
@@ -405,7 +476,9 @@ function FlowReportContent() {
       }
     }
 
-    const lowerAliases = col.aliases.map((a) => a.toLowerCase());
+    const lowerAliases = col.aliases
+      .map((a) => a.toLowerCase())
+      .filter(Boolean);
     for (const [k, val] of Object.entries(parsedObj)) {
       const formatted = formatFieldDisplayValue(val).trim();
       if (formatted === "") {
@@ -414,7 +487,10 @@ function FlowReportContent() {
       const lk = k.toLowerCase();
       if (
         lowerAliases.some(
-          (al) => lk === al || lk.endsWith(`_${al}`) || lk.includes(al)
+          (al) =>
+            lk === al ||
+            lk.endsWith(`_${al}`) ||
+            lk.startsWith(`${al}_`)
         )
       ) {
         return formatted;
@@ -454,31 +530,36 @@ function FlowReportContent() {
     return entries;
   };
 
-  const resolveRowWabaNumber = (r: FlowResponseItem) => {
-    if (r.wabaNumber && r.wabaNumber !== "-") return r.wabaNumber;
-    const match = onboardedNumbers.find(
-      (n) =>
-        (r.phoneNumberId && n.phoneNumberId === r.phoneNumberId) ||
-        (r.wabaId && n.wabaId === r.wabaId)
-    );
-    return match?.displayPhone || activeNumberObj?.displayPhone || "-";
-  };
+  const resolveRowWabaNumber = useCallback(
+    (r: FlowResponseItem) => {
+      if (r.wabaNumber && r.wabaNumber !== "-") return r.wabaNumber;
+      const match = onboardedNumbers.find(
+        (n) =>
+          (r.phoneNumberId && n.phoneNumberId === r.phoneNumberId) ||
+          (r.wabaId && n.wabaId === r.wabaId)
+      );
+      return match?.displayPhone || activeNumberObj?.displayPhone || "-";
+    },
+    [onboardedNumbers, activeNumberObj]
+  );
 
-  const resolveRowWabaId = (r: FlowResponseItem) => {
-    if (r.wabaId && r.wabaId !== "-") return r.wabaId;
-    const match = onboardedNumbers.find(
-      (n) =>
-        (r.phoneNumberId && n.phoneNumberId === r.phoneNumberId) ||
-        (r.wabaId && n.wabaId === r.wabaId)
-    );
-    return match?.wabaId || activeNumberObj?.wabaId || initialWabaId || "-";
-  };
+  const resolveRowWabaId = useCallback(
+    (r: FlowResponseItem) => {
+      if (r.wabaId && r.wabaId !== "-") return r.wabaId;
+      const match = onboardedNumbers.find(
+        (n) =>
+          (r.phoneNumberId && n.phoneNumberId === r.phoneNumberId) ||
+          (r.wabaId && n.wabaId === r.wabaId)
+      );
+      return match?.wabaId || activeNumberObj?.wabaId || initialWabaId || "-";
+    },
+    [onboardedNumbers, activeNumberObj, initialWabaId]
+  );
 
   const filteredResponses = useMemo(() => {
     return responses.filter((r) => {
       const q = searchText.trim().toLowerCase();
-      const obj =
-        r.parsedData && typeof r.parsedData === "object" ? r.parsedData : {};
+      const obj = parsedResponsesMap.get(r.id) || {};
 
       const matchesSearch =
         !q ||
@@ -502,11 +583,11 @@ function FlowReportContent() {
     });
   }, [
     responses,
+    parsedResponsesMap,
     searchText,
     revertFilter,
-    onboardedNumbers,
-    activeNumberObj,
-    initialWabaId,
+    resolveRowWabaNumber,
+    resolveRowWabaId,
   ]);
 
   const totalSubmissions = responses.length;
@@ -529,8 +610,7 @@ function FlowReportContent() {
     ];
 
     const rows = filteredResponses.map((r, index) => {
-      const parsedObj =
-        r.parsedData && typeof r.parsedData === "object" ? r.parsedData : {};
+      const parsedObj = parsedResponsesMap.get(r.id) || {};
       const entries = getCustomerEntries(parsedObj);
       const summaryText =
         entries.length > 0
@@ -584,7 +664,9 @@ function FlowReportContent() {
       ...rows.map((r) => r.map(escapeCsv).join(",")),
     ].join("\n");
 
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob(["\uFEFF", csv], {
+      type: "text/csv;charset=utf-8;",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -607,7 +689,7 @@ function FlowReportContent() {
       templateName: r.templateName,
       customerPhone: r.customerPhone,
       submittedAt: r.createdAt,
-      customerInputsAndOptions: r.parsedData || {},
+      customerInputsAndOptions: parsedResponsesMap.get(r.id) || {},
       customerRevert: r.lastRevertText || null,
       revertAt: r.lastRevertAt || null,
     }));
@@ -739,7 +821,9 @@ function FlowReportContent() {
                 onChange={(e) => {
                   const nextKey = e.target.value;
                   setSelectedNumberKey(nextKey);
+                  selectedNumberKeyRef.current = nextKey;
                   setActiveFlowId("");
+                  activeFlowIdRef.current = "";
                   loadReport({ flowId: "", numberKey: nextKey, silent: false });
                 }}
                 className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-bold text-slate-800 min-w-[260px]"
@@ -765,18 +849,21 @@ function FlowReportContent() {
                 onChange={(e) => {
                   const nextId = e.target.value;
                   setActiveFlowId(nextId);
+                  activeFlowIdRef.current = nextId;
                   router.replace(
-                    `/dashboard/automation/flows/report?flowId=${encodeURIComponent(
-                      nextId
-                    )}${
+                    `/dashboard/automation/flows/report${
+                      nextId ? `?flowId=${encodeURIComponent(nextId)}` : ""
+                    }${
                       activeNumberObj?.wabaId
-                        ? `&wabaId=${encodeURIComponent(activeNumberObj.wabaId)}`
+                        ? `${nextId ? "&" : "?"}wabaId=${encodeURIComponent(
+                            activeNumberObj.wabaId
+                          )}`
                         : ""
                     }`
                   );
                   loadReport({
                     flowId: nextId,
-                    numberKey: selectedNumberKey,
+                    numberKey: selectedNumberKeyRef.current,
                     silent: false,
                   });
                 }}
@@ -866,11 +953,11 @@ function FlowReportContent() {
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {filteredResponses.map((r, idx) => {
-                  const parsedObj =
-                    r.parsedData && typeof r.parsedData === "object"
-                      ? r.parsedData
-                      : {};
-                  const rawFormatted = formatRawJsonForModal(r.rawJson, parsedObj);
+                  const parsedObj = parsedResponsesMap.get(r.id) || {};
+                  const rawFormatted = formatRawJsonForModal(
+                    r.rawJson,
+                    parsedObj
+                  );
                   const wabaNum = resolveRowWabaNumber(r);
                   const wabaCode = resolveRowWabaId(r);
                   const entries = getCustomerEntries(parsedObj);
@@ -939,7 +1026,9 @@ function FlowReportContent() {
                           key={col.key}
                           className="py-2.5 px-3 font-semibold text-slate-800 max-w-[200px] break-words"
                         >
-                          {renderFormattedValueNode(getFilledValue(parsedObj, col))}
+                          {renderFormattedValueNode(
+                            getFilledValue(parsedObj, col)
+                          )}
                         </td>
                       ))}
                       <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
@@ -1019,9 +1108,13 @@ function FlowReportContent() {
                 <button
                   type="button"
                   onClick={async () => {
-                    await navigator.clipboard.writeText(jsonModalBody);
-                    setCopiedJson(true);
-                    setTimeout(() => setCopiedJson(false), 2000);
+                    try {
+                      await navigator.clipboard.writeText(jsonModalBody);
+                      setCopiedJson(true);
+                      setTimeout(() => setCopiedJson(false), 2000);
+                    } catch {
+                      setErrorMsg("Clipboard copy failed. Please copy manually.");
+                    }
                   }}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
                 >
@@ -1036,10 +1129,9 @@ function FlowReportContent() {
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement("a");
                     a.href = url;
-                    const safeName = (selectedFlow?.name || "WhatsApp_Flow").replace(
-                      /[^a-zA-Z0-9_-]+/g,
-                      "_"
-                    );
+                    const safeName = (
+                      selectedFlow?.name || "WhatsApp_Flow"
+                    ).replace(/[^a-zA-Z0-9_-]+/g, "_");
                     a.download = `${safeName}_response_${Date.now()}.json`;
                     a.click();
                     URL.revokeObjectURL(url);

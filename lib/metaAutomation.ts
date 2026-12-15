@@ -61,27 +61,29 @@ function toFullPublicUrl(rawUrl: string): string {
 
 function sanitizeFlowChildren(children: any[]): any[] {
   if (!Array.isArray(children)) return [];
-  return children.map((child: any) => {
-    if (!child || typeof child !== "object") return child;
+  return children
+    .filter((child: any) => child?.type !== "Video" && child?.type !== "Document")
+    .map((child: any) => {
+      if (!child || typeof child !== "object") return child;
 
-    if (child.type === "Image") {
-      const { alt, ...rest } = child;
-      const fullSrc = toFullPublicUrl(rest.src || "");
-      return {
-        ...rest,
-        ...(fullSrc ? { src: fullSrc } : {}),
-      };
-    }
+      if (child.type === "Image") {
+        const { alt, ...rest } = child;
+        const fullSrc = toFullPublicUrl(rest.src || "");
+        return {
+          ...rest,
+          ...(fullSrc ? { src: fullSrc } : {}),
+        };
+      }
 
-    if (child.type === "Form" && Array.isArray(child.children)) {
-      return {
-        ...child,
-        children: sanitizeFlowChildren(child.children),
-      };
-    }
+      if (child.type === "Form" && Array.isArray(child.children)) {
+        return {
+          ...child,
+          children: sanitizeFlowChildren(child.children),
+        };
+      }
 
-    return child;
-  });
+      return child;
+    });
 }
 
 function sanitizeMetaFlowJson(rawJson: Record<string, any>): Record<string, any> {
@@ -118,7 +120,7 @@ export function buildMetaFlowJsonFromScreens(
                 id: "cmp_a",
                 type: "body",
                 label: "Body",
-                text: "Welcome",
+                text: `Welcome to ${String(flowTitle || "Flow").trim() || "Flow"}`,
               },
             ],
           },
@@ -151,6 +153,8 @@ export function buildMetaFlowJsonFromScreens(
 
     components.forEach((comp: any, cIdx: number) => {
       const type = String(comp?.type || "body");
+      if (type === "video" || type === "document") return;
+
       const alphaTag = `${indexToAlpha(sIdx)}_${indexToAlpha(cIdx)}`;
       const baseName = sanitizeKeyName(
         comp?.name || comp?.label || comp?.id || `field_${alphaTag}`,
@@ -217,50 +221,46 @@ export function buildMetaFlowJsonFromScreens(
         return;
       }
 
-      if (type === "video") {
-        const fullVidUrl = toFullPublicUrl(comp?.mediaUrl || "");
-        const vidLabel = String(comp?.mediaName || comp?.label || "Video").trim();
-        topChildren.push({
-          type: "TextBody",
-          text: (fullVidUrl ? `${vidLabel}: ${fullVidUrl}` : vidLabel).slice(
-            0,
-            4096
-          ),
-        });
-        return;
-      }
-
-      if (type === "document") {
-        const fullDocUrl = toFullPublicUrl(comp?.mediaUrl || "");
-        const docLabel = String(
-          comp?.mediaName || comp?.label || "Document"
-        ).trim();
-        topChildren.push({
-          type: "TextBody",
-          text: (fullDocUrl ? `${docLabel}: ${fullDocUrl}` : docLabel).slice(
-            0,
-            4096
-          ),
-        });
-        return;
-      }
-
-      if (type === "upload") {
-        const allowedFormat = String(comp?.allowedMediaType || "all").toUpperCase();
-        const maxCount = Math.max(1, Math.min(20, Number(comp?.maxFiles) || 10));
-        const helperText =
-          `Paste up to ${maxCount} ${allowedFormat} URLs (comma sep.) or send in chat`
-            .trim()
-            .slice(0, 80);
+      if (type === "url_input") {
+        const maxUrls = Math.max(1, Math.min(5, Number(comp?.maxUrls) || 5));
+        const helperText = String(
+          comp?.helperText || `Paste up to ${maxUrls} URLs (comma or space sep.)`
+        )
+          .trim()
+          .slice(0, 80);
 
         formPayload[fieldName] = `\${form.${fieldName}}`;
         formChildren.push({
           type: "TextInput",
           name: fieldName,
           label:
-            String(comp?.label || "File / Doc Links")
+            String(comp?.label || "URL Links")
               .trim()
-              .slice(0, 20) || "File / Doc Links",
+              .slice(0, 20) || "URL Links",
+          "input-type": "text",
+          "helper-text": helperText,
+          required: Boolean(comp?.required),
+        });
+        return;
+      }
+
+      if (type === "upload") {
+        const maxCount = Math.max(1, Math.min(20, Number(comp?.maxFiles) || 10));
+        const helperText = String(
+          comp?.helperText ||
+            `Paste up to ${maxCount} image URLs or send image in chat`
+        )
+          .trim()
+          .slice(0, 80);
+
+        formPayload[fieldName] = `\${form.${fieldName}}`;
+        formChildren.push({
+          type: "TextInput",
+          name: fieldName,
+          label:
+            String(comp?.label || "Image Links")
+              .trim()
+              .slice(0, 20) || "Image Links",
           "input-type": "text",
           "helper-text": helperText,
           required: Boolean(comp?.required),
@@ -441,11 +441,16 @@ export function buildMetaFlowJsonFromScreens(
     const screenChildren = metaScreens[i].layout?.children || [];
     for (const ch of screenChildren) {
       if (ch?.type === "Form" && Array.isArray(ch.children)) {
-        const footerObj = ch.children.find((item: any) => item?.type === "Footer");
+        const footerObj = ch.children.find(
+          (item: any) => item?.type === "Footer"
+        );
         if (footerObj?.["on-click-action"]?.name === "navigate") {
           footerObj["on-click-action"].next = { type: "screen", name: nextId };
         }
-      } else if (ch?.type === "Footer" && ch?.["on-click-action"]?.name === "navigate") {
+      } else if (
+        ch?.type === "Footer" &&
+        ch?.["on-click-action"]?.name === "navigate"
+      ) {
         ch["on-click-action"].next = { type: "screen", name: nextId };
       }
     }

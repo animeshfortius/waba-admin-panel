@@ -284,6 +284,8 @@ model ChatMessage {
   createdAt       DateTime    @default(now())
 
   @@index([chatSessionId])
+  @@index([chatSessionId, createdAt])
+  @@index([messageType])
   @@index([wabaMessageId])
 }
 
@@ -479,6 +481,7 @@ model WhatsAppFlowResponse {
   lastRevertAt   DateTime?
   createdAt      DateTime            @default(now())
 
+  @@index([userId])
   @@index([flowId])
   @@index([metaFlowId])
   @@index([wabaId])

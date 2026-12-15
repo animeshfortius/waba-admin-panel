@@ -49,7 +49,10 @@ function safeParseObj(input: any): Record<string, any> | null {
   return null;
 }
 
-function formatAttachmentOrValue(val: any): string {
+function formatAttachmentOrValue(
+  val: any,
+  seen: WeakSet<object> = new WeakSet()
+): string {
   if (val === undefined || val === null) return "";
   if (
     typeof val === "string" ||
@@ -59,23 +62,28 @@ function formatAttachmentOrValue(val: any): string {
     return String(val);
   }
   if (Array.isArray(val)) {
+    if (seen.has(val)) return "";
+    seen.add(val);
     return val
-      .map((item) => formatAttachmentOrValue(item))
+      .map((item) => formatAttachmentOrValue(item, seen))
       .filter(Boolean)
       .join(", ");
   }
   if (typeof val === "object") {
+    if (seen.has(val)) return "";
+    seen.add(val);
+
     if (Array.isArray(val.items) && val.items.length > 0) {
-      return formatAttachmentOrValue(val.items);
+      return formatAttachmentOrValue(val.items, seen);
     }
     if (Array.isArray(val.attachments) && val.attachments.length > 0) {
-      return formatAttachmentOrValue(val.attachments);
+      return formatAttachmentOrValue(val.attachments, seen);
     }
     if (Array.isArray(val.files) && val.files.length > 0) {
-      return formatAttachmentOrValue(val.files);
+      return formatAttachmentOrValue(val.files, seen);
     }
     if (Array.isArray(val.mediaItems) && val.mediaItems.length > 0) {
-      return formatAttachmentOrValue(val.mediaItems);
+      return formatAttachmentOrValue(val.mediaItems, seen);
     }
     const fileName = String(
       val.fileName ||
@@ -98,7 +106,11 @@ function formatAttachmentOrValue(val: any): string {
     if (url) return url;
     if (val.label) return String(val.label);
     if (val.id) return String(val.id);
-    return JSON.stringify(val);
+    try {
+      return JSON.stringify(val);
+    } catch {
+      return "";
+    }
   }
   return String(val);
 }
@@ -124,8 +136,13 @@ function extractSubmittedFields(rawInput: any): Record<string, any> {
 
   if (!root || typeof root !== "object") return merged;
 
+  const seen = new WeakSet<object>();
+
   const absorb = (obj: any) => {
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return;
+    if (seen.has(obj)) return;
+    seen.add(obj);
+
     for (const [k, v] of Object.entries(obj)) {
       if (v === undefined || v === null) continue;
       if (typeof v === "string") {
@@ -138,7 +155,7 @@ function extractSubmittedFields(rawInput: any): Record<string, any> {
         merged[k] = trimmed;
       } else if (Array.isArray(v)) {
         merged[k] = v
-          .map((item) => formatAttachmentOrValue(item))
+          .map((item) => formatAttachmentOrValue(item, seen))
           .filter(Boolean)
           .join(", ");
       } else if (typeof v === "object") {
@@ -157,7 +174,7 @@ function extractSubmittedFields(rawInput: any): Record<string, any> {
           "attachments" in objAny ||
           "items" in objAny;
         if (hasDirectMediaFields) {
-          merged[k] = formatAttachmentOrValue(v);
+          merged[k] = formatAttachmentOrValue(v, seen);
         } else {
           absorb(v);
         }
@@ -583,7 +600,9 @@ export async function GET(req: Request) {
           customerPhone: m.chatSession?.customerPhone || "",
           customerName: m.chatSession?.customerName || m.senderName || null,
           rawJson: (m as any).rawJson || m.messageBody,
-          parsedData: extractSubmittedFields((m as any).rawJson || m.messageBody),
+          parsedData: extractSubmittedFields(
+            (m as any).rawJson || m.messageBody
+          ),
           cost: Number((m as any).cost || 0),
           createdAt: m.createdAt,
         };

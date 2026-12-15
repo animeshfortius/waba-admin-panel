@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
+import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { getTenantContext } from "@/lib/tenant-auth";
 
@@ -21,8 +22,8 @@ const DOC_EXTS = new Set([
 ]);
 
 const MAX_SIZE_BY_TYPE: Record<MediaCategory, number> = {
-  image: 5 * 1024 * 1024,      // 5 MB
-  video: 16 * 1024 * 1024,     // 16 MB
+  image: 5 * 1024 * 1024, // 5 MB
+  video: 16 * 1024 * 1024, // 16 MB
   document: 100 * 1024 * 1024, // 100 MB
 };
 
@@ -34,7 +35,9 @@ function resolveMediaCategory(
   if (VIDEO_EXTS.has(ext)) return "video";
   if (DOC_EXTS.has(ext)) return "document";
 
-  const clean = String(requestedType || "").toLowerCase().trim();
+  const clean = String(requestedType || "")
+    .toLowerCase()
+    .trim();
   if (clean === "image" || clean === "video" || clean === "document") {
     return clean;
   }
@@ -122,7 +125,8 @@ export async function POST(request: Request) {
         .replace(/[^a-zA-Z0-9_-]+/g, "_")
         .replace(/^_+|_+$/g, "")
         .slice(0, 50) || "file";
-    const storedName = `${Date.now()}_${safeBase}${ext}`;
+    const uniqueSuffix = crypto.randomBytes(3).toString("hex");
+    const storedName = `${Date.now()}_${uniqueSuffix}_${safeBase}${ext}`;
 
     const uploadDir = path.resolve(process.cwd(), "public", "uploads");
     await mkdir(uploadDir, { recursive: true });
@@ -145,7 +149,7 @@ export async function POST(request: Request) {
         ? wabaParam.trim()
         : "All";
 
-    await prisma.mediaLibrary.create({
+    const createdMedia = await prisma.mediaLibrary.create({
       data: {
         userId: uid,
         mediaName: storedName,
@@ -158,13 +162,14 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
+      id: createdMedia.id,
       url: fileUrl,
       fileName: storedName,
       originalName,
       size: file.size,
       fileType: resolvedType,
       mediaItem: {
-        id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: createdMedia.id,
         type: resolvedType,
         source: "upload",
         url: fileUrl,

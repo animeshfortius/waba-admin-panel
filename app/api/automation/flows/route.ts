@@ -146,35 +146,22 @@ function normalizeUploadComponent(comp: any) {
     .map((item: any, idx: number) => {
       const url = sanitizeUrlValue(item?.url);
       if (!url) return null;
-      const rawType = String(item?.type || "").toLowerCase();
-      const type =
-        rawType === "image" || rawType === "video" || rawType === "document"
-          ? rawType
-          : "document";
       return {
         id: String(item?.id || `att_${idx}`),
-        type,
+        type: "image",
         source: item?.source === "url" ? "url" : "upload",
         url,
         fileName:
           String(item?.fileName || "").trim() ||
           url.split("/").pop()?.split("?")[0] ||
-          `attachment_${idx + 1}`,
+          `image_${idx + 1}`,
       };
     })
     .filter(Boolean);
 
-  const allowedTypeRaw = String(comp?.allowedMediaType || "all").toLowerCase();
-  const allowedMediaType =
-    allowedTypeRaw === "image" ||
-    allowedTypeRaw === "video" ||
-    allowedTypeRaw === "document"
-      ? allowedTypeRaw
-      : "all";
-
   return {
     ...comp,
-    allowedMediaType,
+    allowedMediaType: "image",
     allowMultiple: comp?.allowMultiple !== false,
     allowUrlInput: comp?.allowUrlInput !== false,
     maxFiles:
@@ -192,22 +179,24 @@ function sanitizeScreensForStorage(screens: any[]): any[] {
     title: String(scr?.title || `Screen ${sIdx + 1}`),
     footerLabel: String(scr?.footerLabel || "Continue"),
     components: Array.isArray(scr?.components)
-      ? scr.components.map((c: any) => {
-          const cleanImageUrl = sanitizeUrlValue(c?.imageUrl);
-          const cleanMediaUrl = sanitizeUrlValue(c?.mediaUrl);
-          if (c?.type === "upload") {
-            return normalizeUploadComponent({
+      ? scr.components
+          .filter((c: any) => c?.type !== "video" && c?.type !== "document")
+          .map((c: any) => {
+            const cleanImageUrl = sanitizeUrlValue(c?.imageUrl);
+            const cleanMediaUrl = sanitizeUrlValue(c?.mediaUrl);
+            if (c?.type === "upload") {
+              return normalizeUploadComponent({
+                ...c,
+                imageUrl: cleanImageUrl,
+                mediaUrl: cleanMediaUrl,
+              });
+            }
+            return {
               ...c,
               imageUrl: cleanImageUrl,
               mediaUrl: cleanMediaUrl,
-            });
-          }
-          return {
-            ...c,
-            imageUrl: cleanImageUrl,
-            mediaUrl: cleanMediaUrl,
-          };
-        })
+            };
+          })
       : [],
   }));
 }
@@ -266,6 +255,8 @@ function buildMetaFlowPayload(params: {
     const payloadRef: Record<string, any> = {};
 
     comps.forEach((c: any, cIdx: number) => {
+      if (c?.type === "video" || c?.type === "document") return;
+
       const fieldName =
         String(c?.id || `field_${cIdx + 1}`)
           .replace(/[^a-zA-Z0-9_]+/g, "_")
@@ -305,38 +296,33 @@ function buildMetaFlowPayload(params: {
             text: `${String(c?.label || "Image")} (No image URL attached)`,
           });
         }
-      } else if (c?.type === "video") {
-        const vidUrl = sanitizeUrlValue(c?.mediaUrl || "");
-        topChildren.push({
-          type: "TextBody",
-          text: vidUrl
-            ? `${String(c?.label || "Video")}: ${vidUrl}`
-            : String(c?.label || "Video"),
-        });
-      } else if (c?.type === "document") {
-        const docUrl = sanitizeUrlValue(c?.mediaUrl || "");
-        const docTitle = String(c?.mediaName || c?.label || "Document").trim();
-        topChildren.push({
-          type: "TextBody",
-          text: docUrl ? `${docTitle}: ${docUrl}` : docTitle,
+      } else if (c?.type === "url_input") {
+        payloadRef[fieldName] = `\${form.${fieldName}}`;
+        const maxUrls = Math.max(1, Math.min(5, Number(c?.maxUrls) || 5));
+        formChildren.push({
+          type: "TextInput",
+          name: fieldName,
+          label: String(c?.label || "URL Links").slice(0, 20),
+          "input-type": "text",
+          required: Boolean(c?.required),
+          "helper-text": String(
+            c?.helperText || `Paste up to ${maxUrls} URLs`
+          ).slice(0, 80),
         });
       } else if (c?.type === "upload") {
         const normalizedUpload = normalizeUploadComponent(c);
         payloadRef[fieldName] = `\${form.${fieldName}}`;
-        const allowedLabel = String(
-          normalizedUpload.allowedMediaType || "all"
-        ).toUpperCase();
         const multiLabel =
           normalizedUpload.allowMultiple !== false
             ? `Multiple (max ${normalizedUpload.maxFiles})`
             : "Single";
         const modeLabel =
           normalizedUpload.allowUrlInput !== false
-            ? "Files + Links allowed"
-            : "Files only";
+            ? "Images + Links allowed"
+            : "Images only";
 
         const helperParts = [
-          `Formats: ${allowedLabel}`,
+          "Format: IMAGE",
           `${multiLabel} • ${modeLabel}`,
           c?.helperText ? String(c.helperText) : "",
         ].filter(Boolean);
@@ -344,7 +330,7 @@ function buildMetaFlowPayload(params: {
         formChildren.push({
           type: "TextInput",
           name: fieldName,
-          label: String(c?.label || "Upload Files / Links").slice(0, 20),
+          label: String(c?.label || "Upload Images / Links").slice(0, 20),
           "input-type": "text",
           required: Boolean(c?.required),
           "helper-text": helperParts.join(" • ").slice(0, 80),
@@ -537,12 +523,14 @@ async function fetchResponsesForFlow(params: {
   if (flowId) conditions.push({ flowId });
   if (metaFlowId) conditions.push({ metaFlowId });
 
-  const whereClause: any =
-    conditions.length > 0
+  const whereClause: any = {
+    ...(params.uid ? { userId: params.uid } : {}),
+    ...(conditions.length > 0
       ? { OR: conditions }
-      : {
-          ...(wabaId ? { wabaId } : {}),
-        };
+      : wabaId
+      ? { wabaId }
+      : {}),
+  };
 
   let list: any[] = [];
   try {
@@ -568,6 +556,7 @@ async function fetchResponsesForFlow(params: {
 
         const session = await prisma.chatSession.findFirst({
           where: {
+            ...(params.uid ? { userId: params.uid } : {}),
             customerPhone: { contains: cleanDigits },
           },
           orderBy: { lastMessageAt: "desc" },
@@ -1133,7 +1122,8 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Please select an onboarded WABA channel before saving or publishing a flow.",
+          error:
+            "Please select an onboarded WABA channel before saving or publishing a flow.",
         },
         { status: 400 }
       );
@@ -1168,7 +1158,16 @@ export async function POST(req: Request) {
 
     if (publish && selectedAcc?.wabaId && selectedAcc?.accessToken) {
       try {
-        const metaFlowJson = buildMetaFlowJsonFromScreens(name, effectiveScreens);
+        const builtPayload = buildMetaFlowPayload({
+          name,
+          category: metaCategory,
+          screens: effectiveScreens,
+          endpointUri,
+        });
+        const metaFlowJson =
+          buildMetaFlowJsonFromScreens(name, effectiveScreens) ||
+          builtPayload.flow_json;
+
         const metaCreated = await createOrPublishMetaFlow({
           wabaId: String(selectedAcc.wabaId),
           accessToken: String(selectedAcc.accessToken),

@@ -69,7 +69,6 @@ export async function GET(
 
     const ownerWhere = getOwnerWhere(tenant);
 
-    // Check MediaLibrary first if present within tenant scope
     const mediaRecord = await prisma.mediaLibrary.findFirst({
       where: {
         ...ownerWhere,
@@ -84,7 +83,6 @@ export async function GET(
       select: { id: true },
     });
 
-    // Also check ChatMessage within tenant scope for live-chat uploads
     const chatRecord = !mediaRecord
       ? await prisma.chatMessage.findFirst({
           where: {

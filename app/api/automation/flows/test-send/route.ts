@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendWhatsAppMessage } from "@/lib/metaAutomation";
 import { getTenantContext } from "@/lib/tenant-auth";
-import { deductMessageBalance } from "@/lib/billing";
+import {
+  deductMessageBalance,
+  refundMessageBalance,
+} from "@/lib/billingDeduction";
 
 function getFlowDelegate() {
   const p = prisma as any;
@@ -75,7 +78,9 @@ function sanitizeActionPayload(raw: unknown): Record<string, any> {
   return clean;
 }
 
-function normalizeFlowRateCategory(rawCategory: unknown): "SERVICE" | "UTILITY" | "MARKETING" {
+function normalizeFlowRateCategory(
+  rawCategory: unknown
+): "SERVICE" | "UTILITY" | "MARKETING" {
   const upper = String(rawCategory || "SERVICE").trim().toUpperCase();
   if (upper === "MARKETING") return "MARKETING";
   if (upper === "UTILITY") return "UTILITY";
@@ -215,16 +220,12 @@ export async function POST(req: Request) {
     };
 
     try {
-      const deducted = await deductMessageBalance({
+      const deducted: any = await deductMessageBalance({
         userId: uid,
         category: rateCategory,
         units: 1,
-        wabaId: wabaIdToMatch || matchedAcc?.wabaId || null,
         phoneNumberId,
         referenceId: flowToken,
-        source: "FLOW_TEST_SEND",
-        flowId: flowRecord?.id || flowId || null,
-        flowName: flowDisplayName,
         description: `Flow Test Send (${rateCategory}) to ${to}`,
       });
       billingResult = {
@@ -249,55 +250,85 @@ export async function POST(req: Request) {
     const footerText = String(body?.footerText || "").trim();
     const extraPayload = sanitizeActionPayload(body?.actionPayload);
 
-    const metaResponse = await sendWhatsAppMessage({
-      phoneNumberId,
-      accessToken,
-      to,
-      payload: {
-        type: "interactive",
-        interactive: {
-          type: "flow",
-          ...(headerText
-            ? {
-                header: {
-                  type: "text",
-                  text: headerText.slice(0, 60),
+    let metaResponse: any;
+    try {
+      metaResponse = await sendWhatsAppMessage({
+        phoneNumberId,
+        accessToken,
+        to,
+        payload: {
+          type: "interactive",
+          interactive: {
+            type: "flow",
+            ...(headerText
+              ? {
+                  header: {
+                    type: "text",
+                    text: headerText.slice(0, 60),
+                  },
+                }
+              : {}),
+            body: {
+              text: messageBodyText.slice(0, 1024),
+            },
+            ...(footerText
+              ? {
+                  footer: {
+                    text: footerText.slice(0, 60),
+                  },
+                }
+              : {}),
+            action: {
+              name: "flow",
+              parameters: {
+                flow_message_version: "3",
+                flow_token: flowToken,
+                flow_id: metaFlowId,
+                flow_cta: ctaText,
+                flow_action: "navigate",
+                flow_action_payload: {
+                  screen,
+                  ...extraPayload,
                 },
-              }
-            : {}),
-          body: {
-            text: messageBodyText.slice(0, 1024),
-          },
-          ...(footerText
-            ? {
-                footer: {
-                  text: footerText.slice(0, 60),
-                },
-              }
-            : {}),
-          action: {
-            name: "flow",
-            parameters: {
-              flow_message_version: "3",
-              flow_token: flowToken,
-              flow_id: metaFlowId,
-              flow_cta: ctaText,
-              flow_action: "navigate",
-              flow_action_payload: {
-                screen,
-                ...extraPayload,
+                ...(isDraft ? { mode: "draft" } : {}),
               },
-              ...(isDraft ? { mode: "draft" } : {}),
             },
           },
         },
-      },
-    });
+      });
+    } catch (sendErr: any) {
+      if (billingResult.cost > 0) {
+        try {
+          await refundMessageBalance({
+            userId: uid,
+            amount: billingResult.cost,
+            description: `Flow Test Send Failed Refund to ${to}`,
+            referenceId: flowToken,
+          });
+        } catch (refErr) {
+          console.error("Flow Test Send refund error:", refErr);
+        }
+      }
+      throw sendErr;
+    }
 
     const messageId =
       metaResponse?.messages?.[0]?.id || metaResponse?.id || null;
 
     if (!messageId && metaResponse?.error) {
+      if (billingResult.cost > 0) {
+        try {
+          await refundMessageBalance({
+            userId: uid,
+            amount: billingResult.cost,
+            description: `Flow Test Send Rejected Refund to ${to}`,
+            referenceId: flowToken,
+          });
+        } catch (refErr) {
+          console.error("Flow Test Send rejection refund error:", refErr);
+        }
+      }
+
       return NextResponse.json(
         {
           success: false,

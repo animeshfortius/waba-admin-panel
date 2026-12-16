@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { getAgentPermittedChannels } from "@/lib/agentChannelFilter";
 
@@ -46,7 +46,9 @@ export default function CreateWhatsAppTemplateModule() {
   const [loadingWabas, setLoadingWabas] = useState(true);
 
   // Step 1 States
-  const [category, setCategory] = useState<"Marketing" | "Utility" | "Authentication">("Marketing");
+  const [category, setCategory] = useState<
+    "Marketing" | "Utility" | "Authentication"
+  >("Marketing");
   const [subType, setSubType] = useState("Default");
 
   // Step 2 General Form States
@@ -58,33 +60,52 @@ export default function CreateWhatsAppTemplateModule() {
   // Header, Body, Footer
   const [mediaType, setMediaType] = useState("None");
   const [headerText, setHeaderText] = useState("");
-  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaFile, setMediaFile] = useState<File null |>(null);
   const [mediaPreviewUrl, setMediaPreviewUrl] = useState("");
-  const [bodyText, setBodyText] = useState("Hello {{1}}, welcome to our service!");
+  const [bodyText, setBodyText] = useState(
+    "Hello {{1}}, welcome to our service!"
+  );
   const [footerText, setFooterText] = useState("");
 
   // Textarea Ref for Selection Formatting
-  const bodyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const bodyTextareaRef = useRef<HTMLTextAreaElement null |>(null);
 
   // Variable Samples State
-  const [variableSamples, setVariableSamples] = useState<{ [key: string]: string }>({ "1": "Animesh" });
+  const [variableSamples, setVariableSamples] = useState<{
+    [key: string]: string;
+  }>({ "1": "Animesh" });
 
   // Buttons State
-  const [buttons, setButtons] = useState<{ id: string; type: string; text: string; value?: string }[]>([]);
+  const [buttons, setButtons] = useState<
+    { id: string; type: string; text: string; value?: string }[]
+  >([]);
   const [showButtonMenu, setShowButtonMenu] = useState(false);
 
   // Authentication Specific States
   const [codeDeliveryOption, setCodeDeliveryOption] = useState("zero_tap");
-  const [apps, setApps] = useState<{ packageName: string; signatureHash: string }[]>([
-    { packageName: "com.example.myapp", signatureHash: "12345678901" },
-  ]);
+  const [apps, setApps] = useState<
+    { packageName: string; signatureHash: string }[]
+  >([{ packageName: "com.example.myapp", signatureHash: "12345678901" }]);
   const [otpExpiryMinutes, setOtpExpiryMinutes] = useState(10);
-  const [addSecurityRecommendation, setAddSecurityRecommendation] = useState(true);
+  const [addSecurityRecommendation, setAddSecurityRecommendation] =
+    useState(true);
 
   // Carousel Cards State
   const [carouselCards, setCarouselCards] = useState([
-    { id: 1, mediaType: "Image", mediaUrl: "", text: "Card 1 Offer Details", buttonText: "View Item" },
-    { id: 2, mediaType: "Image", mediaUrl: "", text: "Card 2 Offer Details", buttonText: "View Item" },
+    {
+      id: 1,
+      mediaType: "Image",
+      mediaUrl: "",
+      text: "Card 1 Offer Details",
+      buttonText: "View Item",
+    },
+    {
+      id: 2,
+      mediaType: "Image",
+      mediaUrl: "",
+      text: "Card 2 Offer Details",
+      buttonText: "View Item",
+    },
   ]);
   const [activeCarouselIndex, setActiveCarouselIndex] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -93,48 +114,11 @@ export default function CreateWhatsAppTemplateModule() {
   useEffect(() => {
     const matches = bodyText.match(/\{\{(\d+)\}\}/g);
     if (matches) {
-      const vars: { [key: string]: string } = {};
-      matches.forEach((m) => {
-        const num = m.replace(/[{}]/g, "");
-        vars[num] = variableSamples[num] || `Sample ${num}`;
-      });
-      setVariableSamples(vars);
-    } else {
-      setVariableSamples({});
-    }
-  }, [bodyText]);
-
-  // Fetch Onboarded WABA Accounts Immediately on Load
-  useEffect(() => {
-    const initUserAndWabas = async () => {
-      setLoadingWabas(true);
-      let activeUserId = localStorage.getItem("userId") || "";
-
-      if (!activeUserId) {
-        try {
-          const meRes = await fetch("/api/admin/me");
-          const meData = await meRes.json();
-          if (meData?.user?.id) {
-            activeUserId = meData.user.id;
-            localStorage.setItem("userId", activeUserId);
-          }
-        } catch (err) {
-          console.error("Session fetch fallback:", err);
-        }
-      }
-
-      setUserId(activeUserId);
-      await fetchWabaAccounts(activeUserId);
-      setLoadingWabas(false);
-    };
-
-    initUserAndWabas();
-  }, []);
-
-  // Aur fetchWabaAccounts function ko isse replace karein:
-  const fetchWabaAccounts = async (uid: string) => {
-    try {
-      const url = uid ? `/api/templates?userId=${uid}` : `/api/templates`;
+      setVariableSamples((prev) => {
+        const vars: { [key: string]: string } = {};
+        matches.forEach((m) => {
+          const num = m.replace(/[{}]/g, "");
+          vars[num] = prev[num] || `Sample ${num}`; }); return vars; }); } else { setVariableSamples({}); } }, [bodyText]);  // Fetch Onboarded WABA Accounts Immediately on Load useEffect(() => { const initUserAndWabas = async () => { setLoadingWabas(true); let activeUserId = localStorage.getItem("userId") \vert{}\vert{} "";  if (!activeUserId) { try { const meRes = await fetch("/api/admin/me"); const meData = await meRes.json(); if (meData?.user?.id) { activeUserId = meData.user.id; localStorage.setItem("userId", activeUserId); } } catch (err) { console.error("Session fetch fallback:", err); } }  setUserId(activeUserId); await fetchWabaAccounts(activeUserId); setLoadingWabas(false); };  initUserAndWabas(); }, []);  const fetchWabaAccounts = async (uid: string) => { try { const url = uid ? `/api/templates?userId=${uid}` : `/api/templates`;
       const res = await fetch(url);
       const data = await res.json();
       if (data.success && Array.isArray(data.wabaAccounts)) {
@@ -154,13 +138,7 @@ export default function CreateWhatsAppTemplateModule() {
   const addVariableToHeader = () => {
     const matches = headerText.match(/\{\{\d+\}\}/g);
     const nextVar = matches ? matches.length + 1 : 1;
-    setHeaderText((prev) => prev + ` {{${nextVar}}}`);
-  };
-
-  const addVariableToBody = () => {
-    const matches = bodyText.match(/\{\{(\d+)\}\}/g);
-    const nextVar = matches ? matches.length + 1 : 1;
-    setBodyText((prev) => prev + ` {{${nextVar}}}`);
+    setHeaderText((prev) => prev + ` {{${nextVar}}}`); };  const addVariableToBody = () => { const matches = bodyText.match(/\{\{(\d+)\}\}/g); const nextVar = matches ? matches.length + 1 : 1; setBodyText((prev) => prev + ` {{${nextVar}}}`);
   };
 
   // Smart Selection Formatting Wrapper
@@ -176,20 +154,78 @@ export default function CreateWhatsAppTemplateModule() {
     const selectedText = bodyText.substring(start, end);
 
     if (selectedText.length > 0) {
-      const updatedText = bodyText.substring(0, start) + wrapper + selectedText + wrapper + bodyText.substring(end);
+      const updatedText =
+        bodyText.substring(0, start) +
+        wrapper +
+        selectedText +
+        wrapper +
+        bodyText.substring(end);
       setBodyText(updatedText);
       setTimeout(() => {
         textarea.focus();
-        textarea.setSelectionRange(start + wrapper.length, end + wrapper.length);
+        textarea.setSelectionRange(
+          start + wrapper.length,
+          end + wrapper.length
+        );
       }, 0);
     } else {
-      const updatedText = bodyText.substring(0, start) + wrapper + "text" + wrapper + bodyText.substring(end);
+      const updatedText =
+        bodyText.substring(0, start) +
+        wrapper +
+        "text" +
+        wrapper +
+        bodyText.substring(end);
       setBodyText(updatedText);
       setTimeout(() => {
         textarea.focus();
-        textarea.setSelectionRange(start + wrapper.length, start + wrapper.length + 4);
+        textarea.setSelectionRange(
+          start + wrapper.length,
+          start + wrapper.length + 4
+        );
       }, 0);
     }
+  };
+
+  // Multi-word & inline WhatsApp formatting parser
+  const renderInlineWhatsAppText = (line: string): React.ReactNode[] => {
+    const tokenRegex =
+      /(```[^`\n]+```|\*[^*\n]+\*|_[^_\n]+_|~[^~\n]+~)/g;
+    const parts = line.split(tokenRegex);
+
+    return parts.filter(Boolean).map((part, idx) => {
+      if (part.startsWith("```") && part.endsWith("```") && part.length > 6) {
+        return (
+          <code
+            key={idx}
+            className="font-mono bg-slate-800 px-1.5 py-0.5 rounded text-emerald-300 text-[11px]"
+          >
+            {part.slice(3, -3)}
+          </code>
+        );
+      }
+      if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+        return (
+          <strong key={idx} className="font-bold text-white">
+            {part.slice(1, -1)}
+          </strong>
+        );
+      }
+      if (part.startsWith("_") && part.endsWith("_") && part.length > 2) {
+        return (
+          <em key={idx} className="italic text-slate-100">
+            {part.slice(1, -1)}
+          </em>
+        );
+      }
+      if (part.startsWith("~") && part.endsWith("~") && part.length > 2) {
+        return (
+          <span key={idx} className="line-through text-slate-300">
+            {part.slice(1, -1)}
+          </span>
+        );
+      }
+      return <React.Fragment key={idx}>{part}</React.Fragment>;
+    });
   };
 
   // Real-time WhatsApp Preview Formatter
@@ -199,30 +235,17 @@ export default function CreateWhatsAppTemplateModule() {
     let previewText = text;
     Object.keys(variableSamples).forEach((key) => {
       const regex = new RegExp(`\\{\\{${key}\\}\\}`, "g");
-      previewText = previewText.replace(regex, `[${variableSamples[key] || "val"}]`);
-    });
-
-    return previewText.split("\n").map((line, lineIdx) => {
-      return (
-        <div key={lineIdx} className="min-h-[16px]">
-          {line.split(" ").map((word, wordIdx) => {
-            if (word.startsWith("*") && word.endsWith("*") && word.length > 2) {
-              return <strong key={wordIdx} className="font-bold text-white">{word.slice(1, -1)} </strong>;
-            }
-            if (word.startsWith("_") && word.endsWith("_") && word.length > 2) {
-              return <em key={wordIdx} className="italic text-slate-200">{word.slice(1, -1)} </em>;
-            }
-            if (word.startsWith("~") && word.endsWith("~") && word.length > 2) {
-              return <span key={wordIdx} className="line-through text-slate-300">{word.slice(1, -1)} </span>;
-            }
-            if (word.startsWith("```") && word.endsWith("```") && word.length > 6) {
-              return <code key={wordIdx} className="font-mono bg-slate-800 px-1 rounded text-emerald-300">{word.slice(3, -3)} </code>;
-            }
-            return <span key={wordIdx}>{word} </span>;
-          })}
-        </div>
+      previewText = previewText.replace(
+        regex,
+        variableSamples[key] || `[${key}]`
       );
     });
+
+    return previewText.split("\n").map((line, lineIdx) => (
+      <div key={lineIdx} className="min-h-[16px]">
+        {renderInlineWhatsAppText(line)}
+      </div>
+    ));
   };
 
   // Button Management
@@ -234,7 +257,12 @@ export default function CreateWhatsAppTemplateModule() {
     const newBtn = {
       id: Date.now().toString(),
       type,
-      text: type === "Custom" ? "Quick Reply" : type === "Visit website" ? "Visit Website" : type,
+      text:
+        type === "Custom"
+          ? "Quick Reply"
+          : type === "Visit website"
+          ? "Visit Website"
+          : type,
       value: "",
     };
     setButtons([...buttons, newBtn]);
@@ -256,7 +284,8 @@ export default function CreateWhatsAppTemplateModule() {
 
   // Carousel Card Helpers
   const handleAddCarouselCard = () => {
-    if (carouselCards.length >= 10) return alert("Maximum 10 Carousel cards allowed");
+    if (carouselCards.length >= 10)
+      return alert("Maximum 10 Carousel cards allowed");
     const newCard = {
       id: Date.now(),
       mediaType: "Image",
@@ -304,30 +333,51 @@ export default function CreateWhatsAppTemplateModule() {
       return;
     }
 
-    // Strict validation: Only require media file if mediaType is actually Image, Video, or Document
-    if (mediaType !== "None" && mediaType !== "Location" && mediaType !== "" && !mediaFile) {
-      if (mediaType === "Image" || mediaType === "Video" || mediaType === "Document") {
-        alert(`❌ Please upload a sample ${mediaType} file for Meta template approval!`);
+    if (
+      mediaType !== "None" &&
+      mediaType !== "Location" &&
+      mediaType !== "" &&
+      !mediaFile
+    ) {
+      if (
+        mediaType === "Image" ||
+        mediaType === "Video" ||
+        mediaType === "Document"
+      ) {
+        alert(
+          `❌ Please upload a sample ${mediaType} file for Meta template approval!`
+        );
         return;
       }
     }
 
-    const selectedAccountObj = wabaAccounts.find((acc) => acc.wabaId === wabaAccount);
+    const selectedAccountObj = wabaAccounts.find(
+      (acc) => acc.wabaId === wabaAccount
+    );
 
     setSubmitting(true);
     const formData = new FormData();
-    formData.append("userId", userId || selectedAccountObj?.userId || "default_user");
+    formData.append(
+      "userId",
+      userId || selectedAccountObj?.userId || "default_user"
+    );
     formData.append("wabaId", wabaAccount);
     formData.append("wabaNumber", selectedAccountObj?.displayPhone || "");
-    formData.append("name", templateName.toLowerCase().trim().replace(/[^a-z0-9_]/g, "_"));
+    formData.append(
+      "name",
+      templateName.toLowerCase().trim().replace(/[^a-z0-9_]/g, "_")
+    );
     formData.append("language", language);
     formData.append("category", category.toUpperCase());
     formData.append("subType", subType);
     formData.append("allowCategoryChange", String(allowCategoryChange));
 
-    // 🔥 Bulletproof Header Mapping: Strictly NONE when None is selected
     let finalHeaderType = "NONE";
-    if (mediaType === "Image" || mediaType === "Video" || mediaType === "Document") {
+    if (
+      mediaType === "Image" ||
+      mediaType === "Video" ||
+      mediaType === "Document"
+    ) {
       finalHeaderType = mediaType.toUpperCase();
     } else if (headerText && headerText.trim() !== "") {
       finalHeaderType = "TEXT";
@@ -340,7 +390,10 @@ export default function CreateWhatsAppTemplateModule() {
 
     formData.append("bodyText", bodyText);
     formData.append("footerText", footerText || "");
-    formData.append("variableSamples", JSON.stringify(Object.values(variableSamples)));
+    formData.append(
+      "variableSamples",
+      JSON.stringify(Object.values(variableSamples))
+    );
     formData.append(
       "buttons",
       JSON.stringify(
@@ -360,14 +413,27 @@ export default function CreateWhatsAppTemplateModule() {
     );
 
     if (category === "Authentication") {
-      formData.append("authConfig", JSON.stringify({ codeDeliveryOption, apps, otpExpiryMinutes, addSecurityRecommendation }));
+      formData.append(
+        "authConfig",
+        JSON.stringify({
+          codeDeliveryOption,
+          apps,
+          otpExpiryMinutes,
+          addSecurityRecommendation,
+        })
+      );
     }
 
     if (subType === "Carousel") {
       formData.append("carouselCards", JSON.stringify(carouselCards));
     }
 
-    if (mediaFile && (mediaType === "Image" || mediaType === "Video" || mediaType === "Document")) {
+    if (
+      mediaFile &&
+      (mediaType === "Image" ||
+        mediaType === "Video" ||
+        mediaType === "Document")
+    ) {
       formData.append("mediaFile", mediaFile);
     }
 
@@ -380,10 +446,14 @@ export default function CreateWhatsAppTemplateModule() {
       const data = await res.json();
 
       if (res.ok && data.success) {
-        alert("✅ WhatsApp Template submitted successfully to Meta! Status: PENDING ⏳");
+        alert(
+          "✅ WhatsApp Template submitted successfully to Meta! Status: PENDING ⏳"
+        );
         window.location.href = "/dashboard/templates";
       } else {
-        alert("❌ Meta API Error: " + (data.error || "Failed to submit template"));
+        alert(
+          "❌ Meta API Error: " + (data.error || "Failed to submit template")
+        );
       }
     } catch (err) {
       console.error("Error submitting template:", err);
@@ -393,13 +463,256 @@ export default function CreateWhatsAppTemplateModule() {
     }
   };
 
+  // Render tailored phone preview for Step 1 category/subType or Step 2 live edits
+  const renderPhoneBubbleContent = () => {
+    if (step === 1) {
+      if (category === "Authentication") {
+        return (
+          <div className="bg-emerald-900/60 p-3 rounded-2xl space-y-2 border border-emerald-800/50">
+            <div className="text-slate-100 text-xs leading-relaxed">
+              <strong className="text-white">123456</strong> is your verification
+              code.
+              {addSecurityRecommendation && (
+                <div className="mt-1 text-[11px] text-slate-200">
+                  For your security, do not share this code.
+                </div>
+              )}
+            </div>
+            <div className="text-[10px] text-slate-400">
+              Expires in {otpExpiryMinutes} minutes.
+            </div>
+            <div className="pt-1">
+              <div className="bg-white text-emerald-800 text-center py-1.5 rounded-xl font-bold text-xs">
+                {subType === "Copy code" ? "Copy code" : "Autofill code"}
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (category === "Marketing" && subType === "Carousel") {
+        return (
+          <div className="space-y-2">
+            <div className="bg-emerald-900/60 p-2.5 rounded-2xl border border-emerald-800/50 text-xs text-slate-100">
+              Check out these featured options curated for you:
+            </div>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {carouselCards.map((card, i) => (
+                <div
+                  key={card.id}
+                  className="min-w-[175px] bg-emerald-950/80 border border-emerald-800/60 rounded-2xl p-2 space-y-1.5 shrink-0"
+                >
+                  <div className="h-20 bg-slate-800 rounded-xl flex items-center justify-center text-[11px] text-slate-300 font-semibold">
+                    🎠 {card.mediaType} #{i + 1}
+                  </div>
+                  <div className="text-[11px] text-slate-100 font-medium line-clamp-2">
+                    {card.text}
+                  </div>
+                  <div className="bg-white text-emerald-800 text-center py-1 rounded-lg font-bold text-[11px]">
+                    {card.buttonText}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      }
+
+      if (subType === "Flows") {
+        return (
+          <div className="bg-emerald-900/60 p-3 rounded-2xl space-y-2 border border-emerald-800/50">
+            <div className="h-24 bg-slate-800 rounded-xl flex items-center justify-center text-slate-300 text-xs font-semibold">
+              📋 Interactive Flow Header
+            </div>
+            <div className="text-xs text-slate-100">
+              Share your details to get started quickly.
+            </div>
+            <div className="bg-white text-emerald-800 text-center py-1.5 rounded-xl font-bold text-xs">
+              Open Form
+            </div>
+          </div>
+        );
+      }
+
+      if (subType === "Limited Time Offer (LTO)") {
+        return (
+          <div className="bg-emerald-900/60 p-3 rounded-2xl space-y-2 border border-emerald-800/50">
+            <div className="bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold px-2 py-1 rounded-lg text-center">
+              ⏳ Limited Time Offer • Ends Soon
+            </div>
+            <div className="text-xs text-slate-100">
+              Use code <strong className="text-white">SAVE20</strong> for instant
+              discount on your order.
+            </div>
+            <div className="bg-white text-emerald-800 text-center py-1.5 rounded-xl font-bold text-xs">
+              Copy offer code
+            </div>
+          </div>
+        );
+      }
+
+      if (subType === "Calling permissions request") {
+        return (
+          <div className="bg-emerald-900/60 p-3 rounded-2xl space-y-2 border border-emerald-800/50">
+            <div className="text-xs font-semibold text-white">
+              📞 Calling permission request
+            </div>
+            <div className="text-[11px] text-slate-200">
+              Would you like to allow calls from us on WhatsApp for faster
+              support?
+            </div>
+            <div className="bg-white text-emerald-800 text-center py-1.5 rounded-xl font-bold text-xs">
+              Choose preference
+            </div>
+          </div>
+        );
+      }
+
+      if (subType === "Catalogue") {
+        return (
+          <div className="bg-emerald-900/60 p-3 rounded-2xl space-y-2 border border-emerald-800/50">
+            <div className="h-24 bg-slate-800 rounded-xl flex items-center justify-center text-slate-300 text-xs font-semibold">
+              🛍️ Product Catalogue Preview
+            </div>
+            <div className="text-xs text-slate-100">
+              Browse our latest items directly inside WhatsApp.
+            </div>
+            <div className="bg-white text-emerald-800 text-center py-1.5 rounded-xl font-bold text-xs">
+              View catalogue
+            </div>
+          </div>
+        );
+      }
+
+      if (subType === "Order status" || subType === "Order details") {
+        return (
+          <div className="bg-emerald-900/60 p-3 rounded-2xl space-y-2 border border-emerald-800/50">
+            <div className="text-xs font-bold text-white">
+              {subType === "Order status"
+                ? "📦 Order Status Update"
+                : "🧾 Order Summary"}
+            </div>
+            <div className="text-[11px] text-slate-200">
+              Order #ORD-1024 is confirmed and being processed.
+            </div>
+            <div className="bg-white text-emerald-800 text-center py-1.5 rounded-xl font-bold text-xs">
+              View details
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // Step 2 (or Default) Live Builder Preview
+    return (
+      <div className="bg-emerald-900/60 p-3 rounded-2xl space-y-2 shadow-inner border border-emerald-800/50">
+        {category !== "Authentication" && subType === "Carousel" && (
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {carouselCards.map((card, i) => (
+              <div
+                key={card.id}
+                className="min-w-[165px] bg-emerald-950/80 border border-emerald-800/60 rounded-xl p-2 space-y-1 shrink-0"
+              >
+                <div className="h-16 bg-slate-800 rounded-lg flex items-center justify-center text-[10px] text-slate-300 font-semibold">
+                  {card.mediaType} #{i + 1}
+                </div>
+                <div className="text-[11px] text-slate-100 truncate">
+                  {card.text}
+                </div>
+                <div className="bg-white text-emerald-800 text-center py-1 rounded-lg font-bold text-[10px]">
+                  {card.buttonText}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {mediaType !== "None" &&
+          category !== "Authentication" &&
+          subType !== "Carousel" && (
+            <div className="h-32 bg-slate-800 rounded-xl flex items-center justify-center text-slate-400 font-bold text-xs border border-slate-700 overflow-hidden">
+              {mediaType === "Image" && mediaPreviewUrl ? (
+                <img
+                  src={mediaPreviewUrl}
+                  alt="Preview"
+                  className="w-full h-full object-cover"
+                />
+              ) : mediaType === "Video" && mediaPreviewUrl ? (
+                <video
+                  src={mediaPreviewUrl}
+                  controls
+                  className="w-full h-full object-cover"
+                />
+              ) : mediaType === "Location" ? (
+                <span>📍 [Location Pin Header]</span>
+              ) : (
+                <span>📎 [{mediaType} Sample Header]</span>
+              )}
+            </div>
+          )}
+
+        {mediaType === "None" &&
+          headerText &&
+          category !== "Authentication" && (
+            <div className="font-bold text-white text-xs border-b border-emerald-700/50 pb-1">
+              {headerText}
+            </div>
+          )}
+
+        {category === "Authentication" ? (
+          <div className="text-slate-100 leading-relaxed text-xs space-y-1">
+            <div>
+              <strong className="text-white">123456</strong> is your verification
+              code.
+            </div>
+            {addSecurityRecommendation && (
+              <div className="text-[11px] text-slate-200">
+                For your security, do not share this code.
+              </div>
+            )}
+            <div className="text-[10px] text-slate-400">
+              Expires in {otpExpiryMinutes} minutes.
+            </div>
+          </div>
+        ) : (
+          <div className="text-slate-100 leading-relaxed text-xs whitespace-pre-wrap">
+            {renderFormattedPreview(bodyText)}
+          </div>
+        )}
+
+        {footerText && (
+          <div className="text-[10px] text-slate-400 border-t border-emerald-800/80 pt-1">
+            {footerText}
+          </div>
+        )}
+
+        {buttons.length > 0 && (
+          <div className="pt-2 space-y-1.5">
+            {buttons.map((b) => (
+              <div
+                key={b.id}
+                className="bg-white text-emerald-800 text-center py-1.5 rounded-xl font-bold text-xs shadow-xs"
+              >
+                {b.text || "Button"}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="w-full bg-gray-50/50 p-4 lg:p-6 text-xs font-sans space-y-6 min-h-screen">
       {/* Top Header - Full Width */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-4 rounded-2xl border shadow-xs gap-3">
         <div>
-          <div className="text-gray-400 font-medium">WhatsApp Manager › Templates › Create</div>
-          <h1 className="text-xl font-bold text-gray-800">Create & Edit Message Template</h1>
+          <div className="text-gray-400 font-medium">
+            WhatsApp Manager › Templates › Create
+          </div>
+          <h1 className="text-xl font-bold text-gray-800">
+            Create & Edit Message Template
+          </h1>
         </div>
         <Link
           href="/dashboard/templates"
@@ -412,22 +725,32 @@ export default function CreateWhatsAppTemplateModule() {
       {/* Step Navigation Tabs */}
       <div className="flex items-center space-x-3 bg-white p-3 rounded-2xl border shadow-xs">
         <button
+          type="button"
           onClick={() => setStep(1)}
           className={`flex items-center space-x-2 px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-            step === 1 ? "bg-emerald-600 text-white shadow-md" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            step === 1
+              ? "bg-emerald-600 text-white shadow-md"
+              : "bg-gray-100 text-gray-600 hover:bg-gray-200"
           }`}
         >
-          <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px]">1</span>
+          <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px]">
+            1
+          </span>
           <span>Set up template</span>
         </button>
         <span className="text-gray-300">➔</span>
         <button
+          type="button"
           onClick={() => setStep(2)}
           className={`flex items-center space-x-2 px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-            step === 2 ? "bg-emerald-600 text-white shadow-md" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            step === 2
+              ? "bg-emerald-600 text-white shadow-md"
+              : "bg-gray-100 text-gray-600 hover:bg-gray-200"
           }`}
         >
-          <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px]">2</span>
+          <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px]">
+            2
+          </span>
           <span>Edit template</span>
         </button>
       </div>
@@ -440,32 +763,44 @@ export default function CreateWhatsAppTemplateModule() {
           {step === 1 && (
             <div className="space-y-6">
               <div>
-                <h2 className="text-base font-bold text-gray-800">Choose Template Category & Sub-type</h2>
-                <p className="text-gray-500 mt-1">Select the intent and structure of your message template.</p>
+                <h2 className="text-base font-bold text-gray-800">
+                  Choose Template Category & Sub-type
+                </h2>
+                <p className="text-gray-500 mt-1">
+                  Select the intent and structure of your message template.
+                </p>
               </div>
 
               {/* Category Tabs */}
               <div className="grid grid-cols-3 gap-3">
-                {(["Marketing", "Utility", "Authentication"] as const).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => {
-                      setCategory(cat);
-                      setSubType(cat === "Marketing" ? "Default" : cat === "Utility" ? "None" : "Zero-tap OTP");
-                    }}
-                    className={`py-3 px-4 rounded-xl text-xs font-bold border transition text-center cursor-pointer ${
-                      category === cat
-                        ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
-                        : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
-                    }`}
-                  >
-                    {cat === "Marketing" && "📣 "}
-                    {cat === "Utility" && "🛠️ "}
-                    {cat === "Authentication" && "🔐 "}
-                    {cat}
-                  </button>
-                ))}
+                {(["Marketing", "Utility", "Authentication"] as const).map(
+                  (cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setCategory(cat);
+                        setSubType(
+                          cat === "Marketing"
+                            ? "Default"
+                            : cat === "Utility"
+                            ? "None"
+                            : "Zero-tap OTP"
+                        );
+                      }}
+                      className={`py-3 px-4 rounded-xl text-xs font-bold border transition text-center cursor-pointer ${
+                        category === cat
+                          ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                          : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
+                      }`}
+                    >
+                      {cat === "Marketing" && "📣 "}
+                      {cat === "Utility" && "🛠️ "}
+                      {cat === "Authentication" && "🔐 "}
+                      {cat}
+                    </button>
+                  )
+                )}
               </div>
 
               {/* Sub-types List */}
@@ -477,17 +812,43 @@ export default function CreateWhatsAppTemplateModule() {
                 {category === "Marketing" && (
                   <div className="space-y-2">
                     {[
-                      { id: "Default", label: "Default", desc: "Send messages with media and customized buttons to your customers." },
-                      { id: "Catalogue", label: "Catalogue", desc: "Send messages with product catalog by connecting your products catalogue." },
-                      { id: "Flows", label: "Flows", desc: "Send messages to capture customer interest, appointments requests or let surveys." },
-                      { id: "Calling permissions request", label: "Calling permissions request", desc: "Ask if user can call them on WhatsApp." },
-                      { id: "Limited Time Offer (LTO)", label: "Limited Time Offer (LTO)", desc: "Send messages with expiration date for high user engagement and conversion." },
-                      { id: "Carousel", label: "Carousel", desc: "Carousel lets you showcase multiple products, services or variable formats in one banner." },
+                      {
+                        id: "Default",
+                        label: "Default",
+                        desc: "Send messages with media and customized buttons to your customers.",
+                      },
+                      {
+                        id: "Catalogue",
+                        label: "Catalogue",
+                        desc: "Send messages with product catalog by connecting your products catalogue.",
+                      },
+                      {
+                        id: "Flows",
+                        label: "Flows",
+                        desc: "Send messages to capture customer interest, appointments requests or let surveys.",
+                      },
+                      {
+                        id: "Calling permissions request",
+                        label: "Calling permissions request",
+                        desc: "Ask if user can call them on WhatsApp.",
+                      },
+                      {
+                        id: "Limited Time Offer (LTO)",
+                        label: "Limited Time Offer (LTO)",
+                        desc: "Send messages with expiration date for high user engagement and conversion.",
+                      },
+                      {
+                        id: "Carousel",
+                        label: "Carousel",
+                        desc: "Carousel lets you showcase multiple products, services or variable formats in one banner.",
+                      },
                     ].map((item) => (
                       <label
                         key={item.id}
                         className={`flex items-start space-x-3 p-3.5 rounded-xl border cursor-pointer transition ${
-                          subType === item.id ? "bg-emerald-50/80 border-emerald-400 shadow-xs" : "bg-white hover:bg-gray-100 border-gray-200"
+                          subType === item.id
+                            ? "bg-emerald-50/80 border-emerald-400 shadow-xs"
+                            : "bg-white hover:bg-gray-100 border-gray-200"
                         }`}
                       >
                         <input
@@ -498,8 +859,12 @@ export default function CreateWhatsAppTemplateModule() {
                           className="mt-0.5 accent-emerald-600"
                         />
                         <div>
-                          <div className="font-bold text-gray-800">{item.label}</div>
-                          <div className="text-[11px] text-gray-500">{item.desc}</div>
+                          <div className="font-bold text-gray-800">
+                            {item.label}
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            {item.desc}
+                          </div>
                         </div>
                       </label>
                     ))}
@@ -509,14 +874,33 @@ export default function CreateWhatsAppTemplateModule() {
                 {category === "Utility" && (
                   <div className="space-y-2">
                     {[
-                      { id: "None", label: "Default Utility", desc: "Send account updates, notifications or transactional alerts." },
-                      { id: "Order status", label: "Order status", desc: "Send messages to keep customers updated about the progress of their orders." },
-                      { id: "Order details", label: "Order details", desc: "Send detailed order confirmations and receipts." },
+                      {
+                        id: "None",
+                        label: "Default Utility",
+                        desc: "Send account updates, notifications or transactional alerts.",
+                      },
+                      {
+                        id: "Flows",
+                        label: "Flows",
+                        desc: "Collect feedback, send reminders or manage requests.",
+                      },
+                      {
+                        id: "Order status",
+                        label: "Order status",
+                        desc: "Send messages to keep customers updated about the progress of their orders.",
+                      },
+                      {
+                        id: "Order details",
+                        label: "Order details",
+                        desc: "Send detailed order confirmations and receipts.",
+                      },
                     ].map((item) => (
                       <label
                         key={item.id}
                         className={`flex items-start space-x-3 p-3.5 rounded-xl border cursor-pointer transition ${
-                          subType === item.id ? "bg-emerald-50/80 border-emerald-400 shadow-xs" : "bg-white hover:bg-gray-100 border-gray-200"
+                          subType === item.id
+                            ? "bg-emerald-50/80 border-emerald-400 shadow-xs"
+                            : "bg-white hover:bg-gray-100 border-gray-200"
                         }`}
                       >
                         <input
@@ -527,8 +911,12 @@ export default function CreateWhatsAppTemplateModule() {
                           className="mt-0.5 accent-emerald-600"
                         />
                         <div>
-                          <div className="font-bold text-gray-800">{item.label}</div>
-                          <div className="text-[11px] text-gray-500">{item.desc}</div>
+                          <div className="font-bold text-gray-800">
+                            {item.label}
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            {item.desc}
+                          </div>
                         </div>
                       </label>
                     ))}
@@ -538,14 +926,28 @@ export default function CreateWhatsAppTemplateModule() {
                 {category === "Authentication" && (
                   <div className="space-y-2">
                     {[
-                      { id: "Zero-tap OTP", label: "Zero-tap OTP", desc: "Automatically send and verify OTP codes without manual user interaction." },
-                      { id: "One-tap auto fill", label: "One-tap auto fill", desc: "Allow customers to autofill verification codes with a single tap button." },
-                      { id: "Copy code", label: "Copy code button", desc: "Standard OTP template with a button to copy code directly." },
+                      {
+                        id: "Zero-tap OTP",
+                        label: "Zero-tap OTP",
+                        desc: "Automatically send and verify OTP codes without manual user interaction.",
+                      },
+                      {
+                        id: "One-tap auto fill",
+                        label: "One-tap auto fill",
+                        desc: "Allow customers to autofill verification codes with a single tap button.",
+                      },
+                      {
+                        id: "Copy code",
+                        label: "Copy code button",
+                        desc: "Standard OTP template with a button to copy code directly.",
+                      },
                     ].map((item) => (
                       <label
                         key={item.id}
                         className={`flex items-start space-x-3 p-3.5 rounded-xl border cursor-pointer transition ${
-                          subType === item.id ? "bg-emerald-50/80 border-emerald-400 shadow-xs" : "bg-white hover:bg-gray-100 border-gray-200"
+                          subType === item.id
+                            ? "bg-emerald-50/80 border-emerald-400 shadow-xs"
+                            : "bg-white hover:bg-gray-100 border-gray-200"
                         }`}
                       >
                         <input
@@ -556,8 +958,12 @@ export default function CreateWhatsAppTemplateModule() {
                           className="mt-0.5 accent-emerald-600"
                         />
                         <div>
-                          <div className="font-bold text-gray-800">{item.label}</div>
-                          <div className="text-[11px] text-gray-500">{item.desc}</div>
+                          <div className="font-bold text-gray-800">
+                            {item.label}
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            {item.desc}
+                          </div>
                         </div>
                       </label>
                     ))}
@@ -609,19 +1015,27 @@ export default function CreateWhatsAppTemplateModule() {
               {/* BASIC DETAILS */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">TEMPLATE NAME *</label>
+                  <label className="block font-bold text-gray-600 mb-1">
+                    TEMPLATE NAME *
+                  </label>
                   <input
                     type="text"
                     placeholder="e.g. order_update_v1"
                     value={templateName}
-                    onChange={(e) => setTemplateName(e.target.value.toLowerCase().replace(/\s+/g, "_"))}
+                    onChange={(e) =>
+                      setTemplateName(
+                        e.target.value.toLowerCase().replace(/\s+/g, "_")
+                      )
+                    }
                     className="w-full border rounded-xl p-2.5 bg-gray-50 focus:bg-white focus:outline-none focus:border-emerald-500 font-mono"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">SELECT LANGUAGE *</label>
+                  <label className="block font-bold text-gray-600 mb-1">
+                    SELECT LANGUAGE *
+                  </label>
                   <select
                     value={language}
                     onChange={(e) => setLanguage(e.target.value)}
@@ -636,7 +1050,9 @@ export default function CreateWhatsAppTemplateModule() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">ONBOARDED WABA ACCOUNT *</label>
+                  <label className="block font-bold text-gray-600 mb-1">
+                    ONBOARDED WABA ACCOUNT *
+                  </label>
                   <select
                     value={wabaAccount}
                     onChange={(e) => setWabaAccount(e.target.value)}
@@ -649,7 +1065,8 @@ export default function CreateWhatsAppTemplateModule() {
                     ) : (
                       wabaAccounts.map((acc) => (
                         <option key={acc.id} value={acc.wabaId}>
-                          {acc.displayPhone} — {acc.displayName || "Account"} (ID: {acc.wabaId})
+                          {acc.displayPhone} — {acc.displayName || "Account"}{" "}
+                          (ID: {acc.wabaId})
                         </option>
                       ))
                     )}
@@ -660,15 +1077,32 @@ export default function CreateWhatsAppTemplateModule() {
               {/* AUTHENTICATION SPECIFIC CONFIGURATION */}
               {category === "Authentication" && (
                 <div className="border-2 border-emerald-200 rounded-2xl p-4 bg-emerald-50/30 space-y-4">
-                  <h3 className="font-bold text-gray-800 text-sm">🔐 Code Delivery Setup</h3>
+                  <h3 className="font-bold text-gray-800 text-sm">
+                    🔐 Code Delivery Setup
+                  </h3>
 
                   <div className="space-y-2">
                     {[
-                      { id: "zero_tap", label: "Zero-tap OTP", desc: "Automatically verifies code without user opening app." },
-                      { id: "one_tap", label: "One-tap auto fill", desc: "User taps one button in WhatsApp to auto fill code in your app." },
-                      { id: "copy_code", label: "Copy code", desc: "Standard copy button to copy verification code." },
+                      {
+                        id: "zero_tap",
+                        label: "Zero-tap OTP",
+                        desc: "Automatically verifies code without user opening app.",
+                      },
+                      {
+                        id: "one_tap",
+                        label: "One-tap auto fill",
+                        desc: "User taps one button in WhatsApp to auto fill code in your app.",
+                      },
+                      {
+                        id: "copy_code",
+                        label: "Copy code",
+                        desc: "Standard copy button to copy verification code.",
+                      },
                     ].map((opt) => (
-                      <label key={opt.id} className="flex items-center space-x-3 bg-white p-2.5 rounded-xl border cursor-pointer">
+                      <label
+                        key={opt.id}
+                        className="flex items-center space-x-3 bg-white p-2.5 rounded-xl border cursor-pointer"
+                      >
                         <input
                           type="radio"
                           name="codeDelivery"
@@ -677,8 +1111,12 @@ export default function CreateWhatsAppTemplateModule() {
                           className="accent-emerald-600"
                         />
                         <div>
-                          <span className="font-bold text-gray-800">{opt.label}</span>
-                          <span className="text-[11px] text-gray-500 ml-2">({opt.desc})</span>
+                          <span className="font-bold text-gray-800">
+                            {opt.label}
+                          </span>
+                          <span className="text-[11px] text-gray-500 ml-2">
+                            ({opt.desc})
+                          </span>
                         </div>
                       </label>
                     ))}
@@ -686,11 +1124,18 @@ export default function CreateWhatsAppTemplateModule() {
 
                   {/* App Setup */}
                   <div className="space-y-3 pt-2">
-                    <label className="block font-bold text-gray-700">App Setup (Android Package & Signature)</label>
+                    <label className="block font-bold text-gray-700">
+                      App Setup (Android Package & Signature)
+                    </label>
                     {apps.map((app, idx) => (
-                      <div key={idx} className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white p-3 rounded-xl border relative">
+                      <div
+                        key={idx}
+                        className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white p-3 rounded-xl border relative"
+                      >
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold">PACKAGE NAME</label>
+                          <label className="text-[10px] text-gray-400 font-bold">
+                            PACKAGE NAME
+                          </label>
                           <input
                             type="text"
                             placeholder="com.example.app"
@@ -704,7 +1149,9 @@ export default function CreateWhatsAppTemplateModule() {
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold">APP SIGNATURE HASH (11 chars)</label>
+                          <label className="text-[10px] text-gray-400 font-bold">
+                            APP SIGNATURE HASH (11 chars)
+                          </label>
                           <input
                             type="text"
                             placeholder="11-char hash"
@@ -740,11 +1187,15 @@ export default function CreateWhatsAppTemplateModule() {
                   {/* Expiry & Security Settings */}
                   <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-3 rounded-xl border">
                     <div className="flex items-center space-x-3">
-                      <label className="font-bold text-gray-700">OTP Code Expiry (Minutes):</label>
+                      <label className="font-bold text-gray-700">
+                        OTP Code Expiry (Minutes):
+                      </label>
                       <input
                         type="number"
                         value={otpExpiryMinutes}
-                        onChange={(e) => setOtpExpiryMinutes(Number(e.target.value))}
+                        onChange={(e) =>
+                          setOtpExpiryMinutes(Number(e.target.value))
+                        }
                         className="border rounded-lg p-1.5 w-20 text-center font-bold"
                       />
                     </div>
@@ -752,7 +1203,9 @@ export default function CreateWhatsAppTemplateModule() {
                       <input
                         type="checkbox"
                         checked={addSecurityRecommendation}
-                        onChange={(e) => setAddSecurityRecommendation(e.target.checked)}
+                        onChange={(e) =>
+                          setAddSecurityRecommendation(e.target.checked)
+                        }
                         className="accent-emerald-600"
                       />
                       <span>Add security recommendation</span>
@@ -765,7 +1218,9 @@ export default function CreateWhatsAppTemplateModule() {
               {subType === "Carousel" && (
                 <div className="border-2 border-indigo-200 rounded-2xl p-4 bg-indigo-50/30 space-y-4">
                   <div className="flex justify-between items-center">
-                    <h3 className="font-bold text-gray-800 text-sm">🎠 Carousel Cards Setup ({carouselCards.length}/10 Cards)</h3>
+                    <h3 className="font-bold text-gray-800 text-sm">
+                      🎠 Carousel Cards Setup ({carouselCards.length}/10 Cards)
+                    </h3>
                     <button
                       type="button"
                       onClick={handleAddCarouselCard}
@@ -775,7 +1230,6 @@ export default function CreateWhatsAppTemplateModule() {
                     </button>
                   </div>
 
-                  {/* Card Selector Tabs */}
                   <div className="flex space-x-2 overflow-x-auto pb-2">
                     {carouselCards.map((card, idx) => (
                       <button
@@ -783,7 +1237,9 @@ export default function CreateWhatsAppTemplateModule() {
                         type="button"
                         onClick={() => setActiveCarouselIndex(idx)}
                         className={`px-3 py-1.5 rounded-xl font-bold text-xs border whitespace-nowrap cursor-pointer ${
-                          activeCarouselIndex === idx ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-gray-700"
+                          activeCarouselIndex === idx
+                            ? "bg-indigo-600 text-white border-indigo-600"
+                            : "bg-white text-gray-700"
                         }`}
                       >
                         Card {idx + 1}
@@ -791,17 +1247,19 @@ export default function CreateWhatsAppTemplateModule() {
                     ))}
                   </div>
 
-                  {/* Active Card Fields */}
                   {carouselCards[activeCarouselIndex] && (
                     <div className="bg-white p-4 rounded-xl border space-y-3">
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="block font-bold text-gray-600">CARD MEDIA</label>
+                          <label className="block font-bold text-gray-600">
+                            CARD MEDIA
+                          </label>
                           <select
                             value={carouselCards[activeCarouselIndex].mediaType}
                             onChange={(e) => {
                               const updated = [...carouselCards];
-                              updated[activeCarouselIndex].mediaType = e.target.value;
+                              updated[activeCarouselIndex].mediaType =
+                                e.target.value;
                               setCarouselCards(updated);
                             }}
                             className="w-full border rounded-lg p-2 mt-1"
@@ -811,13 +1269,16 @@ export default function CreateWhatsAppTemplateModule() {
                           </select>
                         </div>
                         <div>
-                          <label className="block font-bold text-gray-600">BUTTON TEXT</label>
+                          <label className="block font-bold text-gray-600">
+                            BUTTON TEXT
+                          </label>
                           <input
                             type="text"
                             value={carouselCards[activeCarouselIndex].buttonText}
                             onChange={(e) => {
                               const updated = [...carouselCards];
-                              updated[activeCarouselIndex].buttonText = e.target.value;
+                              updated[activeCarouselIndex].buttonText =
+                                e.target.value;
                               setCarouselCards(updated);
                             }}
                             className="w-full border rounded-lg p-2 mt-1"
@@ -826,7 +1287,9 @@ export default function CreateWhatsAppTemplateModule() {
                       </div>
 
                       <div>
-                        <label className="block font-bold text-gray-600">CARD BODY TEXT</label>
+                        <label className="block font-bold text-gray-600">
+                          CARD BODY TEXT
+                        </label>
                         <input
                           type="text"
                           value={carouselCards[activeCarouselIndex].text}
@@ -846,34 +1309,42 @@ export default function CreateWhatsAppTemplateModule() {
               {/* MEDIA HEADER (If not Auth or Carousel) */}
               {category !== "Authentication" && subType !== "Carousel" && (
                 <div className="space-y-2 border-t pt-4">
-                  <label className="block font-bold text-gray-600">MEDIA HEADER • OPTIONAL</label>
+                  <label className="block font-bold text-gray-600">
+                    MEDIA HEADER • OPTIONAL
+                  </label>
                   <div className="grid grid-cols-5 gap-2">
-                    {["None", "Image", "Video", "Document", "Location"].map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => {
-                          setMediaType(m);
-                          if (m === "None") {
-                            setMediaFile(null);
-                            setMediaPreviewUrl("");
-                          } else {
-                            setHeaderText("");
-                          }
-                        }}
-                        className={`py-2 rounded-xl font-bold text-xs border transition cursor-pointer ${
-                          mediaType === m ? "bg-emerald-600 text-white border-emerald-600" : "bg-gray-50 text-gray-700"
-                        }`}
-                      >
-                        {m}
-                      </button>
-                    ))}
+                    {["None", "Image", "Video", "Document", "Location"].map(
+                      (m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => {
+                            setMediaType(m);
+                            if (m === "None") {
+                              setMediaFile(null);
+                              setMediaPreviewUrl("");
+                            } else {
+                              setHeaderText("");
+                            }
+                          }}
+                          className={`py-2 rounded-xl font-bold text-xs border transition cursor-pointer ${
+                            mediaType === m
+                              ? "bg-emerald-600 text-white border-emerald-600"
+                              : "bg-gray-50 text-gray-700"
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      )
+                    )}
                   </div>
 
                   {mediaType === "None" && (
                     <div className="space-y-1 pt-2">
                       <div className="flex justify-between text-xs text-gray-500">
-                        <span className="font-bold text-gray-600">HEADER TEXT • OPTIONAL</span>
+                        <span className="font-bold text-gray-600">
+                          HEADER TEXT • OPTIONAL
+                        </span>
                         <span>{headerText.length}/60</span>
                       </div>
                       <input
@@ -895,19 +1366,24 @@ export default function CreateWhatsAppTemplateModule() {
                     </div>
                   )}
 
-                  {/* Sample Media Upload Box + Type & Size Instructions */}
-                  {(mediaType === "Image" || mediaType === "Video" || mediaType === "Document") && (
+                  {(mediaType === "Image" ||
+                    mediaType === "Video" ||
+                    mediaType === "Document") && (
                     <div className="border-2 border-dashed border-emerald-300 rounded-2xl p-4 bg-emerald-50/40 space-y-2.5 mt-3">
                       {!mediaFile ? (
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <div>
                             <div className="font-bold text-gray-800 text-xs">
-                              Upload Sample {mediaType} for Meta Template Approval *
+                              Upload Sample {mediaType} for Meta Template
+                              Approval *
                             </div>
                             <div className="text-[11px] text-gray-600 mt-0.5">
-                              {mediaType === "Image" && "Allowed Types: JPG, JPEG, PNG • Maximum Size: 5 MB"}
-                              {mediaType === "Video" && "Allowed Types: MP4, 3GP • Maximum Size: 16 MB"}
-                              {mediaType === "Document" && "Allowed Types: PDF • Maximum Size: 100 MB"}
+                              {mediaType === "Image" &&
+                                "Allowed Types: JPG, JPEG, PNG • Maximum Size: 5 MB"}
+                              {mediaType === "Video" &&
+                                "Allowed Types: MP4, 3GP • Maximum Size: 16 MB"}
+                              {mediaType === "Document" &&
+                                "Allowed Types: PDF • Maximum Size: 100 MB"}
                             </div>
                           </div>
 
@@ -930,7 +1406,8 @@ export default function CreateWhatsAppTemplateModule() {
                       ) : (
                         <div className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-emerald-200 text-[11px]">
                           <span className="font-semibold text-emerald-800 truncate">
-                            ✅ {mediaType} Header Uploaded: {mediaFile.name} ({(mediaFile.size / (1024 * 1024)).toFixed(2)} MB)
+                            ✅ {mediaType} Header Uploaded: {mediaFile.name} (
+                            {(mediaFile.size / (1024 * 1024)).toFixed(2)} MB)
                           </span>
                           <button
                             type="button"
@@ -952,7 +1429,9 @@ export default function CreateWhatsAppTemplateModule() {
               {/* BODY TEXT SECTION WITH SMART SELECTION FORMATTING */}
               <div className="space-y-2 border-t pt-4">
                 <div className="flex justify-between items-center">
-                  <label className="block font-bold text-gray-600">MESSAGE BODY *</label>
+                  <label className="block font-bold text-gray-600">
+                    MESSAGE BODY *
+                  </label>
                   <span className="text-gray-400">{bodyText.length}/1024</span>
                 </div>
 
@@ -968,11 +1447,46 @@ export default function CreateWhatsAppTemplateModule() {
                   />
                   <div className="flex items-center justify-between border-t bg-white px-3 py-2 text-xs">
                     <div className="flex items-center space-x-2 border-r pr-3">
-                      <button type="button" onClick={() => applyFormatting("😊")} className="hover:bg-gray-100 p-1 rounded font-bold" title="Emoji">😊</button>
-                      <button type="button" onClick={() => applyFormatting("*")} className="hover:bg-gray-100 p-1 rounded font-bold" title="Bold (*text*)">B</button>
-                      <button type="button" onClick={() => applyFormatting("_")} className="hover:bg-gray-100 p-1 rounded italic font-bold" title="Italic (_text_)">I</button>
-                      <button type="button" onClick={() => applyFormatting("~")} className="hover:bg-gray-100 p-1 rounded line-through font-bold" title="Strikethrough (~text~)">S</button>
-                      <button type="button" onClick={() => applyFormatting("```")} className="hover:bg-gray-100 p-1 rounded font-mono font-bold" title="Monospace (```text```)">{"</>"}</button>
+                      <button
+                        type="button"
+                        onClick={() => applyFormatting("😊")}
+                        className="hover:bg-gray-100 p-1 rounded font-bold"
+                        title="Emoji"
+                      >
+                        😊
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyFormatting("*")}
+                        className="hover:bg-gray-100 p-1 rounded font-bold"
+                        title="Bold (*text*)"
+                      >
+                        B
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyFormatting("_")}
+                        className="hover:bg-gray-100 p-1 rounded italic font-bold"
+                        title="Italic (_text_)"
+                      >
+                        I
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyFormatting("~")}
+                        className="hover:bg-gray-100 p-1 rounded line-through font-bold"
+                        title="Strikethrough (~text~)"
+                      >
+                        S
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyFormatting("```")}
+                        className="hover:bg-gray-100 p-1 rounded font-mono font-bold"
+                        title="Monospace (```text```)"
+                      >
+                        {"</>"}
+                      </button>
                     </div>
                     <button
                       type="button"
@@ -984,7 +1498,6 @@ export default function CreateWhatsAppTemplateModule() {
                   </div>
                 </div>
 
-                {/* Variable Sample Values Input Box */}
                 {Object.keys(variableSamples).length > 0 && (
                   <div className="bg-emerald-50/50 p-3 rounded-xl border border-emerald-200 space-y-2 mt-2">
                     <label className="block font-bold text-emerald-900 text-[11px]">
@@ -992,8 +1505,13 @@ export default function CreateWhatsAppTemplateModule() {
                     </label>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {Object.keys(variableSamples).map((varKey) => (
-                        <div key={varKey} className="flex items-center space-x-2 bg-white p-2 rounded-lg border">
-                          <span className="font-mono font-bold text-emerald-700 text-xs">{"{{" + varKey + "}}"}</span>
+                        <div
+                          key={varKey}
+                          className="flex items-center space-x-2 bg-white p-2 rounded-lg border"
+                        >
+                          <span className="font-mono font-bold text-emerald-700 text-xs">
+                            {"{{" + varKey + "}}"}
+                          </span>
                           <input
                             type="text"
                             placeholder={`Sample value for {{${varKey}}}`}
@@ -1016,7 +1534,9 @@ export default function CreateWhatsAppTemplateModule() {
               {/* FOOTER SECTION */}
               <div className="space-y-1 border-t pt-4">
                 <div className="flex justify-between text-xs text-gray-500">
-                  <span className="font-bold text-gray-600">FOOTER TEXT • OPTIONAL</span>
+                  <span className="font-bold text-gray-600">
+                    FOOTER TEXT • OPTIONAL
+                  </span>
                   <span>{footerText.length}/60</span>
                 </div>
                 <input
@@ -1030,7 +1550,9 @@ export default function CreateWhatsAppTemplateModule() {
 
               {/* BUTTONS SECTION */}
               <div className="space-y-3 border-t pt-4 relative">
-                <label className="block font-bold text-gray-600">INTERACTIVE BUTTONS • OPTIONAL</label>
+                <label className="block font-bold text-gray-600">
+                  INTERACTIVE BUTTONS • OPTIONAL
+                </label>
 
                 <div className="relative inline-block">
                   <button
@@ -1046,7 +1568,10 @@ export default function CreateWhatsAppTemplateModule() {
                       {[
                         { type: "Custom", label: "Custom (Quick Reply)" },
                         { type: "Visit website", label: "Visit Website" },
-                        { type: "Call Phone Number", label: "Call Phone Number" },
+                        {
+                          type: "Call Phone Number",
+                          label: "Call Phone Number",
+                        },
                         { type: "Complete flow", label: "Complete Flow" },
                         { type: "Copy offer code", label: "Copy Offer Code" },
                       ].map((item) => (
@@ -1066,8 +1591,13 @@ export default function CreateWhatsAppTemplateModule() {
                 {buttons.length > 0 && (
                   <div className="space-y-2 pt-2">
                     {buttons.map((btn, idx) => (
-                      <div key={btn.id} className="flex flex-wrap items-center gap-2 bg-gray-50 p-2.5 rounded-xl border">
-                        <span className="font-bold text-gray-500 w-28">{btn.type}:</span>
+                      <div
+                        key={btn.id}
+                        className="flex flex-wrap items-center gap-2 bg-gray-50 p-2.5 rounded-xl border"
+                      >
+                        <span className="font-bold text-gray-500 w-28">
+                          {btn.type}:
+                        </span>
                         <input
                           type="text"
                           placeholder="Button Text"
@@ -1079,7 +1609,9 @@ export default function CreateWhatsAppTemplateModule() {
                           }}
                           className="border rounded-lg p-1.5 flex-1 bg-white font-medium"
                         />
-                        {(btn.type === "Visit website" || btn.type === "Call Phone Number" || btn.type === "Copy offer code") && (
+                        {(btn.type === "Visit website" ||
+                          btn.type === "Call Phone Number" ||
+                          btn.type === "Copy offer code") && (
                           <input
                             type="text"
                             placeholder={
@@ -1126,7 +1658,9 @@ export default function CreateWhatsAppTemplateModule() {
                   disabled={submitting}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-7 py-2.5 rounded-xl shadow-md cursor-pointer transition disabled:opacity-50"
                 >
-                  {submitting ? "Submitting to Meta..." : "Submit for Review to Meta 🚀"}
+                  {submitting
+                    ? "Submitting to Meta..."
+                    : "Submit for Review to Meta 🚀"}
                 </button>
               </div>
             </div>
@@ -1144,47 +1678,7 @@ export default function CreateWhatsAppTemplateModule() {
               <span>12:45 PM</span>
             </div>
 
-            <div className="bg-emerald-900/60 p-3 rounded-2xl space-y-2 shadow-inner border border-emerald-800/50">
-              {mediaType !== "None" && category !== "Authentication" && subType !== "Carousel" && (
-                <div className="h-32 bg-slate-800 rounded-xl flex items-center justify-center text-slate-400 font-bold text-xs border border-slate-700 overflow-hidden">
-                  {mediaType === "Image" && mediaPreviewUrl ? (
-                    <img src={mediaPreviewUrl} alt="Preview" className="w-full h-full object-cover" />
-                  ) : (
-                    <span>📷 [{mediaType} Sample Header]</span>
-                  )}
-                </div>
-              )}
-
-              {mediaType === "None" && headerText && (
-                <div className="font-bold text-white text-xs border-b border-emerald-700/50 pb-1">
-                  {headerText}
-                </div>
-              )}
-
-              {/* Live Formatted Body Preview */}
-              <div className="text-slate-100 leading-relaxed text-xs whitespace-pre-wrap">
-                {renderFormattedPreview(bodyText)}
-              </div>
-
-              {footerText && (
-                <div className="text-[10px] text-slate-400 border-t border-emerald-800/80 pt-1">
-                  {footerText}
-                </div>
-              )}
-
-              {buttons.length > 0 && (
-                <div className="pt-2 space-y-1.5">
-                  {buttons.map((b) => (
-                    <div
-                      key={b.id}
-                      className="bg-white text-emerald-800 text-center py-1.5 rounded-xl font-bold text-xs shadow-xs"
-                    >
-                      {b.text || "Button"}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            {renderPhoneBubbleContent()}
           </div>
         </div>
       </div>

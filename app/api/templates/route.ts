@@ -17,6 +17,7 @@ function isValidFilterParam(val?: string | null): boolean {
 function normalizeId(val?: string | null): string {
   return String(val || "")
     .replace(/^WABA_/i, "")
+    .replace(/^PHONE_/i, "")
     .trim();
 }
 
@@ -44,7 +45,7 @@ export async function GET(req: Request) {
 
     const ownerWhere = getOwnerWhere(tenant);
 
-    // Scope WABA accounts strictly to tenant hierarchy
+    // Fetch WABA accounts within tenant scope
     let accounts = await prisma.wabaAccount.findMany({
       where: ownerWhere,
       orderBy: { createdAt: "asc" },
@@ -82,13 +83,14 @@ export async function GET(req: Request) {
     }
 
     if (isValidFilterParam(requestedPhoneNumberId)) {
+      const cleanReqPhone = normalizeId(requestedPhoneNumberId);
       accounts = accounts.filter(
         (acc) =>
-          String(acc.phoneNumberId || "").trim() === requestedPhoneNumberId
+          String(acc.phoneNumberId || "").trim() === requestedPhoneNumberId ||
+          normalizeId(acc.phoneNumberId) === cleanReqPhone
       );
     }
 
-    // Build lookup map from normalized wabaId -> account info
     const accountByNormWaba = new Map<
       string,
       {
@@ -173,25 +175,31 @@ export async function GET(req: Request) {
           .flatMap((acc) => {
             const raw = String(acc.wabaId || "").trim();
             const stripped = normalizeId(raw);
-            return [raw, stripped].filter(Boolean);
+            return [raw, stripped, stripped ? `WABA_${stripped}` : ""].filter(
+              Boolean
+            );
           })
           .filter(Boolean)
       )
     );
 
     const scopedUserIds = Array.from(
-      new Set(accounts.map((acc) => acc.userId).filter(Boolean))
+      new Set(
+        [
+          ...accounts.map((acc) => acc.userId).filter(Boolean),
+          ...(isValidFilterParam(requestedUserId) ? [requestedUserId] : []),
+        ].filter(Boolean)
+      )
     );
 
     const templateWhere: any = {
-      ...(tenant.isSuperAdmin ? {} : ownerWhere),
       ...(statusFilter && statusFilter !== "ALL"
         ? { status: statusFilter }
         : {}),
     };
 
     if (hasSpecificAccountOrWabaFilter) {
-      if (accounts.length === 0) {
+      if (accounts.length === 0 && !isValidFilterParam(requestedUserId)) {
         templateWhere.wabaId = "__NONE__";
       } else {
         const conditions: any[] = [];
@@ -199,14 +207,7 @@ export async function GET(req: Request) {
           conditions.push({ wabaId: { in: scopedWabaIds } });
         }
         if (scopedUserIds.length > 0) {
-          conditions.push({
-            AND: [
-              { userId: { in: scopedUserIds } },
-              {
-                OR: [{ wabaId: null }, { wabaId: "" }],
-              },
-            ],
-          });
+          conditions.push({ userId: { in: scopedUserIds } });
         }
         if (conditions.length > 0) {
           templateWhere.OR = conditions;
@@ -215,8 +216,18 @@ export async function GET(req: Request) {
         }
       }
     } else if (!tenant.isSuperAdmin) {
+      const nonAdminConditions: any[] = [];
       if (scopedWabaIds.length > 0) {
-        templateWhere.wabaId = { in: scopedWabaIds };
+        nonAdminConditions.push({ wabaId: { in: scopedWabaIds } });
+      }
+      if (tenant.userId) {
+        nonAdminConditions.push({ userId: tenant.userId });
+      }
+      if (tenant.allowedUserIds && tenant.allowedUserIds.length > 0) {
+        nonAdminConditions.push({ userId: { in: tenant.allowedUserIds } });
+      }
+      if (nonAdminConditions.length > 0) {
+        templateWhere.OR = nonAdminConditions;
       } else {
         templateWhere.wabaId = "__NONE__";
       }
@@ -251,21 +262,24 @@ export async function GET(req: Request) {
     try {
       const rateTargetUserId =
         isValidFilterParam(requestedUserId) &&
+        requestedUserId !== "emergency_admin_id" &&
         (tenant.isSuperAdmin || tenant.allowedUserIds?.includes(requestedUserId))
           ? requestedUserId
           : accounts[0]?.userId || tenant.userId;
 
-      const dbUser = await prisma.user.findUnique({
-        where: { id: rateTargetUserId },
-      });
+      if (rateTargetUserId && rateTargetUserId !== "emergency_admin_id") {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: rateTargetUserId },
+        });
 
-      if (dbUser) {
-        userRates = {
-          marketing: Number(dbUser.perMsgRate ?? 0.8046),
-          utility: Number(dbUser.utilityRate ?? 0.155),
-          authentication: Number(dbUser.authRate ?? 0.155),
-          service: Number(dbUser.serviceRate ?? 0.155),
-        };
+        if (dbUser) {
+          userRates = {
+            marketing: Number(dbUser.perMsgRate ?? 0.8046),
+            utility: Number(dbUser.utilityRate ?? 0.155),
+            authentication: Number(dbUser.authRate ?? 0.155),
+            service: Number(dbUser.serviceRate ?? 0.155),
+          };
+        }
       }
     } catch (rateErr) {
       console.error("Error fetching user pricing rates:", rateErr);
@@ -338,8 +352,17 @@ export async function POST(req: Request) {
         );
       }
 
+      const cleanTplWaba = normalizeId(targetTemplate.wabaId);
       const wabaAccount = await prisma.wabaAccount.findFirst({
-        where: { wabaId: targetTemplate.wabaId, ...ownerWhere },
+        where: {
+          ...ownerWhere,
+          OR: [
+            { wabaId: targetTemplate.wabaId },
+            ...(cleanTplWaba
+              ? [{ wabaId: cleanTplWaba }, { wabaId: `WABA_${cleanTplWaba}` }]
+              : []),
+          ],
+        },
       });
       const token = String(wabaAccount?.accessToken || "").trim();
       if (!wabaAccount || !token) {
@@ -423,10 +446,12 @@ export async function POST(req: Request) {
     }
 
     if (isValidFilterParam(phoneNumberId)) {
+      const cleanReqPhone = normalizeId(phoneNumberId);
       accountsToSync = accountsToSync.filter(
         (acc) =>
           String(acc.phoneNumberId || "").trim() ===
-          String(phoneNumberId).trim()
+            String(phoneNumberId).trim() ||
+          normalizeId(acc.phoneNumberId) === cleanReqPhone
       );
     }
 
@@ -465,9 +490,9 @@ export async function POST(req: Request) {
 
             const existing = await prisma.whatsAppTemplate.findFirst({
               where: {
-                wabaId: acc.wabaId,
+                wabaId: { in: [acc.wabaId, cleanWabaId, `WABA_${cleanWabaId}`] },
                 OR: [
-                  { metaTemplateId: tpl.id },
+                  { metaTemplateId: String(tpl.id) },
                   { name: tpl.name, language: tpl.language },
                 ],
               },
@@ -477,7 +502,7 @@ export async function POST(req: Request) {
               userId: acc.userId || tenant.userId,
               wabaId: acc.wabaId,
               wabaNumber: acc.displayPhone,
-              metaTemplateId: tpl.id,
+              metaTemplateId: String(tpl.id),
               name: tpl.name,
               language: tpl.language,
               category: tpl.category,
@@ -512,21 +537,23 @@ export async function POST(req: Request) {
           .flatMap((a) => {
             const raw = String(a.wabaId || "").trim();
             const stripped = normalizeId(raw);
-            return [raw, stripped].filter(Boolean);
+            return [raw, stripped, stripped ? `WABA_${stripped}` : ""].filter(
+              Boolean
+            );
           })
           .filter(Boolean)
       )
     );
 
+    const postWhere: any = {};
+    if (scopedWabaIds.length > 0) {
+      postWhere.wabaId = { in: scopedWabaIds };
+    } else if (!tenant.isSuperAdmin) {
+      postWhere.wabaId = "__NONE__";
+    }
+
     const rawUpdated = await prisma.whatsAppTemplate.findMany({
-      where: {
-        ...(tenant.isSuperAdmin ? {} : ownerWhere),
-        ...(scopedWabaIds.length > 0
-          ? { wabaId: { in: scopedWabaIds } }
-          : !tenant.isSuperAdmin
-          ? { wabaId: "__NONE__" }
-          : {}),
-      },
+      where: postWhere,
       orderBy: { createdAt: "desc" },
     });
 

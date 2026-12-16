@@ -531,6 +531,10 @@ export default function DashboardCatalogsPage() {
         return;
       }
 
+      if (data?.metaBusinessId) {
+        setDetectedBusinessId(String(data.metaBusinessId));
+      }
+
       const added: ConnectedCatalog = {
         id: String(data.catalog.id),
         dbId: data.catalog.dbId,
@@ -546,7 +550,9 @@ export default function DashboardCatalogsPage() {
 
       setCatalogs((prev) => [
         added,
-        ...prev.filter((c) => !(c.id === added.id && c.wabaId === added.wabaId)),
+        ...prev.filter(
+          (c) => !(c.id === added.id && c.wabaId === added.wabaId)
+        ),
       ]);
       setSelectedCatalogId(added.id);
       setNewCatalogName("");
@@ -1053,6 +1059,26 @@ export default function DashboardCatalogsPage() {
                     you want to promote on WhatsApp.
                   </p>
                 </div>
+
+                {!loadingWabas && wabaAccounts.length > 0 && (
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      WhatsApp Channel *
+                    </label>
+                    <select
+                      value={selectedWabaId}
+                      onChange={(e) => setSelectedWabaId(e.target.value)}
+                      className="w-full border rounded-lg p-2.5 bg-slate-50 focus:bg-white font-semibold text-slate-800"
+                    >
+                      {wabaAccounts.map((acc, idx) => (
+                        <option key={acc.id || acc.wabaId} value={acc.wabaId}>
+                          Channel #{idx + 1} — {acc.displayPhone || "Number"} (
+                          {acc.displayName || "WABA"})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">

@@ -77,7 +77,7 @@ async function getUserOnboardedWabas(
               displayPhone: r?.displayPhone || r?.phoneNumber || undefined,
               displayName: r?.displayName || r?.name || undefined,
               accessToken: r?.accessToken || undefined,
-              businessId: r?.businessId || undefined,
+              businessId: r?.businessId || r?.business_id || undefined,
               isDefault: Boolean(r?.isDefault),
             });
           }
@@ -109,7 +109,7 @@ async function getUserOnboardedWabas(
                 displayPhone: r?.displayPhone || r?.phoneNumber || undefined,
                 displayName: r?.displayName || r?.name || undefined,
                 accessToken: r?.accessToken || undefined,
-                businessId: r?.businessId || undefined,
+                businessId: r?.businessId || r?.business_id || undefined,
                 isDefault: Boolean(r?.isDefault),
               });
             }
@@ -173,6 +173,111 @@ function resolveTargetWabas(
   };
 }
 
+async function detectBusinessIdFromWaba(
+  waba: OnboardedWaba,
+  token: string
+): Promise<string> {
+  const existing = String(waba?.businessId || "").trim();
+  if (existing) return existing;
+  if (!token) return "";
+
+  // 1. Check WABA owner_business_info / fields
+  try {
+    const wRes = await fetch(
+      `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
+        waba.wabaId
+      )}?fields=id,name,owner_business_info&access_token=${encodeURIComponent(
+        token
+      )}`,
+      { cache: "no-store" }
+    );
+    if (wRes.ok) {
+      const wJson = await wRes.json().catch(() => ({}));
+      const ownerBizId = String(wJson?.owner_business_info?.id || "").trim();
+      if (ownerBizId) return ownerBizId;
+    }
+  } catch {
+    // ignore
+  }
+
+  // 2. Check /me/businesses and owned_whatsapp_business_accounts
+  try {
+    const bRes = await fetch(
+      `https://graph.facebook.com/${GRAPH_API_VERSION}/me/businesses?fields=id,name,owned_whatsapp_business_accounts{id,name}&access_token=${encodeURIComponent(
+        token
+      )}`,
+      { cache: "no-store" }
+    );
+    if (bRes.ok) {
+      const bJson = await bRes.json().catch(() => ({}));
+      const businesses = Array.isArray(bJson?.data) ? bJson.data : [];
+      for (const biz of businesses) {
+        const ownedWabas = biz?.owned_whatsapp_business_accounts?.data;
+        if (
+          Array.isArray(ownedWabas) &&
+          ownedWabas.some((item: any) => String(item?.id) === waba.wabaId)
+        ) {
+          return String(biz.id).trim();
+        }
+      }
+      if (businesses.length === 1 && businesses[0]?.id) {
+        return String(businesses[0].id).trim();
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // 3. Check debug_token granular_scopes
+  try {
+    const dbgRes = await fetch(
+      `https://graph.facebook.com/${GRAPH_API_VERSION}/debug_token?input_token=${encodeURIComponent(
+        token
+      )}&access_token=${encodeURIComponent(token)}`,
+      { cache: "no-store" }
+    );
+    if (dbgRes.ok) {
+      const dbgJson = await dbgRes.json().catch(() => ({}));
+      const scopes = dbgJson?.data?.granular_scopes;
+      if (Array.isArray(scopes)) {
+        for (const sc of scopes) {
+          if (
+            (sc?.scope === "catalog_management" ||
+              sc?.scope === "business_management" ||
+              sc?.scope === "whatsapp_business_management") &&
+            Array.isArray(sc?.target_ids) &&
+            sc.target_ids.length > 0
+          ) {
+            return String(sc.target_ids[0]).trim();
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  return "";
+}
+
+async function persistDetectedBusinessId(
+  waba: OnboardedWaba,
+  businessId: string
+): Promise<void> {
+  if (!businessId || !waba?.id) return;
+  try {
+    const dbAny = prisma as any;
+    if (dbAny?.wabaAccount && typeof dbAny.wabaAccount.update === "function") {
+      await dbAny.wabaAccount.update({
+        where: { id: waba.id },
+        data: { businessId },
+      });
+    }
+  } catch {
+    // ignore if column name differs
+  }
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -216,6 +321,7 @@ export async function GET(req: NextRequest) {
         channels: [],
         activeChannelNumber: 1,
         onboardedWabaIds: [],
+        metaBusinessId: null,
       });
     }
 
@@ -237,9 +343,18 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const primaryWaba = targetWabas[0];
     const primaryToken = String(
-      targetWabas[0]?.accessToken || process.env.META_SYSTEM_USER_TOKEN || ""
+      primaryWaba?.accessToken || process.env.META_SYSTEM_USER_TOKEN || ""
     ).trim();
+
+    let resolvedBizId = "";
+    if (primaryWaba) {
+      resolvedBizId = await detectBusinessIdFromWaba(primaryWaba, primaryToken);
+      if (resolvedBizId && !primaryWaba.businessId) {
+        await persistDetectedBusinessId(primaryWaba, resolvedBizId);
+      }
+    }
 
     if (mode === "products" && catalogId) {
       const dbAny = prisma as any;
@@ -402,9 +517,10 @@ export async function GET(req: NextRequest) {
       const token = String(
         waba.accessToken || process.env.META_SYSTEM_USER_TOKEN || ""
       ).trim();
-      const bizId = String(
-        waba.businessId || process.env.META_BUSINESS_ID || ""
-      ).trim();
+      const bizId =
+        waba.wabaId === primaryWaba?.wabaId && resolvedBizId
+          ? resolvedBizId
+          : String(waba.businessId || "").trim();
 
       let wabaFoundCount = 0;
 
@@ -502,6 +618,7 @@ export async function GET(req: NextRequest) {
       channels: channelsMeta,
       activeChannelNumber,
       onboardedWabaIds: Array.from(allowedWabaIds),
+      metaBusinessId: resolvedBizId || null,
     });
   } catch (error) {
     console.error("GET /api/catalogs error:", error);
@@ -567,9 +684,6 @@ export async function POST(req: NextRequest) {
     if (action === "create_meta_catalog") {
       const catalogName = String(body?.name || "").trim();
       const vertical = String(body?.vertical || "commerce").trim();
-      const bizId = String(
-        matchedWaba?.businessId || process.env.META_BUSINESS_ID || ""
-      ).trim();
 
       if (!catalogName) {
         return NextResponse.json(
@@ -589,12 +703,17 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const bizId = await detectBusinessIdFromWaba(matchedWaba, token);
+      if (bizId && !matchedWaba.businessId) {
+        await persistDetectedBusinessId(matchedWaba, bizId);
+      }
+
       if (!bizId) {
         return NextResponse.json(
           {
             success: false,
             error:
-              "Meta Business ID is missing for this WABA/account. Set businessId on WABA account or META_BUSINESS_ID env variable.",
+              "Could not auto-detect Meta Business ID from this WABA token. Check that token has business_management / catalog_management access.",
           },
           { status: 400 }
         );
@@ -664,6 +783,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         success: true,
         metaSynced: true,
+        metaBusinessId: bizId,
         catalog: {
           id: createdMetaCatalogId,
           dbId: savedCatalog?.id || null,

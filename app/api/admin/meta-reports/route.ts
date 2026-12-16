@@ -275,8 +275,6 @@ export async function GET(req: Request) {
                 chatSession: {
                   select: {
                     userId: true,
-                    revertedAt: true,
-                    lastOutboundAt: true,
                   },
                 },
               },
@@ -366,12 +364,8 @@ export async function GET(req: Request) {
         for (const m of userInboundRows) {
           const sid = String(m.chatSessionId || "").trim();
           if (sid) inboundSessionIds.add(sid);
-          if (
-            m.chatSession?.revertedAt ||
-            m.chatSession?.lastOutboundAt ||
-            (sid && outboundSessionIds.has(sid))
-          ) {
-            if (sid) revertedInboundSessionIds.add(sid);
+          if (sid && outboundSessionIds.has(sid)) {
+            revertedInboundSessionIds.add(sid);
           }
         }
 

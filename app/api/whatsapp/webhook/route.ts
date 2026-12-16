@@ -37,7 +37,10 @@ function normalizeStatus(rawStatus?: string): string {
   return s || "SENT";
 }
 
-function shouldAdvanceStatus(currentStatus?: string | null, nextStatus?: string): boolean {
+function shouldAdvanceStatus(
+  currentStatus?: string | null,
+  nextStatus?: string
+): boolean {
   const curr = normalizeStatus(currentStatus || "SENT");
   const next = normalizeStatus(nextStatus || "SENT");
   if (curr === "FAILED" && next === "FAILED") return true;
@@ -520,9 +523,10 @@ function buildFreeQuotaSummary(quotaState: any, fallbackCount = 1) {
 async function markSessionReverted(sessionId: string, atDate: Date) {
   if (!sessionId) return;
   try {
-    await prisma.chatSession.update({
+    await (prisma.chatSession.update as any)({
       where: { id: sessionId },
       data: {
+        lastMessageAt: atDate,
         lastOutboundAt: atDate,
         revertedAt: atDate,
       },
@@ -532,7 +536,7 @@ async function markSessionReverted(sessionId: string, atDate: Date) {
       await prisma.chatSession.update({
         where: { id: sessionId },
         data: {
-          lastOutboundAt: atDate,
+          lastMessageAt: atDate,
         },
       });
     } catch {
@@ -811,7 +815,9 @@ export async function POST(req: Request) {
                         where: { id: session.id },
                         data: {
                           userId:
-                            wabaAccount?.userId || session.userId || resolvedOwnerId,
+                            wabaAccount?.userId ||
+                            session.userId ||
+                            resolvedOwnerId,
                           phoneNumberId:
                             phoneNumberId ||
                             session.phoneNumberId ||

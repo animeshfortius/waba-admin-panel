@@ -9,6 +9,21 @@ import { getTenantContext } from "@/lib/tenant-auth";
 
 const GRAPH_API_VERSION = process.env.META_GRAPH_VERSION || "v21.0";
 
+type MetaFlowScreenDef = {
+  id: string;
+  title: string;
+  terminal?: boolean;
+  layout: {
+    type: string;
+    children: any[];
+  };
+};
+
+type MetaFlowJsonDef = {
+  version: string;
+  screens: MetaFlowScreenDef[];
+};
+
 function getFlowDelegate() {
   const p = prisma as any;
   return (
@@ -279,6 +294,49 @@ function getMetaScreenId(scr: any, idx: number): string {
   return raw || `SCREEN_${idx + 1}`;
 }
 
+function normalizeFlowJsonDefinition(
+  candidate: unknown,
+  fallback: MetaFlowJsonDef
+): MetaFlowJsonDef {
+  let obj: any = candidate;
+  if (typeof obj === "string") {
+    try {
+      obj = JSON.parse(obj);
+    } catch {
+      obj = null;
+    }
+  }
+  if (!obj || typeof obj !== "object" || !Array.isArray(obj.screens)) {
+    return fallback;
+  }
+
+  const normalizedScreens: MetaFlowScreenDef[] = obj.screens.map(
+    (s: any, idx: number) => ({
+      id: String(s?.id || `SCREEN_${idx + 1}`),
+      title: String(s?.title || `Screen ${idx + 1}`),
+      ...(typeof s?.terminal === "boolean" ? { terminal: s.terminal } : {}),
+      layout:
+        s?.layout && typeof s.layout === "object"
+          ? {
+              type: String(s.layout.type || "SingleColumnLayout"),
+              children: Array.isArray(s.layout.children)
+                ? s.layout.children
+                : [],
+            }
+          : {
+              type: "SingleColumnLayout",
+              children: [],
+            },
+    })
+  );
+
+  return {
+    version: String(obj.version || fallback.version || "6.0"),
+    screens:
+      normalizedScreens.length > 0 ? normalizedScreens : fallback.screens,
+  };
+}
+
 function buildMetaFlowPayload(
   params: {
     name: string;
@@ -287,235 +345,245 @@ function buildMetaFlowPayload(
     endpointUri?: string | null;
   },
   req?: Request
-) {
+): {
+  publish_request: {
+    name: string;
+    categories: string[];
+    publish: boolean;
+    endpoint_uri?: string;
+  };
+  flow_json: MetaFlowJsonDef;
+} {
   const metaCategory = toMetaFlowCategory(params.category);
   const safeScreens =
     Array.isArray(params.screens) && params.screens.length > 0
       ? params.screens
       : [];
 
-  const metaScreens = safeScreens.map((scr: any, idx: number) => {
-    const screenId = getMetaScreenId(scr, idx);
-    const comps = Array.isArray(scr?.components) ? scr.components : [];
-    const formChildren: any[] = [];
-    const topChildren: any[] = [];
-    const payloadRef: Record<string, any> = {};
+  const metaScreens: MetaFlowScreenDef[] = safeScreens.map(
+    (scr: any, idx: number) => {
+      const screenId = getMetaScreenId(scr, idx);
+      const comps = Array.isArray(scr?.components) ? scr.components : [];
+      const formChildren: any[] = [];
+      const topChildren: any[] = [];
+      const payloadRef: Record<string, any> = {};
 
-    comps.forEach((c: any, cIdx: number) => {
-      if (c?.type === "video" || c?.type === "document") return;
+      comps.forEach((c: any, cIdx: number) => {
+        if (c?.type === "video" || c?.type === "document") return;
 
-      const fieldName =
-        String(c?.id || `field_${cIdx + 1}`)
-          .replace(/[^a-zA-Z0-9_]+/g, "_")
-          .replace(/^_+|_+$/g, "") || `field_${cIdx + 1}`;
+        const fieldName =
+          String(c?.id || `field_${cIdx + 1}`)
+            .replace(/[^a-zA-Z0-9_]+/g, "_")
+            .replace(/^_+|_+$/g, "") || `field_${cIdx + 1}`;
 
-      if (c?.type === "large_heading") {
-        topChildren.push({
-          type: "TextHeading",
-          text: String(c?.text || c?.label || "Heading"),
-        });
-      } else if (c?.type === "small_heading") {
-        topChildren.push({
-          type: "TextSubheading",
-          text: String(c?.text || c?.label || "Subheading"),
-        });
-      } else if (c?.type === "caption") {
-        topChildren.push({
-          type: "TextCaption",
-          text: String(c?.text || c?.label || "Caption"),
-        });
-      } else if (c?.type === "body") {
-        topChildren.push({
-          type: "TextBody",
-          text: String(c?.text || c?.label || "Body"),
-        });
-      } else if (c?.type === "image") {
-        const imgSrc = resolvePublicImageUrlForFlow(
-          c?.mediaUrl || c?.imageUrl || "",
-          req
-        );
-        if (imgSrc) {
+        if (c?.type === "large_heading") {
           topChildren.push({
-            type: "Image",
-            src: imgSrc,
-            alt: String(c?.label || "Image"),
+            type: "TextHeading",
+            text: String(c?.text || c?.label || "Heading"),
           });
-        } else {
+        } else if (c?.type === "small_heading") {
+          topChildren.push({
+            type: "TextSubheading",
+            text: String(c?.text || c?.label || "Subheading"),
+          });
+        } else if (c?.type === "caption") {
           topChildren.push({
             type: "TextCaption",
-            text: `${String(c?.label || "Image")} (No image URL attached)`,
+            text: String(c?.text || c?.label || "Caption"),
+          });
+        } else if (c?.type === "body") {
+          topChildren.push({
+            type: "TextBody",
+            text: String(c?.text || c?.label || "Body"),
+          });
+        } else if (c?.type === "image") {
+          const imgSrc = resolvePublicImageUrlForFlow(
+            c?.mediaUrl || c?.imageUrl || "",
+            req
+          );
+          if (imgSrc) {
+            topChildren.push({
+              type: "Image",
+              src: imgSrc,
+              alt: String(c?.label || "Image"),
+            });
+          } else {
+            topChildren.push({
+              type: "TextCaption",
+              text: `${String(c?.label || "Image")} (No image URL attached)`,
+            });
+          }
+        } else if (c?.type === "url_input") {
+          payloadRef[fieldName] = `\${form.${fieldName}}`;
+          const maxUrls = Math.max(1, Math.min(5, Number(c?.maxUrls) || 5));
+          formChildren.push({
+            type: "TextInput",
+            name: fieldName,
+            label: String(c?.label || "URL Links").slice(0, 20),
+            "input-type": "text",
+            required: Boolean(c?.required),
+            "helper-text": String(
+              c?.helperText || `Paste up to ${maxUrls} URLs`
+            ).slice(0, 80),
+          });
+        } else if (c?.type === "upload") {
+          const normalizedUpload = normalizeUploadComponent(c, req);
+          payloadRef[fieldName] = `\${form.${fieldName}}`;
+          const multiLabel =
+            normalizedUpload.allowMultiple !== false
+              ? `Multiple (max ${normalizedUpload.maxFiles})`
+              : "Single";
+          const modeLabel =
+            normalizedUpload.allowUrlInput !== false
+              ? "Images + Links allowed"
+              : "Images only";
+
+          const helperParts = [
+            "Format: IMAGE",
+            `${multiLabel} • ${modeLabel}`,
+            c?.helperText ? String(c.helperText) : "",
+          ].filter(Boolean);
+
+          formChildren.push({
+            type: "TextInput",
+            name: fieldName,
+            label: String(c?.label || "Upload Images / Links").slice(0, 20),
+            "input-type": "text",
+            required: Boolean(c?.required),
+            "helper-text": helperParts.join(" • ").slice(0, 80),
+          });
+        } else if (c?.type === "dropdown") {
+          payloadRef[fieldName] = `\${form.${fieldName}}`;
+          formChildren.push({
+            type: "Dropdown",
+            name: fieldName,
+            label: String(c?.label || "Select").slice(0, 20),
+            required: Boolean(c?.required),
+            "data-source": (c?.options || ["Option 1"]).map(
+              (opt: string, oIdx: number) => ({
+                id: `opt_${oIdx + 1}`,
+                title: String(opt),
+              })
+            ),
+          });
+        } else if (c?.type === "single_choice") {
+          payloadRef[fieldName] = `\${form.${fieldName}}`;
+          formChildren.push({
+            type: "RadioButtonsGroup",
+            name: fieldName,
+            label: String(c?.label || "Choose").slice(0, 20),
+            required: Boolean(c?.required),
+            "data-source": (c?.options || ["Option 1"]).map(
+              (opt: string, oIdx: number) => ({
+                id: `opt_${oIdx + 1}`,
+                title: String(opt),
+              })
+            ),
+          });
+        } else if (c?.type === "multi_choice") {
+          payloadRef[fieldName] = `\${form.${fieldName}}`;
+          formChildren.push({
+            type: "CheckboxGroup",
+            name: fieldName,
+            label: String(c?.label || "Select options").slice(0, 20),
+            required: Boolean(c?.required),
+            "data-source": (c?.options || ["Option 1"]).map(
+              (opt: string, oIdx: number) => ({
+                id: `opt_${oIdx + 1}`,
+                title: String(opt),
+              })
+            ),
+          });
+        } else if (c?.type === "opt_in") {
+          payloadRef[fieldName] = `\${form.${fieldName}}`;
+          formChildren.push({
+            type: "OptIn",
+            name: fieldName,
+            label: String(c?.label || "Opt-in").slice(0, 40),
+            required: Boolean(c?.required),
+          });
+        } else if (c?.type === "date_picker") {
+          payloadRef[fieldName] = `\${form.${fieldName}}`;
+          formChildren.push({
+            type: "DatePicker",
+            name: fieldName,
+            label: String(c?.label || "Date").slice(0, 20),
+            required: Boolean(c?.required),
+            ...(c?.helperText
+              ? { "helper-text": String(c.helperText).slice(0, 80) }
+              : {}),
+          });
+        } else {
+          payloadRef[fieldName] = `\${form.${fieldName}}`;
+          formChildren.push({
+            type: "TextInput",
+            name: fieldName,
+            label: String(c?.label || "Input").slice(0, 20),
+            "input-type":
+              c?.type === "number_input" || c?.type === "phone_input"
+                ? "number"
+                : c?.type === "email_input"
+                ? "email"
+                : c?.type === "password_input"
+                ? "password"
+                : "text",
+            required: Boolean(c?.required),
+            ...(c?.helperText
+              ? { "helper-text": String(c.helperText).slice(0, 80) }
+              : {}),
           });
         }
-      } else if (c?.type === "url_input") {
-        payloadRef[fieldName] = `\${form.${fieldName}}`;
-        const maxUrls = Math.max(1, Math.min(5, Number(c?.maxUrls) || 5));
-        formChildren.push({
-          type: "TextInput",
-          name: fieldName,
-          label: String(c?.label || "URL Links").slice(0, 20),
-          "input-type": "text",
-          required: Boolean(c?.required),
-          "helper-text": String(
-            c?.helperText || `Paste up to ${maxUrls} URLs`
-          ).slice(0, 80),
-        });
-      } else if (c?.type === "upload") {
-        const normalizedUpload = normalizeUploadComponent(c, req);
-        payloadRef[fieldName] = `\${form.${fieldName}}`;
-        const multiLabel =
-          normalizedUpload.allowMultiple !== false
-            ? `Multiple (max ${normalizedUpload.maxFiles})`
-            : "Single";
-        const modeLabel =
-          normalizedUpload.allowUrlInput !== false
-            ? "Images + Links allowed"
-            : "Images only";
+      });
 
-        const helperParts = [
-          "Format: IMAGE",
-          `${multiLabel} • ${modeLabel}`,
-          c?.helperText ? String(c.helperText) : "",
-        ].filter(Boolean);
+      const isLast = idx === safeScreens.length - 1;
+      const nextScreenId = !isLast
+        ? getMetaScreenId(safeScreens[idx + 1], idx + 1)
+        : null;
 
-        formChildren.push({
-          type: "TextInput",
-          name: fieldName,
-          label: String(c?.label || "Upload Images / Links").slice(0, 20),
-          "input-type": "text",
-          required: Boolean(c?.required),
-          "helper-text": helperParts.join(" • ").slice(0, 80),
-        });
-      } else if (c?.type === "dropdown") {
-        payloadRef[fieldName] = `\${form.${fieldName}}`;
-        formChildren.push({
-          type: "Dropdown",
-          name: fieldName,
-          label: String(c?.label || "Select").slice(0, 20),
-          required: Boolean(c?.required),
-          "data-source": (c?.options || ["Option 1"]).map(
-            (opt: string, oIdx: number) => ({
-              id: `opt_${oIdx + 1}`,
-              title: String(opt),
-            })
-          ),
-        });
-      } else if (c?.type === "single_choice") {
-        payloadRef[fieldName] = `\${form.${fieldName}}`;
-        formChildren.push({
-          type: "RadioButtonsGroup",
-          name: fieldName,
-          label: String(c?.label || "Choose").slice(0, 20),
-          required: Boolean(c?.required),
-          "data-source": (c?.options || ["Option 1"]).map(
-            (opt: string, oIdx: number) => ({
-              id: `opt_${oIdx + 1}`,
-              title: String(opt),
-            })
-          ),
-        });
-      } else if (c?.type === "multi_choice") {
-        payloadRef[fieldName] = `\${form.${fieldName}}`;
-        formChildren.push({
-          type: "CheckboxGroup",
-          name: fieldName,
-          label: String(c?.label || "Select options").slice(0, 20),
-          required: Boolean(c?.required),
-          "data-source": (c?.options || ["Option 1"]).map(
-            (opt: string, oIdx: number) => ({
-              id: `opt_${oIdx + 1}`,
-              title: String(opt),
-            })
-          ),
-        });
-      } else if (c?.type === "opt_in") {
-        payloadRef[fieldName] = `\${form.${fieldName}}`;
-        formChildren.push({
-          type: "OptIn",
-          name: fieldName,
-          label: String(c?.label || "Opt-in").slice(0, 40),
-          required: Boolean(c?.required),
-        });
-      } else if (c?.type === "date_picker") {
-        payloadRef[fieldName] = `\${form.${fieldName}}`;
-        formChildren.push({
-          type: "DatePicker",
-          name: fieldName,
-          label: String(c?.label || "Date").slice(0, 20),
-          required: Boolean(c?.required),
-          ...(c?.helperText
-            ? { "helper-text": String(c.helperText).slice(0, 80) }
-            : {}),
+      const footerAction = isLast
+        ? {
+            name: "complete",
+            payload: payloadRef,
+          }
+        : {
+            name: "navigate",
+            next: { type: "screen", name: nextScreenId },
+            payload: payloadRef,
+          };
+
+      const layoutChildren: any[] = [...topChildren];
+      if (formChildren.length > 0) {
+        layoutChildren.push({
+          type: "Form",
+          name: `form_${idx + 1}`,
+          children: [
+            ...formChildren,
+            {
+              type: "Footer",
+              label: String(scr?.footerLabel || "Continue").slice(0, 35),
+              "on-click-action": footerAction,
+            },
+          ],
         });
       } else {
-        payloadRef[fieldName] = `\${form.${fieldName}}`;
-        formChildren.push({
-          type: "TextInput",
-          name: fieldName,
-          label: String(c?.label || "Input").slice(0, 20),
-          "input-type":
-            c?.type === "number_input" || c?.type === "phone_input"
-              ? "number"
-              : c?.type === "email_input"
-              ? "email"
-              : c?.type === "password_input"
-              ? "password"
-              : "text",
-          required: Boolean(c?.required),
-          ...(c?.helperText
-            ? { "helper-text": String(c.helperText).slice(0, 80) }
-            : {}),
+        layoutChildren.push({
+          type: "Footer",
+          label: String(scr?.footerLabel || "Continue").slice(0, 35),
+          "on-click-action": footerAction,
         });
       }
-    });
 
-    const isLast = idx === safeScreens.length - 1;
-    const nextScreenId = !isLast
-      ? getMetaScreenId(safeScreens[idx + 1], idx + 1)
-      : null;
-
-    const footerAction = isLast
-      ? {
-          name: "complete",
-          payload: payloadRef,
-        }
-      : {
-          name: "navigate",
-          next: { type: "screen", name: nextScreenId },
-          payload: payloadRef,
-        };
-
-    const layoutChildren: any[] = [...topChildren];
-    if (formChildren.length > 0) {
-      layoutChildren.push({
-        type: "Form",
-        name: `form_${idx + 1}`,
-        children: [
-          ...formChildren,
-          {
-            type: "Footer",
-            label: String(scr?.footerLabel || "Continue").slice(0, 35),
-            "on-click-action": footerAction,
-          },
-        ],
-      });
-    } else {
-      layoutChildren.push({
-        type: "Footer",
-        label: String(scr?.footerLabel || "Continue").slice(0, 35),
-        "on-click-action": footerAction,
-      });
+      return {
+        id: screenId,
+        title: String(scr?.title || `Screen ${idx + 1}`),
+        ...(isLast ? { terminal: true } : {}),
+        layout: {
+          type: "SingleColumnLayout",
+          children: layoutChildren,
+        },
+      };
     }
-
-    return {
-      id: screenId,
-      title: String(scr?.title || `Screen ${idx + 1}`),
-      ...(isLast ? { terminal: true } : {}),
-      layout: {
-        type: "SingleColumnLayout",
-        children: layoutChildren,
-      },
-    };
-  });
+  );
 
   return {
     publish_request: {
@@ -556,12 +624,13 @@ async function hydrateFlowForClient(
     req
   );
 
-  let resolvedFlowJson = basePayload.flow_json;
+  let resolvedFlowJson: MetaFlowJsonDef = basePayload.flow_json;
   try {
-    resolvedFlowJson = await buildMetaFlowJsonFromScreens(
+    const built = await buildMetaFlowJsonFromScreens(
       record.name || "Untitled Flow",
       screens
     );
+    resolvedFlowJson = normalizeFlowJsonDefinition(built, basePayload.flow_json);
   } catch {
     resolvedFlowJson = basePayload.flow_json;
   }
@@ -1023,11 +1092,15 @@ export async function POST(req: Request) {
         req
       );
 
-      let resolvedFlowJson = basePreview.flow_json;
+      let resolvedFlowJson: MetaFlowJsonDef = basePreview.flow_json;
       try {
-        resolvedFlowJson = await buildMetaFlowJsonFromScreens(
+        const built = await buildMetaFlowJsonFromScreens(
           previewName,
           previewScreens
+        );
+        resolvedFlowJson = normalizeFlowJsonDefinition(
+          built,
+          basePreview.flow_json
         );
       } catch {
         resolvedFlowJson = basePreview.flow_json;
@@ -1265,9 +1338,14 @@ export async function POST(req: Request) {
           },
           req
         );
-        const metaFlowJson =
-          (await buildMetaFlowJsonFromScreens(name, effectiveScreens)) ||
-          builtPayload.flow_json;
+        const builtJson = await buildMetaFlowJsonFromScreens(
+          name,
+          effectiveScreens
+        );
+        const metaFlowJson: MetaFlowJsonDef = normalizeFlowJsonDefinition(
+          builtJson,
+          builtPayload.flow_json
+        );
 
         const metaCreated = await createOrPublishMetaFlow({
           wabaId: String(selectedAcc.wabaId),

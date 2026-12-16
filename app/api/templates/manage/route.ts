@@ -5,6 +5,22 @@ import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
 const META_GRAPH_VERSION = "v21.0";
 const DEFAULT_META_APP_ID = "1920311502273206";
 
+function normalizeWabaId(val?: string | null): string {
+  return String(val || "")
+    .replace(/^WABA_/i, "")
+    .trim();
+}
+
+function safeJsonArray(raw?: string | null): any[] {
+  if (!raw || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -18,19 +34,21 @@ export async function POST(req: Request) {
     const ownerWhere = getOwnerWhere(tenant);
     const contentType = req.headers.get("content-type") || "";
     let body: any = {};
-    let action,
-      userId,
-      wabaId,
-      name,
-      language,
-      category,
-      headerType,
-      headerText,
-      bodyText,
-      footerText;
+    let action: string | undefined;
+    let userId: string | undefined;
+    let wabaId: string | undefined;
+    let name: string | undefined;
+    let language: string | undefined;
+    let category: string | undefined;
+    let headerType: string | undefined;
+    let headerText: string | undefined;
+    let bodyText: string | undefined;
+    let footerText: string | undefined;
     let buttons: any[] = [];
     let variableSamples: string[] = [];
-    let metaTemplateId, templateId, newCategory;
+    let metaTemplateId: string | undefined;
+    let templateId: string | undefined;
+    let newCategory: string | undefined;
     let mediaFile: File | null = null;
 
     if (contentType.includes("multipart/form-data")) {
@@ -48,14 +66,23 @@ export async function POST(req: Request) {
       metaTemplateId = formData.get("metaTemplateId")?.toString();
       templateId = formData.get("templateId")?.toString();
       newCategory = formData.get("newCategory")?.toString();
-      mediaFile = formData.get("mediaFile") as File | null;
 
-      const varSamplesStr = formData.get("variableSamples")?.toString();
-      variableSamples = varSamplesStr ? JSON.parse(varSamplesStr) : [];
-      const buttonsStr = formData.get("buttons")?.toString();
-      buttons = buttonsStr ? JSON.parse(buttonsStr) : [];
+      const rawFile = formData.get("mediaFile");
+      if (
+        rawFile &&
+        typeof rawFile === "object" &&
+        "arrayBuffer" in rawFile &&
+        (rawFile as File).size > 0
+      ) {
+        mediaFile = rawFile as File;
+      }
+
+      variableSamples = safeJsonArray(
+        formData.get("variableSamples")?.toString()
+      ).map((v) => String(v));
+      buttons = safeJsonArray(formData.get("buttons")?.toString());
     } else {
-      body = await req.json();
+      body = await req.json().catch(() => ({}));
       ({
         action,
         userId,
@@ -67,8 +94,8 @@ export async function POST(req: Request) {
         headerText,
         bodyText,
         footerText,
-        buttons,
-        variableSamples,
+        buttons = [],
+        variableSamples = [],
         metaTemplateId,
         templateId,
         newCategory,
@@ -93,9 +120,13 @@ export async function POST(req: Request) {
       });
 
       const targetWabaId = String(wabaId || "").trim();
+      const normTargetWaba = normalizeWabaId(targetWabaId);
       const wabaAccount = targetWabaId
         ? scopedAccounts.find(
-            (acc) => acc.wabaId === targetWabaId || acc.id === targetWabaId
+            (acc) =>
+              acc.wabaId === targetWabaId ||
+              acc.id === targetWabaId ||
+              (normTargetWaba && normalizeWabaId(acc.wabaId) === normTargetWaba)
           )
         : scopedAccounts.find((acc) => acc.isDefault) || scopedAccounts[0];
 
@@ -223,9 +254,7 @@ export async function POST(req: Request) {
       let liveStatus = "PENDING";
 
       const token = String(wabaAccount.accessToken || "").trim();
-      const cleanWabaId = String(wabaAccount.wabaId || "")
-        .replace(/^WABA_/i, "")
-        .trim();
+      const cleanWabaId = normalizeWabaId(wabaAccount.wabaId);
 
       if (token && !token.startsWith("mock_token") && cleanWabaId) {
         const metaPayload: Record<string, any> = {
@@ -324,23 +353,25 @@ export async function POST(req: Request) {
       action === "RETRIEVE" ||
       action === "SYNC_TEMPLATES"
     ) {
-      const whereClause: any = {
-        ...ownerWhere,
-      };
+      let accounts = await prisma.wabaAccount.findMany({
+        where: ownerWhere,
+        orderBy: { createdAt: "asc" },
+      });
 
       if (wabaId && wabaId !== "ALL") {
-        whereClause.wabaId = wabaId;
+        const normReq = normalizeWabaId(wabaId);
+        accounts = accounts.filter(
+          (acc) =>
+            acc.wabaId === wabaId ||
+            acc.id === wabaId ||
+            (normReq && normalizeWabaId(acc.wabaId) === normReq)
+        );
       } else if (
         userId &&
         (tenant.isSuperAdmin || tenant.allowedUserIds?.includes(userId))
       ) {
-        whereClause.userId = userId;
+        accounts = accounts.filter((acc) => acc.userId === userId);
       }
-
-      const accounts = await prisma.wabaAccount.findMany({
-        where: whereClause,
-        orderBy: { createdAt: "asc" },
-      });
 
       if (!accounts || accounts.length === 0) {
         return NextResponse.json(
@@ -357,9 +388,7 @@ export async function POST(req: Request) {
       for (const acc of accounts) {
         const accToken = String(acc.accessToken || "").trim();
         if (!accToken || accToken.startsWith("mock_token")) continue;
-        const cleanWabaId = String(acc.wabaId || "")
-          .replace(/^WABA_/i, "")
-          .trim();
+        const cleanWabaId = normalizeWabaId(acc.wabaId);
         if (!cleanWabaId) continue;
 
         try {
@@ -447,8 +476,14 @@ export async function POST(req: Request) {
       orderBy: { createdAt: "asc" },
     });
 
+    const normWabaId = normalizeWabaId(wabaId);
     let wabaAccount = wabaId
-      ? scopedAccounts.find((acc) => acc.wabaId === wabaId || acc.id === wabaId)
+      ? scopedAccounts.find(
+          (acc) =>
+            acc.wabaId === wabaId ||
+            acc.id === wabaId ||
+            (normWabaId && normalizeWabaId(acc.wabaId) === normWabaId)
+        )
       : scopedAccounts.find((acc) => acc.isDefault) || scopedAccounts[0];
 
     if (
@@ -470,9 +505,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const cleanWabaId = String(wabaAccount.wabaId || "")
-      .replace(/^WABA_/i, "")
-      .trim();
+    const cleanWabaId = normalizeWabaId(wabaAccount.wabaId);
 
     if (action === "APPEAL_CATEGORY") {
       if (!metaTemplateId) {
@@ -547,11 +580,7 @@ export async function POST(req: Request) {
             "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf";
         }
 
-        if (
-          mediaFile &&
-          typeof mediaFile === "object" &&
-          "arrayBuffer" in mediaFile
-        ) {
+        if (mediaFile) {
           try {
             const arrayBuffer = await mediaFile.arrayBuffer();
             const buffer = Buffer.from(arrayBuffer);
@@ -774,8 +803,11 @@ export async function POST(req: Request) {
   }
 }
 
-export async function PUT(req: Request) {
-  return NextResponse.json({ success: true });
+export async function PUT() {
+  return NextResponse.json(
+    { success: false, error: "PUT operation is not supported" },
+    { status: 405 }
+  );
 }
 
 export async function DELETE(req: Request) {
@@ -810,8 +842,8 @@ export async function DELETE(req: Request) {
       searchParams.get("metaTemplateId") || body?.metaTemplateId || ""
     ).trim();
     const deleteFromMeta =
-      (searchParams.get("deleteFromMeta") ?? String(body?.deleteFromMeta ?? "true")) !==
-      "false";
+      (searchParams.get("deleteFromMeta") ??
+        String(body?.deleteFromMeta ?? "true")) !== "false";
 
     if (!templateId && !templateName && !metaTemplateId) {
       return NextResponse.json(
@@ -839,6 +871,7 @@ export async function DELETE(req: Request) {
     }
 
     const effectiveWabaId = rawWabaId || existingTpl?.wabaId || "";
+    const normEffectiveWaba = normalizeWabaId(effectiveWabaId);
     const scopedAccounts = await prisma.wabaAccount.findMany({
       where: ownerWhere,
       orderBy: { createdAt: "asc" },
@@ -846,7 +879,11 @@ export async function DELETE(req: Request) {
 
     const wabaAccount = effectiveWabaId
       ? scopedAccounts.find(
-          (acc) => acc.wabaId === effectiveWabaId || acc.id === effectiveWabaId
+          (acc) =>
+            acc.wabaId === effectiveWabaId ||
+            acc.id === effectiveWabaId ||
+            (normEffectiveWaba &&
+              normalizeWabaId(acc.wabaId) === normEffectiveWaba)
         )
       : scopedAccounts.find((acc) => acc.isDefault) || scopedAccounts[0];
 
@@ -855,9 +892,7 @@ export async function DELETE(req: Request) {
 
     if (deleteFromMeta && wabaAccount) {
       const token = String(wabaAccount.accessToken || "").trim();
-      const cleanWabaId = String(wabaAccount.wabaId || "")
-        .replace(/^WABA_/i, "")
-        .trim();
+      const cleanWabaId = normalizeWabaId(wabaAccount.wabaId);
 
       if (token && !token.startsWith("mock_token") && cleanWabaId) {
         if (templateName) {

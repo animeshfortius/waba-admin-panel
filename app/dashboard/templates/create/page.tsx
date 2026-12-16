@@ -223,7 +223,7 @@ export default function CreateWhatsAppTemplateModule() {
         return (
           <code
             key={idx}
-            className="font-mono bg-slate-800 px-1.5 py-0.5 rounded text-emerald-300 text-[11px]"
+            className="font-mono bg-gray-200/90 px-1.5 py-0.5 rounded text-emerald-900 text-[11px]"
           >
             {part.slice(3, -3)}
           </code>
@@ -231,21 +231,21 @@ export default function CreateWhatsAppTemplateModule() {
       }
       if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
         return (
-          <strong key={idx} className="font-bold text-white">
+          <strong key={idx} className="font-bold text-gray-900">
             {part.slice(1, -1)}
           </strong>
         );
       }
       if (part.startsWith("_") && part.endsWith("_") && part.length > 2) {
         return (
-          <em key={idx} className="italic text-slate-100">
+          <em key={idx} className="italic text-gray-800">
             {part.slice(1, -1)}
           </em>
         );
       }
       if (part.startsWith("~") && part.endsWith("~") && part.length > 2) {
         return (
-          <span key={idx} className="line-through text-slate-300">
+          <span key={idx} className="line-through text-gray-500">
             {part.slice(1, -1)}
           </span>
         );
@@ -489,27 +489,45 @@ export default function CreateWhatsAppTemplateModule() {
     }
   };
 
-  // Render tailored phone preview for Step 1 category/subType or Step 2 live edits
-  const renderPhoneBubbleContent = () => {
+  const selectedAccount = wabaAccounts.find(
+    (acc) => acc.wabaId === wabaAccount
+  );
+
+  const renderButtonIcon = (btnType: string) => {
+    if (btnType === "Visit website") return "↗";
+    if (btnType === "Call Phone Number") return "📞";
+    if (btnType === "Copy offer code") return "⧉";
+    if (btnType === "Complete flow") return "📋";
+    return "↩";
+  };
+
+  // Realistic WhatsApp chat bubble inside phone frame
+  const renderRealisticWhatsAppContent = () => {
     if (step === 1) {
       if (category === "Authentication") {
         return (
-          <div className="bg-emerald-900/60 p-3 rounded-2xl space-y-2 border border-emerald-800/50">
-            <div className="text-slate-100 text-xs leading-relaxed">
-              <strong className="text-white">123456</strong> is your verification
-              code.
-              {addSecurityRecommendation && (
-                <div className="mt-1 text-[11px] text-slate-200">
-                  For your security, do not share this code.
-                </div>
-              )}
+          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
+            <div className="p-2.5 space-y-1.5">
+              <div className="text-xs leading-relaxed">
+                <strong className="font-bold text-gray-900">123456</strong> is
+                your verification code.
+                {addSecurityRecommendation && (
+                  <div className="text-[11px] text-gray-700 mt-1">
+                    For your security, do not share this code.
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center justify-between text-[10px] text-gray-400">
+                <span>Expires in {otpExpiryMinutes} min</span>
+                <span>12:59</span>
+              </div>
             </div>
-            <div className="text-[10px] text-slate-400">
-              Expires in {otpExpiryMinutes} minutes.
-            </div>
-            <div className="pt-1">
-              <div className="bg-white text-emerald-800 text-center py-1.5 rounded-xl font-bold text-xs">
-                {subType === "Copy code" ? "Copy code" : "Autofill code"}
+            <div className="border-t divide-y text-center text-xs font-semibold text-[#008069] bg-white">
+              <div className="py-2 flex items-center justify-center gap-1.5">
+                <span>{subType === "Copy code" ? "⧉" : "✓"}</span>
+                <span>
+                  {subType === "Copy code" ? "Copy code" : "Autofill code"}
+                </span>
               </div>
             </div>
           </div>
@@ -519,22 +537,25 @@ export default function CreateWhatsAppTemplateModule() {
       if (category === "Marketing" && subType === "Carousel") {
         return (
           <div className="space-y-2">
-            <div className="bg-emerald-900/60 p-2.5 rounded-2xl border border-emerald-800/50 text-xs text-slate-100">
-              Check out these featured options curated for you:
+            <div className="bg-white rounded-xl p-2.5 shadow-xs border border-black/5 text-xs text-gray-800">
+              <div>Check out these featured options curated for you:</div>
+              <div className="text-[10px] text-gray-400 text-right mt-0.5">
+                12:59
+              </div>
             </div>
             <div className="flex gap-2 overflow-x-auto pb-1">
               {carouselCards.map((card, i) => (
                 <div
                   key={card.id}
-                  className="min-w-[175px] bg-emerald-950/80 border border-emerald-800/60 rounded-2xl p-2 space-y-1.5 shrink-0"
+                  className="min-w-[175px] bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden shrink-0"
                 >
-                  <div className="h-20 bg-slate-800 rounded-xl flex items-center justify-center text-[11px] text-slate-300 font-semibold">
-                    🎠 {card.mediaType} #{i + 1}
+                  <div className="h-20 bg-emerald-50 flex items-center justify-center text-[11px] text-emerald-900 font-semibold border-b">
+                    {card.mediaType} #{i + 1}
                   </div>
-                  <div className="text-[11px] text-slate-100 font-medium line-clamp-2">
+                  <div className="p-2 text-[11px] text-gray-800 line-clamp-2">
                     {card.text}
                   </div>
-                  <div className="bg-white text-emerald-800 text-center py-1 rounded-lg font-bold text-[11px]">
+                  <div className="border-t py-1.5 text-center text-[11px] font-semibold text-[#008069]">
                     {card.buttonText}
                   </div>
                 </div>
@@ -546,14 +567,17 @@ export default function CreateWhatsAppTemplateModule() {
 
       if (subType === "Flows") {
         return (
-          <div className="bg-emerald-900/60 p-3 rounded-2xl space-y-2 border border-emerald-800/50">
-            <div className="h-24 bg-slate-800 rounded-xl flex items-center justify-center text-slate-300 text-xs font-semibold">
+          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
+            <div className="h-24 bg-emerald-50 flex items-center justify-center text-emerald-900 text-xs font-semibold border-b">
               📋 Interactive Flow Header
             </div>
-            <div className="text-xs text-slate-100">
-              Share your details to get started quickly.
+            <div className="p-2.5 space-y-1">
+              <div className="text-xs text-gray-800">
+                Share your details to get started quickly.
+              </div>
+              <div className="text-[10px] text-gray-400 text-right">12:59</div>
             </div>
-            <div className="bg-white text-emerald-800 text-center py-1.5 rounded-xl font-bold text-xs">
+            <div className="border-t py-2 text-center text-xs font-semibold text-[#008069] bg-white">
               Open Form
             </div>
           </div>
@@ -562,16 +586,19 @@ export default function CreateWhatsAppTemplateModule() {
 
       if (subType === "Limited Time Offer (LTO)") {
         return (
-          <div className="bg-emerald-900/60 p-3 rounded-2xl space-y-2 border border-emerald-800/50">
-            <div className="bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold px-2 py-1 rounded-lg text-center">
+          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
+            <div className="bg-amber-50 border-b border-amber-200 text-amber-800 text-[10px] font-bold px-2.5 py-1.5 text-center">
               ⏳ Limited Time Offer • Ends Soon
             </div>
-            <div className="text-xs text-slate-100">
-              Use code <strong className="text-white">SAVE20</strong> for instant
-              discount on your order.
+            <div className="p-2.5 space-y-1">
+              <div className="text-xs text-gray-800">
+                Use code <strong className="text-gray-900">SAVE20</strong> for
+                instant discount on your order.
+              </div>
+              <div className="text-[10px] text-gray-400 text-right">12:59</div>
             </div>
-            <div className="bg-white text-emerald-800 text-center py-1.5 rounded-xl font-bold text-xs">
-              Copy offer code
+            <div className="border-t py-2 text-center text-xs font-semibold text-[#008069] bg-white">
+              ⧉ Copy offer code
             </div>
           </div>
         );
@@ -579,15 +606,18 @@ export default function CreateWhatsAppTemplateModule() {
 
       if (subType === "Calling permissions request") {
         return (
-          <div className="bg-emerald-900/60 p-3 rounded-2xl space-y-2 border border-emerald-800/50">
-            <div className="text-xs font-semibold text-white">
-              📞 Calling permission request
+          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
+            <div className="p-2.5 space-y-1">
+              <div className="text-xs font-semibold text-gray-900">
+                📞 Calling permission request
+              </div>
+              <div className="text-[11px] text-gray-700">
+                Would you like to allow calls from us on WhatsApp for faster
+                support?
+              </div>
+              <div className="text-[10px] text-gray-400 text-right">12:59</div>
             </div>
-            <div className="text-[11px] text-slate-200">
-              Would you like to allow calls from us on WhatsApp for faster
-              support?
-            </div>
-            <div className="bg-white text-emerald-800 text-center py-1.5 rounded-xl font-bold text-xs">
+            <div className="border-t py-2 text-center text-xs font-semibold text-[#008069] bg-white">
               Choose preference
             </div>
           </div>
@@ -596,14 +626,17 @@ export default function CreateWhatsAppTemplateModule() {
 
       if (subType === "Catalogue") {
         return (
-          <div className="bg-emerald-900/60 p-3 rounded-2xl space-y-2 border border-emerald-800/50">
-            <div className="h-24 bg-slate-800 rounded-xl flex items-center justify-center text-slate-300 text-xs font-semibold">
+          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
+            <div className="h-24 bg-emerald-50 flex items-center justify-center text-emerald-900 text-xs font-semibold border-b">
               🛍️ Product Catalogue Preview
             </div>
-            <div className="text-xs text-slate-100">
-              Browse our latest items directly inside WhatsApp.
+            <div className="p-2.5 space-y-1">
+              <div className="text-xs text-gray-800">
+                Browse our latest items directly inside WhatsApp.
+              </div>
+              <div className="text-[10px] text-gray-400 text-right">12:59</div>
             </div>
-            <div className="bg-white text-emerald-800 text-center py-1.5 rounded-xl font-bold text-xs">
+            <div className="border-t py-2 text-center text-xs font-semibold text-[#008069] bg-white">
               View catalogue
             </div>
           </div>
@@ -612,16 +645,19 @@ export default function CreateWhatsAppTemplateModule() {
 
       if (subType === "Order status" || subType === "Order details") {
         return (
-          <div className="bg-emerald-900/60 p-3 rounded-2xl space-y-2 border border-emerald-800/50">
-            <div className="text-xs font-bold text-white">
-              {subType === "Order status"
-                ? "📦 Order Status Update"
-                : "🧾 Order Summary"}
+          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
+            <div className="p-2.5 space-y-1">
+              <div className="text-xs font-bold text-gray-900">
+                {subType === "Order status"
+                  ? "📦 Order Status Update"
+                  : "🧾 Order Summary"}
+              </div>
+              <div className="text-[11px] text-gray-700">
+                Order #ORD-1024 is confirmed and being processed.
+              </div>
+              <div className="text-[10px] text-gray-400 text-right">12:59</div>
             </div>
-            <div className="text-[11px] text-slate-200">
-              Order #ORD-1024 is confirmed and being processed.
-            </div>
-            <div className="bg-white text-emerald-800 text-center py-1.5 rounded-xl font-bold text-xs">
+            <div className="border-t py-2 text-center text-xs font-semibold text-[#008069] bg-white">
               View details
             </div>
           </div>
@@ -629,101 +665,118 @@ export default function CreateWhatsAppTemplateModule() {
       }
     }
 
-    // Step 2 (or Default) Live Builder Preview
+    // Live template builder preview matching user's live edits
     return (
-      <div className="bg-emerald-900/60 p-3 rounded-2xl space-y-2 shadow-inner border border-emerald-800/50">
-        {category !== "Authentication" && subType === "Carousel" && (
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {carouselCards.map((card, i) => (
-              <div
-                key={card.id}
-                className="min-w-[165px] bg-emerald-950/80 border border-emerald-800/60 rounded-xl p-2 space-y-1 shrink-0"
-              >
-                <div className="h-16 bg-slate-800 rounded-lg flex items-center justify-center text-[10px] text-slate-300 font-semibold">
-                  {card.mediaType} #{i + 1}
-                </div>
-                <div className="text-[11px] text-slate-100 truncate">
-                  {card.text}
-                </div>
-                <div className="bg-white text-emerald-800 text-center py-1 rounded-lg font-bold text-[10px]">
-                  {card.buttonText}
-                </div>
+      <div className="space-y-2">
+        <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
+          {category !== "Authentication" && subType === "Carousel" ? (
+            <div className="p-2 space-y-2">
+              <div className="text-xs text-gray-800 whitespace-pre-wrap">
+                {renderFormattedPreview(bodyText)}
               </div>
-            ))}
-          </div>
-        )}
-
-        {mediaType !== "None" &&
-          category !== "Authentication" &&
-          subType !== "Carousel" && (
-            <div className="h-32 bg-slate-800 rounded-xl flex items-center justify-center text-slate-400 font-bold text-xs border border-slate-700 overflow-hidden">
-              {mediaType === "Image" && mediaPreviewUrl ? (
-                <img
-                  src={mediaPreviewUrl}
-                  alt="Preview"
-                  className="w-full h-full object-cover"
-                />
-              ) : mediaType === "Video" && mediaPreviewUrl ? (
-                <video
-                  src={mediaPreviewUrl}
-                  controls
-                  className="w-full h-full object-cover"
-                />
-              ) : mediaType === "Location" ? (
-                <span>📍 [Location Pin Header]</span>
-              ) : (
-                <span>📎 [{mediaType} Sample Header]</span>
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {carouselCards.map((card, i) => (
+                  <div
+                    key={card.id}
+                    className="min-w-[165px] bg-gray-50 rounded-lg border overflow-hidden shrink-0"
+                  >
+                    <div className="h-16 bg-emerald-50 flex items-center justify-center text-[10px] font-semibold text-emerald-900">
+                      {card.mediaType} #{i + 1}
+                    </div>
+                    <div className="p-1.5 text-[11px] text-gray-800 truncate">
+                      {card.text}
+                    </div>
+                    <div className="border-t py-1 text-center text-[10px] font-semibold text-[#008069] bg-white">
+                      {card.buttonText}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <>
+              {mediaType !== "None" && category !== "Authentication" && (
+                <div className="h-32 bg-slate-100 flex items-center justify-center text-gray-500 font-semibold text-xs border-b overflow-hidden">
+                  {mediaType === "Image" && mediaPreviewUrl ? (
+                    <img
+                      src={mediaPreviewUrl}
+                      alt="Preview"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : mediaType === "Video" && mediaPreviewUrl ? (
+                    <video
+                      src={mediaPreviewUrl}
+                      controls
+                      className="w-full h-full object-cover"
+                    />
+                  ) : mediaType === "Location" ? (
+                    <span>📍 Location Preview</span>
+                  ) : (
+                    <span>📎 {mediaType} Header</span>
+                  )}
+                </div>
               )}
-            </div>
+
+              <div className="p-2.5 space-y-1.5">
+                {mediaType === "None" &&
+                  headerText &&
+                  category !== "Authentication" && (
+                    <div className="font-bold text-gray-900 text-xs">
+                      {headerText}
+                    </div>
+                  )}
+
+                {category === "Authentication" ? (
+                  <div className="text-xs text-gray-800 space-y-1">
+                    <div>
+                      <strong className="text-gray-900">123456</strong> is your
+                      verification code.
+                    </div>
+                    {addSecurityRecommendation && (
+                      <div className="text-[11px] text-gray-600">
+                        For your security, do not share this code.
+                      </div>
+                    )}
+                    <div className="text-[10px] text-gray-400">
+                      Expires in {otpExpiryMinutes} minutes.
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-xs text-gray-800 leading-relaxed whitespace-pre-wrap">
+                    {renderFormattedPreview(bodyText)}
+                  </div>
+                )}
+
+                <div className="flex items-end justify-between gap-2 pt-0.5">
+                  {footerText ? (
+                    <span className="text-[10px] text-gray-400 leading-tight">
+                      {footerText}
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+                  <span className="text-[10px] text-gray-400 shrink-0">
+                    12:59
+                  </span>
+                </div>
+              </div>
+            </>
           )}
 
-        {mediaType === "None" &&
-          headerText &&
-          category !== "Authentication" && (
-            <div className="font-bold text-white text-xs border-b border-emerald-700/50 pb-1">
-              {headerText}
+          {buttons.length > 0 && (
+            <div className="border-t divide-y bg-white">
+              {buttons.map((b) => (
+                <div
+                  key={b.id}
+                  className="py-2 px-3 text-center text-xs font-semibold text-[#008069] flex items-center justify-center gap-1.5"
+                >
+                  <span className="text-[11px]">{renderButtonIcon(b.type)}</span>
+                  <span className="truncate">{b.text || "Button"}</span>
+                </div>
+              ))}
             </div>
           )}
-
-        {category === "Authentication" ? (
-          <div className="text-slate-100 leading-relaxed text-xs space-y-1">
-            <div>
-              <strong className="text-white">123456</strong> is your verification
-              code.
-            </div>
-            {addSecurityRecommendation && (
-              <div className="text-[11px] text-slate-200">
-                For your security, do not share this code.
-              </div>
-            )}
-            <div className="text-[10px] text-slate-400">
-              Expires in {otpExpiryMinutes} minutes.
-            </div>
-          </div>
-        ) : (
-          <div className="text-slate-100 leading-relaxed text-xs whitespace-pre-wrap">
-            {renderFormattedPreview(bodyText)}
-          </div>
-        )}
-
-        {footerText && (
-          <div className="text-[10px] text-slate-400 border-t border-emerald-800/80 pt-1">
-            {footerText}
-          </div>
-        )}
-
-        {buttons.length > 0 && (
-          <div className="pt-2 space-y-1.5">
-            {buttons.map((b) => (
-              <div
-                key={b.id}
-                className="bg-white text-emerald-800 text-center py-1.5 rounded-xl font-bold text-xs shadow-xs"
-              >
-                {b.text || "Button"}
-              </div>
-            ))}
-          </div>
-        )}
+        </div>
       </div>
     );
   };
@@ -1693,18 +1746,69 @@ export default function CreateWhatsAppTemplateModule() {
           )}
         </div>
 
-        {/* Right Live WhatsApp Phone Preview with Real-time Formatting */}
+        {/* Right Realistic WhatsApp Phone Preview */}
         <div className="lg:col-span-1">
-          <div className="sticky top-6 bg-slate-900 p-4 rounded-3xl border-4 border-slate-700 shadow-2xl w-full max-w-xs mx-auto text-white space-y-3">
-            <div className="flex justify-between items-center border-b border-slate-800 pb-2 text-[10px] text-slate-400 font-mono">
-              <span className="flex items-center space-x-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
-                <span>WhatsApp Business</span>
-              </span>
-              <span>12:45 PM</span>
+          <div className="sticky top-6 mx-auto w-full max-w-[300px] rounded-[34px] border-[5px] border-gray-800 bg-white shadow-2xl overflow-hidden">
+            {/* Top Status Bar */}
+            <div className="bg-[#006954] text-white px-4 pt-2 pb-1 flex items-center justify-between text-[10px] font-medium">
+              <span>12:59</span>
+              <span className="w-16 h-3 bg-black/30 rounded-full" />
+              <span>5G •••</span>
             </div>
 
-            {renderPhoneBubbleContent()}
+            {/* WhatsApp Chat Header */}
+            <div className="bg-[#008069] text-white px-3 py-2.5 flex items-center justify-between shadow-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-bold">←</span>
+                <div className="w-8 h-8 rounded-full bg-white text-[#008069] flex items-center justify-center font-bold text-sm shrink-0">
+                  W
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold truncate leading-tight">
+                    Template Preview
+                  </div>
+                  <div className="text-[10px] text-emerald-100 truncate">
+                    {selectedAccount?.displayPhone ||
+                      selectedAccount?.displayName ||
+                      "Business Account"}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-emerald-50 shrink-0">
+                <span>🏪</span>
+                <span>⋮</span>
+              </div>
+            </div>
+
+            {/* WhatsApp Chat Wallpaper Area */}
+            <div
+              className="min-h-[340px] max-h-[430px] overflow-y-auto p-3 space-y-2"
+              style={{
+                backgroundColor: "#efeae2",
+                backgroundImage:
+                  "radial-gradient(rgba(0,0,0,0.045) 1px, transparent 0)",
+                backgroundSize: "14px 14px",
+              }}
+            >
+              {renderRealisticWhatsAppContent()}
+            </div>
+
+            {/* Bottom WhatsApp Input Bar */}
+            <div className="bg-[#f0f2f5] px-2.5 py-2 flex items-center gap-1.5 border-t">
+              <div className="flex-1 bg-white rounded-full px-3 py-1.5 flex items-center justify-between text-[11px] text-gray-400 border">
+                <div className="flex items-center gap-1.5 truncate">
+                  <span>😊</span>
+                  <span className="truncate">Enter your message</span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span>📎</span>
+                  <span>📷</span>
+                </div>
+              </div>
+              <div className="w-8 h-8 rounded-full bg-[#008069] text-white flex items-center justify-center text-xs shrink-0">
+                🎤
+              </div>
+            </div>
           </div>
         </div>
       </div>

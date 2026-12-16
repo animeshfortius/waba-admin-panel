@@ -45,43 +45,36 @@ export default function CreateWhatsAppTemplateModule() {
   const [wabaAccounts, setWabaAccounts] = useState<any[]>([]);
   const [loadingWabas, setLoadingWabas] = useState(true);
 
-  // Step 1 States
   const [category, setCategory] = useState<
     "Marketing" | "Utility" | "Authentication"
   >("Marketing");
   const [subType, setSubType] = useState("Default");
 
-  // Step 2 General Form States
   const [templateName, setTemplateName] = useState("");
   const [language, setLanguage] = useState("en_US");
   const [wabaAccount, setWabaAccount] = useState("");
   const [allowCategoryChange, setAllowCategoryChange] = useState(false);
 
-  // Header, Body, Footer
   const [mediaType, setMediaType] = useState("None");
   const [headerText, setHeaderText] = useState("");
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaPreviewUrl, setMediaPreviewUrl] = useState("");
   const [bodyText, setBodyText] = useState(
-    "Hello {{1}}, welcome to our service!"
+    "Hello {{1}}, thank you for connecting with us!"
   );
   const [footerText, setFooterText] = useState("");
 
-  // Textarea Ref for Selection Formatting
   const bodyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // Variable Samples State
   const [variableSamples, setVariableSamples] = useState<{
     [key: string]: string;
-  }>({ "1": "Animesh" });
+  }>({ "1": "Customer" });
 
-  // Buttons State
   const [buttons, setButtons] = useState<
     { id: string; type: string; text: string; value?: string }[]
   >([]);
   const [showButtonMenu, setShowButtonMenu] = useState(false);
 
-  // Authentication Specific States
   const [codeDeliveryOption, setCodeDeliveryOption] = useState("zero_tap");
   const [apps, setApps] = useState<
     { packageName: string; signatureHash: string }[]
@@ -90,7 +83,6 @@ export default function CreateWhatsAppTemplateModule() {
   const [addSecurityRecommendation, setAddSecurityRecommendation] =
     useState(true);
 
-  // Carousel Cards State
   const [carouselCards, setCarouselCards] = useState([
     {
       id: 1,
@@ -110,7 +102,6 @@ export default function CreateWhatsAppTemplateModule() {
   const [activeCarouselIndex, setActiveCarouselIndex] = useState(0);
   const [submitting, setSubmitting] = useState(false);
 
-  // Extract variables whenever bodyText changes
   useEffect(() => {
     const matches = bodyText.match(/\{\{(\d+)\}\}/g);
     if (matches) {
@@ -118,7 +109,7 @@ export default function CreateWhatsAppTemplateModule() {
         const vars: { [key: string]: string } = {};
         matches.forEach((m) => {
           const num = m.replace(/[{}]/g, "");
-          vars[num] = prev[num] || `Sample ${num}`; }); return vars; }); } else { setVariableSamples({}); } }, [bodyText]);  const fetchWabaAccounts = async (uid: string) => { try { const url = uid ? `/api/templates?userId=${uid}` : `/api/templates`;
+          vars[num] = prev[num] || `Sample ${num}`; }); return vars; }); } else { setVariableSamples({}); } }, [bodyText]);  useEffect(() => { return () => { if (mediaPreviewUrl) { URL.revokeObjectURL(mediaPreviewUrl); } }; }, [mediaPreviewUrl]);  const fetchWabaAccounts = async (uid: string) => { try { const url = uid ? `/api/templates?userId=${uid}` : `/api/templates`;
       const res = await fetch(url);
       const data = await res.json();
       if (data.success && Array.isArray(data.wabaAccounts)) {
@@ -135,7 +126,6 @@ export default function CreateWhatsAppTemplateModule() {
     }
   };
 
-  // Fetch Onboarded WABA Accounts Immediately on Load
   useEffect(() => {
     const initUserAndWabas = async () => {
       setLoadingWabas(true);
@@ -168,7 +158,6 @@ export default function CreateWhatsAppTemplateModule() {
     setHeaderText((prev) => prev + ` {{${nextVar}}}`); };  const addVariableToBody = () => { const matches = bodyText.match(/\{\{(\d+)\}\}/g); const nextVar = matches ? matches.length + 1 : 1; setBodyText((prev) => prev + ` {{${nextVar}}}`);
   };
 
-  // Smart Selection Formatting Wrapper
   const applyFormatting = (wrapper: string) => {
     const textarea = bodyTextareaRef.current;
     if (!textarea) {
@@ -213,7 +202,6 @@ export default function CreateWhatsAppTemplateModule() {
     }
   };
 
-  // Multi-word & inline WhatsApp formatting parser
   const renderInlineWhatsAppText = (line: string): React.ReactNode[] => {
     const tokenRegex = /(```[^`\n]+```|\*[^*\n]+\*|_[^_\n]+_|~[^~\n]+~)/g;
     const parts = line.split(tokenRegex);
@@ -254,7 +242,6 @@ export default function CreateWhatsAppTemplateModule() {
     });
   };
 
-  // Real-time WhatsApp Preview Formatter
   const renderFormattedPreview = (text: string) => {
     if (!text) return "Your message body content will appear here...";
 
@@ -274,7 +261,6 @@ export default function CreateWhatsAppTemplateModule() {
     ));
   };
 
-  // Button Management
   const handleAddButton = (type: string) => {
     if (buttons.length >= 10) {
       alert("Maximum 10 buttons allowed");
@@ -299,7 +285,6 @@ export default function CreateWhatsAppTemplateModule() {
     setButtons(buttons.filter((b) => b.id !== id));
   };
 
-  // App Setup Helpers (Auth)
   const handleAddApp = () => {
     setApps([...apps, { packageName: "", signatureHash: "" }]);
   };
@@ -308,7 +293,6 @@ export default function CreateWhatsAppTemplateModule() {
     setApps(apps.filter((_, i) => i !== idx));
   };
 
-  // Carousel Card Helpers
   const handleAddCarouselCard = () => {
     if (carouselCards.length >= 10)
       return alert("Maximum 10 Carousel cards allowed");
@@ -322,7 +306,6 @@ export default function CreateWhatsAppTemplateModule() {
     setCarouselCards([...carouselCards, newCard]);
   };
 
-  // Handle Media File Upload with Size Limits
   const handleMediaFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -348,7 +331,6 @@ export default function CreateWhatsAppTemplateModule() {
     setMediaPreviewUrl(URL.createObjectURL(file));
   };
 
-  // Real Meta API Submit Handler with Strict NONE Header Control
   const handleSubmitForReview = async () => {
     if (!templateName.trim()) {
       alert("Please enter template name");
@@ -493,6 +475,18 @@ export default function CreateWhatsAppTemplateModule() {
     (acc) => acc.wabaId === wabaAccount
   );
 
+  const onboardedDisplayName =
+    selectedAccount?.displayName ||
+    selectedAccount?.businessName ||
+    selectedAccount?.name ||
+    "WhatsApp Business";
+
+  const onboardedPhoneNumber =
+    selectedAccount?.displayPhone ||
+    selectedAccount?.phoneNumber ||
+    selectedAccount?.phone ||
+    "";
+
   const renderButtonIcon = (btnType: string) => {
     if (btnType === "Visit website") return "↗";
     if (btnType === "Call Phone Number") return "📞";
@@ -501,192 +495,318 @@ export default function CreateWhatsAppTemplateModule() {
     return "↩";
   };
 
-  // Realistic WhatsApp chat bubble inside phone frame
-  const renderRealisticWhatsAppContent = () => {
-    if (step === 1) {
-      if (category === "Authentication") {
-        return (
-          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
-            <div className="p-2.5 space-y-1.5">
-              <div className="text-xs leading-relaxed">
-                <strong className="font-bold text-gray-900">123456</strong> is
-                your verification code.
-                {addSecurityRecommendation && (
-                  <div className="text-[11px] text-gray-700 mt-1">
-                    For your security, do not share this code.
-                  </div>
-                )}
-              </div>
-              <div className="flex items-center justify-between text-[10px] text-gray-400">
-                <span>Expires in {otpExpiryMinutes} min</span>
-                <span>12:59</span>
-              </div>
-            </div>
-            <div className="border-t divide-y text-center text-xs font-semibold text-[#008069] bg-white">
-              <div className="py-2 flex items-center justify-center gap-1.5">
-                <span>{subType === "Copy code" ? "⧉" : "✓"}</span>
-                <span>
-                  {subType === "Copy code" ? "Copy code" : "Autofill code"}
-                </span>
-              </div>
-            </div>
-          </div>
-        );
-      }
-
-      if (category === "Marketing" && subType === "Carousel") {
-        return (
-          <div className="space-y-2">
-            <div className="bg-white rounded-xl p-2.5 shadow-xs border border-black/5 text-xs text-gray-800">
-              <div>Check out these featured options curated for you:</div>
-              <div className="text-[10px] text-gray-400 text-right mt-0.5">
-                12:59
-              </div>
-            </div>
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {carouselCards.map((card, i) => (
-                <div
-                  key={card.id}
-                  className="min-w-[175px] bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden shrink-0"
-                >
-                  <div className="h-20 bg-emerald-50 flex items-center justify-center text-[11px] text-emerald-900 font-semibold border-b">
-                    {card.mediaType} #{i + 1}
-                  </div>
-                  <div className="p-2 text-[11px] text-gray-800 line-clamp-2">
-                    {card.text}
-                  </div>
-                  <div className="border-t py-1.5 text-center text-[11px] font-semibold text-[#008069]">
-                    {card.buttonText}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-      }
-
-      if (subType === "Flows") {
-        return (
-          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
-            <div className="h-24 bg-emerald-50 flex items-center justify-center text-emerald-900 text-xs font-semibold border-b">
-              📋 Interactive Flow Header
-            </div>
-            <div className="p-2.5 space-y-1">
-              <div className="text-xs text-gray-800">
-                Share your details to get started quickly.
-              </div>
-              <div className="text-[10px] text-gray-400 text-right">12:59</div>
-            </div>
-            <div className="border-t py-2 text-center text-xs font-semibold text-[#008069] bg-white">
-              Open Form
-            </div>
-          </div>
-        );
-      }
-
-      if (subType === "Limited Time Offer (LTO)") {
-        return (
-          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
-            <div className="bg-amber-50 border-b border-amber-200 text-amber-800 text-[10px] font-bold px-2.5 py-1.5 text-center">
-              ⏳ Limited Time Offer • Ends Soon
-            </div>
-            <div className="p-2.5 space-y-1">
-              <div className="text-xs text-gray-800">
-                Use code <strong className="text-gray-900">SAVE20</strong> for
-                instant discount on your order.
-              </div>
-              <div className="text-[10px] text-gray-400 text-right">12:59</div>
-            </div>
-            <div className="border-t py-2 text-center text-xs font-semibold text-[#008069] bg-white">
-              ⧉ Copy offer code
-            </div>
-          </div>
-        );
-      }
-
-      if (subType === "Calling permissions request") {
-        return (
-          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
-            <div className="p-2.5 space-y-1">
-              <div className="text-xs font-semibold text-gray-900">
-                📞 Calling permission request
-              </div>
-              <div className="text-[11px] text-gray-700">
-                Would you like to allow calls from us on WhatsApp for faster
-                support?
-              </div>
-              <div className="text-[10px] text-gray-400 text-right">12:59</div>
-            </div>
-            <div className="border-t py-2 text-center text-xs font-semibold text-[#008069] bg-white">
-              Choose preference
-            </div>
-          </div>
-        );
-      }
-
-      if (subType === "Catalogue") {
-        return (
-          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
-            <div className="h-24 bg-emerald-50 flex items-center justify-center text-emerald-900 text-xs font-semibold border-b">
-              🛍️ Product Catalogue Preview
-            </div>
-            <div className="p-2.5 space-y-1">
-              <div className="text-xs text-gray-800">
-                Browse our latest items directly inside WhatsApp.
-              </div>
-              <div className="text-[10px] text-gray-400 text-right">12:59</div>
-            </div>
-            <div className="border-t py-2 text-center text-xs font-semibold text-[#008069] bg-white">
-              View catalogue
-            </div>
-          </div>
-        );
-      }
-
-      if (subType === "Order status" || subType === "Order details") {
-        return (
-          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
-            <div className="p-2.5 space-y-1">
-              <div className="text-xs font-bold text-gray-900">
-                {subType === "Order status"
-                  ? "📦 Order Status Update"
-                  : "🧾 Order Summary"}
-              </div>
-              <div className="text-[11px] text-gray-700">
-                Order #ORD-1024 is confirmed and being processed.
-              </div>
-              <div className="text-[10px] text-gray-400 text-right">12:59</div>
-            </div>
-            <div className="border-t py-2 text-center text-xs font-semibold text-[#008069] bg-white">
-              View details
-            </div>
-          </div>
-        );
-      }
+  const renderMediaHeaderPreview = () => {
+    if (mediaType === "Image") {
+      return mediaPreviewUrl ? (
+        <img
+          src={mediaPreviewUrl}
+          alt="Header Image Preview"
+          className="w-full h-44 object-cover"
+        />
+      ) : (
+        <div className="h-36 bg-slate-100 flex flex-col items-center justify-center text-gray-500 font-semibold text-xs border-b gap-1">
+          <span>🖼️ Image Header</span>
+          <span className="text-[10px] text-gray-400">
+            Upload JPG/PNG to preview
+          </span>
+        </div>
+      );
     }
 
-    // Live template builder preview matching user's live edits
+    if (mediaType === "Video") {
+      return mediaPreviewUrl ? (
+        <video
+          key={mediaPreviewUrl}
+          src={mediaPreviewUrl}
+          controls
+          playsInline
+          preload="metadata"
+          className="w-full h-44 object-cover bg-black"
+        />
+      ) : (
+        <div className="h-36 bg-slate-900 flex flex-col items-center justify-center text-slate-200 font-semibold text-xs border-b gap-1.5">
+          <span className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center text-base">
+            ▶
+          </span>
+          <span>Video Header</span>
+          <span className="text-[10px] text-slate-400">
+            Choose MP4/3GP file to play live preview
+          </span>
+        </div>
+      );
+    }
+
+    if (mediaType === "Document") {
+      return (
+        <div className="p-3 bg-slate-50 border-b flex items-center gap-2.5 text-xs">
+          <span className="w-9 h-9 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center font-bold shrink-0">
+            PDF
+          </span>
+          <div className="min-w-0">
+            <div className="font-semibold text-gray-800 truncate">
+              {mediaFile?.name || "Sample_Document.pdf"}
+            </div>
+            <div className="text-[10px] text-gray-500">
+              {mediaFile
+                ? `${(mediaFile.size / (1024 * 1024)).toFixed(2)} MB • PDF`
+                : "Document Header"}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (mediaType === "Location") {
+      return (
+        <div className="h-32 bg-emerald-50 flex flex-col items-center justify-center text-emerald-900 font-semibold text-xs border-b gap-1">
+          <span>📍 Location Pin Header</span>
+          <span className="text-[10px] text-emerald-700">
+            Interactive location preview
+          </span>
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  const renderStep1CategoryPreview = () => {
+    if (category === "Authentication") {
+      return (
+        <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
+          <div className="p-3 space-y-1.5">
+            <div className="text-xs leading-relaxed">
+              <strong className="font-bold text-gray-900">123456</strong> is
+              your verification code.
+              {addSecurityRecommendation && (
+                <div className="text-[11px] text-gray-700 mt-1">
+                  For your security, do not share this code.
+                </div>
+              )}
+            </div>
+            <div className="flex items-center justify-between text-[10px] text-gray-400">
+              <span>Expires in {otpExpiryMinutes} minutes</span>
+              <span>1:19 PM</span>
+            </div>
+          </div>
+          <div className="border-t divide-y text-center text-xs font-semibold text-[#008069] bg-white">
+            <div className="py-2 flex items-center justify-center gap-1.5">
+              <span>{subType === "Copy code" ? "⧉" : "✓"}</span>
+              <span>
+                {subType === "Copy code"
+                  ? "Copy code"
+                  : subType === "One-tap auto fill"
+                  ? "Autofill"
+                  : "Zero-tap verification"}
+              </span>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (category === "Marketing" && subType === "Carousel") {
+      return (
+        <div className="space-y-2">
+          <div className="bg-white rounded-xl p-3 shadow-xs border border-black/5 text-xs text-gray-800">
+            <div>Explore our latest collection and pick what suits you best:</div>
+            <div className="text-[10px] text-gray-400 text-right mt-0.5">
+              1:19 PM
+            </div>
+          </div>
+          <div className="flex gap-2.5 overflow-x-auto pb-1">
+            {carouselCards.map((card, i) => (
+              <div
+                key={card.id}
+                className="min-w-[195px] bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden shrink-0"
+              >
+                <div className="h-24 bg-gradient-to-br from-emerald-50 to-teal-100 flex items-center justify-center text-xs text-emerald-950 font-semibold border-b">
+                  {card.mediaType} Slide #{i + 1}
+                </div>
+                <div className="p-2.5 text-xs text-gray-800 line-clamp-2">
+                  {card.text}
+                </div>
+                <div className="border-t py-2 text-center text-xs font-semibold text-[#008069]">
+                  {card.buttonText}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (subType === "Flows") {
+      return (
+        <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
+          <div className="h-32 bg-gradient-to-br from-teal-50 to-emerald-100 flex flex-col items-center justify-center text-emerald-950 border-b gap-1">
+            <span className="text-xs font-bold">Interactive WhatsApp Flow</span>
+            <span className="text-[10px] text-emerald-800">
+              In-chat form, booking or survey
+            </span>
+          </div>
+          <div className="p-3 space-y-1">
+            <div className="text-xs text-gray-800">
+              Tap below to complete your request directly inside WhatsApp.
+            </div>
+            <div className="text-[10px] text-gray-400 text-right">1:19 PM</div>
+          </div>
+          <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white flex items-center justify-center gap-1.5">
+            <span>📋</span>
+            <span>Start Flow</span>
+          </div>
+        </div>
+      );
+    }
+
+    if (subType === "Limited Time Offer (LTO)") {
+      return (
+        <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
+          <div className="bg-amber-50 border-b border-amber-200 text-amber-900 text-[11px] font-bold px-3 py-1.5 text-center">
+            Offer expires in 24:00:00
+          </div>
+          <div className="h-32 bg-slate-100 flex items-center justify-center text-gray-600 text-xs font-semibold border-b">
+            Featured Offer Media
+          </div>
+          <div className="p-3 space-y-1">
+            <div className="text-xs text-gray-800">
+              Use code <strong className="text-gray-900">SAVE20</strong> before
+              the offer ends to claim your special benefit.
+            </div>
+            <div className="text-[10px] text-gray-400 text-right">1:19 PM</div>
+          </div>
+          <div className="border-t divide-y text-center text-xs font-semibold text-[#008069] bg-white">
+            <div className="py-2 flex items-center justify-center gap-1.5">
+              <span>⧉</span>
+              <span>Copy offer code</span>
+            </div>
+            <div className="py-2 flex items-center justify-center gap-1.5">
+              <span>↗</span>
+              <span>Shop now</span>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (subType === "Calling permissions request") {
+      return (
+        <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
+          <div className="p-3 space-y-1.5">
+            <div className="text-xs font-bold text-gray-900">
+              Calling permission request
+            </div>
+            <div className="text-xs text-gray-700 leading-relaxed">
+              Would you like to allow calls from {onboardedDisplayName} on
+              WhatsApp for quick assistance?
+            </div>
+            <div className="text-[10px] text-gray-400 text-right">1:19 PM</div>
+          </div>
+          <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
+            Manage call permission
+          </div>
+        </div>
+      );
+    }
+
+    if (subType === "Catalogue") {
+      return (
+        <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
+          <div className="h-32 bg-emerald-50 flex flex-col items-center justify-center text-emerald-950 border-b gap-1">
+            <span className="text-xs font-bold">Product Catalogue</span>
+            <span className="text-[10px] text-emerald-800">
+              Browse items directly in chat
+            </span>
+          </div>
+          <div className="p-3 space-y-1">
+            <div className="text-xs text-gray-800">
+              Explore our catalog and share items you like.
+            </div>
+            <div className="text-[10px] text-gray-400 text-right">1:19 PM</div>
+          </div>
+          <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
+            View catalogue
+          </div>
+        </div>
+      );
+    }
+
+    if (subType === "Order status" || subType === "Order details") {
+      return (
+        <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
+          <div className="p-3 space-y-1.5">
+            <div className="text-xs font-bold text-gray-900">
+              {subType === "Order status" ? "Order Status" : "Order Details"}
+            </div>
+            <div className="text-xs text-gray-700 leading-relaxed">
+              Order #ORD-1024 update: Your package is confirmed and on the way.
+            </div>
+            <div className="text-[10px] text-gray-400 text-right">1:19 PM</div>
+          </div>
+          <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
+            View order
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
+        <div className="h-36 bg-slate-100 flex flex-col items-center justify-center text-gray-600 border-b gap-1">
+          <span className="text-xs font-bold">
+            {category === "Utility"
+              ? "Utility Message Header"
+              : "Marketing Media Header"}
+          </span>
+          <span className="text-[10px] text-gray-400">
+            Text, Image, Video, Document or Location
+          </span>
+        </div>
+        <div className="p-3 space-y-1.5">
+          <div className="text-xs text-gray-800 leading-relaxed">
+            {category === "Utility"
+              ? "Hello Customer, your update for request #1024 is ready. Tap below to view full details."
+              : "Hello Customer, check out our latest update and exclusive offers available now."}
+          </div>
+          <div className="flex items-center justify-between text-[10px] text-gray-400 pt-0.5">
+            <span>{onboardedDisplayName}</span>
+            <span>1:19 PM</span>
+          </div>
+        </div>
+        <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white flex items-center justify-center gap-1.5">
+          <span>↗</span>
+          <span>{category === "Utility" ? "View details" : "Learn more"}</span>
+        </div>
+      </div>
+    );
+  };
+
+  const renderRealisticWhatsAppContent = () => {
+    if (step === 1) {
+      return renderStep1CategoryPreview();
+    }
+
     return (
       <div className="space-y-2">
         <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-gray-800">
           {category !== "Authentication" && subType === "Carousel" ? (
-            <div className="p-2 space-y-2">
+            <div className="p-2.5 space-y-2.5">
               <div className="text-xs text-gray-800 whitespace-pre-wrap">
                 {renderFormattedPreview(bodyText)}
               </div>
-              <div className="flex gap-2 overflow-x-auto pb-1">
+              <div className="flex gap-2.5 overflow-x-auto pb-1">
                 {carouselCards.map((card, i) => (
                   <div
                     key={card.id}
-                    className="min-w-[165px] bg-gray-50 rounded-lg border overflow-hidden shrink-0"
+                    className="min-w-[185px] bg-gray-50 rounded-lg border overflow-hidden shrink-0"
                   >
-                    <div className="h-16 bg-emerald-50 flex items-center justify-center text-[10px] font-semibold text-emerald-900">
+                    <div className="h-20 bg-emerald-50 flex items-center justify-center text-[11px] font-semibold text-emerald-900">
                       {card.mediaType} #{i + 1}
                     </div>
-                    <div className="p-1.5 text-[11px] text-gray-800 truncate">
+                    <div className="p-2 text-xs text-gray-800 truncate">
                       {card.text}
                     </div>
-                    <div className="border-t py-1 text-center text-[10px] font-semibold text-[#008069] bg-white">
+                    <div className="border-t py-1.5 text-center text-[11px] font-semibold text-[#008069] bg-white">
                       {card.buttonText}
                     </div>
                   </div>
@@ -695,29 +815,11 @@ export default function CreateWhatsAppTemplateModule() {
             </div>
           ) : (
             <>
-              {mediaType !== "None" && category !== "Authentication" && (
-                <div className="h-32 bg-slate-100 flex items-center justify-center text-gray-500 font-semibold text-xs border-b overflow-hidden">
-                  {mediaType === "Image" && mediaPreviewUrl ? (
-                    <img
-                      src={mediaPreviewUrl}
-                      alt="Preview"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : mediaType === "Video" && mediaPreviewUrl ? (
-                    <video
-                      src={mediaPreviewUrl}
-                      controls
-                      className="w-full h-full object-cover"
-                    />
-                  ) : mediaType === "Location" ? (
-                    <span>📍 Location Preview</span>
-                  ) : (
-                    <span>📎 {mediaType} Header</span>
-                  )}
-                </div>
-              )}
+              {mediaType !== "None" &&
+                category !== "Authentication" &&
+                renderMediaHeaderPreview()}
 
-              <div className="p-2.5 space-y-1.5">
+              <div className="p-3 space-y-1.5">
                 {mediaType === "None" &&
                   headerText &&
                   category !== "Authentication" && (
@@ -756,7 +858,7 @@ export default function CreateWhatsAppTemplateModule() {
                     <span />
                   )}
                   <span className="text-[10px] text-gray-400 shrink-0">
-                    12:59
+                    1:19 PM
                   </span>
                 </div>
               </div>
@@ -783,7 +885,6 @@ export default function CreateWhatsAppTemplateModule() {
 
   return (
     <div className="w-full bg-gray-50/50 p-4 lg:p-6 text-xs font-sans space-y-6 min-h-screen">
-      {/* Top Header - Full Width */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-4 rounded-2xl border shadow-xs gap-3">
         <div>
           <div className="text-gray-400 font-medium">
@@ -801,7 +902,6 @@ export default function CreateWhatsAppTemplateModule() {
         </Link>
       </div>
 
-      {/* Step Navigation Tabs */}
       <div className="flex items-center space-x-3 bg-white p-3 rounded-2xl border shadow-xs">
         <button
           type="button"
@@ -834,11 +934,8 @@ export default function CreateWhatsAppTemplateModule() {
         </button>
       </div>
 
-      {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Interactive Builder Form */}
-        <div className="lg:col-span-2 bg-white p-6 rounded-2xl border shadow-xs space-y-6">
-          {/* STEP 1: SET UP TEMPLATE */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <div className="xl:col-span-7 bg-white p-6 rounded-2xl border shadow-xs space-y-6">
           {step === 1 && (
             <div className="space-y-6">
               <div>
@@ -850,7 +947,6 @@ export default function CreateWhatsAppTemplateModule() {
                 </p>
               </div>
 
-              {/* Category Tabs */}
               <div className="grid grid-cols-3 gap-3">
                 {(["Marketing", "Utility", "Authentication"] as const).map(
                   (cat) => (
@@ -882,7 +978,6 @@ export default function CreateWhatsAppTemplateModule() {
                 )}
               </div>
 
-              {/* Sub-types List */}
               <div className="border rounded-2xl p-4 bg-gray-50/50 space-y-3">
                 <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
                   Available Formats for {category}
@@ -1069,10 +1164,8 @@ export default function CreateWhatsAppTemplateModule() {
             </div>
           )}
 
-          {/* STEP 2: EDIT TEMPLATE */}
           {step === 2 && (
             <div className="space-y-6">
-              {/* Header Info Banner */}
               <div className="flex justify-between items-center bg-gray-50 p-3.5 rounded-xl border">
                 <div>
                   <span className="font-bold text-gray-700">Category: </span>
@@ -1091,7 +1184,6 @@ export default function CreateWhatsAppTemplateModule() {
                 </label>
               </div>
 
-              {/* BASIC DETAILS */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className="block font-bold text-gray-600 mb-1">
@@ -1153,7 +1245,6 @@ export default function CreateWhatsAppTemplateModule() {
                 </div>
               </div>
 
-              {/* AUTHENTICATION SPECIFIC CONFIGURATION */}
               {category === "Authentication" && (
                 <div className="border-2 border-emerald-200 rounded-2xl p-4 bg-emerald-50/30 space-y-4">
                   <h3 className="font-bold text-gray-800 text-sm">
@@ -1201,7 +1292,6 @@ export default function CreateWhatsAppTemplateModule() {
                     ))}
                   </div>
 
-                  {/* App Setup */}
                   <div className="space-y-3 pt-2">
                     <label className="block font-bold text-gray-700">
                       App Setup (Android Package & Signature)
@@ -1263,7 +1353,6 @@ export default function CreateWhatsAppTemplateModule() {
                     </button>
                   </div>
 
-                  {/* Expiry & Security Settings */}
                   <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-3 rounded-xl border">
                     <div className="flex items-center space-x-3">
                       <label className="font-bold text-gray-700">
@@ -1293,7 +1382,6 @@ export default function CreateWhatsAppTemplateModule() {
                 </div>
               )}
 
-              {/* CAROUSEL SPECIFIC CONFIGURATION */}
               {subType === "Carousel" && (
                 <div className="border-2 border-indigo-200 rounded-2xl p-4 bg-indigo-50/30 space-y-4">
                   <div className="flex justify-between items-center">
@@ -1385,7 +1473,6 @@ export default function CreateWhatsAppTemplateModule() {
                 </div>
               )}
 
-              {/* MEDIA HEADER (If not Auth or Carousel) */}
               {category !== "Authentication" && subType !== "Carousel" && (
                 <div className="space-y-2 border-t pt-4">
                   <label className="block font-bold text-gray-600">
@@ -1399,10 +1486,9 @@ export default function CreateWhatsAppTemplateModule() {
                           type="button"
                           onClick={() => {
                             setMediaType(m);
-                            if (m === "None") {
-                              setMediaFile(null);
-                              setMediaPreviewUrl("");
-                            } else {
+                            setMediaFile(null);
+                            setMediaPreviewUrl("");
+                            if (m !== "None") {
                               setHeaderText("");
                             }
                           }}
@@ -1505,7 +1591,6 @@ export default function CreateWhatsAppTemplateModule() {
                 </div>
               )}
 
-              {/* BODY TEXT SECTION WITH SMART SELECTION FORMATTING */}
               <div className="space-y-2 border-t pt-4">
                 <div className="flex justify-between items-center">
                   <label className="block font-bold text-gray-600">
@@ -1610,7 +1695,6 @@ export default function CreateWhatsAppTemplateModule() {
                 )}
               </div>
 
-              {/* FOOTER SECTION */}
               <div className="space-y-1 border-t pt-4">
                 <div className="flex justify-between text-xs text-gray-500">
                   <span className="font-bold text-gray-600">
@@ -1627,7 +1711,6 @@ export default function CreateWhatsAppTemplateModule() {
                 />
               </div>
 
-              {/* BUTTONS SECTION */}
               <div className="space-y-3 border-t pt-4 relative">
                 <label className="block font-bold text-gray-600">
                   INTERACTIVE BUTTONS • OPTIONAL
@@ -1722,7 +1805,6 @@ export default function CreateWhatsAppTemplateModule() {
                 )}
               </div>
 
-              {/* SUBMIT ACTIONS */}
               <div className="flex justify-between items-center pt-6 border-t">
                 <button
                   type="button"
@@ -1746,43 +1828,44 @@ export default function CreateWhatsAppTemplateModule() {
           )}
         </div>
 
-        {/* Right Realistic WhatsApp Phone Preview */}
-        <div className="lg:col-span-1">
-          <div className="sticky top-6 mx-auto w-full max-w-[300px] rounded-[34px] border-[5px] border-gray-800 bg-white shadow-2xl overflow-hidden">
-            {/* Top Status Bar */}
-            <div className="bg-[#006954] text-white px-4 pt-2 pb-1 flex items-center justify-between text-[10px] font-medium">
-              <span>12:59</span>
-              <span className="w-16 h-3 bg-black/30 rounded-full" />
+        <div className="xl:col-span-5">
+          <div className="sticky top-6 mx-auto w-full max-w-[390px] rounded-[38px] border-[6px] border-gray-800 bg-white shadow-2xl overflow-hidden">
+            <div className="bg-[#006954] text-white px-5 pt-2.5 pb-1.5 flex items-center justify-between text-[11px] font-medium">
+              <span>1:19 PM</span>
+              <span className="w-20 h-3.5 bg-black/30 rounded-full" />
               <span>5G •••</span>
             </div>
 
-            {/* WhatsApp Chat Header */}
-            <div className="bg-[#008069] text-white px-3 py-2.5 flex items-center justify-between shadow-xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-xs font-bold">←</span>
-                <div className="w-8 h-8 rounded-full bg-white text-[#008069] flex items-center justify-center font-bold text-sm shrink-0">
-                  W
+            <div className="bg-[#008069] text-white px-3.5 py-2.5 flex items-center justify-between shadow-xs">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="text-sm font-bold">←</span>
+                <div className="w-9 h-9 rounded-full bg-white text-[#25D366] flex items-center justify-center shrink-0 shadow-2xs">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    className="w-5 h-5"
+                    aria-hidden="true"
+                  >
+                    <path d="M20.52 3.48A11.82 11.82 0 0 0 12.04 0C5.45 0 .09 5.36.09 11.95c0 2.1.55 4.16 1.6 5.97L0 24l6.25-1.64a11.92 11.92 0 0 0 5.79 1.48h.01c6.59 0 11.95-5.36 11.95-11.95 0-3.19-1.24-6.19-3.27-8.41zm-8.47 18.35h-.01a9.9 9.9 0 0 1-5.05-1.38l-.36-.21-3.71.97.99-3.62-.24-.37a9.87 9.87 0 0 1-1.52-5.31c0-5.47 4.45-9.92 9.93-9.92 2.65 0 5.14 1.03 7.01 2.91a9.86 9.86 0 0 1 2.9 7.02c0 5.47-4.45 9.91-9.91 9.91zm5.44-7.43c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.11 3.22 5.11 4.52.71.31 1.27.49 1.7.63.72.23 1.37.2 1.89.12.58-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.42-.07-.12-.27-.2-.57-.35z" />
+                  </svg>
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs font-bold truncate leading-tight">
-                    Template Preview
+                    {onboardedDisplayName}
                   </div>
-                  <div className="text-[10px] text-emerald-100 truncate">
-                    {selectedAccount?.displayPhone ||
-                      selectedAccount?.displayName ||
-                      "Business Account"}
+                  <div className="text-[11px] text-emerald-100 truncate">
+                    {onboardedPhoneNumber || "Template Preview"}
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-2 text-xs text-emerald-50 shrink-0">
+              <div className="flex items-center gap-2.5 text-xs text-emerald-50 shrink-0">
                 <span>🏪</span>
                 <span>⋮</span>
               </div>
             </div>
 
-            {/* WhatsApp Chat Wallpaper Area */}
             <div
-              className="min-h-[340px] max-h-[430px] overflow-y-auto p-3 space-y-2"
+              className="min-h-[430px] max-h-[540px] overflow-y-auto p-3.5 space-y-2"
               style={{
                 backgroundColor: "#efeae2",
                 backgroundImage:
@@ -1793,19 +1876,18 @@ export default function CreateWhatsAppTemplateModule() {
               {renderRealisticWhatsAppContent()}
             </div>
 
-            {/* Bottom WhatsApp Input Bar */}
-            <div className="bg-[#f0f2f5] px-2.5 py-2 flex items-center gap-1.5 border-t">
-              <div className="flex-1 bg-white rounded-full px-3 py-1.5 flex items-center justify-between text-[11px] text-gray-400 border">
-                <div className="flex items-center gap-1.5 truncate">
+            <div className="bg-[#f0f2f5] px-3 py-2.5 flex items-center gap-2 border-t">
+              <div className="flex-1 bg-white rounded-full px-3.5 py-2 flex items-center justify-between text-xs text-gray-400 border">
+                <div className="flex items-center gap-2 truncate">
                   <span>😊</span>
                   <span className="truncate">Enter your message</span>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <span>📎</span>
                   <span>📷</span>
                 </div>
               </div>
-              <div className="w-8 h-8 rounded-full bg-[#008069] text-white flex items-center justify-center text-xs shrink-0">
+              <div className="w-9 h-9 rounded-full bg-[#008069] text-white flex items-center justify-center text-xs shrink-0">
                 🎤
               </div>
             </div>

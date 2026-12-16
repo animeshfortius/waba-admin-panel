@@ -545,6 +545,79 @@ async function markSessionReverted(sessionId: string, atDate: Date) {
   }
 }
 
+async function logBotOutboundToChatAndCampaign(params: {
+  sessionId: string;
+  userId: string;
+  channelNumber: string;
+  customerPhone: string;
+  senderType: "BOT" | "AUTOMATION" | "AI";
+  botRes: any;
+  atDate: Date;
+}) {
+  const replyText = String(
+    params.botRes?.replyText ||
+      params.botRes?.message ||
+      params.botRes?.text ||
+      ""
+  ).trim();
+  const wabaMessageId = String(
+    params.botRes?.messageId || params.botRes?.wabaMessageId || ""
+  ).trim();
+
+  if (!replyText && !wabaMessageId) return;
+
+  try {
+    await prisma.chatMessage.create({
+      data: {
+        chatSessionId: params.sessionId,
+        direction: "OUTBOUND",
+        senderType: params.senderType,
+        senderName: params.senderType,
+        messageBody: replyText || `[${params.senderType} Reply]`,
+        messageType: "text",
+        messageCategory: "SERVICE",
+        cost: 0,
+        status: "SENT",
+        wabaMessageId: wabaMessageId || null,
+        createdAt: params.atDate,
+      },
+    });
+  } catch {
+    // Ignore if duplicate wabaMessageId
+  }
+
+  if (wabaMessageId && params.userId && params.userId !== "admin") {
+    try {
+      const existing = await prisma.campaignLog.findFirst({
+        where: { messageId: wabaMessageId },
+        select: { id: true },
+      });
+      if (!existing) {
+        await prisma.campaignLog.create({
+          data: {
+            userId: params.userId,
+            campaignName:
+              params.senderType === "BOT"
+                ? "Chatbot_Auto_Reply"
+                : params.senderType === "AUTOMATION"
+                ? "Automation_Flow_Reply"
+                : "AI_Auto_Reply",
+            templateName: "Service_Bot_Reply",
+            channel: params.channelNumber,
+            recipient: params.customerPhone,
+            status: "SENT",
+            messageId: wabaMessageId,
+            cost: 0,
+            sentAt: params.atDate,
+          },
+        });
+      }
+    } catch {
+      // Ignore campaign log insert issues
+    }
+  }
+}
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
@@ -642,6 +715,39 @@ export async function POST(req: Request) {
                         phoneNumberId || wabaAccount?.phoneNumberId || null,
                     });
                     const quotaSummary = buildFreeQuotaSummary(quotaState);
+
+                    // If post-1,000 free quota is active, record/deduct post-free service rate when configured
+                    let postFreeUnitCost = 0;
+                    if (
+                      quotaSummary.postFreeMessages > 0 &&
+                      resolvedOwnerId !== "admin"
+                    ) {
+                      try {
+                        const rate = await resolveUserRateForLog({
+                          userId: resolvedOwnerId,
+                          category: "SERVICE",
+                        });
+                        if (rate > 0) {
+                          const ded = await deductMessageBalance({
+                            userId: resolvedOwnerId,
+                            category: "SERVICE",
+                            units: 1,
+                            phoneNumberId:
+                              phoneNumberId ||
+                              wabaAccount?.phoneNumberId ||
+                              null,
+                            description: `Post-1000 Free Service Message (${customerPhone})`,
+                            referenceId: messageId || `svc_${Date.now()}`,
+                          });
+                          postFreeUnitCost = roundCost4(ded?.cost ?? rate);
+                        }
+                      } catch (postFreeErr: any) {
+                        console.error(
+                          "Post-1000 Service Billing Error:",
+                          postFreeErr?.message || postFreeErr
+                        );
+                      }
+                    }
 
                     let resolvedMediaUrl: string | null = null;
                     let resolvedMimeType = parsed.mimeType;
@@ -858,7 +964,7 @@ export async function POST(req: Request) {
                         locationName: parsed.locationName,
                         locationAddress: parsed.locationAddress,
                         messageCategory: inboundCategory,
-                        cost: 0,
+                        cost: postFreeUnitCost,
                         status: "DELIVERED",
                         wabaMessageId: messageId || null,
                         rawJson: parsed.flowReply?.rawJson || null,
@@ -947,7 +1053,17 @@ export async function POST(req: Request) {
                           dynamicBotRes?.status === "PAUSED_HANDOVER";
 
                         if (flowHandledStrictly) {
-                          await markSessionReverted(session.id, new Date());
+                          const nowDt = new Date();
+                          await markSessionReverted(session.id, nowDt);
+                          await logBotOutboundToChatAndCampaign({
+                            sessionId: session.id,
+                            userId: session.userId || resolvedOwnerId,
+                            channelNumber,
+                            customerPhone,
+                            senderType: "BOT",
+                            botRes: dynamicBotRes,
+                            atDate: nowDt,
+                          });
                         } else if (accessToken) {
                           const autoRes: any = await processAutomationWebhook({
                             phoneNumberId: targetPhoneId,
@@ -957,7 +1073,17 @@ export async function POST(req: Request) {
                           });
 
                           if (autoRes?.matched || autoRes?.handled) {
-                            await markSessionReverted(session.id, new Date());
+                            const nowDt = new Date();
+                            await markSessionReverted(session.id, nowDt);
+                            await logBotOutboundToChatAndCampaign({
+                              sessionId: session.id,
+                              userId: session.userId || resolvedOwnerId,
+                              channelNumber,
+                              customerPhone,
+                              senderType: "AUTOMATION",
+                              botRes: autoRes,
+                              atDate: nowDt,
+                            });
                           } else {
                             const aiRes: any = await handleAiLiveChatReply({
                               sessionId: session.id,
@@ -969,7 +1095,17 @@ export async function POST(req: Request) {
                               incomingText: messageText,
                             });
                             if (aiRes?.replied || aiRes?.sent || aiRes?.handled) {
-                              await markSessionReverted(session.id, new Date());
+                              const nowDt = new Date();
+                              await markSessionReverted(session.id, nowDt);
+                              await logBotOutboundToChatAndCampaign({
+                                sessionId: session.id,
+                                userId: session.userId || resolvedOwnerId,
+                                channelNumber,
+                                customerPhone,
+                                senderType: "AI",
+                                botRes: aiRes,
+                                atDate: nowDt,
+                              });
                             }
                           }
                         }

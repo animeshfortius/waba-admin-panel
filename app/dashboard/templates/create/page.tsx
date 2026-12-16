@@ -39,6 +39,120 @@ const META_LANGUAGES = [
   { code: "uk", label: "Ukrainian - Українська (uk)" },
 ];
 
+function GroceryProduceArtwork() {
+  return (
+    <svg
+      viewBox="0 0 360 170"
+      className="w-full h-36 object-cover bg-[#f6f3ec]"
+      role="img"
+      aria-label="Fresh groceries and produce"
+    >
+      <rect width="360" height="170" fill="#f6f3ec" />
+      <ellipse cx="180" cy="146" rx="145" ry="14" fill="#e5dec9" />
+      <path
+        d="M35 128 C22 86, 56 44, 96 62 C112 70, 114 105, 96 130 Z"
+        fill="#2e7d32"
+      />
+      <path
+        d="M68 130 C64 78, 102 42, 138 64 C156 76, 148 112, 124 132 Z"
+        fill="#43a047"
+      />
+      <circle cx="115" cy="124" r="22" fill="#e53935" />
+      <path
+        d="M115 102 L112 96 M115 102 L119 97"
+        stroke="#2e7d32"
+        strokeWidth="2.5"
+      />
+      <circle cx="152" cy="130" r="19" fill="#d32f2f" />
+      <path
+        d="M185 134 C178 104, 196 84, 214 94 C228 102, 224 126, 212 136 Z"
+        fill="#fb8c00"
+      />
+      <path
+        d="M225 135 C224 102, 246 82, 268 96 C282 106, 276 128, 258 136 Z"
+        fill="#fdd835"
+      />
+      <circle cx="294" cy="112" r="10" fill="#6a1b9a" />
+      <circle cx="310" cy="116" r="10" fill="#7b1fa2" />
+      <circle cx="302" cy="128" r="10" fill="#4a148c" />
+    </svg>
+  );
+}
+
+function CookingFlowArtwork() {
+  return (
+    <svg
+      viewBox="0 0 360 150"
+      className="w-full h-32 object-cover bg-[#1f2924]"
+      role="img"
+      aria-label="Cooking ingredients and recipe preview"
+    >
+      <rect width="360" height="150" fill="#232f29" />
+      <rect x="24" y="20" width="312" height="110" rx="14" fill="#2e3d35" />
+      <circle cx="110" cy="75" r="34" fill="#f4f1ea" />
+      <circle cx="110" cy="75" r="24" fill="#e65100" />
+      <circle cx="102" cy="68" r="5" fill="#fbc02d" />
+      <circle cx="118" cy="70" r="5" fill="#66bb6a" />
+      <circle cx="110" cy="84" r="5" fill="#ef5350" />
+      <rect x="166" y="44" width="136" height="10" rx="5" fill="#a7f3d0" />
+      <rect
+        x="166"
+        y="64"
+        width="112"
+        height="8"
+        rx="4"
+        fill="#d1fae5"
+        opacity="0.7"
+      />
+      <rect
+        x="166"
+        y="80"
+        width="126"
+        height="8"
+        rx="4"
+        fill="#d1fae5"
+        opacity="0.5"
+      />
+      <rect x="166" y="98" width="76" height="18" rx="9" fill="#10b981" />
+    </svg>
+  );
+}
+
+function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
+  if (slideIndex % 2 === 1) {
+    return (
+      <svg
+        viewBox="0 0 240 120"
+        className="w-full h-24 object-cover bg-[#1b4332]"
+        role="img"
+        aria-label={`Carousel slide ${slideIndex + 1}`}
+      >
+        <rect width="240" height="120" fill="#1b4332" />
+        <rect x="24" y="20" width="192" height="80" rx="12" fill="#2d6a4f" />
+        <circle cx="72" cy="60" r="22" fill="#95d5b2" />
+        <rect x="108" y="42" width="90" height="10" rx="5" fill="#ffffff" />
+        <rect x="108" y="60" width="68" height="8" rx="4" fill="#d8f3dc" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg
+      viewBox="0 0 240 120"
+      className="w-full h-24 object-cover bg-[#fef9c3]"
+      role="img"
+      aria-label={`Citrus slide ${slideIndex + 1}`}
+    >
+      <rect width="240" height="120" fill="#fef9c3" />
+      <ellipse cx="120" cy="96" rx="88" ry="12" fill="#fde047" />
+      <circle cx="96" cy="62" r="24" fill="#facc15" />
+      <circle cx="144" cy="66" r="21" fill="#eab308" />
+      <circle cx="122" cy="48" r="18" fill="#fef08a" />
+      <path d="M122 30 Q134 22 142 32 Q130 38 122 30 Z" fill="#16a34a" />
+    </svg>
+  );
+}
+
 export default function CreateWhatsAppTemplateModule() {
   const [step, setStep] = useState(1);
   const [userId, setUserId] = useState("");
@@ -90,14 +204,14 @@ export default function CreateWhatsAppTemplateModule() {
       id: 1,
       mediaType: "Image",
       mediaUrl: "",
-      text: "Fresh seasonal picks curated for your next order.",
-      buttonText: "Shop now",
+      text: "Fresh seasonal picks for quick refreshments and offers.",
+      buttonText: "Buy now",
     },
     {
       id: 2,
       mediaType: "Image",
       mediaUrl: "",
-      text: "Bundle & save extra on popular daily essentials.",
+      text: "Handpicked bundles and daily combos available now.",
       buttonText: "Explore",
     },
   ]);
@@ -524,46 +638,46 @@ export default function CreateWhatsAppTemplateModule() {
 
   const renderMediaHeaderPreview = () => {
     if (mediaType === "Image") {
-      return mediaPreviewUrl ? (
-        <img
-          src={mediaPreviewUrl}
-          alt="Header Image Preview"
-          className="w-full h-44 object-cover"
-        />
-      ) : (
-        <div className="h-36 bg-gradient-to-br from-emerald-900 via-teal-800 to-slate-900 flex flex-col items-center justify-center text-white border-b border-black/10 gap-1.5 px-4 text-center">
-          <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-[10px] font-semibold tracking-wide">
-            MEDIA HEADER • IMAGE
-          </span>
-          <span className="text-xs font-semibold">
-            {onboardedDisplayName} Campaign Visual
-          </span>
-          <span className="text-[10px] text-emerald-100/80">
-            Upload JPG/PNG to replace with your live creative
-          </span>
+      if (mediaPreviewUrl) {
+        return (
+          <img
+            src={mediaPreviewUrl}
+            alt="Header Image Preview"
+            className="w-full h-40 object-cover border-b"
+          />
+        );
+      }
+      return (
+        <div className="border-b">
+          <GroceryProduceArtwork />
         </div>
       );
     }
 
     if (mediaType === "Video") {
-      return mediaPreviewUrl ? (
-        <video
-          key={mediaPreviewUrl}
-          src={mediaPreviewUrl}
-          controls
-          playsInline
-          preload="metadata"
-          className="w-full h-44 object-cover bg-black"
-        />
-      ) : (
-        <div className="h-36 bg-slate-950 flex flex-col items-center justify-center text-slate-100 border-b border-black/10 gap-1.5">
-          <span className="w-10 h-10 rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-sm text-emerald-300">
-            ▶
-          </span>
-          <span className="text-xs font-semibold">Video Header Preview</span>
-          <span className="text-[10px] text-slate-400">
-            Select MP4/3GP file for interactive playback
-          </span>
+      if (mediaPreviewUrl) {
+        return (
+          <video
+            key={mediaPreviewUrl}
+            src={mediaPreviewUrl}
+            controls
+            playsInline
+            preload="metadata"
+            className="w-full h-40 object-cover bg-black border-b"
+          />
+        );
+      }
+      return (
+        <div className="relative border-b">
+          <CookingFlowArtwork />
+          <div className="absolute inset-0 bg-black/35 flex flex-col items-center justify-center text-white gap-1">
+            <span className="w-10 h-10 rounded-full bg-white/90 text-slate-900 flex items-center justify-center text-sm font-bold shadow">
+              ▶
+            </span>
+            <span className="text-[11px] font-semibold drop-shadow">
+              Video Header Preview (0:15)
+            </span>
+          </div>
         </div>
       );
     }
@@ -625,7 +739,7 @@ export default function CreateWhatsAppTemplateModule() {
             </div>
             <div className="flex items-center justify-between text-[10px] text-slate-400">
               <span>Expires in {otpExpiryMinutes} minutes</span>
-              <span>1:35 PM</span>
+              <span>1:48 PM</span>
             </div>
           </div>
           <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white flex items-center justify-center gap-1.5">
@@ -641,29 +755,29 @@ export default function CreateWhatsAppTemplateModule() {
         return (
           <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
             <div className="p-2.5 bg-slate-50 border-b flex items-center gap-2.5">
-              <div className="w-11 h-11 rounded-lg bg-gradient-to-br from-emerald-600 to-teal-700 text-white flex items-center justify-center font-bold text-[10px] shrink-0">
-                SHOP
+              <div className="w-12 h-11 rounded-lg overflow-hidden border shrink-0">
+                <CarouselSlideArtwork slideIndex={0} />
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-bold text-slate-900 truncate">
-                  {onboardedDisplayName} Catalogue
+                  {onboardedDisplayName} Catalog
                 </div>
                 <div className="text-[10px] text-slate-500 truncate">
-                  Curated items & live product availability
+                  Browse fresh arrivals & bestsellers on WhatsApp
                 </div>
               </div>
             </div>
             <div className="p-3 space-y-1">
               <div className="text-xs text-slate-800 leading-relaxed">
-                Browse featured products directly inside chat and pick what you
-                need.
+                Discover our latest products and pick items directly inside
+                chat.
               </div>
               <div className="text-[10px] text-slate-400 text-right">
-                1:35 PM
+                1:48 PM
               </div>
             </div>
             <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
-              View catalogue
+              View catalog
             </div>
           </div>
         );
@@ -673,26 +787,20 @@ export default function CreateWhatsAppTemplateModule() {
         return (
           <div className="space-y-2">
             <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
-              <div className="h-28 bg-gradient-to-br from-slate-900 via-teal-900 to-emerald-900 flex flex-col items-center justify-center text-white px-3 text-center gap-1">
-                <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15">
-                  Interactive Flow
-                </span>
-                <span className="text-xs font-bold">
-                  Quick Booking & Lead Capture
-                </span>
+              <div className="border-b">
+                <CookingFlowArtwork />
               </div>
               <div className="p-3 space-y-1">
                 <div className="text-xs text-slate-800 leading-relaxed">
-                  Tap below to share your details or book a slot without leaving
-                  WhatsApp.
+                  Join our upcoming session with {onboardedDisplayName}! Sign up
+                  today to reserve your spot.
                 </div>
                 <div className="text-[10px] text-slate-400 text-right">
-                  1:35 PM
+                  1:48 PM
                 </div>
               </div>
-              <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white flex items-center justify-center gap-1.5">
-                <span>📋</span>
-                <span>Start flow</span>
+              <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
+                Sign up
               </div>
             </div>
 
@@ -700,26 +808,29 @@ export default function CreateWhatsAppTemplateModule() {
               <div className="bg-white rounded-xl border border-emerald-200 shadow-md p-3 space-y-2 text-slate-800">
                 <div className="flex items-center justify-between border-b pb-1.5">
                   <span className="text-[11px] font-bold text-slate-900">
-                    Flow Screen Preview
+                    Sign up
                   </span>
                   <button
                     type="button"
                     onClick={() => setPreviewSheetOpen(false)}
                     className="text-[10px] text-slate-400 hover:text-slate-700 cursor-pointer"
                   >
-                    Hide ✕
+                    ✕
                   </button>
                 </div>
                 <div className="space-y-1.5">
                   <div className="text-[10px] text-slate-500 border rounded-lg px-2.5 py-1.5 bg-slate-50">
-                    Full Name
+                    First Name
                   </div>
                   <div className="text-[10px] text-slate-500 border rounded-lg px-2.5 py-1.5 bg-slate-50">
-                    Preferred Date / Phone
+                    Last Name
+                  </div>
+                  <div className="text-[10px] text-slate-500 border rounded-lg px-2.5 py-1.5 bg-slate-50">
+                    Email Address
                   </div>
                 </div>
                 <div className="w-full py-1.5 rounded-lg bg-[#008069] text-white text-[11px] font-semibold text-center">
-                  Submit
+                  Done
                 </div>
               </div>
             )}
@@ -735,11 +846,8 @@ export default function CreateWhatsAppTemplateModule() {
                 <div className="text-xs font-bold text-slate-900">
                   Can {onboardedDisplayName} call you?
                 </div>
-                <div className="text-xs text-slate-700 leading-relaxed">
-                  Allow voice calls on WhatsApp for faster support and updates.
-                </div>
                 <div className="text-[10px] text-slate-400 text-right">
-                  1:35 PM
+                  1:48 PM
                 </div>
               </div>
               <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
@@ -751,7 +859,7 @@ export default function CreateWhatsAppTemplateModule() {
               <div className="bg-white rounded-xl border border-slate-200 shadow-md p-3 space-y-2 text-slate-800">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-slate-900">
-                    Call Permission Options
+                    Can {onboardedDisplayName} call you?
                   </span>
                   <button
                     type="button"
@@ -778,33 +886,36 @@ export default function CreateWhatsAppTemplateModule() {
       if (subType === "Limited Time Offer (LTO)") {
         return (
           <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
-            <div className="bg-amber-50 border-b border-amber-200 px-3 py-1.5 flex items-center justify-between text-[10px] font-bold text-amber-900">
-              <span>⚡ LIMITED TIME OFFER</span>
-              <span>Expires in 12h</span>
+            <div className="border-b">
+              <GroceryProduceArtwork />
             </div>
-            <div className="h-32 bg-gradient-to-r from-emerald-900 to-teal-800 flex flex-col items-center justify-center text-white px-3 text-center gap-1">
-              <span className="text-xs font-bold">Special Promo Banner</span>
-              <span className="text-[10px] text-emerald-100">
-                Code: WELCOME20
+            <div className="bg-emerald-50/70 border-b px-3 py-1.5 flex items-center gap-2 text-[10px] text-slate-700">
+              <span className="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold shrink-0">
+                %
               </span>
+              <div className="leading-tight">
+                <div className="font-bold text-slate-900">
+                  Limited Time Offer
+                </div>
+                <div>Offer ends in XXX • Code: SAVE10</div>
+              </div>
             </div>
             <div className="p-3 space-y-1">
               <div className="text-xs text-slate-800 leading-relaxed">
-                Claim your offer before the timer runs out. Tap below to copy
-                code or shop now.
+                Hey there! Grab your special discount before the offer expires.
               </div>
               <div className="text-[10px] text-slate-400 text-right">
-                1:35 PM
+                1:48 PM
               </div>
             </div>
             <div className="border-t divide-y text-center text-xs font-semibold text-[#008069] bg-white">
               <div className="py-2 flex items-center justify-center gap-1.5">
-                <span>⧉</span>
-                <span>Copy offer code</span>
-              </div>
-              <div className="py-2 flex items-center justify-center gap-1.5">
                 <span>↗</span>
                 <span>Shop now</span>
+              </div>
+              <div className="py-2 flex items-center justify-center gap-1.5">
+                <span>⧉</span>
+                <span>Copy offer code</span>
               </div>
             </div>
           </div>
@@ -816,10 +927,10 @@ export default function CreateWhatsAppTemplateModule() {
           <div className="space-y-2">
             <div className="bg-white rounded-xl p-3 shadow-xs border border-black/5 text-xs text-slate-800">
               <div className="leading-relaxed">
-                Swipe through highlights from {onboardedDisplayName}:
+                Hey there! Fresh picks from {onboardedDisplayName} are ready:
               </div>
               <div className="text-[10px] text-slate-400 text-right mt-0.5">
-                1:35 PM
+                1:48 PM
               </div>
             </div>
             <div className="flex gap-2.5 overflow-x-auto pb-1">
@@ -828,11 +939,8 @@ export default function CreateWhatsAppTemplateModule() {
                   key={card.id}
                   className="min-w-[185px] bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden shrink-0"
                 >
-                  <div className="h-24 bg-gradient-to-br from-emerald-800 to-teal-900 text-white flex flex-col items-center justify-center text-xs font-semibold">
-                    <span>{card.mediaType}</span>
-                    <span className="text-[10px] text-emerald-200">
-                      Slide {i + 1}
-                    </span>
+                  <div className="border-b">
+                    <CarouselSlideArtwork slideIndex={i} />
                   </div>
                   <div className="p-2.5 text-[11px] text-slate-800 line-clamp-2">
                     {card.text}
@@ -849,23 +957,24 @@ export default function CreateWhatsAppTemplateModule() {
 
       return (
         <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
-          <div className="h-32 bg-gradient-to-br from-emerald-900 via-teal-800 to-slate-900 flex flex-col items-center justify-center text-white px-3 text-center gap-1">
-            <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15">
-              Marketing • Default
-            </span>
-            <span className="text-xs font-bold">{onboardedDisplayName}</span>
+          <div className="border-b">
+            <GroceryProduceArtwork />
           </div>
-          <div className="p-3 space-y-1">
+          <div className="p-3 space-y-1.5">
             <div className="text-xs text-slate-800 leading-relaxed">
-              Hello! Discover our latest updates, offers, and services tailored
-              for you.
+              Hey there! Check out our latest updates and fresh offers available
+              now.
             </div>
-            <div className="text-[10px] text-slate-400 text-right">1:35 PM</div>
+            <div className="text-xs text-slate-800 leading-relaxed">
+              Use code <strong className="text-slate-900">SAVE10</strong> to
+              claim your special benefit.
+            </div>
+            <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
           </div>
           <div className="border-t divide-y text-center text-xs font-semibold text-[#008069] bg-white">
             <div className="py-2 flex items-center justify-center gap-1.5">
               <span>↗</span>
-              <span>Learn more</span>
+              <span>Shop now</span>
             </div>
             <div className="py-2 flex items-center justify-center gap-1.5">
               <span>⧉</span>
@@ -880,14 +989,15 @@ export default function CreateWhatsAppTemplateModule() {
       return (
         <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
           <div className="p-3 space-y-1.5">
-            <div className="text-[11px] font-bold text-emerald-800 uppercase tracking-wide">
-              Order Status Update
+            <div className="text-xs font-bold text-slate-900">
+              Status: Order Processing
             </div>
-            <div className="text-xs text-slate-800 leading-relaxed">
-              Order <strong>#ORD-2048</strong> is confirmed and being prepared
-              for dispatch.
+            <div className="text-xs text-slate-700 leading-relaxed">
+              We&apos;ve received your update for order{" "}
+              <strong className="text-slate-900">#ORD-2048</strong>. You&apos;ll
+              receive a notification on the next step.
             </div>
-            <div className="text-[10px] text-slate-400 text-right">1:35 PM</div>
+            <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
           </div>
           <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
             Track order
@@ -900,21 +1010,29 @@ export default function CreateWhatsAppTemplateModule() {
       return (
         <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
           <div className="p-3 space-y-2">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-900 border-b pb-1.5">
-              <span>Order Summary</span>
-              <span className="text-emerald-700">#INV-882</span>
+            <div className="flex items-center justify-between text-[10px] font-bold text-slate-500">
+              <span>ORDER #ORD-882</span>
+              <span className="text-emerald-700">CONFIRMED</span>
             </div>
-            <div className="flex items-center justify-between text-xs text-slate-700">
-              <span>Selected Plan / Item</span>
-              <span className="font-semibold">₹1,499.00</span>
+            <div className="flex items-center gap-2.5 bg-slate-50 p-2 rounded-lg border">
+              <div className="w-11 h-10 rounded overflow-hidden shrink-0 border">
+                <CarouselSlideArtwork slideIndex={1} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-bold text-slate-900 truncate">
+                  {onboardedDisplayName} Plan
+                </div>
+                <div className="text-[10px] text-slate-500">Qty 1</div>
+              </div>
             </div>
-            <div className="text-[11px] text-slate-600 leading-relaxed">
-              Tap below to review full details and complete your action.
+            <div className="flex items-center justify-between text-xs font-bold text-slate-900 pt-0.5">
+              <span>Total</span>
+              <span>₹499.00</span>
             </div>
-            <div className="text-[10px] text-slate-400 text-right">1:35 PM</div>
+            <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
           </div>
           <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
-            View details
+            Review and Pay
           </div>
         </div>
       );
@@ -922,20 +1040,50 @@ export default function CreateWhatsAppTemplateModule() {
 
     if (subType === "Flows") {
       return (
-        <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
-          <div className="p-3 space-y-1.5">
-            <div className="text-xs font-bold text-slate-900">
-              Utility Quick Action
+        <div className="space-y-2">
+          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
+            <div className="p-3 space-y-1.5">
+              <div className="text-xs text-slate-800 leading-relaxed">
+                Your feedback helps us improve. Please share your thoughts on
+                your recent interaction.
+              </div>
+              <div className="text-[10px] text-slate-400 text-right">
+                1:48 PM
+              </div>
             </div>
-            <div className="text-xs text-slate-700 leading-relaxed">
-              Share feedback, confirm a slot, or update your request directly
-              in chat.
+            <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
+              Share feedback
             </div>
-            <div className="text-[10px] text-slate-400 text-right">1:35 PM</div>
           </div>
-          <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
-            Open form
-          </div>
+
+          {previewSheetOpen && (
+            <div className="bg-white rounded-xl border border-emerald-200 shadow-md p-3 space-y-2 text-slate-800">
+              <div className="flex items-center justify-between border-b pb-1.5">
+                <span className="text-[11px] font-bold text-slate-900">
+                  Share feedback
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewSheetOpen(false)}
+                  className="text-[10px] text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="text-[11px] font-semibold text-slate-800">
+                Would you recommend us to a friend?
+              </div>
+              <div className="space-y-1 text-[11px] text-slate-700">
+                <div className="p-1.5 rounded-lg bg-slate-50 border">
+                  ○ Yes
+                </div>
+                <div className="p-1.5 rounded-lg bg-slate-50 border">○ No</div>
+              </div>
+              <div className="text-[10px] text-slate-400 border rounded-lg px-2 py-1.5 bg-slate-50">
+                Leave a comment (Optional)
+              </div>
+            </div>
+          )}
         </div>
       );
     }
@@ -944,13 +1092,13 @@ export default function CreateWhatsAppTemplateModule() {
       <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
         <div className="p-3 space-y-1.5">
           <div className="text-xs text-slate-800 leading-relaxed">
-            Hello! Here is an important update regarding your account or recent
-            activity.
+            Hello! Here is a timely utility update regarding your account or
+            request.
           </div>
-          <div className="text-[10px] text-slate-400 text-right">1:35 PM</div>
+          <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
         </div>
         <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
-          View update
+          View details
         </div>
       </div>
     );
@@ -975,8 +1123,8 @@ export default function CreateWhatsAppTemplateModule() {
                     key={card.id}
                     className="min-w-[185px] bg-slate-50 rounded-lg border overflow-hidden shrink-0"
                   >
-                    <div className="h-20 bg-emerald-900 text-white flex items-center justify-center text-[11px] font-semibold">
-                      {card.mediaType} #{i + 1}
+                    <div className="border-b">
+                      <CarouselSlideArtwork slideIndex={i} />
                     </div>
                     <div className="p-2 text-xs text-slate-800 truncate">
                       {card.text}
@@ -1033,7 +1181,7 @@ export default function CreateWhatsAppTemplateModule() {
                     <span />
                   )}
                   <span className="text-[10px] text-slate-400 shrink-0">
-                    1:35 PM
+                    1:48 PM
                   </span>
                 </div>
               </div>
@@ -2016,7 +2164,7 @@ export default function CreateWhatsAppTemplateModule() {
         <div className="xl:col-span-5">
           <div className="sticky top-6 mx-auto w-full max-w-[395px] rounded-[38px] border-[6px] border-gray-800 bg-white shadow-2xl overflow-hidden">
             <div className="bg-[#006954] text-white px-5 pt-2.5 pb-1.5 flex items-center justify-between text-[11px] font-medium">
-              <span>1:35 PM</span>
+              <span>1:48 PM</span>
               <span className="w-20 h-3.5 bg-black/30 rounded-full" />
               <span>5G •••</span>
             </div>

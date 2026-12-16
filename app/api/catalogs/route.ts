@@ -181,7 +181,6 @@ async function detectBusinessIdFromWaba(
   if (existing) return existing;
   if (!token) return "";
 
-  // 1. Check WABA owner_business_info / fields
   try {
     const wRes = await fetch(
       `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
@@ -200,7 +199,6 @@ async function detectBusinessIdFromWaba(
     // ignore
   }
 
-  // 2. Check /me/businesses and owned_whatsapp_business_accounts
   try {
     const bRes = await fetch(
       `https://graph.facebook.com/${GRAPH_API_VERSION}/me/businesses?fields=id,name,owned_whatsapp_business_accounts{id,name}&access_token=${encodeURIComponent(
@@ -228,7 +226,6 @@ async function detectBusinessIdFromWaba(
     // ignore
   }
 
-  // 3. Check debug_token granular_scopes
   try {
     const dbgRes = await fetch(
       `https://graph.facebook.com/${GRAPH_API_VERSION}/debug_token?input_token=${encodeURIComponent(
@@ -310,6 +307,7 @@ export async function GET(req: NextRequest) {
       displayPhone: w.displayPhone || null,
       displayName: w.displayName || `Channel #${w.channelNumber}`,
       isDefault: Boolean(w.isDefault),
+      businessId: w.businessId || null,
     }));
 
     if (allowedWabaIds.size === 0) {
@@ -356,8 +354,79 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    if (mode === "products" && catalogId) {
-      const dbAny = prisma as any;
+    const dbAny = prisma as any;
+
+    // Fetch only catalogs connected in this panel for the target channel(s)
+    const connectedCatalogs: Array<{
+      id: string;
+      dbId?: string;
+      name: string;
+      productCount?: number;
+      wabaId: string;
+      phoneNumberId?: string;
+      channelNumber: number;
+      displayPhone?: string;
+      businessId?: string | null;
+      source?: string;
+    }> = [];
+
+    try {
+      if (dbAny?.catalog?.findMany) {
+        const dbCatalogs = await dbAny.catalog.findMany({
+          where: {
+            userId,
+            wabaId: { in: targetWabas.map((w) => w.wabaId) },
+            isConnected: true,
+          },
+          include: {
+            _count: { select: { items: true } },
+          },
+          orderBy: { createdAt: "desc" },
+        });
+        for (const c of dbCatalogs) {
+          const wInfo = targetWabas.find((w) => w.wabaId === c.wabaId);
+          const catBizId =
+            wInfo?.wabaId === primaryWaba?.wabaId && resolvedBizId
+              ? resolvedBizId
+              : wInfo?.businessId || null;
+          connectedCatalogs.push({
+            id: String(c.metaCatalogId || c.id),
+            dbId: String(c.id),
+            name: String(c.name),
+            productCount:
+              typeof c?._count?.items === "number" ? c._count.items : undefined,
+            wabaId: String(c.wabaId),
+            phoneNumberId: c.phoneNumberId || wInfo?.phoneNumberId,
+            channelNumber: Number(c.channelNumber || wInfo?.channelNumber || 1),
+            displayPhone: wInfo?.displayPhone,
+            businessId: catBizId,
+            source: "connected",
+          });
+        }
+      }
+    } catch (dbErr) {
+      console.warn("DB connected catalog lookup failed:", dbErr);
+    }
+
+    const uniqueConnectedCatalogs = Array.from(
+      new Map(
+        connectedCatalogs.map((c) => [`${c.wabaId}:${c.id}`, c])
+      ).values()
+    ).filter((c) => allowedWabaIds.has(c.wabaId));
+
+    const isCatalogConnected = (targetId: string) =>
+      uniqueConnectedCatalogs.some((c) => c.id === targetId || c.dbId === targetId);
+
+    if (mode === "products") {
+      if (!catalogId || !isCatalogConnected(catalogId)) {
+        return NextResponse.json({
+          success: true,
+          products: [],
+          message:
+            "Only connected catalogs can be managed. Connect a catalogue ID first.",
+        });
+      }
+
       let dbItems: any[] = [];
       try {
         if (dbAny?.catalogItem?.findMany) {
@@ -414,8 +483,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: true, products: dbItems });
     }
 
-    if (mode === "feeds" && catalogId) {
-      const dbAny = prisma as any;
+    if (mode === "feeds") {
+      if (!catalogId || !isCatalogConnected(catalogId)) {
+        return NextResponse.json({ success: true, feeds: [] });
+      }
+
       let dbFeeds: any[] = [];
       try {
         if (dbAny?.catalogDataFeed?.findMany) {
@@ -431,190 +503,12 @@ export async function GET(req: NextRequest) {
         console.warn("DB catalogDataFeed lookup failed:", dbErr);
       }
 
-      if (primaryToken) {
-        try {
-          const fRes = await fetch(
-            `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
-              catalogId
-            )}/product_feeds?fields=id,name,schedule,latest_upload&access_token=${encodeURIComponent(
-              primaryToken
-            )}`,
-            { cache: "no-store" }
-          );
-          if (fRes.ok) {
-            const fJson = await fRes.json();
-            const metaFeeds = Array.isArray(fJson?.data)
-              ? fJson.data.map((f: any) => ({
-                  id: String(f.id || ""),
-                  name: String(f.name || "Data Feed"),
-                  catalogId,
-                  lastUpdate:
-                    f?.latest_upload?.end_time ||
-                    f?.schedule?.interval ||
-                    "Synced via Meta",
-                  source: "meta",
-                }))
-              : [];
-            return NextResponse.json({
-              success: true,
-              feeds: [...dbFeeds, ...metaFeeds],
-            });
-          }
-        } catch (err) {
-          console.warn("Meta catalog feeds fetch failed:", err);
-        }
-      }
-
       return NextResponse.json({ success: true, feeds: dbFeeds });
     }
 
-    const catalogs: Array<{
-      id: string;
-      dbId?: string;
-      name: string;
-      productCount?: number;
-      wabaId: string;
-      phoneNumberId?: string;
-      channelNumber: number;
-      displayPhone?: string;
-      source?: string;
-    }> = [];
-
-    try {
-      const dbAny = prisma as any;
-      if (dbAny?.catalog?.findMany) {
-        const dbCatalogs = await dbAny.catalog.findMany({
-          where: {
-            userId,
-            wabaId: { in: targetWabas.map((w) => w.wabaId) },
-          },
-          include: {
-            _count: { select: { items: true } },
-          },
-          orderBy: { createdAt: "desc" },
-        });
-        for (const c of dbCatalogs) {
-          const wInfo = targetWabas.find((w) => w.wabaId === c.wabaId);
-          catalogs.push({
-            id: String(c.metaCatalogId || c.id),
-            dbId: String(c.id),
-            name: String(c.name),
-            productCount:
-              typeof c?._count?.items === "number" ? c._count.items : undefined,
-            wabaId: String(c.wabaId),
-            phoneNumberId: c.phoneNumberId || wInfo?.phoneNumberId,
-            channelNumber: Number(c.channelNumber || wInfo?.channelNumber || 1),
-            displayPhone: wInfo?.displayPhone,
-            source: "database",
-          });
-        }
-      }
-    } catch (dbErr) {
-      console.warn("DB catalog lookup failed:", dbErr);
-    }
-
-    for (const waba of targetWabas) {
-      const token = String(
-        waba.accessToken || process.env.META_SYSTEM_USER_TOKEN || ""
-      ).trim();
-      const bizId =
-        waba.wabaId === primaryWaba?.wabaId && resolvedBizId
-          ? resolvedBizId
-          : String(waba.businessId || "").trim();
-
-      let wabaFoundCount = 0;
-
-      if (token) {
-        try {
-          const res = await fetch(
-            `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
-              waba.wabaId
-            )}/product_catalogs?fields=id,name,product_count&access_token=${encodeURIComponent(
-              token
-            )}`,
-            { cache: "no-store" }
-          );
-
-          if (res.ok) {
-            const json = await res.json();
-            if (json && Array.isArray(json.data)) {
-              for (const item of json.data) {
-                if (item?.id) {
-                  wabaFoundCount++;
-                  catalogs.push({
-                    id: String(item.id),
-                    name: String(item.name || `Catalog ${item.id}`),
-                    productCount:
-                      typeof item.product_count === "number"
-                        ? item.product_count
-                        : undefined,
-                    wabaId: waba.wabaId,
-                    phoneNumberId: waba.phoneNumberId,
-                    channelNumber: waba.channelNumber,
-                    displayPhone: waba.displayPhone,
-                    source: "meta_waba",
-                  });
-                }
-              }
-            }
-          }
-        } catch (err) {
-          console.warn(
-            `Meta catalog fetch failed for WABA ${waba.wabaId}:`,
-            err
-          );
-        }
-      }
-
-      if (wabaFoundCount === 0 && token && bizId) {
-        try {
-          const bizRes = await fetch(
-            `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
-              bizId
-            )}/owned_product_catalogs?fields=id,name,product_count&access_token=${encodeURIComponent(
-              token
-            )}`,
-            { cache: "no-store" }
-          );
-
-          if (bizRes.ok) {
-            const bizJson = await bizRes.json();
-            if (bizJson && Array.isArray(bizJson.data)) {
-              for (const item of bizJson.data) {
-                if (item?.id) {
-                  catalogs.push({
-                    id: String(item.id),
-                    name: String(item.name || `Catalog ${item.id}`),
-                    productCount:
-                      typeof item.product_count === "number"
-                        ? item.product_count
-                        : undefined,
-                    wabaId: waba.wabaId,
-                    phoneNumberId: waba.phoneNumberId,
-                    channelNumber: waba.channelNumber,
-                    displayPhone: waba.displayPhone,
-                    source: "meta_business",
-                  });
-                }
-              }
-            }
-          }
-        } catch (err) {
-          console.warn(
-            `Meta business catalog fetch failed for WABA ${waba.wabaId}:`,
-            err
-          );
-        }
-      }
-    }
-
-    const uniqueCatalogs = Array.from(
-      new Map(catalogs.map((c) => [`${c.wabaId}:${c.id}`, c])).values()
-    ).filter((c) => allowedWabaIds.has(c.wabaId));
-
     return NextResponse.json({
       success: true,
-      catalogs: uniqueCatalogs,
+      catalogs: uniqueConnectedCatalogs,
       channels: channelsMeta,
       activeChannelNumber,
       onboardedWabaIds: Array.from(allowedWabaIds),
@@ -681,122 +575,11 @@ export async function POST(req: NextRequest) {
     ).trim();
     const dbAny = prisma as any;
 
-    if (action === "create_meta_catalog") {
-      const catalogName = String(body?.name || "").trim();
-      const vertical = String(body?.vertical || "commerce").trim();
-
-      if (!catalogName) {
-        return NextResponse.json(
-          { success: false, error: "Catalog name is required." },
-          { status: 400 }
-        );
-      }
-
-      if (!token) {
-        return NextResponse.json(
-          {
-            success: false,
-            error:
-              "Meta access token not found for this channel/account. Please link an existing Meta Catalogue ID or configure token.",
-          },
-          { status: 400 }
-        );
-      }
-
-      const bizId = await detectBusinessIdFromWaba(matchedWaba, token);
-      if (bizId && !matchedWaba.businessId) {
-        await persistDetectedBusinessId(matchedWaba, bizId);
-      }
-
-      if (!bizId) {
-        return NextResponse.json(
-          {
-            success: false,
-            error:
-              "Could not auto-detect Meta Business ID from this WABA token. Check that token has business_management / catalog_management access.",
-          },
-          { status: 400 }
-        );
-      }
-
-      const createRes = await fetch(
-        `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
-          bizId
-        )}/owned_product_catalogs`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            access_token: token,
-            name: catalogName,
-            vertical,
-          }),
-        }
-      );
-
-      const createJson = await createRes.json().catch(() => ({}));
-      if (!createRes.ok || !createJson?.id) {
-        return NextResponse.json(
-          {
-            success: false,
-            error:
-              createJson?.error?.message ||
-              "Meta Graph API rejected catalog creation. Ensure token has catalog_management permission.",
-          },
-          { status: 400 }
-        );
-      }
-
-      const createdMetaCatalogId = String(createJson.id);
-      let savedCatalog: any = null;
-
-      if (dbAny?.catalog?.upsert) {
-        savedCatalog = await dbAny.catalog.upsert({
-          where: {
-            userId_wabaId_channelNumber_name: {
-              userId,
-              wabaId,
-              channelNumber,
-              name: catalogName,
-            },
-          },
-          update: {
-            wabaAccountId: matchedWaba.id || null,
-            phoneNumberId: matchedWaba.phoneNumberId || null,
-            metaCatalogId: createdMetaCatalogId,
-            isConnected: true,
-          },
-          create: {
-            userId,
-            wabaAccountId: matchedWaba.id || null,
-            wabaId,
-            phoneNumberId: matchedWaba.phoneNumberId || null,
-            channelNumber,
-            metaCatalogId: createdMetaCatalogId,
-            name: catalogName,
-            currency: String(body?.currency || "INR").trim() || "INR",
-            isConnected: true,
-          },
-        });
-      }
-
-      return NextResponse.json({
-        success: true,
-        metaSynced: true,
-        metaBusinessId: bizId,
-        catalog: {
-          id: createdMetaCatalogId,
-          dbId: savedCatalog?.id || null,
-          name: savedCatalog?.name || catalogName,
-          wabaId,
-          phoneNumberId: matchedWaba?.phoneNumberId,
-          channelNumber,
-          displayPhone: matchedWaba?.displayPhone,
-          source: "meta_created",
-          userId,
-        },
-      });
+    const detectedBizId = await detectBusinessIdFromWaba(matchedWaba, token);
+    if (detectedBizId && !matchedWaba.businessId) {
+      await persistDetectedBusinessId(matchedWaba, detectedBizId);
     }
+    const effectiveBizId = detectedBizId || matchedWaba.businessId || null;
 
     if (action === "add_items_batch") {
       const targetCatalogId = String(body?.catalogId || "").trim();
@@ -804,7 +587,7 @@ export async function POST(req: NextRequest) {
 
       if (!targetCatalogId) {
         return NextResponse.json(
-          { success: false, error: "Please select a catalog" },
+          { success: false, error: "Please select a connected catalog" },
           { status: 400 }
         );
       }
@@ -817,30 +600,26 @@ export async function POST(req: NextRequest) {
       }
 
       let dbCatalog: any = null;
-      if (dbAny?.catalog?.findFirst && dbAny?.catalog?.create) {
+      if (dbAny?.catalog?.findFirst) {
         dbCatalog = await dbAny.catalog.findFirst({
           where: {
             userId,
+            wabaId,
+            isConnected: true,
             OR: [{ id: targetCatalogId }, { metaCatalogId: targetCatalogId }],
           },
         });
-        if (!dbCatalog) {
-          dbCatalog = await dbAny.catalog.create({
-            data: {
-              userId,
-              wabaAccountId: matchedWaba.id || null,
-              wabaId,
-              phoneNumberId: matchedWaba.phoneNumberId || null,
-              channelNumber,
-              metaCatalogId: targetCatalogId,
-              name:
-                String(body?.catalogName || "").trim() ||
-                `Catalog (${targetCatalogId})`,
-              currency: String(rawItems[0]?.currency || "INR").trim() || "INR",
-              isConnected: Boolean(token),
-            },
-          });
-        }
+      }
+
+      if (!dbCatalog) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "This catalog is not connected to the selected channel in the panel yet. Please connect it first.",
+          },
+          { status: 400 }
+        );
       }
 
       const requestsPayload = rawItems.map((item: any, idx: number) => {
@@ -1010,6 +789,7 @@ export async function POST(req: NextRequest) {
         savedToDb: Boolean(dbCatalog),
         count: rawItems.length,
         channelNumber,
+        metaBusinessId: effectiveBizId,
         metaResponse,
         message: syncedToMeta
           ? "Items saved to DB and synced to Meta Commerce Manager."
@@ -1017,21 +797,40 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // Default / connect_catalog flow
     const rawId = body ? (body.catalogId ? body.catalogId : body.id) : "";
     const catalogId = String(rawId ? rawId : "").trim();
     const name = String(body && body.name ? body.name : "").trim();
 
-    if (!catalogId && !name) {
+    if (!catalogId) {
       return NextResponse.json(
-        { success: false, error: "Please provide catalogId or catalog name" },
+        { success: false, error: "Please provide a valid Meta Catalogue ID" },
         { status: 400 }
       );
     }
 
-    const resolvedId = catalogId
-      ? catalogId
-      : name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
-    const resolvedName = name ? name : `Catalog (${resolvedId})`;
+    let resolvedName = name;
+    if (!resolvedName && token) {
+      try {
+        const cRes = await fetch(
+          `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
+            catalogId
+          )}?fields=id,name&access_token=${encodeURIComponent(token)}`,
+          { cache: "no-store" }
+        );
+        if (cRes.ok) {
+          const cJson = await cRes.json().catch(() => ({}));
+          if (cJson?.name) {
+            resolvedName = String(cJson.name).trim();
+          }
+        }
+      } catch {
+        // ignore lookup fallback error
+      }
+    }
+    if (!resolvedName) {
+      resolvedName = `Catalog (${catalogId})`;
+    }
 
     let savedCatalog: any = null;
 
@@ -1048,7 +847,7 @@ export async function POST(req: NextRequest) {
         update: {
           wabaAccountId: matchedWaba.id || null,
           phoneNumberId: matchedWaba.phoneNumberId || null,
-          metaCatalogId: catalogId || undefined,
+          metaCatalogId: catalogId,
           isConnected: true,
         },
         create: {
@@ -1057,7 +856,7 @@ export async function POST(req: NextRequest) {
           wabaId,
           phoneNumberId: matchedWaba.phoneNumberId || null,
           channelNumber,
-          metaCatalogId: catalogId || null,
+          metaCatalogId: catalogId,
           name: resolvedName,
           currency: String(body?.currency || "INR").trim() || "INR",
           isConnected: true,
@@ -1067,14 +866,17 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      metaBusinessId: effectiveBizId,
       catalog: {
-        id: savedCatalog?.metaCatalogId || savedCatalog?.id || resolvedId,
+        id: savedCatalog?.metaCatalogId || savedCatalog?.id || catalogId,
         dbId: savedCatalog?.id || null,
         name: savedCatalog?.name || resolvedName,
         wabaId,
         phoneNumberId: matchedWaba?.phoneNumberId,
         channelNumber,
         displayPhone: matchedWaba?.displayPhone,
+        businessId: effectiveBizId,
+        source: "connected",
         userId,
       },
     });

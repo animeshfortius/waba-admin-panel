@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendWhatsAppMessage } from "@/lib/metaAutomation";
 import { getTenantContext } from "@/lib/tenant-auth";
+import { deductMessageBalance } from "@/lib/billing";
 
 function getFlowDelegate() {
   const p = prisma as any;
@@ -74,6 +75,13 @@ function sanitizeActionPayload(raw: unknown): Record<string, any> {
   return clean;
 }
 
+function normalizeFlowRateCategory(rawCategory: unknown): "SERVICE" | "UTILITY" | "MARKETING" {
+  const upper = String(rawCategory || "SERVICE").trim().toUpperCase();
+  if (upper === "MARKETING") return "MARKETING";
+  if (upper === "UTILITY") return "UTILITY";
+  return "SERVICE";
+}
+
 export async function POST(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -102,6 +110,7 @@ export async function POST(req: Request) {
     const requestedWabaId = String(body?.wabaId || "").trim();
     const ctaText =
       String(body?.ctaText || "Open Form").trim().slice(0, 20) || "Open Form";
+    const rateCategory = normalizeFlowRateCategory(body?.category);
 
     if (!to || to.length < 10) {
       return NextResponse.json(
@@ -189,12 +198,53 @@ export async function POST(req: Request) {
     const flowToken = `flow_test_${Date.now()}`;
     const flowStatus = String(flowRecord?.status || "").toUpperCase();
     const isDraft = flowStatus === "DRAFT";
+    const flowDisplayName = String(flowRecord?.name || "WhatsApp Flow").trim();
     const campaignLabel = String(
-      body?.campaignName || flowRecord?.name || "WhatsApp Flow"
+      body?.campaignName || flowDisplayName
     ).trim();
+
+    // Deduct balance before sending WhatsApp Flow message
+    let billingResult: {
+      cost: number;
+      freeService: boolean;
+      deductedFrom: string;
+    } = {
+      cost: 0,
+      freeService: false,
+      deductedFrom: "NONE",
+    };
+
+    try {
+      const deducted = await deductMessageBalance({
+        userId: uid,
+        category: rateCategory,
+        units: 1,
+        wabaId: wabaIdToMatch || matchedAcc?.wabaId || null,
+        phoneNumberId,
+        referenceId: flowToken,
+        source: "FLOW_TEST_SEND",
+        flowId: flowRecord?.id || flowId || null,
+        flowName: flowDisplayName,
+        description: `Flow Test Send (${rateCategory}) to ${to}`,
+      });
+      billingResult = {
+        cost: Number(deducted?.cost || 0),
+        freeService: Boolean(deducted?.freeService),
+        deductedFrom: String(deducted?.deductedFrom || "NONE"),
+      };
+    } catch (billingErr: any) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: billingErr?.message || "Insufficient balance to send test flow.",
+        },
+        { status: 402 }
+      );
+    }
+
     const messageBodyText =
       String(body?.bodyText || "").trim() ||
-      `Please complete: ${flowRecord?.name || "WhatsApp Flow"}`;
+      `Please complete: ${flowDisplayName}`;
     const headerText = String(body?.headerText || "").trim();
     const footerText = String(body?.footerText || "").trim();
     const extraPayload = sanitizeActionPayload(body?.actionPayload);
@@ -275,7 +325,7 @@ export async function POST(req: Request) {
           status: "SENT",
           messageId,
           templateName: `FLOW_${metaFlowId}`,
-          cost: 0,
+          cost: billingResult.cost,
           sentAt: new Date(),
         },
       });
@@ -291,6 +341,8 @@ export async function POST(req: Request) {
       screen,
       mode: isDraft ? "draft" : "published",
       campaignName: campaignLabel,
+      category: rateCategory,
+      billing: billingResult,
     });
   } catch (error: any) {
     console.error("Flow Test Send Error:", error);

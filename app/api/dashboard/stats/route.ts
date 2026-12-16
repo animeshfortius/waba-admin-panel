@@ -3,10 +3,15 @@ import { prisma } from "@/lib/prisma";
 import { getTenantContext } from "@/lib/tenant-auth";
 
 const META_GRAPH_VERSION = "v21.0";
+const FREE_SERVICE_QUOTA_LIMIT = 1000;
 
 function getOwnUserIds(tenant: any): string[] {
   return Array.from(
-    new Set([tenant?.userId, tenant?.id].map((v) => String(v || "").trim()).filter(Boolean))
+    new Set(
+      [tenant?.userId, tenant?.id]
+        .map((v) => String(v || "").trim())
+        .filter(Boolean)
+    )
   );
 }
 
@@ -178,7 +183,10 @@ export async function GET(req: Request) {
     if (startDateParam && endDateParam) {
       const parsedStart = new Date(startDateParam);
       const parsedEnd = new Date(endDateParam);
-      if (!Number.isNaN(parsedStart.getTime()) && !Number.isNaN(parsedEnd.getTime())) {
+      if (
+        !Number.isNaN(parsedStart.getTime()) &&
+        !Number.isNaN(parsedEnd.getTime())
+      ) {
         startDate = parsedStart;
         startDate.setHours(0, 0, 0, 0);
         endDate = parsedEnd;
@@ -199,7 +207,7 @@ export async function GET(req: Request) {
         ? {}
         : { createdAt: { gte: startDate, lte: endDate } };
 
-    // 4. Scoped Templates & Campaign Logs
+    // 4. Scoped Templates, Campaign Logs & Chat Messages
     const allTemplates = await prisma.whatsAppTemplate.findMany({
       where: scopedWhere,
       select: { name: true, category: true },
@@ -243,19 +251,46 @@ export async function GET(req: Request) {
         : {}),
     };
 
-    const chatMessages =
+    const [outboundChatMessages, inboundChatMessages, monthServiceInboundCount] =
       allAccounts.length === 0
-        ? []
-        : await prisma.chatMessage.findMany({
-            where: {
-              senderType: "AGENT",
-              ...dateQuery,
-              chatSession: chatSessionFilter,
-            },
-            include: { chatSession: true },
-            orderBy: { createdAt: "desc" },
-            take: 250,
-          });
+        ? [[], [], 0]
+        : await Promise.all([
+            prisma.chatMessage.findMany({
+              where: {
+                direction: "OUTBOUND",
+                ...dateQuery,
+                chatSession: chatSessionFilter,
+              },
+              include: { chatSession: true },
+              orderBy: { createdAt: "desc" },
+              take: 500,
+            }),
+            prisma.chatMessage.findMany({
+              where: {
+                direction: "INBOUND",
+                senderType: "CUSTOMER",
+                ...dateQuery,
+                chatSession: chatSessionFilter,
+              },
+              include: { chatSession: true },
+              orderBy: { createdAt: "desc" },
+              take: 1000,
+            }),
+            prisma.chatMessage.count({
+              where: {
+                direction: "INBOUND",
+                senderType: "CUSTOMER",
+                messageCategory: "SERVICE",
+                createdAt: {
+                  gte: new Date(now.getFullYear(), now.getMonth(), 1),
+                  lte: now,
+                },
+                chatSession: chatSessionFilter,
+              },
+            }),
+          ]);
+
+    const chatMessages = outboundChatMessages;
 
     // 5. Aggregate Metrics
     let totalSent = 0;
@@ -269,6 +304,10 @@ export async function GET(req: Request) {
     let utilityDelivered = 0;
     let authTotal = 0;
     let authDelivered = 0;
+    let serviceSent = 0;
+    let serviceDelivered = 0;
+    let serviceRead = 0;
+    let serviceFailed = 0;
 
     campaignLogs.forEach((log) => {
       const st = (log.status || "").toUpperCase();
@@ -293,6 +332,13 @@ export async function GET(req: Request) {
       } else if (cat === "AUTHENTICATION") {
         if (st !== "FAILED") authTotal++;
         if (st === "DELIVERED" || st === "READ") authDelivered++;
+      } else if (cat === "SERVICE") {
+        if (st === "FAILED") serviceFailed++;
+        else {
+          serviceSent++;
+          if (st === "DELIVERED" || st === "READ") serviceDelivered++;
+          if (st === "READ") serviceRead++;
+        }
       } else {
         if (st !== "FAILED") utilityTotal++;
         if (st === "DELIVERED" || st === "READ") utilityDelivered++;
@@ -301,6 +347,7 @@ export async function GET(req: Request) {
 
     chatMessages.forEach((m: any) => {
       const st = (m.status || "").toUpperCase();
+      const cat = String(m.messageCategory || "").toUpperCase();
       if (st === "FAILED") {
         totalFailed++;
       } else {
@@ -316,11 +363,73 @@ export async function GET(req: Request) {
       if (m.messageType === "template") {
         marketingTotal++;
         if (st === "DELIVERED" || st === "READ") marketingDelivered++;
+      } else if (cat === "SERVICE" || m.senderType === "AGENT") {
+        if (st === "FAILED") serviceFailed++;
+        else {
+          serviceSent++;
+          if (st === "DELIVERED" || st === "READ") serviceDelivered++;
+          if (st === "READ") serviceRead++;
+        }
       } else {
         utilityTotal++;
         if (st === "DELIVERED" || st === "READ") utilityDelivered++;
       }
     });
+
+    // Chat Replies, Reverted Count & 1,000 Free Service Quota
+    const inboundReplies = inboundChatMessages.length;
+    const revertedSessionIds = new Set<string>();
+    const customerPhonesWithOutbound = new Set<string>();
+
+    outboundChatMessages.forEach((m: any) => {
+      if (m.chatSessionId) revertedSessionIds.add(m.chatSessionId);
+      if (m.chatSession?.customerPhone) {
+        customerPhonesWithOutbound.add(String(m.chatSession.customerPhone));
+      }
+    });
+
+    inboundChatMessages.forEach((m: any) => {
+      if (
+        m.chatSession?.revertedAt ||
+        m.chatSession?.lastOutboundAt ||
+        (m.chatSessionId && revertedSessionIds.has(m.chatSessionId)) ||
+        (m.chatSession?.customerPhone &&
+          customerPhonesWithOutbound.has(String(m.chatSession.customerPhone)))
+      ) {
+        if (m.chatSessionId) revertedSessionIds.add(m.chatSessionId);
+      }
+    });
+
+    const inboundSessionIds = new Set<string>();
+    inboundChatMessages.forEach((m: any) => {
+      if (m.chatSessionId) inboundSessionIds.add(m.chatSessionId);
+    });
+
+    const revertedCount =
+      inboundSessionIds.size > 0
+        ? Array.from(inboundSessionIds).filter((sid) =>
+            revertedSessionIds.has(sid)
+          ).length
+        : Math.min(inboundReplies, revertedSessionIds.size);
+
+    const unrevertedCount = Math.max(0, inboundReplies - revertedCount);
+    const revertRatePct =
+      inboundReplies > 0
+        ? Number(((revertedCount / inboundReplies) * 100).toFixed(1))
+        : 0;
+
+    const rawFreeServiceUsed = Math.max(0, Number(monthServiceInboundCount || 0));
+    const freeServiceUsed = Math.min(rawFreeServiceUsed, FREE_SERVICE_QUOTA_LIMIT);
+    const freeServiceRemaining = Math.max(
+      0,
+      FREE_SERVICE_QUOTA_LIMIT - freeServiceUsed
+    );
+    const postFreeMessages = Math.max(
+      0,
+      rawFreeServiceUsed - FREE_SERVICE_QUOTA_LIMIT
+    );
+    const isOverFreeQuota =
+      rawFreeServiceUsed >= FREE_SERVICE_QUOTA_LIMIT || postFreeMessages > 0;
 
     // 6. Date-wise Graph Trends
     const trendData = [];
@@ -471,17 +580,36 @@ export async function GET(req: Request) {
       .sort((a, b) => b.sent - a.sent)
       .slice(0, 3);
 
-    // 8. Live Webhook Audit Logs
-    const recentWebhooks = campaignLogs.slice(0, 6).map((l) => ({
-      id: l.id,
-      phone: l.recipient || "Customer",
-      status: l.status || "SENT",
-      type: l.templateName || "template",
-      time: new Date(l.createdAt).toLocaleTimeString("en-US", {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-    }));
+    // 8. Live Webhook Audit Logs (Outbound receipts + Inbound replies)
+    const combinedFeed = [
+      ...campaignLogs.map((l) => ({
+        id: l.id,
+        phone: l.recipient || "Customer",
+        status: l.status || "SENT",
+        direction: "OUTBOUND",
+        type: l.templateName || "template",
+        timeMs: new Date(l.createdAt).getTime(),
+        time: new Date(l.createdAt).toLocaleTimeString("en-US", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      })),
+      ...inboundChatMessages.slice(0, 10).map((m: any) => ({
+        id: m.id,
+        phone: m.chatSession?.customerPhone || m.senderName || "Customer",
+        status: "INBOUND",
+        direction: "INBOUND",
+        type: m.messageType || "chat_reply",
+        timeMs: new Date(m.createdAt).getTime(),
+        time: new Date(m.createdAt).toLocaleTimeString("en-US", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      })),
+    ]
+      .sort((a, b) => b.timeMs - a.timeMs)
+      .slice(0, 6)
+      .map(({ timeMs, ...rest }) => rest);
 
     // Format ONLY accounts belonging to this exact account (add "ALL" only if > 1 WABA)
     const formattedAccounts =
@@ -529,13 +657,26 @@ export async function GET(req: Request) {
           utilityDelivered,
           authTotal,
           authDelivered,
+          serviceSent,
+          serviceDelivered,
+          serviceRead,
+          serviceFailed,
+          inboundReplies,
+          revertedCount,
+          unrevertedCount,
+          revertRatePct,
+          freeQuotaLimit: FREE_SERVICE_QUOTA_LIMIT,
+          freeServiceUsed,
+          freeServiceRemaining,
+          postFreeMessages,
+          isOverFreeQuota,
           qualityRating,
           messagingLimit: liveLimit,
           verifiedName: liveVerifiedName,
           trendData,
           hourlyActivity,
           topTemplates,
-          recentWebhooks,
+          recentWebhooks: combinedFeed,
         },
       },
       {

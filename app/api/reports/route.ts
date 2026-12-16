@@ -34,20 +34,33 @@ function normalizeCost(val: unknown): { numeric: number; formatted: string } {
 function inferCategoryFromLog(log: any): string {
   const tpl = String(log?.templateName || "").toUpperCase();
   const cmp = String(log?.campaignName || "").toUpperCase();
-  const cat = String(log?.category || log?.messageCategory || "").toUpperCase();
+  const cat = String(
+    log?.category || log?.messageCategory || ""
+  ).toUpperCase();
 
-  if (cat === "UTILITY" || tpl.includes("UTILITY") || tpl.includes("ADDRESS")) {
+  if (
+    cat === "UTILITY" ||
+    tpl.includes("UTILITY") ||
+    tpl.includes("ADDRESS")
+  ) {
     return "UTILITY";
   }
   if (
     cat === "SERVICE" ||
     tpl.includes("SERVICE") ||
+    tpl.startsWith("FLOW_") ||
     cmp.includes("SERVICE") ||
-    cmp.includes("DIRECT_CHAT")
+    cmp.includes("DIRECT_CHAT") ||
+    cmp.includes("FLOW")
   ) {
     return "SERVICE";
   }
-  if (cat === "AUTHENTICATION" || cat === "AUTH" || tpl.includes("OTP") || tpl.includes("AUTH")) {
+  if (
+    cat === "AUTHENTICATION" ||
+    cat === "AUTH" ||
+    tpl.includes("OTP") ||
+    tpl.includes("AUTH")
+  ) {
     return "AUTHENTICATION";
   }
   return "MARKETING";
@@ -126,6 +139,11 @@ function classifyLog(log: any) {
   const errStr = String(log.errorDetails || "").toUpperCase();
   const rawObj = log as any;
 
+  const isFlow =
+    templateUpper.startsWith("FLOW_") ||
+    String(rawObj.messageType || "").toLowerCase() === "flow" ||
+    String(rawObj.messageType || "").toLowerCase() === "flow_response";
+
   const isApi =
     Boolean(rawObj.isApi) ||
     String(rawObj.source || rawObj.channelType || "").toUpperCase() === "API" ||
@@ -156,9 +174,10 @@ function classifyLog(log: any) {
         "INBOUND" ||
       campaignName.toUpperCase().includes("SERVICE") ||
       campaignName.toUpperCase().includes("DIRECT_CHAT") ||
-      templateUpper.includes("SERVICE"));
+      templateUpper.includes("SERVICE") ||
+      isFlow);
 
-  return { isApi, isScheduled, isFallback, isService };
+  return { isApi, isScheduled, isFallback, isService, isFlow };
 }
 
 function buildDateFilter(
@@ -243,6 +262,16 @@ export async function GET(req: Request) {
       scopedWhere.userId = requestedUserId;
     }
 
+    const rateUserIds = Array.from(
+      new Set(
+        [
+          ...(Array.isArray(tenant.allowedUserIds) ? tenant.allowedUserIds : []),
+          tenant.userId,
+          requestedUserId,
+        ].filter(Boolean)
+      )
+    );
+
     const [wabaAccounts, users, templates] = await Promise.all([
       prisma.wabaAccount.findMany({
         where: scopedWhere,
@@ -256,6 +285,9 @@ export async function GET(req: Request) {
         },
       }),
       prisma.user.findMany({
+        ...(rateUserIds.length > 0 && !tenant.isSuperAdmin
+          ? { where: { id: { in: rateUserIds } } }
+          : {}),
         select: {
           id: true,
           perMsgRate: true,
@@ -304,7 +336,9 @@ export async function GET(req: Request) {
       }
 
       if (statusUpper === "DELIVERED" || statusUpper === "READ") {
-        const uid = String(log?.userId || requestedUserId || tenant.userId || "admin");
+        const uid = String(
+          log?.userId || requestedUserId || tenant.userId || "admin"
+        );
         const uObj = userRateMap.get(uid) || userRateMap.get("admin") || {};
         const tplName = String(log?.templateName || "").trim();
         const category =
@@ -400,8 +434,16 @@ export async function GET(req: Request) {
     const fallbackRaw: any[] = [];
     const campaignRaw: any[] = [];
 
+    let flowLogCount = 0;
+    let flowLogSpend = 0;
+
     for (const log of messageLogs) {
       const cls = classifyLog(log);
+
+      if (cls.isFlow) {
+        flowLogCount += 1;
+        flowLogSpend += normalizeCost(log?.cost).numeric;
+      }
 
       if (cls.isFallback) {
         fallbackRaw.push(log);
@@ -675,6 +717,10 @@ export async function GET(req: Request) {
         services: serviceLogs,
         fallbacks: fallbackLogs,
         wabaAccounts,
+        flowSummary: {
+          count: flowLogCount,
+          spend: Number(flowLogSpend.toFixed(4)),
+        },
         stats: buildStats(normalDeliveryRaw),
         tabStats: {
           delivery: buildStats(normalDeliveryRaw),

@@ -393,6 +393,16 @@ function buildWabaInfo(
   };
 }
 
+function detectCategoryFromText(text: string): string {
+  const upper = String(text || "").toUpperCase();
+  if (upper.includes("MARKETING")) return "MARKETING";
+  if (upper.includes("UTILITY")) return "UTILITY";
+  if (upper.includes("SERVICE")) return "SERVICE";
+  if (upper.includes("AUTHENTICATION") || upper.includes("AUTH"))
+    return "AUTHENTICATION";
+  return "SERVICE";
+}
+
 export async function GET(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -643,6 +653,30 @@ export async function GET(req: Request) {
 
     const schemaColumns = extractFlowSchemaFields(selectedFlow);
 
+    // Fetch recent flow-related wallet transactions for live cost fallback
+    let flowWalletTxns: any[] = [];
+    try {
+      flowWalletTxns = await prisma.walletTransaction.findMany({
+        where: {
+          userId,
+          amount: { lt: 0 },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 200,
+      });
+    } catch {
+      flowWalletTxns = [];
+    }
+
+    const categorySummaryMap = new Map<
+      string,
+      { category: string; count: number; totalCost: number }
+    >();
+    const sourceSummaryMap = new Map<
+      string,
+      { source: string; count: number; totalCost: number }
+    >();
+
     const enrichedResponses = await Promise.all(
       matchedResponses.map(async (item: any) => {
         const cleanDigits = String(item.customerPhone || "")
@@ -657,6 +691,8 @@ export async function GET(req: Request) {
         let resolvedCost = Number(
           item.cost ?? item.amount ?? item.charge ?? 0
         );
+        let rateCategory = "SERVICE";
+        let billingSource = "FLOW_SUBMISSION";
 
         if (cleanDigits.length >= 10) {
           const session =
@@ -729,6 +765,41 @@ export async function GET(req: Request) {
           }
         }
 
+        const resolvedFlowName =
+          flowNameByKey.get(String(item.flowId || "")) ||
+          flowNameByKey.get(String(item.metaFlowId || "")) ||
+          selectedFlow?.name ||
+          "WhatsApp Flow";
+
+        const matchedTxn = flowWalletTxns.find((tx: any) => {
+          const desc = String(tx?.description || "");
+          const ref = String(tx?.referenceId || "");
+          const matchesFlow =
+            (resolvedFlowName && desc.includes(resolvedFlowName)) ||
+            (item.flowId && desc.includes(String(item.flowId))) ||
+            (item.metaFlowId &&
+              (desc.includes(String(item.metaFlowId)) ||
+                ref.includes(String(item.metaFlowId))));
+          const matchesPhone =
+            cleanDigits.length >= 10 && desc.includes(cleanDigits);
+          return matchesFlow || matchesPhone;
+        });
+
+        if (matchedTxn) {
+          const desc = String(matchedTxn.description || "");
+          rateCategory = detectCategoryFromText(desc);
+          if (desc.includes("FLOW_TEST_SEND")) {
+            billingSource = "FLOW_TEST_SEND";
+          } else if (desc.includes("FLOW_CHATBOT")) {
+            billingSource = "FLOW_CHATBOT";
+          } else if (desc.includes("FLOW_CAMPAIGN")) {
+            billingSource = "FLOW_CAMPAIGN";
+          }
+          if (resolvedCost <= 0) {
+            resolvedCost = Math.abs(Number(matchedTxn.amount || 0));
+          }
+        }
+
         const fieldsData: Record<string, any> = {
           ...extractSubmittedFields(item.messageBody),
           ...extractSubmittedFields(item.responsePayload),
@@ -763,12 +834,6 @@ export async function GET(req: Request) {
           }
         }
 
-        const resolvedFlowName =
-          flowNameByKey.get(String(item.flowId || "")) ||
-          flowNameByKey.get(String(item.metaFlowId || "")) ||
-          selectedFlow?.name ||
-          "WhatsApp Flow";
-
         const matchedChannel =
           (item.phoneNumberId &&
             channelByPhoneId.get(String(item.phoneNumberId))) ||
@@ -781,6 +846,30 @@ export async function GET(req: Request) {
           item.phoneNumberId || phoneNumberId
         );
 
+        const safeCost = Number.isFinite(resolvedCost) ? resolvedCost : 0;
+
+        const prevCat = categorySummaryMap.get(rateCategory) || {
+          category: rateCategory,
+          count: 0,
+          totalCost: 0,
+        };
+        categorySummaryMap.set(rateCategory, {
+          category: rateCategory,
+          count: prevCat.count + 1,
+          totalCost: Number((prevCat.totalCost + safeCost).toFixed(4)),
+        });
+
+        const prevSrc = sourceSummaryMap.get(billingSource) || {
+          source: billingSource,
+          count: 0,
+          totalCost: 0,
+        };
+        sourceSummaryMap.set(billingSource, {
+          source: billingSource,
+          count: prevSrc.count + 1,
+          totalCost: Number((prevSrc.totalCost + safeCost).toFixed(4)),
+        });
+
         return {
           ...item,
           flowName: resolvedFlowName,
@@ -789,7 +878,9 @@ export async function GET(req: Request) {
           wabaId: wabaInfo.wabaId,
           wabaDisplayName: wabaInfo.displayName,
           parsedData: fieldsData,
-          cost: Number.isFinite(resolvedCost) ? resolvedCost : 0,
+          cost: safeCost,
+          rateCategory,
+          billingSource,
           revertCount,
           lastRevertText,
           lastRevertAt,
@@ -811,9 +902,16 @@ export async function GET(req: Request) {
         selectedFlow,
         schemaColumns,
         totalFlowCost,
+        categorySummary: Array.from(categorySummaryMap.values()),
+        sourceSummary: Array.from(sourceSummaryMap.values()),
         responses: enrichedResponses,
       },
-      { status: 200 }
+      {
+        status: 200,
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+        },
+      }
     );
   } catch (error: any) {
     console.error("Flow Report GET Error:", error);

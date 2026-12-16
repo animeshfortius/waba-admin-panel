@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 const JWT_SECRET =
   process.env.JWT_SECRET || "fortius-super-secret-waba-key-2026";
 const GRAPH_VERSION = "v21.0";
+const FREE_SERVICE_QUOTA_LIMIT = 1000;
 
 type ActorRole =
   | "SUPER_ADMIN"
@@ -39,6 +40,34 @@ function resolveUserBalance(u: any): number {
   if (Number.isFinite(wallet) && wallet !== 0) return wallet;
   if (Number.isFinite(virtualBal) && virtualBal !== 0) return virtualBal;
   return Number.isFinite(actual) ? actual : 0;
+}
+
+async function collectDescendantIds(rootIds: string[]): Promise<string[]> {
+  const collected = new Set<string>(rootIds.filter(Boolean));
+  let frontier = Array.from(collected);
+  let depth = 0;
+
+  while (frontier.length > 0 && depth < 6) {
+    depth += 1;
+    const children = await prisma.user.findMany({
+      where: {
+        createdById: { in: frontier },
+        role: { not: Role.SUPER_ADMIN },
+      },
+      select: { id: true },
+    });
+
+    const nextFrontier: string[] = [];
+    for (const ch of children) {
+      if (ch?.id && !collected.has(ch.id)) {
+        collected.add(ch.id);
+        nextFrontier.push(ch.id);
+      }
+    }
+    frontier = nextFrontier;
+  }
+
+  return Array.from(collected);
 }
 
 async function verifyReportActor() {
@@ -109,6 +138,15 @@ export async function GET(req: Request) {
 
     const unixStart = Math.floor(sinceDate.getTime() / 1000);
     const unixEnd = Math.floor(untilDate.getTime() / 1000);
+    const monthStart = new Date(
+      untilDate.getFullYear(),
+      untilDate.getMonth(),
+      1,
+      0,
+      0,
+      0,
+      0
+    );
 
     const allowedScopeWhere: Prisma.UserWhereInput = isSuperAdmin
       ? { role: { not: Role.SUPER_ADMIN } }
@@ -153,6 +191,15 @@ export async function GET(req: Request) {
       (u: any) => String(u?.role || "").trim().toUpperCase() !== "SUPER_ADMIN"
     );
 
+    const descendantIds =
+      selectedUserId === "ALL" && !isSuperAdmin
+        ? await collectDescendantIds(scopedUsers.map((u: any) => u.id))
+        : scopedUsers.map((u: any) => u.id);
+
+    const allScopedUserIds = Array.from(
+      new Set([...scopedUsers.map((u: any) => u.id), ...descendantIds])
+    );
+
     const users = scopedUsers.map((u: any) => ({
       id: u.id,
       name: u.name,
@@ -173,14 +220,12 @@ export async function GET(req: Request) {
       wabaAccounts: u.wabaAccounts || [],
     }));
 
-    const scopedUserIds = users.map((u) => u.id);
-
     const logs =
-      scopedUserIds.length > 0
+      allScopedUserIds.length > 0
         ? await prisma.campaignLog.findMany({
             where: {
               createdAt: { gte: sinceDate, lte: untilDate },
-              userId: { in: scopedUserIds },
+              userId: { in: allScopedUserIds },
             },
             select: {
               userId: true,
@@ -190,6 +235,90 @@ export async function GET(req: Request) {
             },
           })
         : [];
+
+    let debitTxns: any[] = [];
+    if (allScopedUserIds.length > 0) {
+      try {
+        debitTxns = await prisma.walletTransaction.findMany({
+          where: {
+            userId: { in: allScopedUserIds },
+            createdAt: { gte: sinceDate, lte: untilDate },
+            amount: { lt: 0 },
+          },
+          select: {
+            userId: true,
+            amount: true,
+            description: true,
+          },
+        });
+      } catch {
+        debitTxns = [];
+      }
+    }
+
+    let inboundChatRows: any[] = [];
+    let outboundChatRows: any[] = [];
+    let monthServiceInboundRows: any[] = [];
+    if (allScopedUserIds.length > 0) {
+      try {
+        [inboundChatRows, outboundChatRows, monthServiceInboundRows] =
+          await Promise.all([
+            prisma.chatMessage.findMany({
+              where: {
+                direction: "INBOUND",
+                senderType: "CUSTOMER",
+                createdAt: { gte: sinceDate, lte: untilDate },
+                chatSession: { userId: { in: allScopedUserIds } },
+              },
+              select: {
+                chatSessionId: true,
+                chatSession: {
+                  select: {
+                    userId: true,
+                    revertedAt: true,
+                    lastOutboundAt: true,
+                  },
+                },
+              },
+            }),
+            prisma.chatMessage.findMany({
+              where: {
+                direction: "OUTBOUND",
+                createdAt: { gte: sinceDate, lte: untilDate },
+                chatSession: { userId: { in: allScopedUserIds } },
+              },
+              select: {
+                chatSessionId: true,
+                chatSession: {
+                  select: {
+                    userId: true,
+                  },
+                },
+              },
+            }),
+            prisma.chatMessage.findMany({
+              where: {
+                direction: "INBOUND",
+                senderType: "CUSTOMER",
+                messageCategory: "SERVICE",
+                createdAt: { gte: monthStart, lte: untilDate },
+                chatSession: { userId: { in: allScopedUserIds } },
+              },
+              select: {
+                chatSession: {
+                  select: {
+                    userId: true,
+                  },
+                },
+              },
+            }),
+          ]);
+      } catch {
+        inboundChatRows = [];
+        outboundChatRows = [];
+        monthServiceInboundRows = [];
+      }
+    }
 
     const userReports = await Promise.all(
       users.map(async (u) => {
@@ -207,10 +336,64 @@ export async function GET(req: Request) {
             String(l.status).toUpperCase()
           )
         ).length;
-        const totalSpend = userLogs.reduce(
+        const logSpend = userLogs.reduce(
           (acc, item) => acc + Number(item.cost || 0),
           0
         );
+        const walletDebitSpend = debitTxns
+          .filter((t) => t.userId === u.id)
+          .reduce((acc, t) => acc + Math.abs(Number(t.amount || 0)), 0);
+        const totalSpend = logSpend > 0 ? logSpend : walletDebitSpend;
+
+        const userInboundRows = inboundChatRows.filter(
+          (m) => m.chatSession?.userId === u.id
+        );
+        const userOutboundRows = outboundChatRows.filter(
+          (m) => m.chatSession?.userId === u.id
+        );
+        const userMonthServiceCount = monthServiceInboundRows.filter(
+          (m) => m.chatSession?.userId === u.id
+        ).length;
+
+        const outboundSessionIds = new Set<string>(
+          userOutboundRows
+            .map((m) => String(m.chatSessionId || "").trim())
+            .filter(Boolean)
+        );
+        const inboundSessionIds = new Set<string>();
+        const revertedInboundSessionIds = new Set<string>();
+
+        for (const m of userInboundRows) {
+          const sid = String(m.chatSessionId || "").trim();
+          if (sid) inboundSessionIds.add(sid);
+          if (
+            m.chatSession?.revertedAt ||
+            m.chatSession?.lastOutboundAt ||
+            (sid && outboundSessionIds.has(sid))
+          ) {
+            if (sid) revertedInboundSessionIds.add(sid);
+          }
+        }
+
+        const inboundReplies = userInboundRows.length;
+        const revertedCount =
+          inboundSessionIds.size > 0
+            ? revertedInboundSessionIds.size
+            : Math.min(inboundReplies, outboundSessionIds.size);
+        const unrevertedCount = Math.max(0, inboundReplies - revertedCount);
+
+        const rawFreeUsed = Math.max(0, Number(userMonthServiceCount || 0));
+        const freeServiceUsed = Math.min(rawFreeUsed, FREE_SERVICE_QUOTA_LIMIT);
+        const freeServiceRemaining = Math.max(
+          0,
+          FREE_SERVICE_QUOTA_LIMIT - freeServiceUsed
+        );
+        const postFreeMessages = Math.max(
+          0,
+          rawFreeUsed - FREE_SERVICE_QUOTA_LIMIT
+        );
+        const isOverFreeQuota =
+          rawFreeUsed >= FREE_SERVICE_QUOTA_LIMIT || postFreeMessages > 0;
 
         let metaSent = 0;
         let metaDelivered = 0;
@@ -313,6 +496,16 @@ export async function GET(req: Request) {
             localSent,
             spend: Number(totalSpend.toFixed(2)),
           },
+          chatMetrics: {
+            inboundReplies,
+            revertedCount,
+            unrevertedCount,
+            freeQuotaLimit: FREE_SERVICE_QUOTA_LIMIT,
+            freeServiceUsed,
+            freeServiceRemaining,
+            postFreeMessages,
+            isOverFreeQuota,
+          },
         };
       })
     );
@@ -326,6 +519,10 @@ export async function GET(req: Request) {
         acc.read += item.metrics.read;
         acc.failed += item.metrics.failed;
         acc.spend += item.metrics.spend;
+        acc.inboundReplies += item.chatMetrics?.inboundReplies || 0;
+        acc.revertedCount += item.chatMetrics?.revertedCount || 0;
+        acc.freeServiceUsed += item.chatMetrics?.freeServiceUsed || 0;
+        acc.postFreeMessages += item.chatMetrics?.postFreeMessages || 0;
         return acc;
       },
       {
@@ -336,15 +533,27 @@ export async function GET(req: Request) {
         read: 0,
         failed: 0,
         spend: 0,
+        inboundReplies: 0,
+        revertedCount: 0,
+        freeServiceUsed: 0,
+        postFreeMessages: 0,
       }
     );
 
-    return NextResponse.json({
-      success: true,
-      days,
-      totals,
-      reports: userReports,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        days,
+        totals,
+        reports: userReports,
+      },
+      {
+        status: 200,
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+        },
+      }
+    );
   } catch (error: any) {
     console.error("Admin Meta Reports API error:", error);
     return NextResponse.json(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 
 interface WabaDetail {
   id: string;
@@ -12,6 +12,17 @@ interface WabaDetail {
   qualityRating: string;
   messagingLimit: string;
   metaSyncError: string | null;
+}
+
+interface UserChatReportMetrics {
+  inboundReplies?: number;
+  revertedCount?: number;
+  unrevertedCount?: number;
+  freeQuotaLimit?: number;
+  freeServiceUsed?: number;
+  freeServiceRemaining?: number;
+  postFreeMessages?: number;
+  isOverFreeQuota?: boolean;
 }
 
 interface UserMetaReport {
@@ -36,6 +47,7 @@ interface UserMetaReport {
     localSent: number;
     spend: number;
   };
+  chatMetrics?: UserChatReportMetrics;
 }
 
 const INITIAL_TOTALS = {
@@ -46,6 +58,10 @@ const INITIAL_TOTALS = {
   read: 0,
   failed: 0,
   spend: 0,
+  inboundReplies: 0,
+  revertedCount: 0,
+  freeServiceUsed: 0,
+  postFreeMessages: 0,
 };
 
 function getDateStringWithOffset(offsetDays = 0) {
@@ -112,9 +128,50 @@ function getAccountBalanceValue(item: UserMetaReport): number {
   return Number.isFinite(actual) ? actual : 0;
 }
 
+function normalizeUserChatMetrics(item: UserMetaReport) {
+  const cm = item.chatMetrics || {};
+  const inboundReplies = Math.max(0, Number(cm.inboundReplies ?? 0));
+  const revertedCount = Math.max(0, Number(cm.revertedCount ?? 0));
+  const unrevertedCount = Math.max(
+    0,
+    Number(cm.unrevertedCount ?? inboundReplies - revertedCount)
+  );
+  const freeQuotaLimit = Math.max(1, Number(cm.freeQuotaLimit ?? 1000));
+  const rawFreeUsed = Math.max(
+    0,
+    Number(cm.freeServiceUsed ?? inboundReplies ?? 0)
+  );
+  const freeUsedInTier = Math.min(rawFreeUsed, freeQuotaLimit);
+  const postFreeMessages = Math.max(
+    0,
+    Number(cm.postFreeMessages ?? Math.max(0, rawFreeUsed - freeQuotaLimit))
+  );
+  const freeRemaining = Math.max(
+    0,
+    Number(cm.freeServiceRemaining ?? freeQuotaLimit - freeUsedInTier)
+  );
+  const isOverFreeQuota = Boolean(
+    cm.isOverFreeQuota ?? (rawFreeUsed >= freeQuotaLimit || postFreeMessages > 0)
+  );
+
+  return {
+    inboundReplies,
+    revertedCount,
+    unrevertedCount,
+    freeQuotaLimit,
+    freeUsedInTier,
+    freeRemaining,
+    postFreeMessages,
+    isOverFreeQuota,
+  };
+}
+
 export default function AdminMetaReportsDashboard() {
   const [viewerRole, setViewerRole] = useState<string>("SUPER_ADMIN");
   const [reports, setReports] = useState<UserMetaReport[]>([]);
+  const [userOptions, setUserOptions] = useState<
+    Array<{ userId: string; name: string; username: string }>
+  >([]);
   const [totals, setTotals] = useState(INITIAL_TOTALS);
   const [days, setDays] = useState<number>(7);
   const [isCustomRange, setIsCustomRange] = useState<boolean>(false);
@@ -127,6 +184,7 @@ export default function AdminMetaReportsDashboard() {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [autoSync, setAutoSync] = useState(false);
   const [error, setError] = useState("");
   const [lastSyncedAt, setLastSyncedAt] = useState<string>("");
   const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
@@ -191,6 +249,7 @@ export default function AdminMetaReportsDashboard() {
           days: String(days),
           userId: selectedUser,
           live: "true",
+          _ts: String(Date.now()),
         });
 
         if (useCustom && startVal && endVal) {
@@ -218,7 +277,26 @@ export default function AdminMetaReportsDashboard() {
               );
 
           setReports(safeReports);
-          setTotals(data.totals || INITIAL_TOTALS);
+          setTotals({ ...INITIAL_TOTALS, ...(data.totals || {}) });
+
+          if (selectedUser === "ALL" && safeReports.length > 0) {
+            setUserOptions(
+              safeReports.map((r) => ({
+                userId: r.userId,
+                name: r.name,
+                username: r.username,
+              }))
+            );
+          } else if (userOptions.length === 0 && safeReports.length > 0) {
+            setUserOptions(
+              safeReports.map((r) => ({
+                userId: r.userId,
+                name: r.name,
+                username: r.username,
+              }))
+            );
+          }
+
           setLastSyncedAt(
             new Date().toLocaleTimeString("en-IN", {
               hour: "2-digit",
@@ -234,7 +312,15 @@ export default function AdminMetaReportsDashboard() {
         setSyncing(false);
       }
     },
-    [days, fromDate, isCustomRange, isSuperAdminViewer, selectedUser, toDate]
+    [
+      days,
+      fromDate,
+      isCustomRange,
+      isSuperAdminViewer,
+      selectedUser,
+      toDate,
+      userOptions.length,
+    ]
   );
 
   useEffect(() => {
@@ -244,6 +330,14 @@ export default function AdminMetaReportsDashboard() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [days, selectedUser, isCustomRange, isSuperAdminViewer]);
+
+  useEffect(() => {
+    if (!autoSync) return;
+    const timer = setInterval(() => {
+      fetchMetaReports(true);
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [autoSync, fetchMetaReports]);
 
   const handlePresetClick = (presetDays: number) => {
     setIsCustomRange(false);
@@ -263,6 +357,26 @@ export default function AdminMetaReportsDashboard() {
     setCurrentPage(1);
     fetchMetaReports(false, true, fromDate, toDate);
   };
+
+  const dropdownUsers = useMemo(() => {
+    const map = new Map<
+      string,
+      { userId: string; name: string; username: string }
+    >();
+    for (const u of userOptions) {
+      map.set(u.userId, u);
+    }
+    for (const r of reports) {
+      if (!map.has(r.userId)) {
+        map.set(r.userId, {
+          userId: r.userId,
+          name: r.name,
+          username: r.username,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [reports, userOptions]);
 
   const filteredReports = reports.filter((r) => {
     const q = searchTerm.trim().toLowerCase();
@@ -290,6 +404,27 @@ export default function AdminMetaReportsDashboard() {
 
     return true;
   });
+
+  const chatTotals = useMemo(() => {
+    const computed = filteredReports.reduce(
+      (acc, r) => {
+        const cm = normalizeUserChatMetrics(r);
+        acc.replies += cm.inboundReplies;
+        acc.reverted += cm.revertedCount;
+        acc.freeUsed += cm.freeUsedInTier;
+        acc.postFree += cm.postFreeMessages;
+        return acc;
+      },
+      { replies: 0, reverted: 0, freeUsed: 0, postFree: 0 }
+    );
+
+    return {
+      replies: Number(totals.inboundReplies || computed.replies),
+      reverted: Number(totals.revertedCount || computed.reverted),
+      freeUsed: Number(totals.freeServiceUsed || computed.freeUsed),
+      postFree: Number(totals.postFreeMessages || computed.postFree),
+    };
+  }, [filteredReports, totals]);
 
   const totalPages = Math.max(1, Math.ceil(filteredReports.length / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -323,36 +458,49 @@ export default function AdminMetaReportsDashboard() {
       "Read",
       "Read Rate",
       "Failed",
+      "Chat Replies",
+      "Reverted Count",
+      "Free Quota Used",
+      "Free Quota Limit",
+      "Post-Free Messages",
       "Spend (INR)",
       "Balance (INR)",
     ];
 
-    const rows = filteredReports.map((r) => [
-      `"${r.name}"`,
-      `"${r.username}"`,
-      `"${r.email || ""}"`,
-      r.role,
-      `"${r.apiKey || ""}"`,
-      r.wabaCount,
-      `"${r.wabas.map((w) => w.wabaId).join(" | ") || "None"}"`,
-      `"${r.wabas.map((w) => w.phoneNumberId).join(" | ") || "None"}"`,
-      `"${r.wabas.map((w) => w.displayPhone).join(" | ") || "None"}"`,
-      `"${r.wabas.map((w) => w.verifiedName).join(" | ") || "None"}"`,
-      `"${r.wabas.map((w) => w.status).join(" | ") || "N/A"}"`,
-      `"${r.wabas.map((w) => w.qualityRating).join(" | ") || "N/A"}"`,
-      `"${r.wabas.map((w) => w.messagingLimit).join(" | ") || "N/A"}"`,
-      r.metrics.sent,
-      r.metrics.metaSent,
-      r.metrics.localSent,
-      r.metrics.delivered,
-      r.metrics.metaDelivered,
-      getPercent(r.metrics.delivered, r.metrics.sent),
-      r.metrics.read,
-      getPercent(r.metrics.read, r.metrics.delivered || r.metrics.sent),
-      r.metrics.failed,
-      r.metrics.spend.toFixed(2),
-      getAccountBalanceValue(r).toFixed(2),
-    ]);
+    const rows = filteredReports.map((r) => {
+      const cm = normalizeUserChatMetrics(r);
+      return [
+        `"${r.name}"`,
+        `"${r.username}"`,
+        `"${r.email || ""}"`,
+        r.role,
+        `"${r.apiKey || ""}"`,
+        r.wabaCount,
+        `"${r.wabas.map((w) => w.wabaId).join(" | ") || "None"}"`,
+        `"${r.wabas.map((w) => w.phoneNumberId).join(" | ") || "None"}"`,
+        `"${r.wabas.map((w) => w.displayPhone).join(" | ") || "None"}"`,
+        `"${r.wabas.map((w) => w.verifiedName).join(" | ") || "None"}"`,
+        `"${r.wabas.map((w) => w.status).join(" | ") || "N/A"}"`,
+        `"${r.wabas.map((w) => w.qualityRating).join(" | ") || "N/A"}"`,
+        `"${r.wabas.map((w) => w.messagingLimit).join(" | ") || "N/A"}"`,
+        r.metrics.sent,
+        r.metrics.metaSent,
+        r.metrics.localSent,
+        r.metrics.delivered,
+        r.metrics.metaDelivered,
+        getPercent(r.metrics.delivered, r.metrics.sent),
+        r.metrics.read,
+        getPercent(r.metrics.read, r.metrics.delivered || r.metrics.sent),
+        r.metrics.failed,
+        cm.inboundReplies,
+        cm.revertedCount,
+        cm.freeUsedInTier,
+        cm.freeQuotaLimit,
+        cm.postFreeMessages,
+        r.metrics.spend.toFixed(2),
+        getAccountBalanceValue(r).toFixed(2),
+      ];
+    });
 
     const rangeLabel = isCustomRange ? `${fromDate}_to_${toDate}` : `${days}d`;
     const csvContent =
@@ -403,7 +551,9 @@ export default function AdminMetaReportsDashboard() {
               Global Meta WABA Reports & Account Health
             </h1>
             <p className="text-xs text-slate-500">
-              User-wise visibility into panel API keys, connected WhatsApp Business Accounts, quality ratings, message delivery & balances.
+              User-wise visibility into panel API keys, connected WhatsApp
+              Business Accounts, quality ratings, webhook chat replies, 1,000
+              free quota & balances.
             </p>
           </div>
 
@@ -433,6 +583,18 @@ export default function AdminMetaReportsDashboard() {
               }`}
             >
               📅 Custom Range
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAutoSync((prev) => !prev)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                autoSync
+                  ? "bg-emerald-50 text-emerald-800 border-emerald-300"
+                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {autoSync ? "🟢 Auto-Sync: ON" : "⚪ Auto-Sync: OFF"}
             </button>
 
             <button
@@ -548,13 +710,14 @@ export default function AdminMetaReportsDashboard() {
 
         <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs">
           <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-            Failed
+            Webhook Replies
           </div>
-          <div className="text-2xl font-extrabold text-rose-600 mt-1">
-            {formatNumber(totals.failed)}
+          <div className="text-2xl font-extrabold text-indigo-700 mt-1">
+            {formatNumber(chatTotals.replies)}
           </div>
-          <div className="text-[11px] text-rose-600 mt-1">
-            {getPercent(totals.failed, totals.sent)} failure rate
+          <div className="text-[11px] font-semibold text-emerald-700 mt-1">
+            Reverted: {formatNumber(chatTotals.reverted)} • Post-Free:{" "}
+            {formatNumber(chatTotals.postFree)}
           </div>
         </div>
 
@@ -566,7 +729,8 @@ export default function AdminMetaReportsDashboard() {
             {formatINR(totals.spend)}
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            In selected period
+            Failed: {formatNumber(totals.failed)} (
+            {getPercent(totals.failed, totals.sent)})
           </div>
         </div>
       </div>
@@ -591,8 +755,8 @@ export default function AdminMetaReportsDashboard() {
             onChange={(e) => setSelectedUser(e.target.value)}
             className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 bg-white cursor-pointer"
           >
-            <option value="ALL">All Users ({reports.length})</option>
-            {reports.map((u) => (
+            <option value="ALL">All Users ({dropdownUsers.length})</option>
+            {dropdownUsers.map((u) => (
               <option key={u.userId} value={u.userId}>
                 {u.name} (@{u.username})
               </option>
@@ -649,14 +813,15 @@ export default function AdminMetaReportsDashboard() {
                 <th className="p-4 text-right">Delivered</th>
                 <th className="p-4 text-right">Read</th>
                 <th className="p-4 text-right">Failed</th>
-                <th className="p-4 text-right">Spend / Balance</th>
+                <th className="p-4 text-right">Chat, Free 1,000 & Spend</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
               {loading ? (
                 <tr>
                   <td colSpan={7} className="p-10 text-center text-slate-500">
-                    Fetching live WABA health, quality ratings & analytics from Meta Graph API...
+                    Fetching live WABA health, quality ratings, webhook chat
+                    reports & analytics from Meta Graph API...
                   </td>
                 </tr>
               ) : paginatedReports.length === 0 ? (
@@ -670,6 +835,7 @@ export default function AdminMetaReportsDashboard() {
                   const isRevealed = Boolean(revealedKeys[item.userId]);
                   const hasKey = Boolean(String(item.apiKey || "").trim());
                   const displayBalance = getAccountBalanceValue(item);
+                  const cm = normalizeUserChatMetrics(item);
 
                   return (
                     <tr
@@ -837,15 +1003,53 @@ export default function AdminMetaReportsDashboard() {
                         </div>
                       </td>
 
-                      <td className="p-4 align-top text-right whitespace-nowrap">
+                      <td className="p-4 align-top text-right whitespace-nowrap min-w-[185px]">
                         <div className="font-mono font-bold text-slate-900">
                           {formatINR(item.metrics.spend)}
                         </div>
                         <div className="text-[10px] text-slate-400 mt-0.5">
                           Spend in range
                         </div>
-                        <div className="font-mono text-[11px] font-bold text-emerald-700 mt-1.5 pt-1.5 border-t border-slate-100">
+                        <div className="font-mono text-[11px] font-bold text-emerald-700 mt-1 pt-1 border-t border-slate-100">
                           Bal: {formatINR(displayBalance)}
+                        </div>
+
+                        <div className="mt-2 pt-2 border-t border-slate-100 text-[10px] text-slate-600 space-y-0.5">
+                          <div>
+                            Replies:{" "}
+                            <strong className="text-slate-900">
+                              {formatNumber(cm.inboundReplies)}
+                            </strong>{" "}
+                            • Reverted:{" "}
+                            <strong className="text-emerald-700">
+                              {formatNumber(cm.revertedCount)}
+                            </strong>
+                            {cm.unrevertedCount > 0 && (
+                              <span className="text-amber-700">
+                                {" "}
+                                ({formatNumber(cm.unrevertedCount)} open)
+                              </span>
+                            )}
+                          </div>
+                          <div>
+                            Free 1,000:{" "}
+                            <strong
+                              className={
+                                cm.isOverFreeQuota
+                                  ? "text-amber-800"
+                                  : "text-sky-700"
+                              }
+                            >
+                              {formatNumber(cm.freeUsedInTier)}/
+                              {formatNumber(cm.freeQuotaLimit)}
+                            </strong>
+                            {cm.postFreeMessages > 0 && (
+                              <div className="text-[10px] font-bold text-amber-800">
+                                After 1,000 Free:{" "}
+                                {formatNumber(cm.postFreeMessages)}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </td>
                     </tr>

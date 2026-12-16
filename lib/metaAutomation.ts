@@ -45,6 +45,21 @@ function sanitizeKeyName(raw: string, fallback: string): string {
   return finalKey.slice(0, 40);
 }
 
+function extractMetaErrorMessage(data: any, fallback: string): string {
+  const detailsArray = Array.isArray(data?.error?.error_data?.details)
+    ? data.error.error_data.details
+        .map((d: any) => d?.message || d?.error_msg || "")
+        .filter(Boolean)
+        .join(" | ")
+    : "";
+  return (
+    detailsArray ||
+    data?.error?.error_user_msg ||
+    data?.error?.message ||
+    fallback
+  );
+}
+
 function toFullPublicUrl(rawUrl: string): string {
   const cleaned = String(rawUrl || "").trim();
   if (!cleaned || cleaned.startsWith("data:")) return "";
@@ -155,6 +170,7 @@ async function sanitizeFlowChildren(children: any[]): Promise<any[]> {
         result.push({
           type: "Image",
           src: base64Src,
+          ...(child["scale-type"] ? { "scale-type": child["scale-type"] } : {}),
         });
       }
       continue;
@@ -174,6 +190,47 @@ async function sanitizeFlowChildren(children: any[]): Promise<any[]> {
   return result;
 }
 
+function buildRoutingModelFromScreens(
+  screens: any[]
+): Record<string, string[]> {
+  const model: Record<string, string[]> = {};
+  if (!Array.isArray(screens) || screens.length === 0) return model;
+
+  const collectTargets = (nodes: any[], targets: Set<string>) => {
+    if (!Array.isArray(nodes)) return;
+    for (const node of nodes) {
+      if (!node || typeof node !== "object") continue;
+      const action = node["on-click-action"];
+      if (
+        action?.name === "navigate" &&
+        action?.next?.type === "screen" &&
+        action?.next?.name
+      ) {
+        targets.add(String(action.next.name));
+      }
+      if (Array.isArray(node.children)) {
+        collectTargets(node.children, targets);
+      }
+    }
+  };
+
+  for (let i = 0; i < screens.length; i++) {
+    const scr = screens[i];
+    const scrId = String(scr?.id || "").trim();
+    if (!scrId) continue;
+
+    const targets = new Set<string>();
+    collectTargets(scr?.layout?.children || [], targets);
+    if (targets.size === 0 && i < screens.length - 1) {
+      const nextId = String(screens[i + 1]?.id || "").trim();
+      if (nextId) targets.add(nextId);
+    }
+    model[scrId] = Array.from(targets);
+  }
+
+  return model;
+}
+
 async function sanitizeMetaFlowJson(
   rawJson: Record<string, any>
 ): Promise<Record<string, any>> {
@@ -190,9 +247,19 @@ async function sanitizeMetaFlowJson(
     }))
   );
 
+  const routingModel =
+    rawJson?.routing_model &&
+    typeof rawJson.routing_model === "object" &&
+    !Array.isArray(rawJson.routing_model)
+      ? rawJson.routing_model
+      : buildRoutingModelFromScreens(sanitizedScreens);
+
   return {
     ...rawJson,
     version: String(rawJson?.version || "6.0"),
+    ...(Object.keys(routingModel).length > 0
+      ? { routing_model: routingModel }
+      : {}),
     screens: sanitizedScreens,
   };
 }
@@ -557,6 +624,7 @@ export async function buildMetaFlowJsonFromScreens(
 
   return {
     version: "6.0",
+    routing_model: buildRoutingModelFromScreens(metaScreens),
     screens: metaScreens,
   };
 }
@@ -586,17 +654,11 @@ async function uploadMetaFlowJsonAsset(params: {
 
   const assetData = await assetRes.json().catch(() => ({}));
   if (!assetRes.ok) {
-    const validationMsg = Array.isArray(assetData?.error?.error_data?.details)
-      ? assetData.error.error_data.details
-          .map((d: any) => d?.message || d?.error_msg)
-          .filter(Boolean)
-          .join(" | ")
-      : "";
     throw new Error(
-      validationMsg ||
-        assetData?.error?.error_user_msg ||
-        assetData?.error?.message ||
+      extractMetaErrorMessage(
+        assetData,
         "Failed to upload Flow JSON asset to Meta"
+      )
     );
   }
 
@@ -623,9 +685,7 @@ export async function fetchMetaFlows(wabaId: string, accessToken: string) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(
-      data?.error?.error_user_msg ||
-        data?.error?.message ||
-        "Failed to fetch Meta WhatsApp Flows"
+      extractMetaErrorMessage(data, "Failed to fetch Meta WhatsApp Flows")
     );
   }
   return data.data || [];
@@ -690,18 +750,12 @@ export async function createOrPublishMetaFlow(params: {
       });
       const updatedData = await updateRes.json().catch(() => ({}));
       if (!updateRes.ok) {
-        const msg = String(
-          updatedData?.error?.error_user_msg ||
-            updatedData?.error?.message ||
-            ""
-        ).toLowerCase();
+        const msg = extractMetaErrorMessage(updatedData, "").toLowerCase();
         if (msg.includes("published") || msg.includes("deprecated")) {
           targetFlowId = "";
         } else {
           throw new Error(
-            updatedData?.error?.error_user_msg ||
-              updatedData?.error?.message ||
-              "Failed to update Flow on Meta"
+            extractMetaErrorMessage(updatedData, "Failed to update Flow on Meta")
           );
         }
       }
@@ -724,9 +778,7 @@ export async function createOrPublishMetaFlow(params: {
     const created = await createRes.json().catch(() => ({}));
     if (!createRes.ok) {
       throw new Error(
-        created?.error?.error_user_msg ||
-          created?.error?.message ||
-          "Failed to create Flow on Meta"
+        extractMetaErrorMessage(created, "Failed to create Flow on Meta")
       );
     }
     targetFlowId = String(created.id || "").trim();
@@ -775,9 +827,7 @@ export async function createOrPublishMetaFlow(params: {
     const pubData = await pubRes.json().catch(() => ({}));
     if (!pubRes.ok) {
       throw new Error(
-        pubData?.error?.error_user_msg ||
-          pubData?.error?.message ||
-          "Flow created but failed to publish"
+        extractMetaErrorMessage(pubData, "Flow created but failed to publish")
       );
     }
   }
@@ -798,9 +848,7 @@ export async function fetchMetaQrCodes(
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(
-      data?.error?.error_user_msg ||
-        data?.error?.message ||
-        "Failed to fetch Meta QR Codes"
+      extractMetaErrorMessage(data, "Failed to fetch Meta QR Codes")
     );
   }
   return Array.isArray(data?.data) ? data.data : [];
@@ -827,9 +875,7 @@ export async function createMetaQrCode(params: {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(
-      data?.error?.error_user_msg ||
-        data?.error?.message ||
-        "Failed to create QR Code on Meta"
+      extractMetaErrorMessage(data, "Failed to create QR Code on Meta")
     );
   }
   return Array.isArray(data?.data) && data.data[0] ? data.data[0] : data;
@@ -858,9 +904,7 @@ export async function sendWhatsAppMessage(params: {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(
-      data?.error?.error_user_msg ||
-        data?.error?.message ||
-        "Failed to send WhatsApp message"
+      extractMetaErrorMessage(data, "Failed to send WhatsApp message")
     );
   }
   return data;

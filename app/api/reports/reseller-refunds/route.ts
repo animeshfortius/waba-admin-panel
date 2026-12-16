@@ -355,17 +355,34 @@ export async function GET(req: Request) {
             role: String(u.role),
           }));
 
+    const directSubUsers = isSuperAdmin
+      ? users.filter((u) => u.role === Role.USER)
+      : users.filter((u) => u.createdById === tenant.userId);
+
     const subUserOptions = Array.from(
       new Map(
-        [...creditPerUserBreakdown, ...debitPerUserBreakdown].map((row) => [
-          row.sourceUserId,
-          {
-            id: row.sourceUserId,
-            name: row.sourceUserName,
-            email: row.sourceUserEmail,
-            role: row.sourceUserRole,
-          },
-        ])
+        [
+          ...directSubUsers.map((u) => [
+            u.id,
+            {
+              id: u.id,
+              name: u.name,
+              email: u.email,
+              role: String(u.role),
+            },
+          ]),
+          ...[...creditPerUserBreakdown, ...debitPerUserBreakdown].map(
+            (row) => [
+              row.sourceUserId,
+              {
+                id: row.sourceUserId,
+                name: row.sourceUserName,
+                email: row.sourceUserEmail,
+                role: row.sourceUserRole,
+              },
+            ]
+          ),
+        ] as Array<[string, { id: string; name: string | null; email: string | null; role: string }]>
       ).values()
     );
 

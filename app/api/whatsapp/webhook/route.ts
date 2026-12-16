@@ -14,9 +14,36 @@ import {
   WINDOW_DURATION_MS,
 } from "@/lib/liveChatService";
 
+const FREE_SERVICE_QUOTA_LIMIT = 1000;
+
+const STATUS_RANK: Record<string, number> = {
+  SENT: 1,
+  DELIVERED: 2,
+  READ: 3,
+  FAILED: 2,
+};
+
 function roundCost4(val: unknown): number {
   const num = Number(val ?? 0);
   return Number.isFinite(num) ? Number(num.toFixed(4)) : 0;
+}
+
+function normalizeStatus(rawStatus?: string): string {
+  const s = String(rawStatus || "").trim().toUpperCase();
+  if (s === "DELIVERED") return "DELIVERED";
+  if (s === "READ") return "READ";
+  if (s === "FAILED") return "FAILED";
+  if (s === "SENT") return "SENT";
+  return s || "SENT";
+}
+
+function shouldAdvanceStatus(currentStatus?: string | null, nextStatus?: string): boolean {
+  const curr = normalizeStatus(currentStatus || "SENT");
+  const next = normalizeStatus(nextStatus || "SENT");
+  if (curr === "FAILED" && next === "FAILED") return true;
+  if (curr === "FAILED" && (next === "DELIVERED" || next === "READ")) return false;
+  if (next === "FAILED") return curr !== "READ";
+  return (STATUS_RANK[next] || 0) >= (STATUS_RANK[curr] || 0);
 }
 
 function serializeMetaError(firstErr: any) {
@@ -370,22 +397,31 @@ async function findWabaByChannel(params: {
   channelNumber?: string;
 }) {
   const phoneNumberId = String(params.phoneNumberId || "").trim();
-  const cleanChannelDigits = String(params.channelNumber || "")
-    .replace(/\D/g, "")
-    .slice(-10);
+  const rawDigits = String(params.channelNumber || "").replace(/\D/g, "");
+  const last10Digits = rawDigits.slice(-10);
 
-  if (!phoneNumberId && !cleanChannelDigits) return null;
+  if (!phoneNumberId && !last10Digits) return null;
 
-  return prisma.wabaAccount.findFirst({
-    where: {
-      OR: [
-        ...(phoneNumberId ? [{ phoneNumberId }] : []),
-        ...(cleanChannelDigits
-          ? [{ displayPhone: { contains: cleanChannelDigits } }]
-          : []),
-      ],
-    },
-  });
+  if (phoneNumberId) {
+    const exactByPhoneId = await prisma.wabaAccount.findFirst({
+      where: { phoneNumberId },
+    });
+    if (exactByPhoneId) return exactByPhoneId;
+  }
+
+  if (last10Digits) {
+    const candidates = await prisma.wabaAccount.findMany({
+      where: { displayPhone: { contains: last10Digits } },
+      take: 10,
+    });
+    const exactDigitsMatch = candidates.find(
+      (c) => String(c.displayPhone || "").replace(/\D/g, "") === rawDigits
+    );
+    if (exactDigitsMatch) return exactDigitsMatch;
+    if (candidates[0]) return candidates[0];
+  }
+
+  return null;
 }
 
 async function resolveScopedTemplateCategory(params: {
@@ -395,6 +431,9 @@ async function resolveScopedTemplateCategory(params: {
 }) {
   const tplName = String(params.templateName || "").trim();
   const cmpName = String(params.campaignName || "").toUpperCase();
+
+  if (cmpName.includes("FLOW")) return "FLOW";
+  if (cmpName.includes("BOT") || cmpName.includes("CHATBOT")) return "CHATBOT";
 
   if (tplName) {
     const userScopedTpl = params.userId
@@ -445,6 +484,61 @@ async function resolveUserRateForLog(params: {
   });
   if (!account) return 0;
   return roundCost4(resolveCategoryRate(account, params.category));
+}
+
+function buildFreeQuotaSummary(quotaState: any, fallbackCount = 1) {
+  const rawUsed = Math.max(
+    0,
+    Number(
+      quotaState?.freeServiceUsed ??
+        quotaState?.monthlyServiceCount ??
+        quotaState?.usedCount ??
+        fallbackCount
+    )
+  );
+  const limit = Math.max(
+    1,
+    Number(quotaState?.freeQuotaLimit ?? FREE_SERVICE_QUOTA_LIMIT)
+  );
+  const usedInTier = Math.min(rawUsed, limit);
+  const remaining = Math.max(0, limit - usedInTier);
+  const postFreeMessages = Math.max(0, rawUsed - limit);
+  const isOverFreeQuota = Boolean(
+    quotaState?.isOverMonthlyQuota ??
+      (rawUsed >= limit || postFreeMessages > 0)
+  );
+
+  return {
+    freeQuotaLimit: limit,
+    freeServiceUsed: usedInTier,
+    freeServiceRemaining: remaining,
+    postFreeMessages,
+    isOverFreeQuota,
+  };
+}
+
+async function markSessionReverted(sessionId: string, atDate: Date) {
+  if (!sessionId) return;
+  try {
+    await prisma.chatSession.update({
+      where: { id: sessionId },
+      data: {
+        lastOutboundAt: atDate,
+        revertedAt: atDate,
+      },
+    });
+  } catch {
+    try {
+      await prisma.chatSession.update({
+        where: { id: sessionId },
+        data: {
+          lastOutboundAt: atDate,
+        },
+      });
+    } catch {
+      // Ignore if optional timestamp columns are not in Prisma schema
+    }
+  }
 }
 
 export async function GET(req: Request) {
@@ -537,12 +631,13 @@ export async function POST(req: Request) {
                       timestamp.getTime() + WINDOW_DURATION_MS
                     );
 
-                    const quotaState = await recordInboundServiceMessage({
+                    const quotaState: any = await recordInboundServiceMessage({
                       userId: resolvedOwnerId,
                       wabaId: wabaAccount?.wabaId || null,
                       phoneNumberId:
                         phoneNumberId || wabaAccount?.phoneNumberId || null,
                     });
+                    const quotaSummary = buildFreeQuotaSummary(quotaState);
 
                     let resolvedMediaUrl: string | null = null;
                     let resolvedMimeType = parsed.mimeType;
@@ -587,12 +682,6 @@ export async function POST(req: Request) {
 
                     let matchedFlow: any = null;
                     if (parsed.flowReply) {
-                      console.log("FLOW REPLY PARSED:", {
-                        customerPhone,
-                        flowToken: parsed.flowReply.flowToken,
-                        parsedData: parsed.flowReply.parsedData,
-                      });
-
                       const token = String(parsed.flowReply.flowToken || "");
                       const flowFilters: any[] = [];
                       if (wabaAccount?.wabaId) {
@@ -674,7 +763,26 @@ export async function POST(req: Request) {
                     let session = await prisma.chatSession.findFirst({
                       where: {
                         customerPhone,
-                        channel: { contains: cleanChannelDigits },
+                        AND: [
+                          {
+                            OR: [
+                              ...(phoneNumberId ? [{ phoneNumberId }] : []),
+                              ...(cleanChannelDigits
+                                ? [{ channel: { contains: cleanChannelDigits } }]
+                                : []),
+                            ],
+                          },
+                          ...(wabaAccount?.userId
+                            ? [
+                                {
+                                  OR: [
+                                    { userId: wabaAccount.userId },
+                                    { userId: "admin" },
+                                  ],
+                                },
+                              ]
+                            : []),
+                        ],
                       },
                     });
 
@@ -691,7 +799,7 @@ export async function POST(req: Request) {
                           status: "OPEN",
                           isBotActive: true,
                           unreadCount: 1,
-                          isOverMonthlyQuota: quotaState.isOverMonthlyQuota,
+                          isOverMonthlyQuota: quotaSummary.isOverFreeQuota,
                           lastMessage: messageText,
                           lastMessageAt: timestamp,
                           lastCustomerMessageAt: timestamp,
@@ -702,7 +810,8 @@ export async function POST(req: Request) {
                       session = await prisma.chatSession.update({
                         where: { id: session.id },
                         data: {
-                          userId: session.userId || resolvedOwnerId,
+                          userId:
+                            wabaAccount?.userId || session.userId || resolvedOwnerId,
                           phoneNumberId:
                             phoneNumberId ||
                             session.phoneNumberId ||
@@ -715,12 +824,16 @@ export async function POST(req: Request) {
                           lastCustomerMessageAt: timestamp,
                           windowExpiresAt,
                           unreadCount: { increment: 1 },
-                          isOverMonthlyQuota: quotaState.isOverMonthlyQuota,
+                          isOverMonthlyQuota: quotaSummary.isOverFreeQuota,
                           status: "OPEN",
                           isBotActive: true,
                         },
                       });
                     }
+
+                    const inboundCategory = parsed.flowReply
+                      ? "FLOW"
+                      : "SERVICE";
 
                     await prisma.chatMessage.create({
                       data: {
@@ -738,23 +851,13 @@ export async function POST(req: Request) {
                         longitude: parsed.longitude,
                         locationName: parsed.locationName,
                         locationAddress: parsed.locationAddress,
-                        messageCategory: "SERVICE",
+                        messageCategory: inboundCategory,
                         cost: 0,
                         status: "DELIVERED",
                         wabaMessageId: messageId || null,
                         rawJson: parsed.flowReply?.rawJson || null,
                         createdAt: timestamp,
                       },
-                    });
-
-                    console.log(
-                      `LIVE CHAT INBOUND -> From: ${customerPhone} | Type: ${parsed.messageType} | Msg: ${messageText}`
-                    );
-                    console.log("BOT GUARD CHECK ->", {
-                      isBotActive: session.isBotActive,
-                      messageText,
-                      interactiveId: parsed.interactiveId,
-                      isInteractiveOrText: parsed.isInteractiveOrText,
                     });
 
                     if (
@@ -771,14 +874,6 @@ export async function POST(req: Request) {
                         "";
                       const targetPhoneId =
                         wabaAccount?.phoneNumberId || phoneNumberId;
-
-                      console.log("BOT ENGINE INPUT ->", {
-                        targetPhoneId,
-                        wabaFound: Boolean(wabaAccount),
-                        hasAccessToken: Boolean(accessToken),
-                        customerPhone,
-                        messageText,
-                      });
 
                       const runtimeVariables: Record<string, any> = {
                         sender_number: customerPhone,
@@ -828,8 +923,6 @@ export async function POST(req: Request) {
                             mediaType: parsed.messageType,
                           });
 
-                        console.log("BOT ENGINE RESULT ->", dynamicBotRes);
-
                         if (dynamicBotRes?.status === "PAUSED_HANDOVER") {
                           await prisma.chatSession.update({
                             where: { id: session.id },
@@ -847,7 +940,9 @@ export async function POST(req: Request) {
                           waitingForAnswer ||
                           dynamicBotRes?.status === "PAUSED_HANDOVER";
 
-                        if (!flowHandledStrictly && accessToken) {
+                        if (flowHandledStrictly) {
+                          await markSessionReverted(session.id, new Date());
+                        } else if (accessToken) {
                           const autoRes: any = await processAutomationWebhook({
                             phoneNumberId: targetPhoneId,
                             customerPhone,
@@ -855,8 +950,10 @@ export async function POST(req: Request) {
                             accessToken,
                           });
 
-                          if (!autoRes?.matched && !autoRes?.handled) {
-                            await handleAiLiveChatReply({
+                          if (autoRes?.matched || autoRes?.handled) {
+                            await markSessionReverted(session.id, new Date());
+                          } else {
+                            const aiRes: any = await handleAiLiveChatReply({
                               sessionId: session.id,
                               userId: session.userId || resolvedOwnerId,
                               phoneNumberId: targetPhoneId,
@@ -865,6 +962,9 @@ export async function POST(req: Request) {
                               customerPhone,
                               incomingText: messageText,
                             });
+                            if (aiRes?.replied || aiRes?.sent || aiRes?.handled) {
+                              await markSessionReverted(session.id, new Date());
+                            }
                           }
                         }
                       } catch (botExecErr: any) {
@@ -893,17 +993,12 @@ export async function POST(req: Request) {
               for (const statusObj of value.statuses) {
                 const messageId = statusObj.id?.trim();
                 const recipientId = statusObj.recipient_id?.trim();
-                const rawStatus = String(statusObj.status || "").toUpperCase();
+                const status = normalizeStatus(statusObj.status);
                 const timestamp = statusObj.timestamp
                   ? new Date(Number(statusObj.timestamp) * 1000)
                   : new Date();
 
                 if (!messageId && !recipientId) continue;
-
-                let status = rawStatus;
-                if (rawStatus === "DELIVERED") status = "DELIVERED";
-                if (rawStatus === "READ") status = "READ";
-                if (rawStatus === "FAILED") status = "FAILED";
 
                 const serializedErr =
                   status === "FAILED"
@@ -911,13 +1006,46 @@ export async function POST(req: Request) {
                     : "N/A";
 
                 try {
+                  let existingChatMsg: any = null;
                   if (messageId) {
-                    await prisma.chatMessage.updateMany({
+                    existingChatMsg = await prisma.chatMessage.findFirst({
                       where: { wabaMessageId: messageId },
-                      data: {
-                        status,
-                      },
+                      orderBy: { createdAt: "desc" },
                     });
+
+                    if (
+                      existingChatMsg &&
+                      shouldAdvanceStatus(existingChatMsg.status, status)
+                    ) {
+                      const chatUpdateData: any = { status };
+                      if (status === "DELIVERED") {
+                        chatUpdateData.deliveredAt =
+                          existingChatMsg.deliveredAt || timestamp;
+                      }
+                      if (status === "READ") {
+                        chatUpdateData.deliveredAt =
+                          existingChatMsg.deliveredAt || timestamp;
+                        chatUpdateData.readAt = timestamp;
+                      }
+                      await prisma.chatMessage.update({
+                        where: { id: existingChatMsg.id },
+                        data: chatUpdateData,
+                      });
+
+                      if (
+                        String(existingChatMsg.direction || "").toUpperCase() ===
+                          "OUTBOUND" &&
+                        existingChatMsg.chatSessionId &&
+                        (status === "SENT" ||
+                          status === "DELIVERED" ||
+                          status === "READ")
+                      ) {
+                        await markSessionReverted(
+                          existingChatMsg.chatSessionId,
+                          timestamp
+                        );
+                      }
+                    }
                   }
 
                   const cleanWebhook = recipientId
@@ -927,7 +1055,7 @@ export async function POST(req: Request) {
 
                   if (messageId) {
                     const byWamid = await prisma.campaignLog.findMany({
-                      where: { messageId: messageId },
+                      where: { messageId },
                       orderBy: { createdAt: "desc" },
                     });
                     if (byWamid.length > 0) {
@@ -961,6 +1089,10 @@ export async function POST(req: Request) {
 
                   if (matchedLogs.length > 0) {
                     for (const log of matchedLogs) {
+                      if (!shouldAdvanceStatus(log.status, status)) {
+                        continue;
+                      }
+
                       const prevCost = roundCost4(log.cost);
                       const ownerId =
                         log.userId || matchedWaba?.userId || "admin";
@@ -972,11 +1104,12 @@ export async function POST(req: Request) {
                       ) {
                         try {
                           const resolvedCategory =
-                            await resolveScopedTemplateCategory({
+                            existingChatMsg?.messageCategory ||
+                            (await resolveScopedTemplateCategory({
                               templateName: log.templateName,
                               campaignName: log.campaignName,
                               userId: ownerId,
-                            });
+                            }));
 
                           if (ownerId !== "admin") {
                             const ded = await deductMessageBalance({
@@ -1027,8 +1160,9 @@ export async function POST(req: Request) {
                         cost: nextCost,
                       };
                       if (messageId) updateData.messageId = messageId;
-                      if (status === "DELIVERED")
-                        updateData.deliveredAt = timestamp;
+                      if (status === "DELIVERED") {
+                        updateData.deliveredAt = log.deliveredAt || timestamp;
+                      }
                       if (status === "READ") {
                         updateData.deliveredAt = log.deliveredAt || timestamp;
                         updateData.readAt = timestamp;
@@ -1043,30 +1177,40 @@ export async function POST(req: Request) {
                         data: updateData,
                       });
                     }
-
-                    console.log(
-                      `STATUS UPDATE -> Phone: ${cleanWebhook} | Updated ${matchedLogs.length} rows to ${status}${
-                        status === "FAILED" ? ` | Reason: ${serializedErr}` : ""
-                      }`
-                    );
                   } else if (messageId) {
                     const fallbackOwnerId = matchedWaba?.userId || "admin";
+                    const inferredCategory =
+                      existingChatMsg?.messageCategory ||
+                      (existingChatMsg?.messageType === "flow_response"
+                        ? "FLOW"
+                        : existingChatMsg?.senderType === "BOT"
+                        ? "CHATBOT"
+                        : "SERVICE");
+
+                    const campaignLabel =
+                      inferredCategory === "FLOW"
+                        ? "WhatsApp_Flow_Report"
+                        : inferredCategory === "CHATBOT"
+                        ? "Chatbot_Auto_Reply"
+                        : "Direct_Service_Report";
+
                     const fallbackCost =
                       status === "DELIVERED" || status === "READ"
                         ? await resolveUserRateForLog({
                             userId: fallbackOwnerId,
-                            category: "MARKETING",
+                            category: inferredCategory,
                           })
                         : 0;
 
                     await prisma.campaignLog.create({
                       data: {
                         userId: fallbackOwnerId,
-                        campaignName: "Direct_Chat_Campaign",
-                        templateName: "Direct_Message",
+                        campaignName: campaignLabel,
+                        templateName:
+                          existingChatMsg?.messageType || "Direct_Message",
                         channel: channelNumber,
                         recipient: recipientId || "Unknown",
-                        status: status,
+                        status,
                         messageId,
                         cost: fallbackCost,
                         sentAt: timestamp,
@@ -1078,11 +1222,6 @@ export async function POST(req: Request) {
                         errorDetails: serializedErr,
                       },
                     });
-                    console.log(
-                      `FALLBACK CREATED -> Recipient: ${recipientId} | Status: ${status}${
-                        status === "FAILED" ? ` | Reason: ${serializedErr}` : ""
-                      }`
-                    );
                   }
                 } catch (dbErr: any) {
                   console.error(`Webhook Status DB Error:`, dbErr.message);

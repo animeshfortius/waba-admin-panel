@@ -22,6 +22,24 @@ function roundMoney(val: number): number {
   return Number(Number(val || 0).toFixed(4));
 }
 
+function formatBillingDescription(params: {
+  baseDescription: string;
+  source?: string | null;
+  flowName?: string | null;
+  flowId?: string | null;
+}): string {
+  const flowLabel = String(params.flowName || params.flowId || "").trim();
+  const srcLabel = String(params.source || "").trim().toUpperCase();
+  const tags: string[] = [];
+  if (srcLabel) tags.push(srcLabel);
+  if (flowLabel) tags.push(`Flow: ${flowLabel}`);
+  if (tags.length === 0) return params.baseDescription;
+  if (params.baseDescription.includes(`[${tags.join(" • ")}]`)) {
+    return params.baseDescription;
+  }
+  return `[${tags.join(" • ")}] ${params.baseDescription}`;
+}
+
 export function resolveCategoryRate(
   user: {
     perMsgRate?: number | null;
@@ -64,6 +82,9 @@ export async function deductMessageBalance(params: {
   wabaId?: string | null;
   phoneNumberId?: string | null;
   bypassFreeServiceQuota?: boolean;
+  source?: string | null;
+  flowId?: string | null;
+  flowName?: string | null;
 }) {
   const units = Math.max(1, Math.floor(Number(params.units ?? 1) || 1));
   const categoryLabel = String(params.category || "MARKETING").toUpperCase();
@@ -213,6 +234,15 @@ export async function deductMessageBalance(params: {
       });
 
       if (actorCost > 0) {
+        const desc = formatBillingDescription({
+          baseDescription:
+            params.description ||
+            `WhatsApp ${categoryLabel} (${billableUnits} unit • Reseller Actual)`,
+          source: params.source,
+          flowId: params.flowId,
+          flowName: params.flowName,
+        });
+
         actorTransaction = await tx.walletTransaction.create({
           data: {
             userId: actor.id,
@@ -220,9 +250,7 @@ export async function deductMessageBalance(params: {
             type: "Actual Debit",
             balanceType: "ACTUAL",
             referenceId: params.referenceId || null,
-            description:
-              params.description ||
-              `WhatsApp ${categoryLabel} (${billableUnits} unit • Reseller Actual)`,
+            description: desc,
           },
         });
       }
@@ -239,6 +267,15 @@ export async function deductMessageBalance(params: {
       });
 
       if (actorCost > 0) {
+        const desc = formatBillingDescription({
+          baseDescription:
+            params.description ||
+            `WhatsApp ${categoryLabel} (${billableUnits} unit • User Virtual)`,
+          source: params.source,
+          flowId: params.flowId,
+          flowName: params.flowName,
+        });
+
         actorTransaction = await tx.walletTransaction.create({
           data: {
             userId: actor.id,
@@ -246,9 +283,7 @@ export async function deductMessageBalance(params: {
             type: "Virtual Debit",
             balanceType: "VIRTUAL",
             referenceId: params.referenceId || null,
-            description:
-              params.description ||
-              `WhatsApp ${categoryLabel} (${billableUnits} unit • User Virtual)`,
+            description: desc,
           },
         });
       }
@@ -273,6 +308,15 @@ export async function deductMessageBalance(params: {
           },
         });
 
+        const parentDesc = formatBillingDescription({
+          baseDescription:
+            params.description ||
+            `WhatsApp ${categoryLabel} via ${actor.username || actor.id} (${billableUnits} unit • Reseller Actual)`,
+          source: params.source,
+          flowId: params.flowId,
+          flowName: params.flowName,
+        });
+
         await tx.walletTransaction.create({
           data: {
             userId: anc.user.id,
@@ -280,9 +324,7 @@ export async function deductMessageBalance(params: {
             type: "Actual Debit",
             balanceType: "ACTUAL",
             referenceId: params.referenceId || null,
-            description:
-              params.description ||
-              `WhatsApp ${categoryLabel} via ${actor.username || actor.id} (${billableUnits} unit • Reseller Actual)`,
+            description: parentDesc,
           },
         });
       }
@@ -310,6 +352,9 @@ export async function refundMessageBalance(params: {
   balanceType?: "VIRTUAL" | "ACTUAL" | "BOTH" | string | null;
   description?: string;
   referenceId?: string;
+  source?: string | null;
+  flowId?: string | null;
+  flowName?: string | null;
 }) {
   const refundAmount = roundMoney(params.amount || 0);
   const explicitResellerRefund = roundMoney(params.resellerAmount || 0);
@@ -373,9 +418,14 @@ export async function refundMessageBalance(params: {
             type: "Actual Refund",
             balanceType: "ACTUAL",
             referenceId: params.referenceId || null,
-            description:
-              params.description ||
-              "Refund for failed/undelivered WhatsApp message (Reseller Actual)",
+            description: formatBillingDescription({
+              baseDescription:
+                params.description ||
+                "Refund for failed/undelivered WhatsApp message (Reseller Actual)",
+              source: params.source,
+              flowId: params.flowId,
+              flowName: params.flowName,
+            }),
           },
         });
       } else {
@@ -397,9 +447,14 @@ export async function refundMessageBalance(params: {
             type: "Virtual Refund",
             balanceType: "VIRTUAL",
             referenceId: params.referenceId || null,
-            description:
-              params.description ||
-              "Refund for failed/undelivered WhatsApp message (User Virtual)",
+            description: formatBillingDescription({
+              baseDescription:
+                params.description ||
+                "Refund for failed/undelivered WhatsApp message (User Virtual)",
+              source: params.source,
+              flowId: params.flowId,
+              flowName: params.flowName,
+            }),
           },
         });
       }
@@ -457,9 +512,14 @@ export async function refundMessageBalance(params: {
               type: "Actual Refund",
               balanceType: "ACTUAL",
               referenceId: params.referenceId || null,
-              description:
-                params.description ||
-                `Refund for failed/undelivered sub-user WhatsApp message via ${actor.username || actor.id} (Reseller Actual)`,
+              description: formatBillingDescription({
+                baseDescription:
+                  params.description ||
+                  `Refund for failed/undelivered sub-user WhatsApp message via ${actor.username || actor.id} (Reseller Actual)`,
+                source: params.source,
+                flowId: params.flowId,
+                flowName: params.flowName,
+              }),
             },
           });
         }

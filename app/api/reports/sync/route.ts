@@ -13,16 +13,24 @@ function roundCost4(val: unknown): number {
 function inferCategoryFromLog(log: any): string {
   const tpl = String(log?.templateName || "").toUpperCase();
   const cmp = String(log?.campaignName || "").toUpperCase();
-  const cat = String(log?.category || log?.messageCategory || "").toUpperCase();
+  const cat = String(
+    log?.category || log?.messageCategory || ""
+  ).toUpperCase();
 
-  if (cat === "UTILITY" || tpl.includes("UTILITY") || tpl.includes("ADDRESS")) {
+  if (
+    cat === "UTILITY" ||
+    tpl.includes("UTILITY") ||
+    tpl.includes("ADDRESS")
+  ) {
     return "UTILITY";
   }
   if (
     cat === "SERVICE" ||
     tpl.includes("SERVICE") ||
+    tpl.startsWith("FLOW_") ||
     cmp.includes("SERVICE") ||
-    cmp.includes("DIRECT_CHAT")
+    cmp.includes("DIRECT_CHAT") ||
+    cmp.includes("FLOW")
   ) {
     return "SERVICE";
   }
@@ -211,17 +219,20 @@ export async function POST(req: Request) {
             const nowTs = new Date();
             for (const pLog of pendingDelLogs) {
               const prevCost = roundCost4(pLog.cost);
+              const isFlowLog = String(pLog.templateName || "")
+                .toUpperCase()
+                .startsWith("FLOW_");
               const computedCost =
                 prevCost > 0
                   ? prevCost
-                  : targetUser
-                  ? roundCost4(
-                      resolveCategoryRate(
-                        targetUser,
-                        inferCategoryFromLog(pLog)
+                  : !isFlowLog && targetUser
+                    ? roundCost4(
+                        resolveCategoryRate(
+                          targetUser,
+                          inferCategoryFromLog(pLog)
+                        )
                       )
-                    )
-                  : 0;
+                    : 0;
 
               await prisma.campaignLog.update({
                 where: { id: pLog.id },
@@ -272,7 +283,12 @@ export async function POST(req: Request) {
           ? `Successfully synced live reports from Meta for ${syncedCount} account(s)!`
           : errors[0]?.error || "Failed to sync reports from Meta",
       },
-      { status: isSuccess ? 200 : 207 }
+      {
+        status: isSuccess ? 200 : 207,
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+        },
+      }
     );
   } catch (error: any) {
     console.error("Report Sync Error:", error);

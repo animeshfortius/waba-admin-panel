@@ -531,7 +531,7 @@ function buildMetaFlowPayload(
   };
 }
 
-function hydrateFlowForClient(
+async function hydrateFlowForClient(
   record: any,
   fallbackScreens?: any[],
   req?: Request
@@ -545,20 +545,36 @@ function hydrateFlowForClient(
       : Array.isArray(fallbackScreens) && fallbackScreens.length > 0
       ? sanitizeScreensForStorage(fallbackScreens, req)
       : [];
+
+  const basePayload = buildMetaFlowPayload(
+    {
+      name: record.name || "Untitled Flow",
+      category: categoryStr,
+      screens,
+      endpointUri: record.endpointUri,
+    },
+    req
+  );
+
+  let resolvedFlowJson = basePayload.flow_json;
+  try {
+    resolvedFlowJson = await buildMetaFlowJsonFromScreens(
+      record.name || "Untitled Flow",
+      screens
+    );
+  } catch {
+    resolvedFlowJson = basePayload.flow_json;
+  }
+
   return {
     ...record,
     category: categoryStr,
     categories: [categoryStr],
     screens,
-    metaPayload: buildMetaFlowPayload(
-      {
-        name: record.name || "Untitled Flow",
-        category: categoryStr,
-        screens,
-        endpointUri: record.endpointUri,
-      },
-      req
-    ),
+    metaPayload: {
+      ...basePayload,
+      flow_json: resolvedFlowJson,
+    },
   };
 }
 
@@ -931,7 +947,9 @@ export async function GET(req: Request) {
       }
     }
 
-    const flows = (rawFlows || []).map((r) => hydrateFlowForClient(r, undefined, req));
+    const flows = await Promise.all(
+      (rawFlows || []).map((r) => hydrateFlowForClient(r, undefined, req))
+    );
 
     return NextResponse.json({
       success: true,
@@ -994,17 +1012,33 @@ export async function POST(req: Request) {
       const previewUri = body?.endpointUri
         ? String(body.endpointUri).trim()
         : null;
+
+      const basePreview = buildMetaFlowPayload(
+        {
+          name: previewName,
+          category: previewCategory,
+          screens: previewScreens,
+          endpointUri: previewUri,
+        },
+        req
+      );
+
+      let resolvedFlowJson = basePreview.flow_json;
+      try {
+        resolvedFlowJson = await buildMetaFlowJsonFromScreens(
+          previewName,
+          previewScreens
+        );
+      } catch {
+        resolvedFlowJson = basePreview.flow_json;
+      }
+
       return NextResponse.json({
         success: true,
-        metaPayload: buildMetaFlowPayload(
-          {
-            name: previewName,
-            category: previewCategory,
-            screens: previewScreens,
-            endpointUri: previewUri,
-          },
-          req
-        ),
+        metaPayload: {
+          ...basePreview,
+          flow_json: resolvedFlowJson,
+        },
       });
     }
 
@@ -1066,7 +1100,9 @@ export async function POST(req: Request) {
         success: true,
         status: "DEPRECATED",
         message: "Flow unpublished (DEPRECATED) on Meta.",
-        flow: updatedFlow ? hydrateFlowForClient(updatedFlow, undefined, req) : null,
+        flow: updatedFlow
+          ? await hydrateFlowForClient(updatedFlow, undefined, req)
+          : null,
       });
     }
 
@@ -1230,7 +1266,7 @@ export async function POST(req: Request) {
           req
         );
         const metaFlowJson =
-          buildMetaFlowJsonFromScreens(name, effectiveScreens) ||
+          (await buildMetaFlowJsonFromScreens(name, effectiveScreens)) ||
           builtPayload.flow_json;
 
         const metaCreated = await createOrPublishMetaFlow({
@@ -1305,7 +1341,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      flow: hydrateFlowForClient(savedRecord, effectiveScreens, req),
+      flow: await hydrateFlowForClient(savedRecord, effectiveScreens, req),
     });
   } catch (error: any) {
     return NextResponse.json(

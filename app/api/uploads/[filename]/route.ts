@@ -56,6 +56,7 @@ async function readFromAllowedDirs(safeName: string): Promise<Buffer | null> {
   const baseDirs = [
     path.resolve(process.cwd(), "public", "uploads", "live-chat"),
     path.resolve(process.cwd(), "public", "uploads"),
+    path.resolve(process.cwd(), "uploads"),
     path.resolve("/tmp", "uploads", "live-chat"),
     path.resolve("/tmp", "uploads"),
   ];
@@ -83,9 +84,10 @@ async function readFromAllowedDirs(safeName: string): Promise<Buffer | null> {
   return null;
 }
 
-export async function GET(
-  _request: Request,
-  context: { params: Promise<{ filename: string }> }
+async function handleFileRequest(
+  request: Request,
+  context: { params: Promise<{ filename: string }> },
+  isHeadOnly: boolean
 ) {
   try {
     const { filename } = await context.params;
@@ -152,10 +154,11 @@ export async function GET(
 
       const contentType = MIME_TYPES[ext] || "application/octet-stream";
 
-      return new NextResponse(new Uint8Array(fileBuffer), {
+      return new NextResponse(isHeadOnly ? null : new Uint8Array(fileBuffer), {
         status: 200,
         headers: {
           "Content-Type": contentType,
+          "Content-Length": String(fileBuffer.length),
           "X-Content-Type-Options": "nosniff",
           "Cache-Control": "public, max-age=86400",
         },
@@ -216,10 +219,11 @@ export async function GET(
 
     const contentType = MIME_TYPES[ext] || "application/octet-stream";
 
-    return new NextResponse(new Uint8Array(fileBuffer), {
+    return new NextResponse(isHeadOnly ? null : new Uint8Array(fileBuffer), {
       status: 200,
       headers: {
         "Content-Type": contentType,
+        "Content-Length": String(fileBuffer.length),
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, max-age=3600",
       },
@@ -230,4 +234,18 @@ export async function GET(
       { status: 404 }
     );
   }
+}
+
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ filename: string }> }
+) {
+  return handleFileRequest(request, context, false);
+}
+
+export async function HEAD(
+  request: Request,
+  context: { params: Promise<{ filename: string }> }
+) {
+  return handleFileRequest(request, context, true);
 }

@@ -234,7 +234,6 @@ export async function GET(req: Request) {
       wabaAccounts: u.wabaAccounts || [],
     }));
 
-    // Map WABA IDs & Phone Number IDs back to owning user so old/unassigned "admin" sessions also match
     const wabaToUserMap = new Map<string, string>();
     const phoneIdToUserMap = new Map<string, string>();
     const digitsToUserMap = new Map<string, string>();
@@ -397,7 +396,6 @@ export async function GET(req: Request) {
           .reduce((acc, t) => acc + Math.abs(Number(t.amount || 0)), 0);
         const totalSpend = logSpend > 0 ? logSpend : walletDebitSpend;
 
-        // All-time history for this user (via userId OR linked WABA/PhoneNumberId)
         const userAllInbound = allInboundChatRows.filter(
           (m) => resolveSessionOwnerId(m.chatSession) === u.id
         );
@@ -405,7 +403,6 @@ export async function GET(req: Request) {
           (m) => resolveSessionOwnerId(m.chatSession) === u.id
         );
 
-        // Selected date range rows
         const userInboundRows = userAllInbound.filter((m) => {
           const dt = new Date(m.createdAt);
           return dt >= sinceDate && dt <= untilDate;
@@ -415,7 +412,6 @@ export async function GET(req: Request) {
           return dt >= sinceDate && dt <= untilDate;
         });
 
-        // Current billing month rows for 1,000 free quota calculation
         const userMonthServiceRows = userAllInbound.filter((m) => {
           const dt = new Date(m.createdAt);
           return dt >= monthStart && dt <= untilDate;
@@ -462,6 +458,8 @@ export async function GET(req: Request) {
             String(m.senderType || "").toUpperCase()
           )
         ).length;
+        const allTimeCombinedTotal =
+          userAllInbound.length + allTimeBotCount;
 
         const inboundReplies = userInboundRows.length;
         const revertedCount =
@@ -484,80 +482,81 @@ export async function GET(req: Request) {
           rawFreeUsed >= FREE_SERVICE_QUOTA_LIMIT || postFreeMessages > 0;
         const unitServiceRate = resolveServiceUnitRate(u);
         const postFreeEstimatedSpend = Number(
-          (postFreeMessages * unitServiceRate).toFixed(4)
+          (postFreeMessages * unitServiceRate).toFixed(2)
         );
 
         let metaSent = 0;
         let metaDelivered = 0;
         let metaRead = 0;
-        const wabaDetails: any[] = [];
 
-        for (const rawWaba of u.wabaAccounts) {
-          const waba: any = rawWaba;
-          let phoneStatus = waba.status || "UNKNOWN";
-          let qualityRating = waba.qualityRating || "UNKNOWN";
-          let messagingLimit = waba.messagingLimit || "TIER_NOT_FOUND";
-          let verifiedName = waba.displayName || waba.displayPhone || "";
-          let metaSyncError: string | null = null;
+        const wabaDetails = await Promise.all(
+          u.wabaAccounts.map(async (rawWaba: any) => {
+            const waba: any = rawWaba;
+            let phoneStatus = waba.status || "UNKNOWN";
+            let qualityRating = waba.qualityRating || "UNKNOWN";
+            let messagingLimit = waba.messagingLimit || "TIER_NOT_FOUND";
+            let verifiedName = waba.displayName || waba.displayPhone || "";
+            let metaSyncError: string | null = null;
 
-          if (liveFetch && waba.accessToken && waba.phoneNumberId) {
-            try {
-              const phoneRes = await fetch(
-                `https://graph.facebook.com/${GRAPH_VERSION}/${waba.phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,status&access_token=${waba.accessToken}`,
-                { cache: "no-store" }
-              );
-              const phoneData = await phoneRes.json();
+            if (liveFetch && waba.accessToken && waba.phoneNumberId) {
+              try {
+                const phoneRes = await fetch(
+                  `https://graph.facebook.com/${GRAPH_VERSION}/${waba.phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,status&access_token=${waba.accessToken}`,
+                  { cache: "no-store" }
+                );
+                const phoneData = await phoneRes.json();
 
-              if (phoneRes.ok && !phoneData.error) {
-                phoneStatus = phoneData.status || phoneStatus;
-                qualityRating = phoneData.quality_rating || qualityRating;
-                messagingLimit =
-                  phoneData.messaging_limit_tier || messagingLimit;
-                verifiedName = phoneData.verified_name || verifiedName;
+                if (phoneRes.ok && !phoneData.error) {
+                  phoneStatus = phoneData.status || phoneStatus;
+                  qualityRating = phoneData.quality_rating || qualityRating;
+                  messagingLimit =
+                    phoneData.messaging_limit_tier || messagingLimit;
+                  verifiedName = phoneData.verified_name || verifiedName;
 
-                await prisma.wabaAccount.update({
-                  where: { id: waba.id },
-                  data: {
-                    status: phoneStatus,
-                    displayName: verifiedName || waba.displayName || null,
-                  },
-                });
-              } else if (phoneData.error) {
-                metaSyncError = phoneData.error.message || "Meta API Error";
-              }
-
-              if (waba.wabaId) {
-                const analyticsUrl = `https://graph.facebook.com/${GRAPH_VERSION}/${waba.wabaId}?fields=analytics.start(${unixStart}).end(${unixEnd}).granularity(DAY).phone_numbers([${waba.phoneNumberId}])&access_token=${waba.accessToken}`;
-                const analyticsRes = await fetch(analyticsUrl, {
-                  cache: "no-store",
-                });
-                const analyticsJson = await analyticsRes.json();
-
-                const dataPoints =
-                  analyticsJson?.analytics?.data_points || [];
-                for (const pt of dataPoints) {
-                  metaSent += Number(pt.sent || 0);
-                  metaDelivered += Number(pt.delivered || 0);
-                  metaRead += Number(pt.read || 0);
+                  await prisma.wabaAccount.update({
+                    where: { id: waba.id },
+                    data: {
+                      status: phoneStatus,
+                      displayName: verifiedName || waba.displayName || null,
+                    },
+                  });
+                } else if (phoneData.error) {
+                  metaSyncError = phoneData.error.message || "Meta API Error";
                 }
-              }
-            } catch (err: any) {
-              metaSyncError = err?.message || "Network error fetching Meta";
-            }
-          }
 
-          wabaDetails.push({
-            id: waba.id,
-            wabaId: waba.wabaId,
-            phoneNumberId: waba.phoneNumberId,
-            displayPhone: waba.displayPhone,
-            verifiedName,
-            status: phoneStatus,
-            qualityRating,
-            messagingLimit,
-            metaSyncError,
-          });
-        }
+                if (waba.wabaId) {
+                  const analyticsUrl = `https://graph.facebook.com/${GRAPH_VERSION}/${waba.wabaId}?fields=analytics.start(${unixStart}).end(${unixEnd}).granularity(DAY).phone_numbers([${waba.phoneNumberId}])&access_token=${waba.accessToken}`;
+                  const analyticsRes = await fetch(analyticsUrl, {
+                    cache: "no-store",
+                  });
+                  const analyticsJson = await analyticsRes.json();
+
+                  const dataPoints =
+                    analyticsJson?.analytics?.data_points || [];
+                  for (const pt of dataPoints) {
+                    metaSent += Number(pt.sent || 0);
+                    metaDelivered += Number(pt.delivered || 0);
+                    metaRead += Number(pt.read || 0);
+                  }
+                }
+              } catch (err: any) {
+                metaSyncError = err?.message || "Network error fetching Meta";
+              }
+            }
+
+            return {
+              id: waba.id,
+              wabaId: waba.wabaId,
+              phoneNumberId: waba.phoneNumberId,
+              displayPhone: waba.displayPhone,
+              verifiedName,
+              status: phoneStatus,
+              qualityRating,
+              messagingLimit,
+              metaSyncError,
+            };
+          })
+        );
 
         const effectiveSent = metaSent > 0 ? metaSent : localSent;
         const effectiveDelivered =
@@ -595,7 +594,7 @@ export async function GET(req: Request) {
             chatInboundCount,
             flowInboundCount,
             botOutboundCount,
-            allTimeInboundTotal: userAllInbound.length,
+            allTimeInboundTotal: allTimeCombinedTotal,
             allTimeChatCount,
             allTimeFlowCount,
             allTimeBotCount,
@@ -612,7 +611,7 @@ export async function GET(req: Request) {
             chatInboundCount,
             flowInboundCount,
             botOutboundCount,
-            allTimeInboundTotal: userAllInbound.length,
+            allTimeInboundTotal: allTimeCombinedTotal,
             allTimeChatCount,
             allTimeFlowCount,
             allTimeBotCount,
@@ -651,7 +650,7 @@ export async function GET(req: Request) {
           (
             acc.postFreeEstimatedSpend +
             Number(item.chatMetrics?.postFreeEstimatedSpend || 0)
-          ).toFixed(4)
+          ).toFixed(2)
         );
         return acc;
       },

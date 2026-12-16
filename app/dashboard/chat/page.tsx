@@ -80,6 +80,8 @@ interface ChatMessageItem {
   senderName?: string | null;
   messageBody: string;
   messageType: string;
+  phoneNumberId?: string | null;
+  wabaId?: string | null;
   mediaUrl?: string | null;
   fileUrl?: string | null;
   url?: string | null;
@@ -166,6 +168,12 @@ const DEFAULT_AI_CONFIG: ChannelAiConfig = {
     "Answer strictly using the trained knowledge base for this channel. If the answer is not in the training data, politely ask the customer to connect with a human agent instead of guessing.",
   handoffKeywords: "agent, human, executive, complaint, call, manager",
 };
+
+function normalizeId(val?: string | null): string {
+  return String(val || "")
+    .replace(/^WABA_/i, "")
+    .trim();
+}
 
 function extractEmbeddedFileName(m: ChatMessageItem): string | null {
   if (m.fileName && String(m.fileName).trim()) {
@@ -397,7 +405,6 @@ function isLocationMessage(m: ChatMessageItem): boolean {
   );
 }
 
-// Compute the timestamp of the actual last chat/message in the conversation
 function resolveLastChatMs(
   session?: ChatSessionItem | null,
   msgs?: ChatMessageItem[]
@@ -602,6 +609,29 @@ export default function ChatsPage() {
     [sessions, selectedSessionId]
   );
 
+  // Resolve the onboarded number (phoneNumberId / wabaId) from customer's latest reply or session
+  const activeRepliedNumberScope = useMemo(() => {
+    const inboundMsgs = messages.filter(
+      (m) =>
+        String(m.direction || "").toUpperCase() === "INBOUND" ||
+        String(m.senderType || "").toUpperCase() === "CUSTOMER"
+    );
+    const lastInbound =
+      inboundMsgs.length > 0 ? inboundMsgs[inboundMsgs.length - 1] : null;
+
+    const phoneNumberId =
+      String(
+        lastInbound?.phoneNumberId || selectedSession?.phoneNumberId || ""
+      ).trim() || null;
+
+    const wabaId =
+      normalizeId(lastInbound?.wabaId || selectedSession?.wabaId || "") || null;
+
+    const userId = String(selectedSession?.userId || "").trim() || null;
+
+    return { phoneNumberId, wabaId, userId };
+  }, [messages, selectedSession]);
+
   const selectedTemplateObj = useMemo(
     () =>
       approvedTemplates.find((t) => t.name === selectedTemplateName) || null,
@@ -671,56 +701,67 @@ export default function ChatsPage() {
   }, [aiLogs, selectedChannelKey]);
 
   const fetchScopedApprovedTemplatesForSession = async (
-    sessionObj?: ChatSessionItem | null,
+    scope: {
+      userId?: string | null;
+      wabaId?: string | null;
+      phoneNumberId?: string | null;
+    },
     fallbackTemplates: ApprovedTemplateItem[] = []
   ): Promise<ApprovedTemplateItem[]> => {
+    const onlyApproved = (list: any[]) =>
+      (Array.isArray(list) ? list : []).filter(
+        (tpl) => String(tpl?.status || "APPROVED").toUpperCase() === "APPROVED"
+      );
+
     try {
       const params = new URLSearchParams({ status: "APPROVED" });
-      if (sessionObj?.userId) {
-        params.set("userId", String(sessionObj.userId).trim());
-      }
-      if (sessionObj?.wabaId) {
-        params.set("wabaId", String(sessionObj.wabaId).trim());
-      }
-      if (sessionObj?.phoneNumberId) {
-        params.set("phoneNumberId", String(sessionObj.phoneNumberId).trim());
-      }
+      if (scope.userId) params.set("userId", scope.userId);
+      if (scope.wabaId) params.set("wabaId", scope.wabaId);
+      if (scope.phoneNumberId) params.set("phoneNumberId", scope.phoneNumberId);
 
       const res = await fetch(`/api/whatsapp/templates?${params.toString()}`, {
         cache: "no-store",
       });
       if (!res.ok) {
-        return fallbackTemplates;
+        return onlyApproved(fallbackTemplates);
       }
+
       const data = await res.json();
-      if (!data?.success || !Array.isArray(data.templates)) {
-        return fallbackTemplates;
-      }
+      const rawList =
+        Array.isArray(data?.templates) && data.templates.length > 0
+          ? data.templates
+          : fallbackTemplates;
 
-      const targetUserId = String(sessionObj?.userId || "").trim();
-      const targetWabaId = String(sessionObj?.wabaId || "")
-        .replace(/^WABA_/i, "")
-        .trim();
-      const targetPhoneId = String(sessionObj?.phoneNumberId || "").trim();
+      const approvedList = onlyApproved(rawList);
+      const targetPhone = String(scope.phoneNumberId || "").trim();
+      const targetWaba = normalizeId(scope.wabaId);
+      const targetUser = String(scope.userId || "").trim();
 
-      return data.templates.filter((tpl: any) => {
-        if (String(tpl?.status || "").toUpperCase() !== "APPROVED") {
-          return false;
-        }
-        if (targetUserId && tpl?.userId && String(tpl.userId).trim() !== targetUserId) {
-          return false;
-        }
-        if (targetWabaId && tpl?.wabaId) {
-          const tplWaba = String(tpl.wabaId).replace(/^WABA_/i, "").trim();
-          if (tplWaba !== targetWabaId) return false;
-        }
-        if (targetPhoneId && tpl?.phoneNumberId) {
-          if (String(tpl.phoneNumberId).trim() !== targetPhoneId) return false;
-        }
-        return true;
-      });
+      const phoneMatches = targetPhone
+        ? approvedList.filter(
+            (tpl: any) =>
+              tpl?.phoneNumberId &&
+              String(tpl.phoneNumberId).trim() === targetPhone
+          )
+        : [];
+      if (phoneMatches.length > 0) return phoneMatches;
+
+      const wabaMatches = targetWaba
+        ? approvedList.filter(
+            (tpl: any) => tpl?.wabaId && normalizeId(tpl.wabaId) === targetWaba
+          )
+        : [];
+      if (wabaMatches.length > 0) return wabaMatches;
+
+      const accountMatches = targetUser
+        ? approvedList.filter(
+            (tpl: any) => !tpl?.userId || String(tpl.userId).trim() === targetUser
+          )
+        : approvedList;
+
+      return accountMatches;
     } catch {
-      return fallbackTemplates;
+      return onlyApproved(fallbackTemplates);
     }
   };
 
@@ -764,13 +805,35 @@ export default function ChatsPage() {
       );
       const data = await res.json();
       if (data.success) {
-        setMessages(data.messages || []);
+        const loadedMessages: ChatMessageItem[] = data.messages || [];
+        setMessages(loadedMessages);
         setMediaCandidateIdx({});
 
         const sessionFromList =
           sessions.find((s) => s.id === sessionId) || data.session || null;
+
+        const inboundMsgs = loadedMessages.filter(
+          (m) =>
+            String(m.direction || "").toUpperCase() === "INBOUND" ||
+            String(m.senderType || "").toUpperCase() === "CUSTOMER"
+        );
+        const lastInbound =
+          inboundMsgs.length > 0 ? inboundMsgs[inboundMsgs.length - 1] : null;
+
         const scopedTemplates = await fetchScopedApprovedTemplatesForSession(
-          sessionFromList,
+          {
+            userId: sessionFromList?.userId || null,
+            wabaId:
+              normalizeId(
+                lastInbound?.wabaId || sessionFromList?.wabaId || ""
+              ) || null,
+            phoneNumberId:
+              String(
+                lastInbound?.phoneNumberId ||
+                  sessionFromList?.phoneNumberId ||
+                  ""
+              ).trim() || null,
+          },
           data.approvedTemplates || []
         );
 
@@ -874,7 +937,6 @@ export default function ChatsPage() {
     );
   }, [selectedSession, messages, nowTick]);
 
-  // Show template box only when the last chat is older than 24 hours
   const shouldShowTemplateComposer = useMemo(() => {
     if (!selectedSession) return false;
     return currentWindow.expired;
@@ -941,13 +1003,18 @@ export default function ChatsPage() {
     setFeedbackSuccess(null);
 
     const isExpired = currentWindow.expired;
+    const targetPhoneNumberId =
+      activeRepliedNumberScope.phoneNumberId || selectedSession.phoneNumberId;
 
     try {
       setSending(true);
       const formData = new FormData();
       formData.append("sessionId", selectedSession.id);
-      if (selectedSession.phoneNumberId) {
-        formData.append("phoneNumberId", selectedSession.phoneNumberId);
+      if (targetPhoneNumberId) {
+        formData.append("phoneNumberId", targetPhoneNumberId);
+      }
+      if (activeRepliedNumberScope.wabaId) {
+        formData.append("wabaId", activeRepliedNumberScope.wabaId);
       }
 
       if (isExpired) {
@@ -1730,9 +1797,9 @@ export default function ChatsPage() {
           </div>
         </div>
       ) : (
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[620px]">
-          <div className="lg:col-span-4 border-r border-slate-200 flex flex-col">
-            <div className="p-3 border-b border-slate-200 space-y-2.5">
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12 h-[calc(100vh-230px)] min-h-[520px]">
+          <div className="lg:col-span-4 border-r border-slate-200 flex flex-col min-h-0">
+            <div className="p-3 border-b border-slate-200 space-y-2.5 shrink-0">
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                 <input
@@ -1781,7 +1848,7 @@ export default function ChatsPage() {
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
               {loadingSessions ? (
                 <div className="p-6 text-center text-xs text-slate-400">
                   Loading chats...
@@ -1854,7 +1921,7 @@ export default function ChatsPage() {
             </div>
           </div>
 
-          <div className="lg:col-span-8 flex flex-col bg-[#efeae2]/40">
+          <div className="lg:col-span-8 flex flex-col min-h-0 bg-[#efeae2]/40">
             {!selectedSession ? (
               <div className="flex-1 flex flex-col items-center justify-center text-slate-400 text-sm p-6">
                 Select a conversation from the left to view messages, media,
@@ -1862,7 +1929,7 @@ export default function ChatsPage() {
               </div>
             ) : (
               <>
-                <div className="bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
                   <div>
                     <div className="font-bold text-sm text-slate-900 flex items-center gap-2">
                       <span>
@@ -1881,8 +1948,8 @@ export default function ChatsPage() {
                     <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
                       <span>
                         Channel: {selectedSession.channel}
-                        {selectedSession.phoneNumberId
-                          ? ` (${selectedSession.phoneNumberId})`
+                        {activeRepliedNumberScope.phoneNumberId
+                          ? ` (${activeRepliedNumberScope.phoneNumberId})`
                           : ""}
                       </span>
                       <span>•</span>
@@ -1922,7 +1989,7 @@ export default function ChatsPage() {
                   </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
                   {loadingMessages ? (
                     <div className="text-center text-xs text-slate-400 py-8">
                       Loading conversation...
@@ -2208,18 +2275,25 @@ export default function ChatsPage() {
                   <div ref={bottomRef} />
                 </div>
 
-                <div className="bg-white border-t border-slate-200 p-3 space-y-2.5">
+                <div className="bg-white border-t border-slate-200 p-3 space-y-2 shrink-0">
                   {shouldShowTemplateComposer ? (
-                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2.5 text-xs">
-                      <div className="font-semibold text-amber-900">
-                        24-Hour Window Expired (Last Chat &gt; 24h) — Send a Meta
-                        Approved Template to Re-engage
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-amber-900">
+                          24-Hour Window Expired (Last Chat &gt; 24h) — Send a
+                          Meta Approved Template to Re-engage
+                        </span>
+                        {activeRepliedNumberScope.phoneNumberId && (
+                          <span className="text-[11px] text-amber-800 bg-white px-2 py-0.5 rounded border border-amber-200">
+                            Number ID: {activeRepliedNumberScope.phoneNumberId}
+                          </span>
+                        )}
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start">
-                        <div className="md:col-span-4">
+                        <div className="md:col-span-5">
                           <label className="block text-[11px] font-medium text-amber-900 mb-1">
-                            Approved Template (Account Scoped)
+                            Approved Template (Replied Number / Account Scoped)
                           </label>
                           <select
                             value={selectedTemplateName}
@@ -2241,7 +2315,7 @@ export default function ChatsPage() {
                           </select>
                         </div>
 
-                        <div className="md:col-span-8">
+                        <div className="md:col-span-7">
                           {templateVarIndices.length > 0 ? (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                               {templateVarIndices.map((varNum, idx) => (
@@ -2277,7 +2351,7 @@ export default function ChatsPage() {
                       </div>
 
                       {selectedTemplateObj && (
-                        <div className="bg-white border border-amber-200 rounded-lg p-2.5 space-y-1">
+                        <div className="bg-white border border-amber-200 rounded-lg p-2 space-y-1">
                           <div className="flex items-center justify-between text-[11px] text-slate-500">
                             <span>Live Template Preview</span>
                             {missingTemplateVarsCount > 0 && (
@@ -2286,7 +2360,7 @@ export default function ChatsPage() {
                               </span>
                             )}
                           </div>
-                          <div className="text-xs text-slate-800 whitespace-pre-line">
+                          <div className="text-xs text-slate-800 whitespace-pre-line max-h-20 overflow-y-auto">
                             {renderedTemplatePreview ||
                               selectedTemplateObj.bodyText}
                           </div>

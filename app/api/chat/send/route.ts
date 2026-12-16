@@ -17,6 +17,13 @@ function sanitizeFileName(name: string) {
   return String(name || "file").replace(/[^a-zA-Z0-9._-]/g, "_");
 }
 
+function normalizeId(val?: string | null): string {
+  return String(val || "")
+    .replace(/^WABA_/i, "")
+    .replace(/^PHONE_/i, "")
+    .trim();
+}
+
 function writeFileSafe(targetPath: string, buf: Buffer) {
   fs.mkdirSync(path.dirname(targetPath), { recursive: true });
   fs.writeFileSync(targetPath, buf);
@@ -84,19 +91,32 @@ async function sendApprovedTemplateViaMeta(params: {
   templateLanguage: string;
   templateVars: string[];
   sessionOwnerWhere: any;
+  wabaId?: string | null;
 }) {
-  const approvedTpl = await prisma.whatsAppTemplate.findFirst({
-    where: {
-      name: params.templateName,
-      status: "APPROVED",
-      ...params.sessionOwnerWhere,
-    },
-  });
+  const cleanWaba = normalizeId(params.wabaId);
+  const approvedTpl =
+    (cleanWaba
+      ? await prisma.whatsAppTemplate.findFirst({
+          where: {
+            name: params.templateName,
+            status: "APPROVED",
+            ...params.sessionOwnerWhere,
+            OR: [{ wabaId: cleanWaba }, { wabaId: `WABA_${cleanWaba}` }],
+          },
+        })
+      : null) ||
+    (await prisma.whatsAppTemplate.findFirst({
+      where: {
+        name: params.templateName,
+        status: "APPROVED",
+        ...params.sessionOwnerWhere,
+      },
+    }));
 
   if (!approvedTpl) {
     return {
       ok: false as const,
-      error: `Fallback template "${params.templateName}" is not APPROVED or not found.`,
+      error: `Approved template "${params.templateName}" not found for this account/channel.`,
       approvedTpl: null,
       wabaMessageId: null,
       metaError: null,
@@ -144,7 +164,7 @@ async function sendApprovedTemplateViaMeta(params: {
   if (!res.ok) {
     return {
       ok: false as const,
-      error: data?.error?.message || "Failed to send fallback template via Meta",
+      error: data?.error?.message || "Failed to send template via Meta",
       approvedTpl,
       wabaMessageId: null,
       metaError: data?.error || null,
@@ -170,7 +190,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // 30-day expired media cleanup (non-blocking)
     cleanupExpiredMedia30Days(prisma).catch(() => {});
 
     const fallbackAgentLabel = tenant.userId
@@ -178,6 +197,8 @@ export async function POST(req: Request) {
       : "Agent";
     const contentType = req.headers.get("content-type") || "";
     let sessionId = "";
+    let requestedPhoneNumberId: string | null = null;
+    let requestedWabaId: string | null = null;
     let messageType = "text";
     let messageBody = "";
     let agentName = fallbackAgentLabel;
@@ -199,6 +220,12 @@ export async function POST(req: Request) {
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
       sessionId = String(formData.get("sessionId") || "").trim();
+      requestedPhoneNumberId = formData.get("phoneNumberId")
+        ? String(formData.get("phoneNumberId")).trim()
+        : null;
+      requestedWabaId = formData.get("wabaId")
+        ? String(formData.get("wabaId")).trim()
+        : null;
       messageType = String(formData.get("messageType") || "text").toLowerCase();
       messageBody = String(formData.get("messageBody") || "").trim();
       agentName = String(
@@ -267,6 +294,10 @@ export async function POST(req: Request) {
     } else {
       const body = await req.json();
       sessionId = String(body?.sessionId || "").trim();
+      requestedPhoneNumberId = body?.phoneNumberId
+        ? String(body.phoneNumberId).trim()
+        : null;
+      requestedWabaId = body?.wabaId ? String(body.wabaId).trim() : null;
       messageType = String(body?.messageType || "text").toLowerCase();
       messageBody = String(body?.messageBody || "").trim();
       agentName = String(body?.agentName || fallbackAgentLabel).trim();
@@ -337,20 +368,43 @@ export async function POST(req: Request) {
       .replace(/\D/g, "")
       .slice(-10);
 
-    let wabaAccount = await prisma.wabaAccount.findFirst({
-      where: {
-        ...sessionOwnerWhere,
-        OR: [
-          ...(session.phoneNumberId
-            ? [{ phoneNumberId: session.phoneNumberId }]
-            : []),
+    const effectivePhoneId = requestedPhoneNumberId || session.phoneNumberId;
+    const effectiveWabaId = requestedWabaId || session.wabaId;
+
+    let wabaAccount =
+      (effectivePhoneId
+        ? await prisma.wabaAccount.findFirst({
+            where: {
+              ...sessionOwnerWhere,
+              OR: [
+                { phoneNumberId: effectivePhoneId },
+                { phoneNumberId: normalizeId(effectivePhoneId) },
+                { phoneNumberId: `PHONE_${normalizeId(effectivePhoneId)}` },
+              ],
+            },
+          })
+        : null) ||
+      (effectiveWabaId
+        ? await prisma.wabaAccount.findFirst({
+            where: {
+              ...sessionOwnerWhere,
+              OR: [
+                { wabaId: effectiveWabaId },
+                { wabaId: normalizeId(effectiveWabaId) },
+                { wabaId: `WABA_${normalizeId(effectiveWabaId)}` },
+              ],
+            },
+          })
+        : null) ||
+      (await prisma.wabaAccount.findFirst({
+        where: {
+          ...sessionOwnerWhere,
           ...(cleanChannelDigits
-            ? [{ displayPhone: { contains: cleanChannelDigits } }]
-            : []),
-        ],
-      },
-      orderBy: { isDefault: "desc" },
-    });
+            ? { displayPhone: { contains: cleanChannelDigits } }
+            : {}),
+        },
+        orderBy: { isDefault: "desc" },
+      }));
 
     if (!wabaAccount) {
       wabaAccount =
@@ -364,9 +418,9 @@ export async function POST(req: Request) {
 
     const resolvedToken = String(wabaAccount?.accessToken || "").trim();
     const rawPhoneId = String(
-      wabaAccount?.phoneNumberId || session.phoneNumberId || ""
+      wabaAccount?.phoneNumberId || effectivePhoneId || ""
     ).trim();
-    const cleanPhoneId = rawPhoneId.replace(/^PHONE_/, "").trim();
+    const cleanPhoneId = normalizeId(rawPhoneId);
     const recipientPhone = String(session.customerPhone || "").replace(
       /\D/g,
       ""
@@ -414,6 +468,7 @@ export async function POST(req: Request) {
         templateLanguage,
         templateVars,
         sessionOwnerWhere,
+        wabaId: wabaAccount?.wabaId || effectiveWabaId,
       });
 
       const fbStatus = fbRes.ok ? "SENT" : "FAILED";
@@ -663,13 +718,25 @@ export async function POST(req: Request) {
         );
       }
 
-      const approvedTpl = await prisma.whatsAppTemplate.findFirst({
-        where: {
-          name: tplName,
-          status: "APPROVED",
-          ...sessionOwnerWhere,
-        },
-      });
+      const cleanWaba = normalizeId(wabaAccount?.wabaId || effectiveWabaId);
+      const approvedTpl =
+        (cleanWaba
+          ? await prisma.whatsAppTemplate.findFirst({
+              where: {
+                name: tplName,
+                status: "APPROVED",
+                ...sessionOwnerWhere,
+                OR: [{ wabaId: cleanWaba }, { wabaId: `WABA_${cleanWaba}` }],
+              },
+            })
+          : null) ||
+        (await prisma.whatsAppTemplate.findFirst({
+          where: {
+            name: tplName,
+            status: "APPROVED",
+            ...sessionOwnerWhere,
+          },
+        }));
 
       if (!approvedTpl) {
         return NextResponse.json(
@@ -706,8 +773,8 @@ export async function POST(req: Request) {
       };
 
       displayBodyText =
-        messageBody ||
         approvedTpl.bodyText ||
+        messageBody ||
         `[Template Sent]: ${approvedTpl.name}`;
     } else if (
       ["image", "video", "document", "audio", "media"].includes(messageType)

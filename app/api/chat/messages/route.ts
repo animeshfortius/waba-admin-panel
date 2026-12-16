@@ -8,6 +8,12 @@ import {
   consumeServiceReplyQuota,
 } from "@/lib/liveChatService";
 
+function normalizeId(val?: string | null): string {
+  return String(val || "")
+    .replace(/^WABA_/i, "")
+    .trim();
+}
+
 function buildGoogleMapsUrl(
   lat?: number | null,
   lng?: number | null,
@@ -145,10 +151,65 @@ export async function GET(req: Request) {
       orderBy: { createdAt: "desc" },
     });
 
+    const lastInbound = [...rawMessages]
+      .reverse()
+      .find(
+        (m: any) =>
+          String(m.direction || "").toUpperCase() === "INBOUND" ||
+          String(m.senderType || "").toUpperCase() === "CUSTOMER"
+      );
+
+    const targetPhoneId =
+      String(
+        (lastInbound as any)?.phoneNumberId ||
+          (session as any)?.phoneNumberId ||
+          ""
+      ).trim() || null;
+
+    const targetWabaId =
+      normalizeId(
+        (lastInbound as any)?.wabaId || (session as any)?.wabaId || ""
+      ) || null;
+
+    const sessionOwnerWhere = session.userId
+      ? { userId: session.userId }
+      : ownerWhere;
+
+    const matchingAccounts = await prisma.wabaAccount.findMany({
+      where: sessionOwnerWhere,
+      select: {
+        wabaId: true,
+        phoneNumberId: true,
+      },
+    });
+
+    const resolvedWabaIds = Array.from(
+      new Set(
+        matchingAccounts
+          .filter((acc) => {
+            if (targetPhoneId && acc.phoneNumberId) {
+              return String(acc.phoneNumberId).trim() === targetPhoneId;
+            }
+            if (targetWabaId && acc.wabaId) {
+              return normalizeId(acc.wabaId) === targetWabaId;
+            }
+            return true;
+          })
+          .flatMap((acc) => {
+            const raw = String(acc.wabaId || "").trim();
+            const stripped = normalizeId(raw);
+            return [raw, stripped].filter(Boolean);
+          })
+      )
+    );
+
     const approvedTemplates = await prisma.whatsAppTemplate.findMany({
       where: {
         status: "APPROVED",
         ...(session.userId ? { userId: session.userId } : {}),
+        ...(resolvedWabaIds.length > 0
+          ? { wabaId: { in: resolvedWabaIds } }
+          : {}),
       },
       orderBy: { name: "asc" },
       select: {
@@ -156,6 +217,7 @@ export async function GET(req: Request) {
         name: true,
         language: true,
         category: true,
+        wabaId: true,
         bodyText: true,
         headerType: true,
         headerText: true,
@@ -169,6 +231,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       success: true,
+      session,
       messages,
       notes,
       approvedTemplates,
@@ -205,6 +268,20 @@ export async function POST(req: Request) {
     ).toLowerCase();
     const templateLanguage = (formData.get("templateLanguage") as string) || "";
     const mediaFile = formData.get("mediaFile") as File | null;
+
+    let templateVars: string[] = [];
+    const rawVars = formData.get("templateVars");
+    if (typeof rawVars === "string" && rawVars.trim()) {
+      try {
+        const parsed = JSON.parse(rawVars);
+        if (Array.isArray(parsed)) templateVars = parsed.map((v) => String(v));
+      } catch {
+        templateVars = rawVars
+          .split(",")
+          .map((v) => v.trim())
+          .filter(Boolean);
+      }
+    }
 
     const latitudeRaw = formData.get("latitude");
     const longitudeRaw = formData.get("longitude");
@@ -467,6 +544,15 @@ export async function POST(req: Request) {
         const resolvedLang =
           templateLanguage || dbTemplate?.language || "en_US";
         const components: any[] = [];
+        if (templateVars.length > 0) {
+          components.push({
+            type: "body",
+            parameters: templateVars.map((text) => ({
+              type: "text",
+              text,
+            })),
+          });
+        }
 
         metaPayload = {
           messaging_product: "whatsapp",

@@ -14,6 +14,12 @@ function isValidFilterParam(val?: string | null): boolean {
   );
 }
 
+function normalizeId(val?: string | null): string {
+  return String(val || "")
+    .replace(/^WABA_/i, "")
+    .trim();
+}
+
 export async function GET(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -67,20 +73,39 @@ export async function GET(req: Request) {
     }
 
     if (isValidFilterParam(requestedWabaId)) {
-      const cleanReqWaba = requestedWabaId.replace(/^WABA_/i, "").trim();
+      const cleanReqWaba = normalizeId(requestedWabaId);
       accounts = accounts.filter(
         (acc) =>
           String(acc.wabaId || "").trim() === requestedWabaId ||
-          String(acc.wabaId || "")
-            .replace(/^WABA_/i, "")
-            .trim() === cleanReqWaba
+          normalizeId(acc.wabaId) === cleanReqWaba
       );
     }
 
     if (isValidFilterParam(requestedPhoneNumberId)) {
       accounts = accounts.filter(
-        (acc) => String(acc.phoneNumberId || "").trim() === requestedPhoneNumberId
+        (acc) =>
+          String(acc.phoneNumberId || "").trim() === requestedPhoneNumberId
       );
+    }
+
+    // Build lookup map from normalized wabaId -> account info
+    const accountByNormWaba = new Map<
+      string,
+      {
+        phoneNumberId: string | null;
+        displayPhone: string | null;
+        displayName: string | null;
+      }
+    >();
+    for (const acc of accounts) {
+      const norm = normalizeId(acc.wabaId);
+      if (norm && !accountByNormWaba.has(norm)) {
+        accountByNormWaba.set(norm, {
+          phoneNumberId: acc.phoneNumberId || null,
+          displayPhone: acc.displayPhone || null,
+          displayName: acc.displayName || null,
+        });
+      }
     }
 
     if (action === "GET_RECLASSIFIED") {
@@ -89,9 +114,7 @@ export async function GET(req: Request) {
       for (const acc of accounts) {
         const token = String(acc.accessToken || "").trim();
         if (!token || token.startsWith("mock_token")) continue;
-        const cleanWabaId = String(acc.wabaId || "")
-          .replace(/^WABA_/i, "")
-          .trim();
+        const cleanWabaId = normalizeId(acc.wabaId);
         if (!cleanWabaId) continue;
 
         try {
@@ -116,6 +139,7 @@ export async function GET(req: Request) {
               ) {
                 reviewableTemplates.push({
                   wabaId: acc.wabaId,
+                  phoneNumberId: acc.phoneNumberId || null,
                   wabaNumber: acc.displayPhone || "N/A",
                   metaTemplateId: tpl.id,
                   name: tpl.name,
@@ -148,7 +172,7 @@ export async function GET(req: Request) {
         accounts
           .flatMap((acc) => {
             const raw = String(acc.wabaId || "").trim();
-            const stripped = raw.replace(/^WABA_/i, "").trim();
+            const stripped = normalizeId(raw);
             return [raw, stripped].filter(Boolean);
           })
           .filter(Boolean)
@@ -198,15 +222,24 @@ export async function GET(req: Request) {
       }
     }
 
-    let templates: any[] = [];
+    let rawTemplates: any[] = [];
     try {
-      templates = await prisma.whatsAppTemplate.findMany({
+      rawTemplates = await prisma.whatsAppTemplate.findMany({
         where: templateWhere,
         orderBy: { createdAt: "desc" },
       });
     } catch (e) {
       console.error("Template fetch error:", e);
     }
+
+    const templates = rawTemplates.map((tpl) => {
+      const accInfo = accountByNormWaba.get(normalizeId(tpl.wabaId));
+      return {
+        ...tpl,
+        phoneNumberId: accInfo?.phoneNumberId ?? tpl.phoneNumberId ?? null,
+        wabaNumber: tpl.wabaNumber ?? accInfo?.displayPhone ?? null,
+      };
+    });
 
     let userRates = {
       marketing: 0.8046,
@@ -342,7 +375,8 @@ export async function POST(req: Request) {
         return NextResponse.json(
           {
             success: false,
-            error: metaData?.error?.message || "Failed to sync template from Meta",
+            error:
+              metaData?.error?.message || "Failed to sync template from Meta",
           },
           { status: 400 }
         );
@@ -359,7 +393,10 @@ export async function POST(req: Request) {
       return NextResponse.json({
         success: true,
         message: "Template synced successfully!",
-        template: updatedTemplate,
+        template: {
+          ...updatedTemplate,
+          phoneNumberId: wabaAccount.phoneNumberId || null,
+        },
       });
     }
 
@@ -377,13 +414,11 @@ export async function POST(req: Request) {
     }
 
     if (isValidFilterParam(wabaId)) {
-      const cleanReqWaba = String(wabaId).replace(/^WABA_/i, "").trim();
+      const cleanReqWaba = normalizeId(wabaId);
       accountsToSync = accountsToSync.filter(
         (acc) =>
           String(acc.wabaId || "").trim() === String(wabaId).trim() ||
-          String(acc.wabaId || "")
-            .replace(/^WABA_/i, "")
-            .trim() === cleanReqWaba
+          normalizeId(acc.wabaId) === cleanReqWaba
       );
     }
 
@@ -400,9 +435,7 @@ export async function POST(req: Request) {
     for (const acc of accountsToSync) {
       const token = String(acc.accessToken || "").trim();
       if (!token || token.startsWith("mock_token")) continue;
-      const cleanWabaId = String(acc.wabaId || "")
-        .replace(/^WABA_/i, "")
-        .trim();
+      const cleanWabaId = normalizeId(acc.wabaId);
       if (!cleanWabaId) continue;
 
       try {
@@ -478,14 +511,14 @@ export async function POST(req: Request) {
         accountsToSync
           .flatMap((a) => {
             const raw = String(a.wabaId || "").trim();
-            const stripped = raw.replace(/^WABA_/i, "").trim();
+            const stripped = normalizeId(raw);
             return [raw, stripped].filter(Boolean);
           })
           .filter(Boolean)
       )
     );
 
-    const updatedTemplates = await prisma.whatsAppTemplate.findMany({
+    const rawUpdated = await prisma.whatsAppTemplate.findMany({
       where: {
         ...(tenant.isSuperAdmin ? {} : ownerWhere),
         ...(scopedWabaIds.length > 0
@@ -496,6 +529,19 @@ export async function POST(req: Request) {
       },
       orderBy: { createdAt: "desc" },
     });
+
+    const syncPhoneByWaba = new Map<string, string | null>();
+    for (const acc of accountsToSync) {
+      const norm = normalizeId(acc.wabaId);
+      if (norm && !syncPhoneByWaba.has(norm)) {
+        syncPhoneByWaba.set(norm, acc.phoneNumberId || null);
+      }
+    }
+
+    const updatedTemplates = rawUpdated.map((tpl) => ({
+      ...tpl,
+      phoneNumberId: syncPhoneByWaba.get(normalizeId(tpl.wabaId)) ?? null,
+    }));
 
     return NextResponse.json({
       success: true,

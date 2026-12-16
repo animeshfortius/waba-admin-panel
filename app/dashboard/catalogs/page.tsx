@@ -14,6 +14,7 @@ interface ConnectedCatalog {
   channelNumber?: number;
   displayPhone?: string;
   source?: string;
+  metaSynced?: boolean;
 }
 
 interface CatalogProductItem {
@@ -35,7 +36,11 @@ interface CatalogProductItem {
   image_url?: string;
   brand?: string;
   color?: string;
+  gender?: string;
+  material?: string;
+  pattern?: string;
   size?: string;
+  updatedAt?: string;
   metaSyncStatus?: string;
 }
 
@@ -81,6 +86,48 @@ interface ActivityReportData {
   }>;
 }
 
+interface ManualDraftRow {
+  tempId: string;
+  title: string;
+  description: string;
+  link: string;
+  imageUrl: string;
+  price: string;
+  salePrice: string;
+  condition: string;
+  availability: string;
+  status: string;
+  brand: string;
+  contentId: string;
+  color: string;
+  gender: string;
+  material: string;
+  pattern: string;
+  size: string;
+}
+
+function createEmptyDraftRow(index = 1): ManualDraftRow {
+  return {
+    tempId: `draft_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 6)}`,
+    title: "",
+    description: "",
+    link: "",
+    imageUrl: "",
+    price: "",
+    salePrice: "",
+    condition: "new",
+    availability: "in stock",
+    status: "active",
+    brand: "",
+    contentId: "",
+    color: "",
+    gender: "",
+    material: "",
+    pattern: "",
+    size: "",
+  };
+}
+
 function getDefaultDateRange() {
   const to = new Date();
   const from = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -92,8 +139,14 @@ function getDefaultDateRange() {
 
 export default function DashboardCatalogsPage() {
   const [activeView, setActiveView] = useState<
-    "hub" | "manage" | "add-item" | "activity"
+    "hub" | "workspace" | "data-file" | "add-item" | "activity"
   >("hub");
+
+  const [workspaceTab, setWorkspaceTab] = useState<
+    "catalogs" | "products" | "feeds"
+  >("catalogs");
+
+  const [addDropdownOpen, setAddDropdownOpen] = useState(false);
 
   const [userId, setUserId] = useState("");
   const [wabaAccounts, setWabaAccounts] = useState<any[]>([]);
@@ -104,12 +157,17 @@ export default function DashboardCatalogsPage() {
   const [selectedCatalogId, setSelectedCatalogId] = useState("");
   const [loadingCatalogs, setLoadingCatalogs] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [productSearchQuery, setProductSearchQuery] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
-  // Connect Catalog State
+  // Connect / Create Catalog State
+  const [catalogMode, setCatalogMode] = useState<"connect" | "create_meta">(
+    "connect"
+  );
   const [newCatalogId, setNewCatalogId] = useState("");
   const [newCatalogName, setNewCatalogName] = useState("");
+  const [catalogVertical, setCatalogVertical] = useState("commerce");
   const [savingCatalog, setSavingCatalog] = useState(false);
 
   // Catalog Items & Feeds State
@@ -117,24 +175,10 @@ export default function DashboardCatalogsPage() {
   const [feeds, setFeeds] = useState<DataFeedRecord[]>([]);
   const [loadingDetails, setLoadingDetails] = useState(false);
 
-  // Add Catalog Item - Tab State ("manual" | "file")
-  const [addItemTab, setAddItemTab] = useState<"manual" | "file">("manual");
-  const [itemTitle, setItemTitle] = useState("");
-  const [itemDescription, setItemDescription] = useState("");
-  const [itemLink, setItemLink] = useState("");
-  const [itemImageUrl, setItemImageUrl] = useState("");
-  const [itemPrice, setItemPrice] = useState("");
-  const [itemSalePrice, setItemSalePrice] = useState("");
-  const [itemCondition, setItemCondition] = useState("new");
-  const [itemAvailability, setItemAvailability] = useState("in stock");
-  const [itemStatus, setItemStatus] = useState("active");
-  const [itemBrand, setItemBrand] = useState("");
-  const [itemContentId, setItemContentId] = useState("");
-  const [itemColor, setItemColor] = useState("");
-  const [itemGender, setItemGender] = useState("");
-  const [itemMaterial, setItemMaterial] = useState("");
-  const [itemPattern, setItemPattern] = useState("");
-  const [itemSize, setItemSize] = useState("");
+  // Manual Add Catalog Item Multi-Row State
+  const [draftRows, setDraftRows] = useState<ManualDraftRow[]>([
+    createEmptyDraftRow(1),
+  ]);
   const [savingItem, setSavingItem] = useState(false);
 
   // Data File Upload State
@@ -146,6 +190,8 @@ export default function DashboardCatalogsPage() {
   const defaultDates = getDefaultDateRange();
   const [fromDate, setFromDate] = useState(defaultDates.from);
   const [toDate, setToDate] = useState(defaultDates.to);
+  const [draftFromDate, setDraftFromDate] = useState(defaultDates.from);
+  const [draftToDate, setDraftToDate] = useState(defaultDates.to);
   const [loadingActivity, setLoadingActivity] = useState(false);
   const [activityData, setActivityData] = useState<ActivityReportData>({
     summary: {
@@ -161,7 +207,7 @@ export default function DashboardCatalogsPage() {
     recentOrders: [],
   });
 
-  // Optional live order entry inside Activity
+  // Live Order Recording State inside Activity
   const [orderBuyerPhone, setOrderBuyerPhone] = useState("");
   const [orderBuyerName, setOrderBuyerName] = useState("");
   const [orderItemsCount, setOrderItemsCount] = useState("1");
@@ -320,7 +366,13 @@ export default function DashboardCatalogsPage() {
   );
 
   const loadCatalogActivity = useCallback(
-    async (uid: string, wabaId: string, catId: string, from: string, to: string) => {
+    async (
+      uid: string,
+      wabaId: string,
+      catId: string,
+      from: string,
+      to: string
+    ) => {
       if (!uid) return;
       setLoadingActivity(true);
       try {
@@ -434,13 +486,13 @@ export default function DashboardCatalogsPage() {
     loadCatalogActivity,
   ]);
 
-  const handleConnectCatalog = async (e: React.FormEvent) => {
+  const handleConnectOrCreateCatalog = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMessage("");
     setErrorMessage("");
 
     if (!userId) {
-      setErrorMessage("Please sign in to link a catalog.");
+      setErrorMessage("Please sign in to manage a catalog.");
       return;
     }
 
@@ -454,8 +506,13 @@ export default function DashboardCatalogsPage() {
     const cleanId = newCatalogId.trim();
     const cleanName = newCatalogName.trim();
 
-    if (!cleanId && !cleanName) {
-      setErrorMessage("Please enter a Catalog ID or Catalog Name.");
+    if (catalogMode === "connect" && !cleanId && !cleanName) {
+      setErrorMessage("Please enter a Meta Catalogue ID or Catalog Name.");
+      return;
+    }
+
+    if (catalogMode === "create_meta" && !cleanName) {
+      setErrorMessage("Please enter a Catalog Name to create on Meta.");
       return;
     }
 
@@ -467,9 +524,13 @@ export default function DashboardCatalogsPage() {
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          action: "connect_catalog",
+          action:
+            catalogMode === "create_meta"
+              ? "create_meta_catalog"
+              : "connect_catalog",
           catalogId: cleanId,
           name: cleanName,
+          vertical: catalogVertical,
           wabaId: selectedWabaId,
           channelNumber: channelNo,
           userId,
@@ -479,7 +540,11 @@ export default function DashboardCatalogsPage() {
 
       if (!res.ok || !data.success || !data.catalog) {
         setErrorMessage(
-          data && data.error ? data.error : "Could not connect catalog."
+          data && data.error
+            ? data.error
+            : catalogMode === "create_meta"
+            ? "Could not create catalog in Meta Business Manager."
+            : "Could not connect catalog."
         );
         return;
       }
@@ -497,7 +562,8 @@ export default function DashboardCatalogsPage() {
         channelNumber: data.catalog.channelNumber || channelNo,
         displayPhone:
           data.catalog.displayPhone || activeWabaObj?.displayPhone,
-        source: "database",
+        source: data.catalog.source || "database",
+        metaSynced: Boolean(data.metaSynced),
       };
 
       setCatalogs((prev) => {
@@ -511,19 +577,46 @@ export default function DashboardCatalogsPage() {
       setNewCatalogId("");
       setNewCatalogName("");
       setStatusMessage(
-        `Catalog "${added.name}" (ID: ${added.id}) linked to Channel #${channelNo} (${
-          added.displayPhone || selectedWabaId
-        }).`
+        catalogMode === "create_meta"
+          ? `Catalog "${added.name}" (ID: ${added.id}) created & synced for Channel #${channelNo} (${
+              added.displayPhone || selectedWabaId
+            }).`
+          : `Catalog "${added.name}" (ID: ${added.id}) linked to Channel #${channelNo} (${
+              added.displayPhone || selectedWabaId
+            }).`
       );
+      await loadCatalogs(userId, selectedWabaId);
     } catch (err) {
-      console.error("Connect catalog error:", err);
+      console.error("Connect/create catalog error:", err);
       setErrorMessage("Network error while saving catalog.");
     } finally {
       setSavingCatalog(false);
     }
   };
 
-  const handleSaveManualItem = async (e: React.FormEvent) => {
+  const handleDraftFieldChange = (
+    tempId: string,
+    field: keyof ManualDraftRow,
+    value: string
+  ) => {
+    setDraftRows((prev) =>
+      prev.map((row) =>
+        row.tempId === tempId ? { ...row, [field]: value } : row
+      )
+    );
+  };
+
+  const handleAddDraftRow = () => {
+    setDraftRows((prev) => [...prev, createEmptyDraftRow(prev.length + 1)]);
+  };
+
+  const handleRemoveDraftRow = (tempId: string) => {
+    setDraftRows((prev) =>
+      prev.length <= 1 ? prev : prev.filter((row) => row.tempId !== tempId)
+    );
+  };
+
+  const handleSaveManualItems = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMessage("");
     setErrorMessage("");
@@ -536,21 +629,51 @@ export default function DashboardCatalogsPage() {
       setErrorMessage("Please select a catalog first.");
       return;
     }
-    if (!itemTitle.trim()) {
-      setErrorMessage("Item Title is required.");
+
+    const validRows = draftRows.filter((r) => r.title.trim().length > 0);
+    if (validRows.length === 0) {
+      setErrorMessage("Please enter at least one item Title.");
       return;
     }
 
-    const numericPrice = Number(itemPrice);
-    if (Number.isNaN(numericPrice) || numericPrice < 0) {
-      setErrorMessage("Please enter a valid price.");
-      return;
+    for (const row of validRows) {
+      const priceNum = Number(row.price);
+      if (row.price.trim() === "" || Number.isNaN(priceNum) || priceNum < 0) {
+        setErrorMessage(`Please enter a valid price for "${row.title}".`);
+        return;
+      }
     }
 
     setSavingItem(true);
     try {
       const channelNo = getActiveChannelNumber(selectedWabaId);
       const selectedCat = catalogs.find((c) => c.id === selectedCatalogId);
+
+      const payloadItems = validRows.map((row, idx) => ({
+        title: row.title.trim(),
+        description: row.description.trim(),
+        link: row.link.trim(),
+        imageUrl: row.imageUrl.trim(),
+        price: Number(row.price),
+        salePrice:
+          row.salePrice.trim() !== "" && !Number.isNaN(Number(row.salePrice))
+            ? Number(row.salePrice)
+            : null,
+        condition: row.condition || "new",
+        availability: row.availability || "in stock",
+        status: row.status || "active",
+        brand: row.brand.trim(),
+        retailerId:
+          row.contentId.trim() || `SKU_${Date.now()}_${idx + 1}`,
+        contentId: row.contentId.trim() || undefined,
+        color: row.color.trim(),
+        gender: row.gender.trim(),
+        material: row.material.trim(),
+        pattern: row.pattern.trim(),
+        size: row.size.trim(),
+        currency: "INR",
+      }));
+
       const res = await fetch("/api/catalogs/items", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -561,59 +684,25 @@ export default function DashboardCatalogsPage() {
           channelNumber: channelNo,
           catalogId: selectedCatalogId,
           catalogName: selectedCat?.name,
-          items: [
-            {
-              title: itemTitle.trim(),
-              description: itemDescription.trim(),
-              link: itemLink.trim(),
-              imageUrl: itemImageUrl.trim(),
-              price: numericPrice,
-              salePrice:
-                itemSalePrice.trim() !== "" ? Number(itemSalePrice) : null,
-              condition: itemCondition,
-              availability: itemAvailability,
-              status: itemStatus,
-              brand: itemBrand.trim(),
-              retailerId:
-                itemContentId.trim() || `SKU_${Date.now()}`,
-              contentId: itemContentId.trim() || undefined,
-              color: itemColor.trim(),
-              gender: itemGender.trim(),
-              material: itemMaterial.trim(),
-              pattern: itemPattern.trim(),
-              size: itemSize.trim(),
-              currency: "INR",
-            },
-          ],
+          items: payloadItems,
         }),
       });
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setErrorMessage(data?.error || "Failed to save catalog item.");
+        setErrorMessage(data?.error || "Failed to save catalog item(s).");
         return;
       }
 
-      setItemTitle("");
-      setItemDescription("");
-      setItemLink("");
-      setItemImageUrl("");
-      setItemPrice("");
-      setItemSalePrice("");
-      setItemBrand("");
-      setItemContentId("");
-      setItemColor("");
-      setItemGender("");
-      setItemMaterial("");
-      setItemPattern("");
-      setItemSize("");
-
+      setDraftRows([createEmptyDraftRow(1)]);
       setStatusMessage(
         data.syncedToMeta
-          ? "Catalog item saved to database and synced with Meta Commerce Manager."
-          : "Catalog item saved to database."
+          ? `${payloadItems.length} item(s) saved to database and synced with Meta Commerce Manager.`
+          : `${payloadItems.length} item(s) saved to database.`
       );
       await loadCatalogProductsAndFeeds(userId, selectedWabaId, selectedCatalogId);
+      setWorkspaceTab("products");
+      setActiveView("workspace");
     } catch (err) {
       console.error("Save manual item error:", err);
       setErrorMessage("Network error while saving catalog item.");
@@ -625,12 +714,31 @@ export default function DashboardCatalogsPage() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 100 * 1024 * 1024) {
+      setErrorMessage("File size must be 100 MB or smaller.");
+      return;
+    }
+    setErrorMessage("");
     setFeedFileName(file.name);
     const reader = new FileReader();
     reader.onload = (ev) => {
       setFeedCsvContent(String(ev.target?.result || ""));
     };
     reader.readAsText(file);
+  };
+
+  const handleDownloadSampleFile = () => {
+    const sample = [
+      "id,title,description,price,sale_price,availability,condition,brand,image_link,link",
+      "SKU-101,Sample Cotton T-Shirt,Breathable everyday wear,599,499,in stock,new,Fortius Store,https://example.com/tshirt.jpg,https://example.com/product/sku-101",
+    ].join("\n");
+    const blob = new Blob([sample], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sample-catalog-feed.csv";
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleUploadDataFeed = async (e: React.FormEvent) => {
@@ -643,7 +751,7 @@ export default function DashboardCatalogsPage() {
       return;
     }
     if (!selectedCatalogId) {
-      setErrorMessage("Please select a catalog for the data feed.");
+      setErrorMessage("Please select a catalog.");
       return;
     }
     if (!feedCsvContent.trim()) {
@@ -684,6 +792,8 @@ export default function DashboardCatalogsPage() {
         } failed.`
       );
       await loadCatalogProductsAndFeeds(userId, selectedWabaId, selectedCatalogId);
+      setWorkspaceTab("feeds");
+      setActiveView("workspace");
     } catch (err) {
       console.error("Upload data feed error:", err);
       setErrorMessage("Network error while uploading data feed.");
@@ -762,7 +872,7 @@ export default function DashboardCatalogsPage() {
       setOrderBuyerName("");
       setOrderItemsCount("1");
       setOrderAmount("");
-      setStatusMessage("Order recorded and activity updated.");
+      setStatusMessage("Order recorded and Catalog Activity updated.");
       await loadCatalogActivity(
         userId,
         selectedWabaId,
@@ -786,37 +896,73 @@ export default function DashboardCatalogsPage() {
     );
   });
 
+  const filteredProducts = products.filter((prod) => {
+    const q = productSearchQuery.trim().toLowerCase();
+    if (!q) return true;
+    const title = String(prod.title || prod.name || "").toLowerCase();
+    const sku = String(
+      prod.retailerId || prod.retailer_id || prod.id || ""
+    ).toLowerCase();
+    return title.includes(q) || sku.includes(q);
+  });
+
   const activeWabaAccount = wabaAccounts.find(
     (acc) => acc.wabaId === selectedWabaId
   );
   const activeChannelNumber = selectedWabaId
     ? getActiveChannelNumber(selectedWabaId)
     : 1;
+  const activeCatalogObj = catalogs.find((c) => c.id === selectedCatalogId);
+  const primaryDraftRow = draftRows[0];
 
   return (
-    <div className="w-full min-h-screen bg-[#f4f7f5] p-5 lg:p-7 text-xs font-sans">
-      <div className="max-w-6xl space-y-5">
-        {/* Top Bar: Commerce Title + Channel Switcher + Catalog Selector */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-slate-800 flex-wrap">
-            <span className="text-sm">📢</span>
-            <h1 className="text-sm font-bold tracking-tight text-slate-900">
+    <div className="w-full min-h-screen bg-[#f4f7f5] p-4 sm:p-6 lg:p-7 text-xs font-sans text-slate-800">
+      <div className="max-w-7xl mx-auto space-y-5">
+        {/* Top Header Bar: Breadcrumb / Context + Channel Switcher + Catalog Selector */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-white/90 backdrop-blur-xs border border-slate-200/80 rounded-xl px-4 py-3 shadow-2xs">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-600 text-white font-bold text-[11px]">
+              W
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setAddDropdownOpen(false);
+                setActiveView("hub");
+              }}
+              className="font-bold text-slate-900 hover:text-emerald-700 cursor-pointer"
+            >
               Commerce
-            </h1>
+            </button>
+            {activeView !== "hub" && (
+              <>
+                <span className="text-slate-400">›</span>
+                <span className="font-semibold text-slate-700 capitalize">
+                  {activeView === "workspace"
+                    ? `WA Catalog (${workspaceTab})`
+                    : activeView === "data-file"
+                    ? "Add Products via Data File"
+                    : activeView === "add-item"
+                    ? "Add Catalog Item"
+                    : "WA Catalog Activity"}
+                </span>
+              </>
+            )}
+
             {!loadingWabas && (
               <span className="ml-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                Channel #{activeChannelNumber} • {wabaAccounts.length} Onboarded{" "}
+                Channel #{activeChannelNumber} • {wabaAccounts.length}{" "}
                 {wabaAccounts.length === 1 ? "Number" : "Numbers"}
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
             {!loadingWabas && wabaAccounts.length > 0 && (
               <select
                 value={selectedWabaId}
                 onChange={(e) => setSelectedWabaId(e.target.value)}
-                className="border border-slate-200 rounded-lg px-3 py-1.5 bg-white font-mono text-slate-800 font-semibold shadow-2xs"
+                className="border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 hover:bg-white font-mono text-slate-800 font-semibold"
               >
                 {wabaAccounts.map((acc, idx) => (
                   <option key={acc.id || acc.wabaId} value={acc.wabaId}>
@@ -832,7 +978,7 @@ export default function DashboardCatalogsPage() {
               <select
                 value={selectedCatalogId}
                 onChange={(e) => setSelectedCatalogId(e.target.value)}
-                className="border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-slate-800 font-semibold shadow-2xs"
+                className="border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 hover:bg-white text-slate-800 font-semibold max-w-[260px]"
               >
                 {catalogs.map((cat) => (
                   <option key={`${cat.wabaId}:${cat.id}`} value={cat.id}>
@@ -846,27 +992,43 @@ export default function DashboardCatalogsPage() {
               <button
                 type="button"
                 onClick={() => {
+                  setAddDropdownOpen(false);
                   setStatusMessage("");
                   setErrorMessage("");
                   setActiveView("hub");
                 }}
-                className="px-3.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 shadow-2xs cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
               >
-                ← Back to Commerce
+                ← Commerce Hub
               </button>
             )}
           </div>
         </div>
 
+        {/* Status & Error Banners */}
         {statusMessage && (
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2.5 rounded-xl text-xs font-semibold">
-            ✅ {statusMessage}
+          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2">
+            <span>✅ {statusMessage}</span>
+            <button
+              type="button"
+              onClick={() => setStatusMessage("")}
+              className="text-emerald-700 hover:text-emerald-950 font-bold cursor-pointer"
+            >
+              ✕
+            </button>
           </div>
         )}
 
         {errorMessage && (
-          <div className="bg-rose-50 border border-rose-200 text-rose-800 px-3.5 py-2.5 rounded-xl text-xs font-semibold">
-            ❌ {errorMessage}
+          <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2">
+            <span>❌ {errorMessage}</span>
+            <button
+              type="button"
+              onClick={() => setErrorMessage("")}
+              className="text-rose-700 hover:text-rose-950 font-bold cursor-pointer"
+            >
+              ✕
+            </button>
           </div>
         )}
 
@@ -877,13 +1039,16 @@ export default function DashboardCatalogsPage() {
           </div>
         )}
 
-        {/* HUB VIEW */}
+        {/* VIEW 1: COMMERCE HUB CARDS (Matches Video Start Screen) */}
         {activeView === "hub" && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <button
               type="button"
-              onClick={() => setActiveView("manage")}
-              className="group bg-white border border-slate-200/80 hover:border-emerald-400 rounded-xl p-5 text-center shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col items-center justify-center min-h-[155px]"
+              onClick={() => {
+                setWorkspaceTab("catalogs");
+                setActiveView("workspace");
+              }}
+              className="group bg-white border border-slate-200/80 hover:border-emerald-400 rounded-xl p-6 text-center shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col items-center justify-center min-h-[160px]"
             >
               <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-xl mb-3 group-hover:scale-105 transition-transform">
                 📦
@@ -892,222 +1057,402 @@ export default function DashboardCatalogsPage() {
                 Manage Catalog
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
-                Connect Catalogs &amp; Manage Products
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveView("add-item")}
-              className="group bg-white border border-slate-200/80 hover:border-emerald-400 rounded-xl p-5 text-center shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col items-center justify-center min-h-[155px]"
-            >
-              <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center text-xl mb-3 group-hover:scale-105 transition-transform">
-                ➕
-              </div>
-              <div className="text-xs font-bold text-slate-900">
-                Add Catalog Items
-              </div>
-              <div className="text-[11px] text-slate-500 mt-1">
-                Data File (CSV/TSV) &amp; Manual Entry
+                View and Manage Catalog
               </div>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveView("activity")}
-              className="group bg-white border border-slate-200/80 hover:border-emerald-400 rounded-xl p-5 text-center shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col items-center justify-center min-h-[155px]"
+              className="group bg-white border border-slate-200/80 hover:border-emerald-400 rounded-xl p-6 text-center shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col items-center justify-center min-h-[160px]"
             >
-              <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center text-xl mb-3 group-hover:scale-105 transition-transform">
+              <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center text-xl mb-3 group-hover:scale-105 transition-transform">
                 📊
               </div>
               <div className="text-xs font-bold text-slate-900">
                 Catalog Activity
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
-                Live Orders, Revenue &amp; Buyer Metrics
+                View and Manage Catalog Activity
               </div>
             </button>
           </div>
         )}
 
-        {/* MANAGE CATALOG VIEW */}
-        {activeView === "manage" && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              <div className="lg:col-span-5 bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900">
-                    Connect / Link Catalog
-                  </h2>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Linked under Channel #{activeChannelNumber} (
-                    {activeWabaAccount?.displayPhone || selectedWabaId}).
-                  </p>
+        {/* VIEW 2: WA CATALOG WORKSPACE (Catalogs / Products / Data Feeds + Add New Items Dropdown) */}
+        {activeView === "workspace" && (
+          <div className="space-y-4">
+            {/* Sub-header & Action Controls */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white border border-slate-200/80 rounded-xl px-4 py-3 shadow-2xs">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-slate-900">WA Catalog</span>
+                  <span className="text-slate-400">›</span>
+                  <span className="text-slate-600">Configuration</span>
+                  <span className="text-slate-400">›</span>
+                  <span className="font-semibold text-emerald-700">
+                    Manage &amp; Sync Catalog
+                  </span>
                 </div>
-
-                <form onSubmit={handleConnectCatalog} className="space-y-3">
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      WHATSAPP CHANNEL ({wabaAccounts.length})
-                    </label>
-                    <select
-                      value={selectedWabaId}
-                      onChange={(e) => setSelectedWabaId(e.target.value)}
-                      disabled={loadingWabas || wabaAccounts.length === 0}
-                      className="w-full border rounded-lg p-2.5 bg-slate-50 font-mono text-slate-800 font-semibold disabled:opacity-60"
-                    >
-                      {loadingWabas ? (
-                        <option value="">Loading onboarded numbers...</option>
-                      ) : wabaAccounts.length === 0 ? (
-                        <option value="">No onboarded numbers found</option>
-                      ) : (
-                        wabaAccounts.map((acc, idx) => (
-                          <option key={acc.id || acc.wabaId} value={acc.wabaId}>
-                            Channel #{idx + 1} ({idx === 0 ? "Primary" : "Extra"})
-                            — {acc.displayPhone || "Onboarded Number"} ({acc.wabaId})
-                          </option>
-                        ))
-                      )}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      META CATALOGUE ID
-                    </label>
-                    <input
-                      type="text"
-                      value={newCatalogId}
-                      onChange={(e) => setNewCatalogId(e.target.value)}
-                      placeholder="e.g. 123456789012345"
-                      className="w-full border rounded-lg p-2.5 bg-slate-50 focus:bg-white font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      CATALOGUE NAME
-                    </label>
-                    <input
-                      type="text"
-                      value={newCatalogName}
-                      onChange={(e) => setNewCatalogName(e.target.value)}
-                      placeholder="e.g. Main Store Product Catalog"
-                      className="w-full border rounded-lg p-2.5 bg-slate-50 focus:bg-white"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={savingCatalog || wabaAccounts.length === 0}
-                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg shadow-2xs transition cursor-pointer disabled:opacity-50"
-                  >
-                    {savingCatalog ? "Saving..." : "+ Connect Catalog"}
-                  </button>
-                </form>
+                <p className="text-[11px] text-slate-500 mt-0.5 font-mono">
+                  Channel #{activeChannelNumber}:{" "}
+                  {activeWabaAccount?.displayPhone || selectedWabaId || "None"}{" "}
+                  • WABA: {selectedWabaId || "-"}
+                </p>
               </div>
 
-              <div className="lg:col-span-7 bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-900">
-                      Connected Catalogs ({filteredCatalogs.length})
-                    </h2>
-                    <p className="text-[11px] text-slate-500">
-                      Channel #{activeChannelNumber} •{" "}
-                      <span className="font-mono font-semibold text-slate-700">
-                        {activeWabaAccount?.displayPhone ||
-                          selectedWabaId ||
-                          "no number"}
-                      </span>
-                    </p>
-                  </div>
+              <div className="flex items-center gap-2 relative">
+                <button
+                  type="button"
+                  onClick={() => setActiveView("activity")}
+                  className="px-3.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+                >
+                  Catalog Activity
+                </button>
 
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search name or ID..."
-                      className="border rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white w-44"
-                    />
+                <button
+                  type="button"
+                  onClick={() => setAddDropdownOpen((prev) => !prev)}
+                  className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-2xs cursor-pointer"
+                >
+                  + Add New Items ▾
+                </button>
+
+                {addDropdownOpen && (
+                  <div className="absolute right-0 top-11 z-30 w-64 bg-white border border-slate-200 rounded-xl shadow-lg p-1.5 space-y-1">
                     <button
                       type="button"
-                      onClick={() => loadCatalogs(userId, selectedWabaId)}
-                      className="px-3 py-1.5 rounded-lg border bg-slate-50 hover:bg-slate-100 font-semibold cursor-pointer"
+                      onClick={() => {
+                        setAddDropdownOpen(false);
+                        setActiveView("data-file");
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-emerald-50 flex items-start gap-2.5 cursor-pointer"
                     >
-                      Refresh
-                    </button>
-                  </div>
-                </div>
-
-                {loadingCatalogs ? (
-                  <div className="p-8 text-center text-slate-500 border rounded-lg bg-slate-50/50">
-                    Loading catalogs...
-                  </div>
-                ) : filteredCatalogs.length === 0 ? (
-                  <div className="p-8 text-center text-slate-500 border rounded-lg bg-slate-50/50 space-y-1">
-                    <div className="font-bold text-slate-700">
-                      No catalogs connected for this channel
-                    </div>
-                    <div className="text-[11px]">
-                      Link a Meta Catalogue ID on the left for your selected
-                      WhatsApp channel.
-                    </div>
-                  </div>
-                ) : (
-                  <div className="divide-y border rounded-lg overflow-hidden">
-                    {filteredCatalogs.map((cat) => {
-                      const isSelected = cat.id === selectedCatalogId;
-                      return (
-                        <div
-                          key={`${cat.wabaId}:${cat.id}`}
-                          onClick={() => setSelectedCatalogId(cat.id)}
-                          className={`p-3.5 flex items-center justify-between gap-3 cursor-pointer ${
-                            isSelected
-                              ? "bg-emerald-50/70"
-                              : "bg-white hover:bg-slate-50"
-                          }`}
-                        >
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-900 text-xs truncate">
-                              🛍️ {cat.name}
-                            </div>
-                            <div className="text-[11px] text-slate-500 font-mono truncate mt-0.5">
-                              ID: {cat.id}
-                              {cat.displayPhone
-                                ? ` • Number: ${cat.displayPhone}`
-                                : ""}
-                              {typeof cat.productCount === "number"
-                                ? ` • ${cat.productCount} products`
-                                : ""}
-                            </div>
-                          </div>
-                          <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold shrink-0">
-                            {isSelected ? "Selected" : cat.source || "Active"}
-                          </span>
+                      <span className="text-base">📄</span>
+                      <div>
+                        <div className="font-bold text-slate-900 text-xs">
+                          Data File
                         </div>
-                      );
-                    })}
+                        <div className="text-[10px] text-slate-500">
+                          Upload multiple products using a CSV/TSV file
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddDropdownOpen(false);
+                        setActiveView("add-item");
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-emerald-50 flex items-start gap-2.5 cursor-pointer"
+                    >
+                      <span className="text-base">✏️</span>
+                      <div>
+                        <div className="font-bold text-slate-900 text-xs">
+                          Manual entry
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          Add or edit product details one by one
+                        </div>
+                      </div>
+                    </button>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Selected Catalog Products & Data Feeds */}
-            {selectedCatalogId && (
-              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-3">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900">
-                      Catalog Products ({products.length}) &amp; Data Feeds (
-                      {feeds.length})
-                    </h3>
-                    <p className="text-[11px] text-slate-500 font-mono">
-                      Catalog ID: {selectedCatalogId}
-                    </p>
+            {/* Setup Banner + Right Info Callout (Matches Video Layout) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-8 bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-lg bg-blue-600 text-white font-bold flex items-center justify-center text-base shrink-0">
+                    f
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="space-y-1">
+                    <div className="font-bold text-slate-900 text-xs">
+                      Facebook Catalog Sync
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Create or connect a Meta catalog, sync products &amp; data
+                      feeds, and map items to WhatsApp templates.
+                    </p>
+                    <div className="flex items-center gap-3 pt-1 text-[10px] font-semibold text-slate-600">
+                      <span>1. Connect / Create Catalog</span>
+                      <span>•</span>
+                      <span>2. Map Products &amp; Feeds</span>
+                      <span>•</span>
+                      <span>3. Start Selling</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCatalogMode("create_meta");
+                      setWorkspaceTab("catalogs");
+                    }}
+                    className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold cursor-pointer"
+                  >
+                    + Create on Meta
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => loadCatalogs(userId, selectedWabaId)}
+                    className="px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer"
+                  >
+                    Sync Live
+                  </button>
+                </div>
+              </div>
+
+              <div className="lg:col-span-4 bg-amber-50/80 border border-amber-200 rounded-xl p-4 shadow-2xs space-y-1.5">
+                <div className="font-bold text-amber-950 text-xs">
+                  Important Note
+                </div>
+                <p className="text-[11px] text-amber-900 leading-relaxed">
+                  Catalogs link at the WABA level and sync with Commerce
+                  Manager. Ensure your selected channel has valid WABA /
+                  catalog access.
+                </p>
+                <a
+                  href="https://developers.facebook.com/docs/whatsapp/cloud-api/guides/sell-products-and-services"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-block text-[11px] font-bold text-blue-700 hover:underline pt-0.5"
+                >
+                  View Meta Documentation ↗
+                </a>
+              </div>
+            </div>
+
+            {/* Navigation Tabs: Catalogs | Products | Data Feeds */}
+            <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs space-y-4">
+              <div className="flex items-center justify-between border-b pb-3 flex-wrap gap-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceTab("catalogs")}
+                    className={`px-3.5 py-1.5 rounded-lg font-bold cursor-pointer ${
+                      workspaceTab === "catalogs"
+                        ? "bg-emerald-600 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    Catalogs ({catalogs.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceTab("products")}
+                    className={`px-3.5 py-1.5 rounded-lg font-bold cursor-pointer ${
+                      workspaceTab === "products"
+                        ? "bg-emerald-600 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    Products ({products.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceTab("feeds")}
+                    className={`px-3.5 py-1.5 rounded-lg font-bold cursor-pointer ${
+                      workspaceTab === "feeds"
+                        ? "bg-emerald-600 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    Data Feeds ({feeds.length})
+                  </button>
+                </div>
+
+                {selectedCatalogObj && (
+                  <div className="text-[11px] font-mono text-slate-600">
+                    Active Catalog:{" "}
+                    <span className="font-bold text-slate-900">
+                      {selectedCatalogObj.name}
+                    </span>{" "}
+                    ({selectedCatalogObj.id})
+                  </div>
+                )}
+              </div>
+
+              {/* TAB 1: CATALOGS (Connect Existing or Create on Meta + List) */}
+              {workspaceTab === "catalogs" && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                  <div className="lg:col-span-5 border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-4">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCatalogMode("connect")}
+                        className={`flex-1 py-2 rounded-lg font-bold cursor-pointer ${
+                          catalogMode === "connect"
+                            ? "bg-slate-900 text-white"
+                            : "bg-white border text-slate-700"
+                        }`}
+                      >
+                        Link Existing ID
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCatalogMode("create_meta")}
+                        className={`flex-1 py-2 rounded-lg font-bold cursor-pointer ${
+                          catalogMode === "create_meta"
+                            ? "bg-emerald-600 text-white"
+                            : "bg-white border text-slate-700"
+                        }`}
+                      >
+                        Create on Meta
+                      </button>
+                    </div>
+
+                    <form
+                      onSubmit={handleConnectOrCreateCatalog}
+                      className="space-y-3"
+                    >
+                      {catalogMode === "connect" ? (
+                        <div>
+                          <label className="block font-bold text-slate-600 mb-1">
+                            META CATALOGUE ID
+                          </label>
+                          <input
+                            type="text"
+                            value={newCatalogId}
+                            onChange={(e) => setNewCatalogId(e.target.value)}
+                            placeholder="e.g. 123456789012345"
+                            className="w-full border rounded-lg p-2.5 bg-white font-mono"
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="block font-bold text-slate-600 mb-1">
+                            CATALOG VERTICAL
+                          </label>
+                          <select
+                            value={catalogVertical}
+                            onChange={(e) => setCatalogVertical(e.target.value)}
+                            className="w-full border rounded-lg p-2.5 bg-white"
+                          >
+                            <option value="commerce">commerce</option>
+                            <option value="vehicles">vehicles</option>
+                            <option value="destinations">destinations</option>
+                            <option value="home_listings">home_listings</option>
+                          </select>
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="block font-bold text-slate-600 mb-1">
+                          CATALOGUE NAME{" "}
+                          {catalogMode === "create_meta" ? "*" : ""}
+                        </label>
+                        <input
+                          type="text"
+                          value={newCatalogName}
+                          onChange={(e) => setNewCatalogName(e.target.value)}
+                          placeholder="e.g. Fortius Official Store Catalog"
+                          className="w-full border rounded-lg p-2.5 bg-white"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={savingCatalog || wabaAccounts.length === 0}
+                        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg cursor-pointer disabled:opacity-50"
+                      >
+                        {savingCatalog
+                          ? "Processing..."
+                          : catalogMode === "create_meta"
+                          ? "+ Create Catalog & Sync"
+                          : "+ Connect Catalog"}
+                      </button>
+                    </form>
+                  </div>
+
+                  <div className="lg:col-span-7 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-bold text-slate-900">
+                        Connected Catalogs ({filteredCatalogs.length})
+                      </div>
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search name or ID..."
+                        className="border rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white w-48"
+                      />
+                    </div>
+
+                    {loadingCatalogs ? (
+                      <div className="p-10 text-center text-slate-500 border rounded-xl bg-slate-50/50">
+                        Loading catalogs...
+                      </div>
+                    ) : filteredCatalogs.length === 0 ? (
+                      <div className="p-10 text-center text-slate-500 border rounded-xl bg-slate-50/50 space-y-1.5">
+                        <div className="text-2xl">🛍️</div>
+                        <div className="font-bold text-slate-800">
+                          No Catalogues Available
+                        </div>
+                        <div className="text-[11px]">
+                          Currently there are no catalogs linked to this
+                          WhatsApp channel. Create one on Meta or link a Catalog
+                          ID.
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="divide-y border rounded-xl overflow-hidden">
+                        {filteredCatalogs.map((cat) => {
+                          const isSelected = cat.id === selectedCatalogId;
+                          return (
+                            <div
+                              key={`${cat.wabaId}:${cat.id}`}
+                              onClick={() => setSelectedCatalogId(cat.id)}
+                              className={`p-3.5 flex items-center justify-between gap-3 cursor-pointer ${
+                                isSelected
+                                  ? "bg-emerald-50/70"
+                                  : "bg-white hover:bg-slate-50"
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="font-bold text-slate-900 truncate">
+                                  🛍️ {cat.name}
+                                </div>
+                                <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                                  ID: {cat.id}
+                                  {cat.displayPhone
+                                    ? ` • ${cat.displayPhone}`
+                                    : ""}
+                                  {typeof cat.productCount === "number"
+                                    ? ` • ${cat.productCount} items`
+                                    : ""}
+                                </div>
+                              </div>
+                              <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold shrink-0">
+                                {isSelected
+                                  ? "Active Catalog"
+                                  : cat.source || "Synced"}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: PRODUCTS */}
+              {workspaceTab === "products" && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <input
+                      type="text"
+                      value={productSearchQuery}
+                      onChange={(e) => setProductSearchQuery(e.target.value)}
+                      placeholder="Filter Records (title or SKU)..."
+                      className="border rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white w-64"
+                    />
                     <button
                       type="button"
                       onClick={() =>
@@ -1119,450 +1464,688 @@ export default function DashboardCatalogsPage() {
                       }
                       className="px-3 py-1.5 rounded-lg border bg-slate-50 hover:bg-slate-100 font-semibold cursor-pointer"
                     >
-                      Refresh Items
+                      {loadingDetails ? "Loading..." : "Refresh Products"}
                     </button>
+                  </div>
+
+                  {loadingDetails ? (
+                    <div className="p-8 text-center text-slate-500 border rounded-xl">
+                      Loading catalog products...
+                    </div>
+                  ) : filteredProducts.length === 0 ? (
+                    <div className="p-8 text-center text-slate-500 border rounded-xl bg-slate-50/50">
+                      No products found. Use{" "}
+                      <span className="font-bold text-slate-800">
+                        + Add New Items
+                      </span>{" "}
+                      to add products via Data File or Manual entry.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto border rounded-xl">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50 border-b text-slate-600">
+                            <th className="p-2.5 font-bold">PRODUCT</th>
+                            <th className="p-2.5 font-bold">RETAILER PRODUCT ID</th>
+                            <th className="p-2.5 font-bold">PRICE</th>
+                            <th className="p-2.5 font-bold">AVAILABILITY</th>
+                            <th className="p-2.5 font-bold">VISIBILITY</th>
+                            <th className="p-2.5 font-bold text-right">ACTION</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {filteredProducts.map((prod, idx) => {
+                            const pId = String(prod.id || `prod_${idx}`);
+                            const pTitle = String(
+                              prod.title || prod.name || "Untitled Product"
+                            );
+                            const pSku = String(
+                              prod.retailerId ||
+                                prod.retailer_id ||
+                                prod.id ||
+                                "-"
+                            );
+                            return (
+                              <tr
+                                key={`${pId}_${idx}`}
+                                className="hover:bg-slate-50/60"
+                              >
+                                <td className="p-2.5 font-bold text-slate-900">
+                                  {pTitle}
+                                </td>
+                                <td className="p-2.5 font-mono text-slate-600">
+                                  {pSku}
+                                </td>
+                                <td className="p-2.5 font-mono font-semibold text-slate-800">
+                                  {prod.price ?? 0} {prod.currency || "INR"}
+                                </td>
+                                <td className="p-2.5 text-slate-700">
+                                  {prod.availability || "in stock"}
+                                </td>
+                                <td className="p-2.5">
+                                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                    {prod.visibility ||
+                                      prod.status ||
+                                      "published"}
+                                  </span>
+                                </td>
+                                <td className="p-2.5 text-right">
+                                  {prod.id && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleDeleteProductItem(String(prod.id))
+                                      }
+                                      className="px-2.5 py-1 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 font-semibold cursor-pointer"
+                                    >
+                                      Delete
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 3: DATA FEEDS */}
+              {workspaceTab === "feeds" && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="font-bold text-slate-800">Data sources</div>
                     <button
                       type="button"
-                      onClick={() => setActiveView("add-item")}
+                      onClick={() => setActiveView("data-file")}
                       className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
                     >
-                      + Add Catalog Items
+                      + Upload Data File
                     </button>
                   </div>
-                </div>
 
-                {loadingDetails ? (
-                  <div className="p-6 text-center text-slate-500">
-                    Loading live items and feeds...
-                  </div>
-                ) : products.length === 0 ? (
-                  <div className="p-6 text-center text-slate-500 border rounded-lg bg-slate-50/50">
-                    No products found for this catalog yet. Use &quot;Add
-                    Catalog Items&quot; to add via Manual Entry or Data File.
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto border rounded-lg">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-slate-50 border-b text-slate-600">
-                          <th className="p-2.5 font-bold">Product / SKU</th>
-                          <th className="p-2.5 font-bold">Price</th>
-                          <th className="p-2.5 font-bold">Availability</th>
-                          <th className="p-2.5 font-bold">Status</th>
-                          <th className="p-2.5 font-bold text-right">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {products.map((prod, index) => {
-                          const pId = String(prod.id || `prod_${index}`);
-                          const pName = String(
-                            prod.title || prod.name || "Untitled Product"
-                          );
-                          const pSku = String(
-                            prod.retailerId || prod.retailer_id || prod.id || "-"
-                          );
-                          return (
-                            <tr key={`${pId}_${index}`} className="hover:bg-slate-50/60">
-                              <td className="p-2.5">
-                                <div className="font-bold text-slate-900">
-                                  {pName}
-                                </div>
-                                <div className="text-[10px] font-mono text-slate-500">
-                                  SKU: {pSku}
-                                </div>
+                  {feeds.length === 0 ? (
+                    <div className="p-8 text-center text-slate-500 border rounded-xl bg-slate-50/50">
+                      No data sources configured yet.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto border rounded-xl">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50 border-b text-slate-600">
+                            <th className="p-2.5 font-bold">FEED NAME</th>
+                            <th className="p-2.5 font-bold">CATALOG</th>
+                            <th className="p-2.5 font-bold">IMPORTED</th>
+                            <th className="p-2.5 font-bold">STATUS</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {feeds.map((feed, idx) => (
+                            <tr key={`${feed.id || "feed"}_${idx}`}>
+                              <td className="p-2.5 font-bold text-slate-900">
+                                {feed.fileName || feed.name || "Data Feed"}
                               </td>
-                              <td className="p-2.5 font-mono font-semibold text-slate-800">
-                                {prod.price ?? 0} {prod.currency || "INR"}
+                              <td className="p-2.5 font-mono text-slate-600">
+                                {selectedCatalogId || "-"}
                               </td>
-                              <td className="p-2.5 text-slate-700">
-                                {prod.availability || "in stock"}
+                              <td className="p-2.5 font-mono text-slate-700">
+                                {feed.importedCount ?? 0} /{" "}
+                                {feed.totalRows ?? feed.importedCount ?? 0}
                               </td>
                               <td className="p-2.5">
                                 <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                                  {prod.status || prod.visibility || "active"}
+                                  {feed.status || "Completed"}
                                 </span>
                               </td>
-                              <td className="p-2.5 text-right">
-                                {prod.id && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleDeleteProductItem(String(prod.id))
-                                    }
-                                    className="px-2.5 py-1 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 font-semibold cursor-pointer"
-                                  >
-                                    Delete
-                                  </button>
-                                )}
-                              </td>
                             </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                {feeds.length > 0 && (
-                  <div className="space-y-2 pt-2">
-                    <div className="font-bold text-slate-800">
-                      Data Feed History ({feeds.length})
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
-                    <div className="divide-y border rounded-lg">
-                      {feeds.map((feed, idx) => (
-                        <div
-                          key={`${feed.id || "feed"}_${idx}`}
-                          className="p-2.5 flex items-center justify-between gap-2 text-[11px]"
-                        >
-                          <div>
-                            <span className="font-bold text-slate-900">
-                              {feed.fileName || feed.name || "Data Feed"}
-                            </span>
-                            {typeof feed.importedCount === "number" && (
-                              <span className="text-slate-500 ml-2">
-                                Imported: {feed.importedCount} /{" "}
-                                {feed.totalRows ?? feed.importedCount}
-                              </span>
-                            )}
-                          </div>
-                          <span className="font-mono text-slate-600">
-                            {feed.status || feed.lastUpdate || "Synced"}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
-        {/* ADD CATALOG ITEMS VIEW (MANUAL ENTRY + DATA FILE) */}
-        {activeView === "add-item" && (
-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3">
+        {/* VIEW 3: ADD PRODUCTS VIA DATA FILE (Matches Video DataFile/Upload Screen) */}
+        {activeView === "data-file" && (
+          <div className="bg-white border border-slate-200/80 rounded-xl p-5 shadow-2xs space-y-5">
+            <div className="flex items-center justify-between border-b pb-3 flex-wrap gap-2">
               <div>
                 <h2 className="text-sm font-bold text-slate-900">
-                  Add Catalog Items
+                  Add products via Data file
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  Channel #{activeChannelNumber} • Catalog:{" "}
-                  <span className="font-mono font-semibold text-slate-700">
-                    {selectedCatalogId || "None selected"}
-                  </span>
+                  Currently only Commerce Manager format is supported for data
+                  file uploads.
                 </p>
               </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAddItemTab("manual")}
-                  className={`px-3.5 py-1.5 rounded-lg font-bold cursor-pointer ${
-                    addItemTab === "manual"
-                      ? "bg-emerald-600 text-white"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                  }`}
-                >
-                  Manual Entry
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAddItemTab("file")}
-                  className={`px-3.5 py-1.5 rounded-lg font-bold cursor-pointer ${
-                    addItemTab === "file"
-                      ? "bg-emerald-600 text-white"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                  }`}
-                >
-                  Data File (CSV / TSV)
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setActiveView("workspace")}
+                className="px-3 py-1.5 rounded-lg border bg-slate-50 hover:bg-slate-100 font-semibold cursor-pointer"
+              >
+                ← Back to Catalog
+              </button>
             </div>
 
-            {addItemTab === "manual" ? (
-              <form onSubmit={handleSaveManualItem} className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      TITLE *
-                    </label>
-                    <input
-                      type="text"
-                      value={itemTitle}
-                      onChange={(e) => setItemTitle(e.target.value)}
-                      placeholder="Product title"
-                      className="w-full border rounded-lg p-2.5 bg-slate-50 focus:bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      PRICE (INR) *
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={itemPrice}
-                      onChange={(e) => setItemPrice(e.target.value)}
-                      placeholder="0.00"
-                      className="w-full border rounded-lg p-2.5 bg-slate-50 focus:bg-white font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      SALE PRICE (INR)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={itemSalePrice}
-                      onChange={(e) => setItemSalePrice(e.target.value)}
-                      placeholder="Optional"
-                      className="w-full border rounded-lg p-2.5 bg-slate-50 focus:bg-white font-mono"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      PRODUCT LINK
-                    </label>
-                    <input
-                      type="url"
-                      value={itemLink}
-                      onChange={(e) => setItemLink(e.target.value)}
-                      placeholder="https://example.com/product"
-                      className="w-full border rounded-lg p-2.5 bg-slate-50 focus:bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      MEDIA / IMAGE URL
-                    </label>
-                    <input
-                      type="url"
-                      value={itemImageUrl}
-                      onChange={(e) => setItemImageUrl(e.target.value)}
-                      placeholder="https://example.com/image.jpg"
-                      className="w-full border rounded-lg p-2.5 bg-slate-50 focus:bg-white"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-600 mb-1">
-                    DESCRIPTION
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={itemDescription}
-                    onChange={(e) => setItemDescription(e.target.value)}
-                    placeholder="Product description..."
-                    className="w-full border rounded-lg p-2.5 bg-slate-50 focus:bg-white"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      CONDITION
-                    </label>
-                    <select
-                      value={itemCondition}
-                      onChange={(e) => setItemCondition(e.target.value)}
-                      className="w-full border rounded-lg p-2.5 bg-slate-50"
-                    >
-                      <option value="new">new</option>
-                      <option value="refurbished">refurbished</option>
-                      <option value="used">used</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      AVAILABILITY
-                    </label>
-                    <select
-                      value={itemAvailability}
-                      onChange={(e) => setItemAvailability(e.target.value)}
-                      className="w-full border rounded-lg p-2.5 bg-slate-50"
-                    >
-                      <option value="in stock">in stock</option>
-                      <option value="out of stock">out of stock</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      STATUS
-                    </label>
-                    <select
-                      value={itemStatus}
-                      onChange={(e) => setItemStatus(e.target.value)}
-                      className="w-full border rounded-lg p-2.5 bg-slate-50"
-                    >
-                      <option value="active">active</option>
-                      <option value="archived">archived</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      CONTENT ID / SKU
-                    </label>
-                    <input
-                      type="text"
-                      value={itemContentId}
-                      onChange={(e) => setItemContentId(e.target.value)}
-                      placeholder="SKU-001"
-                      className="w-full border rounded-lg p-2.5 bg-slate-50 font-mono"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-3.5">
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      BRAND
-                    </label>
-                    <input
-                      type="text"
-                      value={itemBrand}
-                      onChange={(e) => setItemBrand(e.target.value)}
-                      placeholder="Brand name"
-                      className="w-full border rounded-lg p-2.5 bg-slate-50"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      COLOR
-                    </label>
-                    <input
-                      type="text"
-                      value={itemColor}
-                      onChange={(e) => setItemColor(e.target.value)}
-                      placeholder="Color"
-                      className="w-full border rounded-lg p-2.5 bg-slate-50"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      SIZE
-                    </label>
-                    <input
-                      type="text"
-                      value={itemSize}
-                      onChange={(e) => setItemSize(e.target.value)}
-                      placeholder="e.g. M, L, XL"
-                      className="w-full border rounded-lg p-2.5 bg-slate-50"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      GENDER
-                    </label>
-                    <input
-                      type="text"
-                      value={itemGender}
-                      onChange={(e) => setItemGender(e.target.value)}
-                      placeholder="unisex / male / female"
-                      className="w-full border rounded-lg p-2.5 bg-slate-50"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      MATERIAL
-                    </label>
-                    <input
-                      type="text"
-                      value={itemMaterial}
-                      onChange={(e) => setItemMaterial(e.target.value)}
-                      placeholder="Cotton, Steel, etc."
-                      className="w-full border rounded-lg p-2.5 bg-slate-50"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">
-                      PATTERN
-                    </label>
-                    <input
-                      type="text"
-                      value={itemPattern}
-                      onChange={(e) => setItemPattern(e.target.value)}
-                      placeholder="Solid, Printed, etc."
-                      className="w-full border rounded-lg p-2.5 bg-slate-50"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={savingItem || !selectedCatalogId}
-                  className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
+            <form onSubmit={handleUploadDataFeed} className="space-y-5">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1.5">
+                  Select A Catalog
+                </label>
+                <select
+                  value={selectedCatalogId}
+                  onChange={(e) => setSelectedCatalogId(e.target.value)}
+                  className="w-full max-w-md border rounded-lg p-2.5 bg-slate-50 font-semibold text-slate-800"
                 >
-                  {savingItem ? "Saving Item..." : "Save Catalog Item"}
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handleUploadDataFeed} className="space-y-4">
-                <div className="border rounded-lg p-4 bg-slate-50/70 space-y-3">
+                  {catalogs.length === 0 ? (
+                    <option value="">No Catalogues Found</option>
+                  ) : (
+                    catalogs.map((cat) => (
+                      <option key={`${cat.wabaId}:${cat.id}`} value={cat.id}>
+                        {cat.name} ({cat.id})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-700">
+                    Choose how to upload your file
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleDownloadSampleFile}
+                    className="text-blue-600 hover:underline font-semibold cursor-pointer"
+                  >
+                    Download Sample File
+                  </button>
+                </div>
+
+                <label className="block border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-xl p-8 text-center bg-slate-50/60 cursor-pointer transition">
+                  <div className="text-2xl mb-2">☁️</div>
                   <div className="font-bold text-slate-800">
-                    Upload CSV / TSV Product Feed File
+                    Drop your file or choose file from your device.
                   </div>
-                  <p className="text-[11px] text-slate-500 font-mono">
-                    Expected columns: id,title,description,price,sale_price,availability,condition,brand,image_link,link
-                  </p>
+                  <div className="text-[11px] text-slate-500 mt-1">
+                    You can upload a CSV or TSV file up to 100 MB.
+                  </div>
                   <input
                     type="file"
                     accept=".csv,.tsv,.txt"
                     onChange={handleFileChange}
-                    className="block w-full text-xs text-slate-700"
+                    className="hidden"
                   />
-                  {feedFileName && (
-                    <div className="text-[11px] font-mono text-emerald-800 font-semibold">
-                      Selected File: {feedFileName}
-                    </div>
-                  )}
-                </div>
+                </label>
 
+                {feedFileName && (
+                  <div className="text-xs font-mono text-emerald-800 font-semibold">
+                    Selected: {feedFileName}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t">
+                <button
+                  type="button"
+                  onClick={() => setActiveView("workspace")}
+                  className="px-4 py-2 rounded-lg border bg-white hover:bg-slate-50 font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
                 <button
                   type="submit"
                   disabled={uploadingFeed || !selectedCatalogId || !feedCsvContent}
-                  className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
                 >
-                  {uploadingFeed ? "Importing Feed..." : "Import Data File"}
+                  {uploadingFeed ? "Uploading..." : "Next / Import"}
                 </button>
-              </form>
-            )}
+              </div>
+            </form>
           </div>
         )}
 
-        {/* CATALOG ACTIVITY VIEW */}
+        {/* VIEW 4: ADD CATALOG ITEM MANUAL ENTRY + LIVE PREVIEW (Matches Video Add/EditCatalogItem Screen) */}
+        {activeView === "add-item" && (
+          <div className="space-y-4">
+            <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <div className="font-bold text-slate-900">
+                  WA Catalog › Add Catalog Item
+                </div>
+                <p className="text-[11px] text-slate-500 font-mono">
+                  Channel #{activeChannelNumber} • Catalog:{" "}
+                  {activeCatalogObj?.name || selectedCatalogId || "None"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveView("workspace")}
+                className="px-3 py-1.5 rounded-lg border bg-slate-50 hover:bg-slate-100 font-semibold cursor-pointer"
+              >
+                ← Back to Catalog
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSaveManualItems}
+              className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start"
+            >
+              {/* Left / Main Spreadsheet-Style Editor */}
+              <div className="xl:col-span-9 bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs space-y-4">
+                <div className="overflow-x-auto border rounded-xl">
+                  <table className="w-full text-left border-collapse min-w-[1450px]">
+                    <thead>
+                      <tr className="bg-slate-50 border-b text-[10px] font-bold text-slate-600 uppercase">
+                        <th className="p-2 w-12">Action</th>
+                        <th className="p-2 w-24">Media +</th>
+                        <th className="p-2 w-40">Title *</th>
+                        <th className="p-2 w-44">Description</th>
+                        <th className="p-2 w-44">Link</th>
+                        <th className="p-2 w-28">Price *</th>
+                        <th className="p-2 w-28">Sale price</th>
+                        <th className="p-2 w-28">Condition</th>
+                        <th className="p-2 w-28">Availability</th>
+                        <th className="p-2 w-24">Status</th>
+                        <th className="p-2 w-28">Brand</th>
+                        <th className="p-2 w-28">Content ID</th>
+                        <th className="p-2 w-24">Color</th>
+                        <th className="p-2 w-28">Gender</th>
+                        <th className="p-2 w-28">Material</th>
+                        <th className="p-2 w-24">Pattern</th>
+                        <th className="p-2 w-24">Size</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {draftRows.map((row, index) => (
+                        <tr key={row.tempId} className="align-top">
+                          <td className="p-2 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveDraftRow(row.tempId)}
+                              disabled={draftRows.length === 1}
+                              className="px-2 py-1 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
+                              title="Remove row"
+                            >
+                              🗑
+                            </button>
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="url"
+                              value={row.imageUrl}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "imageUrl",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="Image URL"
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="text"
+                              value={row.title}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "title",
+                                  e.target.value
+                                )
+                              }
+                              placeholder={`Item ${index + 1} title`}
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="text"
+                              value={row.description}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "description",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="Enter product description"
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="url"
+                              value={row.link}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "link",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="https://..."
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={row.price}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "price",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="0.00"
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 font-mono text-[11px]"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={row.salePrice}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "salePrice",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="0.00"
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 font-mono text-[11px]"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <select
+                              value={row.condition}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "condition",
+                                  e.target.value
+                                )
+                              }
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
+                            >
+                              <option value="new">New</option>
+                              <option value="refurbished">Refurbished</option>
+                              <option value="used">Used</option>
+                            </select>
+                          </td>
+                          <td className="p-2">
+                            <select
+                              value={row.availability}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "availability",
+                                  e.target.value
+                                )
+                              }
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
+                            >
+                              <option value="in stock">In stock</option>
+                              <option value="out of stock">Out of stock</option>
+                            </select>
+                          </td>
+                          <td className="p-2">
+                            <select
+                              value={row.status}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "status",
+                                  e.target.value
+                                )
+                              }
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
+                            >
+                              <option value="active">Active</option>
+                              <option value="archived">Archived</option>
+                            </select>
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="text"
+                              value={row.brand}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "brand",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="Brand"
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="text"
+                              value={row.contentId}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "contentId",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="SKU-001"
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 font-mono text-[11px]"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="text"
+                              value={row.color}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "color",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="Color"
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <select
+                              value={row.gender}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "gender",
+                                  e.target.value
+                                )
+                              }
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
+                            >
+                              <option value="">Select Gender</option>
+                              <option value="unisex">Unisex</option>
+                              <option value="male">Male</option>
+                              <option value="female">Female</option>
+                            </select>
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="text"
+                              value={row.material}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "material",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="Material"
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="text"
+                              value={row.pattern}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "pattern",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="Pattern"
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="text"
+                              value={row.size}
+                              onChange={(e) =>
+                                handleDraftFieldChange(
+                                  row.tempId,
+                                  "size",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="Size"
+                              className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex items-center justify-between pt-1 flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={handleAddDraftRow}
+                    className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                  >
+                    + New Item
+                  </button>
+
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveView("workspace")}
+                      className="px-4 py-2 rounded-lg border bg-white hover:bg-slate-50 font-semibold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingItem || !selectedCatalogId}
+                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {savingItem ? "Uploading..." : "Upload Item"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Live WhatsApp Catalog Card Preview */}
+              <div className="xl:col-span-3 bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs space-y-3">
+                <div className="font-bold text-slate-900">
+                  Live Catalog Card Preview
+                </div>
+                <div className="border rounded-xl p-3 bg-slate-50 space-y-2.5">
+                  <div className="aspect-square rounded-lg bg-white border flex items-center justify-center overflow-hidden text-slate-400">
+                    {primaryDraftRow?.imageUrl ? (
+                      <img
+                        src={primaryDraftRow.imageUrl}
+                        alt={primaryDraftRow.title || "Catalog preview"}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-[11px]">No image URL entered</span>
+                    )}
+                  </div>
+                  <div className="font-bold text-slate-900 text-xs truncate">
+                    {primaryDraftRow?.title || "Product Title"}
+                  </div>
+                  <div className="text-[11px] text-slate-500 line-clamp-2">
+                    {primaryDraftRow?.description ||
+                      "Product description will appear here live as you type."}
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="font-bold font-mono text-emerald-700 text-xs">
+                      ₹
+                      {primaryDraftRow?.salePrice ||
+                        primaryDraftRow?.price ||
+                        "0.00"}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                      {primaryDraftRow?.availability || "in stock"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* VIEW 5: WA CATALOG ACTIVITY & REVENUE REPORT (Matches Video Activity Screen) */}
         {activeView === "activity" && (
-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-5">
+          <div className="bg-white border border-slate-200/80 rounded-xl p-5 shadow-2xs space-y-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b pb-3">
               <div>
-                <h2 className="text-sm font-bold text-slate-900">
-                  Catalog Activity
-                </h2>
-                <p className="text-[11px] text-slate-500">
-                  Live metrics for Channel #{activeChannelNumber} (
-                  {activeWabaAccount?.displayPhone || selectedWabaId || "All"}).
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-sm font-bold text-slate-900">
+                    WA Catalog Activity
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                    Channel #{activeChannelNumber}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  View Catalog Activity for{" "}
+                  <span className="font-mono font-semibold text-slate-700">
+                    {activeWabaAccount?.displayPhone || selectedWabaId || "All"}
+                  </span>
                 </p>
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
                 <input
                   type="date"
-                  value={fromDate}
-                  onChange={(e) => setFromDate(e.target.value)}
+                  value={draftFromDate}
+                  onChange={(e) => setDraftFromDate(e.target.value)}
                   className="border rounded-lg px-2.5 py-1.5 bg-slate-50 font-mono"
                 />
-                <span className="text-slate-400">to</span>
+                <span className="text-slate-400">-</span>
                 <input
                   type="date"
-                  value={toDate}
-                  onChange={(e) => setToDate(e.target.value)}
+                  value={draftToDate}
+                  onChange={(e) => setDraftToDate(e.target.value)}
                   className="border rounded-lg px-2.5 py-1.5 bg-slate-50 font-mono"
                 />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFromDate(draftFromDate);
+                    setToDate(draftToDate);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                >
+                  Apply
+                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -1580,60 +2163,138 @@ export default function DashboardCatalogsPage() {
                 </button>
                 <Link
                   href="/dashboard/templates/create"
-                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
+                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold"
                 >
                   + Create Catalog Template
                 </Link>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-              <div className="border rounded-lg p-3.5 bg-slate-50/70">
+            {/* Top 5 KPI Cards (Matches Video Top Row) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <div className="border rounded-xl p-3.5 bg-slate-50/70">
                 <div className="text-[11px] text-slate-500">Total Orders</div>
-                <div className="text-lg font-bold text-slate-900 mt-0.5">
+                <div className="text-lg font-bold text-slate-900 mt-0.5 font-mono">
                   {activityData.summary.totalOrders}
                 </div>
               </div>
-              <div className="border rounded-lg p-3.5 bg-slate-50/70">
+              <div className="border rounded-xl p-3.5 bg-slate-50/70">
                 <div className="text-[11px] text-slate-500">Total Revenue</div>
                 <div className="text-lg font-bold text-emerald-700 mt-0.5 font-mono">
-                  ₹{activityData.summary.totalRevenue.toFixed(2)}
+                  ₹{Number(activityData.summary.totalRevenue || 0).toFixed(2)}
                 </div>
               </div>
-              <div className="border rounded-lg p-3.5 bg-slate-50/70">
+              <div className="border rounded-xl p-3.5 bg-slate-50/70">
                 <div className="text-[11px] text-slate-500">Total Items</div>
-                <div className="text-lg font-bold text-slate-900 mt-0.5">
+                <div className="text-lg font-bold text-slate-900 mt-0.5 font-mono">
                   {activityData.summary.totalItems}
                 </div>
               </div>
-              <div className="border rounded-lg p-3.5 bg-slate-50/70">
+              <div className="border rounded-xl p-3.5 bg-slate-50/70">
                 <div className="text-[11px] text-slate-500">Unique Buyers</div>
-                <div className="text-lg font-bold text-slate-900 mt-0.5">
+                <div className="text-lg font-bold text-slate-900 mt-0.5 font-mono">
                   {activityData.summary.uniqueBuyers}
                 </div>
               </div>
-              <div className="border rounded-lg p-3.5 bg-slate-50/70">
+              <div className="border rounded-xl p-3.5 bg-slate-50/70">
                 <div className="text-[11px] text-slate-500">
                   Avg. Order Value
                 </div>
                 <div className="text-lg font-bold text-slate-900 mt-0.5 font-mono">
-                  ₹{activityData.summary.avgOrderValue.toFixed(2)}
+                  ₹{Number(activityData.summary.avgOrderValue || 0).toFixed(2)}
                 </div>
               </div>
-              <div className="border rounded-lg p-3.5 bg-slate-50/70">
-                <div className="text-[11px] text-slate-500">
-                  Onboarded Channels
+            </div>
+
+            {/* Revenue Report Section (Matches Video Revenue Report) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-4 border rounded-xl p-4 space-y-2.5">
+                <div className="font-bold text-slate-900">Revenue Report</div>
+                <div className="flex items-center justify-between text-xs py-1 border-b">
+                  <span className="text-slate-600">Total Revenue</span>
+                  <span className="font-bold font-mono text-slate-900">
+                    ₹
+                    {Number(activityData.summary.totalRevenue || 0).toFixed(2)}
+                  </span>
                 </div>
-                <div className="text-lg font-bold text-slate-900 mt-0.5">
-                  {wabaAccounts.length}
+                <div className="flex items-center justify-between text-xs py-1 border-b">
+                  <span className="text-slate-600">Total Orders</span>
+                  <span className="font-bold font-mono text-slate-900">
+                    {activityData.summary.totalOrders}
+                  </span>
                 </div>
+                <div className="flex items-center justify-between text-xs py-1 border-b">
+                  <span className="text-slate-600">Total Items Sold</span>
+                  <span className="font-bold font-mono text-slate-900">
+                    {activityData.summary.totalItemsSold}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs py-1">
+                  <span className="text-slate-600">Avg. Order Value</span>
+                  <span className="font-bold font-mono text-slate-900">
+                    ₹
+                    {Number(activityData.summary.avgOrderValue || 0).toFixed(2)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="lg:col-span-4 border rounded-xl p-4 space-y-2">
+                <div className="font-bold text-slate-900">
+                  Revenue Over Time
+                </div>
+                {activityData.revenueOverTime.length === 0 ? (
+                  <div className="py-8 text-center text-slate-400 text-[11px]">
+                    No revenue points in selected range.
+                  </div>
+                ) : (
+                  <div className="divide-y max-h-44 overflow-y-auto">
+                    {activityData.revenueOverTime.map((pt) => (
+                      <div
+                        key={pt.date}
+                        className="py-1.5 flex items-center justify-between text-[11px] font-mono"
+                      >
+                        <span className="text-slate-600">{pt.date}</span>
+                        <span className="font-bold text-emerald-700">
+                          ₹{Number(pt.revenue || 0).toFixed(2)} ({pt.orders})
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="lg:col-span-4 border rounded-xl p-4 space-y-2">
+                <div className="font-bold text-slate-900">
+                  Revenue by Catalog
+                </div>
+                {activityData.revenueByCatalog.length === 0 ? (
+                  <div className="py-8 text-center text-slate-400 text-[11px]">
+                    No catalog revenue recorded yet.
+                  </div>
+                ) : (
+                  <div className="divide-y max-h-44 overflow-y-auto">
+                    {activityData.revenueByCatalog.map((row) => (
+                      <div
+                        key={`${row.catalogId}:${row.channelNumber}`}
+                        className="py-1.5 flex items-center justify-between text-[11px]"
+                      >
+                        <span className="font-semibold text-slate-800 truncate">
+                          {row.catalogName} (Ch #{row.channelNumber})
+                        </span>
+                        <span className="font-bold font-mono text-emerald-700 shrink-0 ml-2">
+                          ₹{Number(row.revenue || 0).toFixed(2)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Record Live Order Form */}
             <form
               onSubmit={handleRecordOrder}
-              className="border rounded-lg p-3.5 bg-slate-50/60 grid grid-cols-1 sm:grid-cols-5 gap-2.5 items-end"
+              className="border rounded-xl p-3.5 bg-slate-50/70 grid grid-cols-1 sm:grid-cols-5 gap-2.5 items-end"
             >
               <div>
                 <label className="block text-[10px] font-bold text-slate-600 mb-1">
@@ -1693,12 +2354,11 @@ export default function DashboardCatalogsPage() {
               </button>
             </form>
 
-            {/* Recent Orders & Revenue Breakdown */}
-            <div className="border rounded-lg divide-y">
+            {/* Recent Orders List */}
+            <div className="border rounded-xl divide-y">
               {activityData.recentOrders.length === 0 ? (
                 <div className="p-6 text-center text-slate-500">
-                  No catalog orders recorded in the selected date range for this
-                  channel.
+                  No catalog orders recorded in the selected date range.
                 </div>
               ) : (
                 activityData.recentOrders.map((ord) => (

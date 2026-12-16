@@ -127,7 +127,7 @@ async function getUserOnboardedWabas(
 
   return deduped.map((item, index) => ({
     ...item,
-    channelNumber: index + 1, // 1 = Channel #1, 2 = Extra Channel #2, etc.
+    channelNumber: index + 1,
   }));
 }
 
@@ -365,7 +365,6 @@ export async function GET(req: NextRequest) {
       source?: string;
     }> = [];
 
-    // 1. Include any DB-saved catalogs for target WABAs
     try {
       const dbAny = prisma as any;
       if (dbAny?.catalog?.findMany) {
@@ -399,7 +398,6 @@ export async function GET(req: NextRequest) {
       console.warn("DB catalog lookup failed:", dbErr);
     }
 
-    // 2. Fetch live Meta catalogs for target WABAs
     for (const waba of targetWabas) {
       const token = String(
         waba.accessToken || process.env.META_SYSTEM_USER_TOKEN || ""
@@ -544,7 +542,11 @@ export async function POST(req: NextRequest) {
     );
     const matchedWaba = targetWabas[0];
 
-    if (!matchedWaba || invalidSelection || !allowedWabaIds.has(matchedWaba.wabaId)) {
+    if (
+      !matchedWaba ||
+      invalidSelection ||
+      !allowedWabaIds.has(matchedWaba.wabaId)
+    ) {
       return NextResponse.json(
         {
           success: false,
@@ -560,6 +562,121 @@ export async function POST(req: NextRequest) {
     const token = String(
       matchedWaba?.accessToken || process.env.META_SYSTEM_USER_TOKEN || ""
     ).trim();
+    const dbAny = prisma as any;
+
+    if (action === "create_meta_catalog") {
+      const catalogName = String(body?.name || "").trim();
+      const vertical = String(body?.vertical || "commerce").trim();
+      const bizId = String(
+        matchedWaba?.businessId || process.env.META_BUSINESS_ID || ""
+      ).trim();
+
+      if (!catalogName) {
+        return NextResponse.json(
+          { success: false, error: "Catalog name is required." },
+          { status: 400 }
+        );
+      }
+
+      if (!token) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "Meta access token not found for this channel/account. Please link an existing Meta Catalogue ID or configure token.",
+          },
+          { status: 400 }
+        );
+      }
+
+      if (!bizId) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "Meta Business ID is missing for this WABA/account. Set businessId on WABA account or META_BUSINESS_ID env variable.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const createRes = await fetch(
+        `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
+          bizId
+        )}/owned_product_catalogs`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            access_token: token,
+            name: catalogName,
+            vertical,
+          }),
+        }
+      );
+
+      const createJson = await createRes.json().catch(() => ({}));
+      if (!createRes.ok || !createJson?.id) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              createJson?.error?.message ||
+              "Meta Graph API rejected catalog creation. Ensure token has catalog_management permission.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const createdMetaCatalogId = String(createJson.id);
+      let savedCatalog: any = null;
+
+      if (dbAny?.catalog?.upsert) {
+        savedCatalog = await dbAny.catalog.upsert({
+          where: {
+            userId_wabaId_channelNumber_name: {
+              userId,
+              wabaId,
+              channelNumber,
+              name: catalogName,
+            },
+          },
+          update: {
+            wabaAccountId: matchedWaba.id || null,
+            phoneNumberId: matchedWaba.phoneNumberId || null,
+            metaCatalogId: createdMetaCatalogId,
+            isConnected: true,
+          },
+          create: {
+            userId,
+            wabaAccountId: matchedWaba.id || null,
+            wabaId,
+            phoneNumberId: matchedWaba.phoneNumberId || null,
+            channelNumber,
+            metaCatalogId: createdMetaCatalogId,
+            name: catalogName,
+            currency: String(body?.currency || "INR").trim() || "INR",
+            isConnected: true,
+          },
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        metaSynced: true,
+        catalog: {
+          id: createdMetaCatalogId,
+          dbId: savedCatalog?.id || null,
+          name: savedCatalog?.name || catalogName,
+          wabaId,
+          phoneNumberId: matchedWaba?.phoneNumberId,
+          channelNumber,
+          displayPhone: matchedWaba?.displayPhone,
+          source: "meta_created",
+          userId,
+        },
+      });
+    }
 
     if (action === "add_items_batch") {
       const targetCatalogId = String(body?.catalogId || "").trim();
@@ -579,8 +696,6 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // Ensure DB catalog exists so items persist reliably in PostgreSQL
-      const dbAny = prisma as any;
       let dbCatalog: any = null;
       if (dbAny?.catalog?.findFirst && dbAny?.catalog?.create) {
         dbCatalog = await dbAny.catalog.findFirst({
@@ -798,7 +913,6 @@ export async function POST(req: NextRequest) {
       : name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
     const resolvedName = name ? name : `Catalog (${resolvedId})`;
 
-    const dbAny = prisma as any;
     let savedCatalog: any = null;
 
     if (dbAny?.catalog?.upsert) {

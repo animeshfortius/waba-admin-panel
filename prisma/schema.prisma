@@ -113,6 +113,7 @@ model WalletTransaction {
 model WabaAccount {
   id             String    @id @default(cuid())
   userId         String
+  businessId     String?
   wabaId         String    @unique
   phoneNumberId  String
   displayPhone   String
@@ -598,6 +599,8 @@ model Catalog {
   phoneNumberId String?
   channelNumber Int               @default(1)
   metaCatalogId String?           @unique
+  syncSource    String?           @default("MANUAL")
+  lastSyncedAt  DateTime?
   name          String
   currency      String            @default("INR")
   isConnected   Boolean           @default(true)

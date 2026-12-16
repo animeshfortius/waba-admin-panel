@@ -4,6 +4,16 @@ import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
 
 const META_GRAPH_VERSION = "v21.0";
 
+function isValidFilterParam(val?: string | null): boolean {
+  const clean = String(val || "").trim();
+  return (
+    Boolean(clean) &&
+    clean !== "undefined" &&
+    clean !== "null" &&
+    clean !== "ALL"
+  );
+}
+
 export async function GET(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -16,6 +26,14 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const requestedUserId = searchParams.get("userId")?.trim() || "";
+    const requestedWabaId = searchParams.get("wabaId")?.trim() || "";
+    const requestedPhoneNumberId =
+      searchParams.get("phoneNumberId")?.trim() ||
+      searchParams.get("channelId")?.trim() ||
+      "";
+    const statusFilter = String(searchParams.get("status") || "")
+      .trim()
+      .toUpperCase();
     const action = searchParams.get("action")?.trim() || "";
 
     const ownerWhere = getOwnerWhere(tenant);
@@ -36,17 +54,33 @@ export async function GET(req: Request) {
     });
 
     if (
-      requestedUserId &&
-      requestedUserId !== "undefined" &&
-      requestedUserId !== "null" &&
+      isValidFilterParam(requestedUserId) &&
       requestedUserId !== "emergency_admin_id"
     ) {
       if (tenant.isSuperAdmin) {
-        const filtered = accounts.filter((acc) => acc.userId === requestedUserId);
-        if (filtered.length > 0) accounts = filtered;
+        accounts = accounts.filter((acc) => acc.userId === requestedUserId);
       } else if (tenant.allowedUserIds?.includes(requestedUserId)) {
         accounts = accounts.filter((acc) => acc.userId === requestedUserId);
+      } else {
+        accounts = [];
       }
+    }
+
+    if (isValidFilterParam(requestedWabaId)) {
+      const cleanReqWaba = requestedWabaId.replace(/^WABA_/i, "").trim();
+      accounts = accounts.filter(
+        (acc) =>
+          String(acc.wabaId || "").trim() === requestedWabaId ||
+          String(acc.wabaId || "")
+            .replace(/^WABA_/i, "")
+            .trim() === cleanReqWaba
+      );
+    }
+
+    if (isValidFilterParam(requestedPhoneNumberId)) {
+      accounts = accounts.filter(
+        (acc) => String(acc.phoneNumberId || "").trim() === requestedPhoneNumberId
+      );
     }
 
     if (action === "GET_RECLASSIFIED") {
@@ -104,15 +138,65 @@ export async function GET(req: Request) {
       });
     }
 
-    const scopedWabaIds = accounts.map((acc) => acc.wabaId).filter(Boolean);
+    const hasSpecificAccountOrWabaFilter =
+      isValidFilterParam(requestedUserId) ||
+      isValidFilterParam(requestedWabaId) ||
+      isValidFilterParam(requestedPhoneNumberId);
+
+    const scopedWabaIds = Array.from(
+      new Set(
+        accounts
+          .flatMap((acc) => {
+            const raw = String(acc.wabaId || "").trim();
+            const stripped = raw.replace(/^WABA_/i, "").trim();
+            return [raw, stripped].filter(Boolean);
+          })
+          .filter(Boolean)
+      )
+    );
+
+    const scopedUserIds = Array.from(
+      new Set(accounts.map((acc) => acc.userId).filter(Boolean))
+    );
+
     const templateWhere: any = {
-      ...ownerWhere,
-      ...(scopedWabaIds.length > 0 && !tenant.isSuperAdmin
-        ? { wabaId: { in: scopedWabaIds } }
-        : accounts.length === 0 && !tenant.isSuperAdmin
-        ? { wabaId: "__NONE__" }
+      ...(tenant.isSuperAdmin ? {} : ownerWhere),
+      ...(statusFilter && statusFilter !== "ALL"
+        ? { status: statusFilter }
         : {}),
     };
+
+    if (hasSpecificAccountOrWabaFilter) {
+      if (accounts.length === 0) {
+        templateWhere.wabaId = "__NONE__";
+      } else {
+        const conditions: any[] = [];
+        if (scopedWabaIds.length > 0) {
+          conditions.push({ wabaId: { in: scopedWabaIds } });
+        }
+        if (scopedUserIds.length > 0) {
+          conditions.push({
+            AND: [
+              { userId: { in: scopedUserIds } },
+              {
+                OR: [{ wabaId: null }, { wabaId: "" }],
+              },
+            ],
+          });
+        }
+        if (conditions.length > 0) {
+          templateWhere.OR = conditions;
+        } else {
+          templateWhere.wabaId = "__NONE__";
+        }
+      }
+    } else if (!tenant.isSuperAdmin) {
+      if (scopedWabaIds.length > 0) {
+        templateWhere.wabaId = { in: scopedWabaIds };
+      } else {
+        templateWhere.wabaId = "__NONE__";
+      }
+    }
 
     let templates: any[] = [];
     try {
@@ -133,12 +217,10 @@ export async function GET(req: Request) {
 
     try {
       const rateTargetUserId =
-        requestedUserId &&
-        requestedUserId !== "undefined" &&
-        requestedUserId !== "null" &&
+        isValidFilterParam(requestedUserId) &&
         (tenant.isSuperAdmin || tenant.allowedUserIds?.includes(requestedUserId))
           ? requestedUserId
-          : tenant.userId;
+          : accounts[0]?.userId || tenant.userId;
 
       const dbUser = await prisma.user.findUnique({
         where: { id: rateTargetUserId },
@@ -202,7 +284,7 @@ export async function POST(req: Request) {
       body = {};
     }
 
-    const { action, templateId } = body;
+    const { action, templateId, userId, wabaId, phoneNumberId } = body;
     const ownerWhere = getOwnerWhere(tenant);
 
     if (action === "SYNC_SINGLE") {
@@ -281,10 +363,38 @@ export async function POST(req: Request) {
       });
     }
 
-    const accountsToSync = await prisma.wabaAccount.findMany({
+    let accountsToSync = await prisma.wabaAccount.findMany({
       where: ownerWhere,
       orderBy: { createdAt: "asc" },
     });
+
+    if (isValidFilterParam(userId) && userId !== "emergency_admin_id") {
+      if (tenant.isSuperAdmin || tenant.allowedUserIds?.includes(userId)) {
+        accountsToSync = accountsToSync.filter((acc) => acc.userId === userId);
+      } else {
+        accountsToSync = [];
+      }
+    }
+
+    if (isValidFilterParam(wabaId)) {
+      const cleanReqWaba = String(wabaId).replace(/^WABA_/i, "").trim();
+      accountsToSync = accountsToSync.filter(
+        (acc) =>
+          String(acc.wabaId || "").trim() === String(wabaId).trim() ||
+          String(acc.wabaId || "")
+            .replace(/^WABA_/i, "")
+            .trim() === cleanReqWaba
+      );
+    }
+
+    if (isValidFilterParam(phoneNumberId)) {
+      accountsToSync = accountsToSync.filter(
+        (acc) =>
+          String(acc.phoneNumberId || "").trim() ===
+          String(phoneNumberId).trim()
+      );
+    }
+
     let syncedCount = 0;
 
     for (const acc of accountsToSync) {
@@ -363,13 +473,24 @@ export async function POST(req: Request) {
       }
     }
 
-    const scopedWabaIds = accountsToSync.map((a) => a.wabaId).filter(Boolean);
+    const scopedWabaIds = Array.from(
+      new Set(
+        accountsToSync
+          .flatMap((a) => {
+            const raw = String(a.wabaId || "").trim();
+            const stripped = raw.replace(/^WABA_/i, "").trim();
+            return [raw, stripped].filter(Boolean);
+          })
+          .filter(Boolean)
+      )
+    );
+
     const updatedTemplates = await prisma.whatsAppTemplate.findMany({
       where: {
-        ...ownerWhere,
-        ...(scopedWabaIds.length > 0 && !tenant.isSuperAdmin
+        ...(tenant.isSuperAdmin ? {} : ownerWhere),
+        ...(scopedWabaIds.length > 0
           ? { wabaId: { in: scopedWabaIds } }
-          : accountsToSync.length === 0 && !tenant.isSuperAdmin
+          : !tenant.isSuperAdmin
           ? { wabaId: "__NONE__" }
           : {}),
       },

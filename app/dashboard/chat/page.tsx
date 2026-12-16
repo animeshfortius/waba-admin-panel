@@ -106,6 +106,10 @@ interface ApprovedTemplateItem {
   name: string;
   language: string;
   category: string;
+  status?: string;
+  wabaId?: string | null;
+  phoneNumberId?: string | null;
+  userId?: string | null;
   bodyText: string;
   headerText?: string | null;
   footerText?: string | null;
@@ -150,6 +154,8 @@ interface AiLogItem {
   handoffToHuman: boolean;
   createdAt: string;
 }
+
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
 const DEFAULT_AI_CONFIG: ChannelAiConfig = {
   aiEnabled: true,
@@ -391,20 +397,61 @@ function isLocationMessage(m: ChatMessageItem): boolean {
   );
 }
 
+// Compute the timestamp of the actual last chat/message in the conversation
+function resolveLastChatMs(
+  session?: ChatSessionItem | null,
+  msgs?: ChatMessageItem[]
+): number {
+  let latestMs = 0;
+
+  if (Array.isArray(msgs) && msgs.length > 0) {
+    for (const msg of msgs) {
+      const t = new Date(msg?.createdAt || "").getTime();
+      if (Number.isFinite(t) && t > latestMs) {
+        latestMs = t;
+      }
+    }
+  }
+
+  const sessionCandidates = [
+    session?.lastMessageAt,
+    session?.lastCustomerMessageAt,
+  ];
+  for (const raw of sessionCandidates) {
+    if (!raw) continue;
+    const t = new Date(raw).getTime();
+    if (Number.isFinite(t) && t > latestMs) {
+      latestMs = t;
+    }
+  }
+
+  return latestMs;
+}
+
 function formatCountdown(
   targetIso?: string | null,
   fallbackLastIso?: string | null,
-  nowMs = 0
+  nowMs = 0,
+  msgs?: ChatMessageItem[]
 ) {
   if (!nowMs) {
     return { text: "24h 00m 00s", expired: false };
   }
 
-  const baseTime = targetIso
-    ? new Date(targetIso).getTime()
-    : fallbackLastIso
-    ? new Date(fallbackLastIso).getTime() + 24 * 60 * 60 * 1000
-    : 0;
+  const lastChatMs = resolveLastChatMs(
+    {
+      lastMessageAt: fallbackLastIso || "",
+      lastCustomerMessageAt: fallbackLastIso,
+    } as ChatSessionItem,
+    msgs
+  );
+
+  const baseTime =
+    lastChatMs > 0
+      ? lastChatMs + TWENTY_FOUR_HOURS_MS
+      : targetIso
+      ? new Date(targetIso).getTime()
+      : 0;
 
   if (!baseTime || Number.isNaN(baseTime)) {
     return { text: "00h 00m 00s", expired: true };
@@ -623,6 +670,60 @@ export default function ChatsPage() {
     );
   }, [aiLogs, selectedChannelKey]);
 
+  const fetchScopedApprovedTemplatesForSession = async (
+    sessionObj?: ChatSessionItem | null,
+    fallbackTemplates: ApprovedTemplateItem[] = []
+  ): Promise<ApprovedTemplateItem[]> => {
+    try {
+      const params = new URLSearchParams({ status: "APPROVED" });
+      if (sessionObj?.userId) {
+        params.set("userId", String(sessionObj.userId).trim());
+      }
+      if (sessionObj?.wabaId) {
+        params.set("wabaId", String(sessionObj.wabaId).trim());
+      }
+      if (sessionObj?.phoneNumberId) {
+        params.set("phoneNumberId", String(sessionObj.phoneNumberId).trim());
+      }
+
+      const res = await fetch(`/api/whatsapp/templates?${params.toString()}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        return fallbackTemplates;
+      }
+      const data = await res.json();
+      if (!data?.success || !Array.isArray(data.templates)) {
+        return fallbackTemplates;
+      }
+
+      const targetUserId = String(sessionObj?.userId || "").trim();
+      const targetWabaId = String(sessionObj?.wabaId || "")
+        .replace(/^WABA_/i, "")
+        .trim();
+      const targetPhoneId = String(sessionObj?.phoneNumberId || "").trim();
+
+      return data.templates.filter((tpl: any) => {
+        if (String(tpl?.status || "").toUpperCase() !== "APPROVED") {
+          return false;
+        }
+        if (targetUserId && tpl?.userId && String(tpl.userId).trim() !== targetUserId) {
+          return false;
+        }
+        if (targetWabaId && tpl?.wabaId) {
+          const tplWaba = String(tpl.wabaId).replace(/^WABA_/i, "").trim();
+          if (tplWaba !== targetWabaId) return false;
+        }
+        if (targetPhoneId && tpl?.phoneNumberId) {
+          if (String(tpl.phoneNumberId).trim() !== targetPhoneId) return false;
+        }
+        return true;
+      });
+    } catch {
+      return fallbackTemplates;
+    }
+  };
+
   const fetchSessions = async (silent = false) => {
     try {
       if (!silent) setLoadingSessions(true);
@@ -665,9 +766,24 @@ export default function ChatsPage() {
       if (data.success) {
         setMessages(data.messages || []);
         setMediaCandidateIdx({});
-        setApprovedTemplates(data.approvedTemplates || []);
-        if (!selectedTemplateName && data.approvedTemplates?.length > 0) {
-          setSelectedTemplateName(data.approvedTemplates[0].name);
+
+        const sessionFromList =
+          sessions.find((s) => s.id === sessionId) || data.session || null;
+        const scopedTemplates = await fetchScopedApprovedTemplatesForSession(
+          sessionFromList,
+          data.approvedTemplates || []
+        );
+
+        setApprovedTemplates(scopedTemplates);
+        if (scopedTemplates.length > 0) {
+          const stillExists = scopedTemplates.some(
+            (t) => t.name === selectedTemplateName
+          );
+          if (!stillExists) {
+            setSelectedTemplateName(scopedTemplates[0].name);
+          }
+        } else {
+          setSelectedTemplateName("");
         }
       }
     } catch (e) {
@@ -752,10 +868,17 @@ export default function ChatsPage() {
     if (!selectedSession) return { text: "00h 00m 00s", expired: true };
     return formatCountdown(
       selectedSession.windowExpiresAt,
-      selectedSession.lastCustomerMessageAt || selectedSession.lastMessageAt,
-      nowTick
+      selectedSession.lastMessageAt || selectedSession.lastCustomerMessageAt,
+      nowTick,
+      messages
     );
-  }, [selectedSession, nowTick]);
+  }, [selectedSession, messages, nowTick]);
+
+  // Show template box only when the last chat is older than 24 hours
+  const shouldShowTemplateComposer = useMemo(() => {
+    if (!selectedSession) return false;
+    return currentWindow.expired;
+  }, [selectedSession, currentWindow.expired]);
 
   const handleToggleRecording = async () => {
     setFeedbackError(null);
@@ -827,10 +950,10 @@ export default function ChatsPage() {
         formData.append("phoneNumberId", selectedSession.phoneNumberId);
       }
 
-      if (isExpired || activeModule === "HISTORY") {
+      if (isExpired) {
         if (!selectedTemplateName) {
           setFeedbackError(
-            "24-hour window expired. Please select a Meta APPROVED template."
+            "Last chat is older than 24 hours. Please select a Meta APPROVED template."
           );
           setSending(false);
           return;
@@ -1672,7 +1795,7 @@ export default function ChatsPage() {
                 sessions.map((s) => {
                   const timer = formatCountdown(
                     s.windowExpiresAt,
-                    s.lastCustomerMessageAt || s.lastMessageAt,
+                    s.lastMessageAt || s.lastCustomerMessageAt,
                     nowTick
                   );
                   const active = s.id === selectedSessionId;
@@ -2086,17 +2209,17 @@ export default function ChatsPage() {
                 </div>
 
                 <div className="bg-white border-t border-slate-200 p-3 space-y-2.5">
-                  {currentWindow.expired || activeModule === "HISTORY" ? (
+                  {shouldShowTemplateComposer ? (
                     <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2.5 text-xs">
                       <div className="font-semibold text-amber-900">
-                        24-Hour Window Expired — Send a Meta Approved Template to
-                        Re-engage
+                        24-Hour Window Expired (Last Chat &gt; 24h) — Send a Meta
+                        Approved Template to Re-engage
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start">
                         <div className="md:col-span-4">
                           <label className="block text-[11px] font-medium text-amber-900 mb-1">
-                            Approved Template
+                            Approved Template (Account Scoped)
                           </label>
                           <select
                             value={selectedTemplateName}
@@ -2105,7 +2228,11 @@ export default function ChatsPage() {
                             }
                             className="w-full border border-amber-300 rounded-lg px-2.5 py-2 bg-white text-slate-900"
                           >
-                            <option value="">Select APPROVED Template</option>
+                            <option value="">
+                              {approvedTemplates.length > 0
+                                ? "Select APPROVED Template"
+                                : "No APPROVED templates for this account"}
+                            </option>
                             {approvedTemplates.map((tpl) => (
                               <option key={tpl.id} value={tpl.name}>
                                 {tpl.name} ({tpl.language})

@@ -60,7 +60,7 @@ export default function CreateWhatsAppTemplateModule() {
   // Header, Body, Footer
   const [mediaType, setMediaType] = useState("None");
   const [headerText, setHeaderText] = useState("");
-  const [mediaFile, setMediaFile] = useState<File null |>(null);
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaPreviewUrl, setMediaPreviewUrl] = useState("");
   const [bodyText, setBodyText] = useState(
     "Hello {{1}}, welcome to our service!"
@@ -68,7 +68,7 @@ export default function CreateWhatsAppTemplateModule() {
   const [footerText, setFooterText] = useState("");
 
   // Textarea Ref for Selection Formatting
-  const bodyTextareaRef = useRef<HTMLTextAreaElement null |>(null);
+  const bodyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Variable Samples State
   const [variableSamples, setVariableSamples] = useState<{
@@ -118,7 +118,7 @@ export default function CreateWhatsAppTemplateModule() {
         const vars: { [key: string]: string } = {};
         matches.forEach((m) => {
           const num = m.replace(/[{}]/g, "");
-          vars[num] = prev[num] || `Sample ${num}`; }); return vars; }); } else { setVariableSamples({}); } }, [bodyText]);  // Fetch Onboarded WABA Accounts Immediately on Load useEffect(() => { const initUserAndWabas = async () => { setLoadingWabas(true); let activeUserId = localStorage.getItem("userId") \vert{}\vert{} "";  if (!activeUserId) { try { const meRes = await fetch("/api/admin/me"); const meData = await meRes.json(); if (meData?.user?.id) { activeUserId = meData.user.id; localStorage.setItem("userId", activeUserId); } } catch (err) { console.error("Session fetch fallback:", err); } }  setUserId(activeUserId); await fetchWabaAccounts(activeUserId); setLoadingWabas(false); };  initUserAndWabas(); }, []);  const fetchWabaAccounts = async (uid: string) => { try { const url = uid ? `/api/templates?userId=${uid}` : `/api/templates`;
+          vars[num] = prev[num] || `Sample ${num}`; }); return vars; }); } else { setVariableSamples({}); } }, [bodyText]);  const fetchWabaAccounts = async (uid: string) => { try { const url = uid ? `/api/templates?userId=${uid}` : `/api/templates`;
       const res = await fetch(url);
       const data = await res.json();
       if (data.success && Array.isArray(data.wabaAccounts)) {
@@ -134,6 +134,33 @@ export default function CreateWhatsAppTemplateModule() {
       console.error("Error fetching WABA accounts:", err);
     }
   };
+
+  // Fetch Onboarded WABA Accounts Immediately on Load
+  useEffect(() => {
+    const initUserAndWabas = async () => {
+      setLoadingWabas(true);
+      let activeUserId = localStorage.getItem("userId") || "";
+
+      if (!activeUserId) {
+        try {
+          const meRes = await fetch("/api/admin/me");
+          const meData = await meRes.json();
+          if (meData?.user?.id) {
+            activeUserId = meData.user.id;
+            localStorage.setItem("userId", activeUserId);
+          }
+        } catch (err) {
+          console.error("Session fetch fallback:", err);
+        }
+      }
+
+      setUserId(activeUserId);
+      await fetchWabaAccounts(activeUserId);
+      setLoadingWabas(false);
+    };
+
+    initUserAndWabas();
+  }, []);
 
   const addVariableToHeader = () => {
     const matches = headerText.match(/\{\{\d+\}\}/g);
@@ -188,8 +215,7 @@ export default function CreateWhatsAppTemplateModule() {
 
   // Multi-word & inline WhatsApp formatting parser
   const renderInlineWhatsAppText = (line: string): React.ReactNode[] => {
-    const tokenRegex =
-      /(```[^`\n]+```|\*[^*\n]+\*|_[^_\n]+_|~[^~\n]+~)/g;
+    const tokenRegex = /(```[^`\n]+```|\*[^*\n]+\*|_[^_\n]+_|~[^~\n]+~)/g;
     const parts = line.split(tokenRegex);
 
     return parts.filter(Boolean).map((part, idx) => {

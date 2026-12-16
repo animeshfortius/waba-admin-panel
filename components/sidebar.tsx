@@ -337,6 +337,16 @@ export default function Sidebar({
                 </Link>
               )}
 
+              {agentData?.manageCatalog === true && (
+                <Link
+                  href="/dashboard/catalogs"
+                  className={navItemClass(pathname.startsWith("/dashboard/catalogs"))}
+                >
+                  <span className="text-base leading-none">🛍️</span>
+                  <span>Catalog</span>
+                </Link>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
@@ -394,6 +404,14 @@ export default function Sidebar({
               >
                 <span className="text-base leading-none">📢</span>
                 <span>Campaigns &amp; Broadcast</span>
+              </Link>
+
+              <Link
+                href="/dashboard/catalogs"
+                className={navItemClass(pathname.startsWith("/dashboard/catalogs"))}
+              >
+                <span className="text-base leading-none">🛍️</span>
+                <span>Catalog</span>
               </Link>
 
               <Link

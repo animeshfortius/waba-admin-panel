@@ -72,6 +72,10 @@ model User {
   transactions     WalletTransaction[]
   creditEntries    Transaction[]
   whiteLabelConfig WhiteLabelConfig?
+  catalogs         Catalog[]
+  catalogItems     CatalogItem[]
+  catalogDataFeeds CatalogDataFeed[]
+  catalogOrders    CatalogOrder[]
 }
 
 model WhiteLabelConfig {
@@ -107,26 +111,27 @@ model WalletTransaction {
 }
 
 model WabaAccount {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   userId         String
-  wabaId         String   @unique
+  wabaId         String    @unique
   phoneNumberId  String
   displayPhone   String
-  displayName    String?  @default("100 App")
+  displayName    String?   @default("100 App")
   accessToken    String
-  status         String   @default("ACTIVE")
-  qualityRating  String?  @default("UNKNOWN")
-  messagingLimit String?  @default("TIER_NOT_FOUND")
-  isDefault      Boolean  @default(false)
-  webhookUrl     String?  @default("NA")
+  status         String    @default("ACTIVE")
+  qualityRating  String?   @default("UNKNOWN")
+  messagingLimit String?   @default("TIER_NOT_FOUND")
+  isDefault      Boolean   @default(false)
+  webhookUrl     String?   @default("NA")
   description    String?
   address        String?
   email          String?
   website        String?
-  category       String?  @default("Other")
+  category       String?   @default("Other")
   profilePicture String?
-  createdAt      DateTime @default(now())
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime  @default(now())
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  catalogs       Catalog[]
 
   @@index([userId])
   @@index([phoneNumberId])
@@ -580,4 +585,100 @@ model ResellerRefundItem {
   @@index([settlementId])
   @@index([beneficiaryId])
   @@index([sourceUserId])
+}
+
+// WA Catalog Models (Channel #1 or Extra Channels, Data File & Manual Entry, Activity & Revenue)
+model Catalog {
+  id            String            @id @default(uuid())
+  userId        String
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wabaAccountId String?
+  wabaAccount   WabaAccount?      @relation(fields: [wabaAccountId], references: [id], onDelete: SetNull)
+  wabaId        String
+  phoneNumberId String?
+  channelNumber Int               @default(1)
+  metaCatalogId String?           @unique
+  name          String
+  currency      String            @default("INR")
+  isConnected   Boolean           @default(true)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  items         CatalogItem[]
+  dataFeeds     CatalogDataFeed[]
+  orders        CatalogOrder[]
+
+  @@unique([userId, wabaId, channelNumber, name])
+  @@index([userId, channelNumber])
+  @@index([wabaId])
+  @@index([phoneNumberId])
+}
+
+model CatalogItem {
+  id             String   @id @default(uuid())
+  catalogId      String
+  catalog        Catalog  @relation(fields: [catalogId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  retailerId     String
+  title          String
+  description    String?  @db.Text
+  link           String?  @db.Text
+  imageUrl       String?  @db.Text
+  price          Float    @default(0.0)
+  salePrice      Float?
+  condition      String   @default("new")
+  availability   String   @default("in stock")
+  status         String   @default("active")
+  brand          String?
+  contentId      String?
+  color          String?
+  gender         String?
+  material       String?
+  pattern        String?
+  size           String?
+  variantsJson   Json?
+  metaSyncStatus String   @default("PENDING")
+  metaError      String?  @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([catalogId, retailerId])
+  @@index([catalogId, status])
+  @@index([userId])
+}
+
+model CatalogDataFeed {
+  id            String   @id @default(uuid())
+  catalogId     String
+  catalog       Catalog  @relation(fields: [catalogId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileName      String
+  totalRows     Int      @default(0)
+  importedCount Int      @default(0)
+  failedCount   Int      @default(0)
+  status        String   @default("COMPLETED")
+  errorLog      String?  @db.Text
+  createdAt     DateTime @default(now())
+
+  @@index([catalogId, createdAt])
+  @@index([userId])
+}
+
+model CatalogOrder {
+  id            String   @id @default(uuid())
+  catalogId     String
+  catalog       Catalog  @relation(fields: [catalogId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channelNumber Int      @default(1)
+  buyerPhone    String
+  buyerName     String?
+  itemsCount    Int      @default(1)
+  totalAmount   Float    @default(0.0)
+  currency      String   @default("INR")
+  orderedAt     DateTime @default(now())
+
+  @@index([catalogId, orderedAt])
+  @@index([userId, channelNumber, orderedAt])
 }

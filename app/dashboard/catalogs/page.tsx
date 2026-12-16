@@ -486,6 +486,15 @@ export default function DashboardCatalogsPage() {
     loadCatalogActivity,
   ]);
 
+  const activeWabaAccount = wabaAccounts.find(
+    (acc) => acc.wabaId === selectedWabaId
+  );
+  const activeChannelNumber = selectedWabaId
+    ? getActiveChannelNumber(selectedWabaId)
+    : 1;
+  const selectedCatalogObj = catalogs.find((c) => c.id === selectedCatalogId);
+  const primaryDraftRow = draftRows[0];
+
   const handleConnectOrCreateCatalog = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMessage("");
@@ -549,10 +558,6 @@ export default function DashboardCatalogsPage() {
         return;
       }
 
-      const activeWabaObj = wabaAccounts.find(
-        (acc) => acc.wabaId === selectedWabaId
-      );
-
       const added: ConnectedCatalog = {
         id: String(data.catalog.id),
         dbId: data.catalog.dbId,
@@ -561,7 +566,7 @@ export default function DashboardCatalogsPage() {
         phoneNumberId: data.catalog.phoneNumberId,
         channelNumber: data.catalog.channelNumber || channelNo,
         displayPhone:
-          data.catalog.displayPhone || activeWabaObj?.displayPhone,
+          data.catalog.displayPhone || activeWabaAccount?.displayPhone,
         source: data.catalog.source || "database",
         metaSynced: Boolean(data.metaSynced),
       };
@@ -647,7 +652,6 @@ export default function DashboardCatalogsPage() {
     setSavingItem(true);
     try {
       const channelNo = getActiveChannelNumber(selectedWabaId);
-      const selectedCat = catalogs.find((c) => c.id === selectedCatalogId);
 
       const payloadItems = validRows.map((row, idx) => ({
         title: row.title.trim(),
@@ -674,16 +678,17 @@ export default function DashboardCatalogsPage() {
         currency: "INR",
       }));
 
-      const res = await fetch("/api/catalogs/items", {
+      const res = await fetch("/api/catalogs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
+          action: "add_items_batch",
           userId,
           wabaId: selectedWabaId,
           channelNumber: channelNo,
           catalogId: selectedCatalogId,
-          catalogName: selectedCat?.name,
+          catalogName: selectedCatalogObj?.name,
           items: payloadItems,
         }),
       });
@@ -762,7 +767,6 @@ export default function DashboardCatalogsPage() {
     setUploadingFeed(true);
     try {
       const channelNo = getActiveChannelNumber(selectedWabaId);
-      const selectedCat = catalogs.find((c) => c.id === selectedCatalogId);
       const res = await fetch("/api/catalogs/data-feed", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -772,7 +776,7 @@ export default function DashboardCatalogsPage() {
           wabaId: selectedWabaId,
           channelNumber: channelNo,
           catalogId: selectedCatalogId,
-          catalogName: selectedCat?.name,
+          catalogName: selectedCatalogObj?.name,
           fileName: feedFileName || "catalog-feed.csv",
           csvContent: feedCsvContent,
         }),
@@ -807,15 +811,18 @@ export default function DashboardCatalogsPage() {
     setErrorMessage("");
     setStatusMessage("");
     try {
-      const res = await fetch(
-        `/api/catalogs/items?id=${encodeURIComponent(
-          itemId
-        )}&userId=${encodeURIComponent(userId)}`,
-        {
-          method: "DELETE",
-          credentials: "include",
-        }
-      );
+      const params = new URLSearchParams({
+        id: itemId,
+        userId,
+      });
+      if (selectedCatalogId) {
+        params.set("catalogId", selectedCatalogId);
+      }
+
+      const res = await fetch(`/api/catalogs/items?${params.toString()}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
       const data = await res.json();
       if (!res.ok || !data.success) {
         setErrorMessage(data?.error || "Failed to delete item.");
@@ -905,15 +912,6 @@ export default function DashboardCatalogsPage() {
     ).toLowerCase();
     return title.includes(q) || sku.includes(q);
   });
-
-  const activeWabaAccount = wabaAccounts.find(
-    (acc) => acc.wabaId === selectedWabaId
-  );
-  const activeChannelNumber = selectedWabaId
-    ? getActiveChannelNumber(selectedWabaId)
-    : 1;
-  const activeCatalogObj = catalogs.find((c) => c.id === selectedCatalogId);
-  const primaryDraftRow = draftRows[0];
 
   return (
     <div className="w-full min-h-screen bg-[#f4f7f5] p-4 sm:p-6 lg:p-7 text-xs font-sans text-slate-800">
@@ -1039,7 +1037,7 @@ export default function DashboardCatalogsPage() {
           </div>
         )}
 
-        {/* VIEW 1: COMMERCE HUB CARDS (Matches Video Start Screen) */}
+        {/* VIEW 1: COMMERCE HUB CARDS */}
         {activeView === "hub" && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <button
@@ -1079,10 +1077,9 @@ export default function DashboardCatalogsPage() {
           </div>
         )}
 
-        {/* VIEW 2: WA CATALOG WORKSPACE (Catalogs / Products / Data Feeds + Add New Items Dropdown) */}
+        {/* VIEW 2: WA CATALOG WORKSPACE */}
         {activeView === "workspace" && (
           <div className="space-y-4">
-            {/* Sub-header & Action Controls */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white border border-slate-200/80 rounded-xl px-4 py-3 shadow-2xs">
               <div>
                 <div className="flex items-center gap-2">
@@ -1162,7 +1159,6 @@ export default function DashboardCatalogsPage() {
               </div>
             </div>
 
-            {/* Setup Banner + Right Info Callout (Matches Video Layout) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               <div className="lg:col-span-8 bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
@@ -1228,7 +1224,6 @@ export default function DashboardCatalogsPage() {
               </div>
             </div>
 
-            {/* Navigation Tabs: Catalogs | Products | Data Feeds */}
             <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs space-y-4">
               <div className="flex items-center justify-between border-b pb-3 flex-wrap gap-2">
                 <div className="flex items-center gap-2">
@@ -1278,7 +1273,7 @@ export default function DashboardCatalogsPage() {
                 )}
               </div>
 
-              {/* TAB 1: CATALOGS (Connect Existing or Create on Meta + List) */}
+              {/* TAB 1: CATALOGS */}
               {workspaceTab === "catalogs" && (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                   <div className="lg:col-span-5 border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-4">
@@ -1611,7 +1606,7 @@ export default function DashboardCatalogsPage() {
           </div>
         )}
 
-        {/* VIEW 3: ADD PRODUCTS VIA DATA FILE (Matches Video DataFile/Upload Screen) */}
+        {/* VIEW 3: ADD PRODUCTS VIA DATA FILE */}
         {activeView === "data-file" && (
           <div className="bg-white border border-slate-200/80 rounded-xl p-5 shadow-2xs space-y-5">
             <div className="flex items-center justify-between border-b pb-3 flex-wrap gap-2">
@@ -1712,7 +1707,7 @@ export default function DashboardCatalogsPage() {
           </div>
         )}
 
-        {/* VIEW 4: ADD CATALOG ITEM MANUAL ENTRY + LIVE PREVIEW (Matches Video Add/EditCatalogItem Screen) */}
+        {/* VIEW 4: ADD CATALOG ITEM MANUAL ENTRY + LIVE PREVIEW */}
         {activeView === "add-item" && (
           <div className="space-y-4">
             <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs flex items-center justify-between flex-wrap gap-2">
@@ -1722,7 +1717,7 @@ export default function DashboardCatalogsPage() {
                 </div>
                 <p className="text-[11px] text-slate-500 font-mono">
                   Channel #{activeChannelNumber} • Catalog:{" "}
-                  {activeCatalogObj?.name || selectedCatalogId || "None"}
+                  {selectedCatalogObj?.name || selectedCatalogId || "None"}
                 </p>
               </div>
               <button
@@ -1738,7 +1733,6 @@ export default function DashboardCatalogsPage() {
               onSubmit={handleSaveManualItems}
               className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start"
             >
-              {/* Left / Main Spreadsheet-Style Editor */}
               <div className="xl:col-span-9 bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs space-y-4">
                 <div className="overflow-x-auto border rounded-xl">
                   <table className="w-full text-left border-collapse min-w-[1450px]">
@@ -2060,7 +2054,6 @@ export default function DashboardCatalogsPage() {
                 </div>
               </div>
 
-              {/* Right Live WhatsApp Catalog Card Preview */}
               <div className="xl:col-span-3 bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs space-y-3">
                 <div className="font-bold text-slate-900">
                   Live Catalog Card Preview
@@ -2101,7 +2094,7 @@ export default function DashboardCatalogsPage() {
           </div>
         )}
 
-        {/* VIEW 5: WA CATALOG ACTIVITY & REVENUE REPORT (Matches Video Activity Screen) */}
+        {/* VIEW 5: WA CATALOG ACTIVITY & REVENUE REPORT */}
         {activeView === "activity" && (
           <div className="bg-white border border-slate-200/80 rounded-xl p-5 shadow-2xs space-y-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b pb-3">
@@ -2170,7 +2163,6 @@ export default function DashboardCatalogsPage() {
               </div>
             </div>
 
-            {/* Top 5 KPI Cards (Matches Video Top Row) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               <div className="border rounded-xl p-3.5 bg-slate-50/70">
                 <div className="text-[11px] text-slate-500">Total Orders</div>
@@ -2206,7 +2198,6 @@ export default function DashboardCatalogsPage() {
               </div>
             </div>
 
-            {/* Revenue Report Section (Matches Video Revenue Report) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               <div className="lg:col-span-4 border rounded-xl p-4 space-y-2.5">
                 <div className="font-bold text-slate-900">Revenue Report</div>
@@ -2291,7 +2282,6 @@ export default function DashboardCatalogsPage() {
               </div>
             </div>
 
-            {/* Record Live Order Form */}
             <form
               onSubmit={handleRecordOrder}
               className="border rounded-xl p-3.5 bg-slate-50/70 grid grid-cols-1 sm:grid-cols-5 gap-2.5 items-end"
@@ -2354,7 +2344,6 @@ export default function DashboardCatalogsPage() {
               </button>
             </form>
 
-            {/* Recent Orders List */}
             <div className="border rounded-xl divide-y">
               {activityData.recentOrders.length === 0 ? (
                 <div className="p-6 text-center text-slate-500">

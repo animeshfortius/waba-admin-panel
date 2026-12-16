@@ -1,7 +1,14 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
+
+function formatINR(val: number) {
+  return `₹${Number(val || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
 
 export default function DashboardPage() {
   const [filter, setFilter] = useState("7DAYS");
@@ -27,6 +34,13 @@ export default function DashboardPage() {
     serviceDelivered: 0,
     serviceRead: 0,
     serviceFailed: 0,
+    chatInboundCount: 0,
+    flowInboundCount: 0,
+    botOutboundCount: 0,
+    allTimeHistoryTotal: 0,
+    allTimeChatCount: 0,
+    allTimeFlowCount: 0,
+    allTimeBotCount: 0,
     inboundReplies: 0,
     revertedCount: 0,
     unrevertedCount: 0,
@@ -35,6 +49,7 @@ export default function DashboardPage() {
     freeServiceUsed: 0,
     freeServiceRemaining: 1000,
     postFreeMessages: 0,
+    postFreeEstimatedSpend: 0,
     isOverFreeQuota: false,
     chatbotTotal: 0,
     chatbotSent: 0,
@@ -58,19 +73,19 @@ export default function DashboardPage() {
   });
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchDashboardStats();
-  }, [filter, selectedChannel, startDate, endDate]);
+  const fetchDashboardStats = useCallback(async () => {
+    if (filter === "CUSTOM" && (!startDate || !endDate)) {
+      return;
+    }
 
-  const fetchDashboardStats = async () => {
     setLoading(true);
     try {
-      let url = `/api/dashboard/stats?filter=${filter}`;
+      let url = `/api/dashboard/stats?filter=${encodeURIComponent(filter)}&_ts=${Date.now()}`;
       if (selectedChannel) {
-        url += `&channelId=${selectedChannel}`;
+        url += `&channelId=${encodeURIComponent(selectedChannel)}`;
       }
       if (filter === "CUSTOM" && startDate && endDate) {
-        url += `&startDate=${startDate}&endDate=${endDate}`;
+        url += `&startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`;
       }
 
       const res = await fetch(url, { cache: "no-store" });
@@ -91,16 +106,37 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter, selectedChannel, startDate, endDate]);
+
+  useEffect(() => {
+    fetchDashboardStats();
+  }, [fetchDashboardStats]);
 
   // CSV Report Export Handler
   const exportCSVReport = () => {
-    const headers = ["Date", "Sent", "Delivered", "Read"];
+    const headers = [
+      "Date",
+      "Sent",
+      "Delivered",
+      "Read",
+      "Chat Inbound",
+      "Flow Inbound",
+      "Bot Outbound",
+      "All-Time History",
+      "Post-1000 Free",
+      "Post-1000 Est. Spend (INR)",
+    ];
     const rows = (stats.trendData || []).map((r: any) => [
       r.day,
       r.sent,
       r.del,
       r.read,
+      Number(stats.chatInboundCount || 0),
+      Number(stats.flowInboundCount || 0),
+      Number(stats.botOutboundCount || 0),
+      Number(stats.allTimeHistoryTotal || 0),
+      Number(stats.postFreeMessages || 0),
+      Number(stats.postFreeEstimatedSpend || 0).toFixed(2),
     ]);
     const csvContent =
       "data:text/csv;charset=utf-8," +
@@ -146,6 +182,14 @@ export default function DashboardPage() {
     return dir === "INBOUND" || st === "INBOUND" || st === "REPLY";
   });
 
+  const chatInboundCount = Number(stats.chatInboundCount ?? 0);
+  const flowInboundCount = Number(stats.flowInboundCount ?? 0);
+  const botOutboundCount = Number(stats.botOutboundCount ?? 0);
+  const allTimeHistoryTotal = Number(
+    stats.allTimeHistoryTotal ??
+      chatInboundCount + flowInboundCount + botOutboundCount
+  );
+
   const inboundReplies = Number(
     stats.inboundReplies ??
       stats.chatReplies ??
@@ -190,6 +234,10 @@ export default function DashboardPage() {
       stats.postFreeMessages ?? Math.max(0, rawFreeServiceUsed - freeQuotaLimit)
     )
   );
+  const postFreeEstimatedSpend = Math.max(
+    0,
+    Number(stats.postFreeEstimatedSpend ?? 0)
+  );
   const freeQuotaRemaining = Math.max(
     0,
     Number(
@@ -224,7 +272,10 @@ export default function DashboardPage() {
   });
 
   const chatbotTotal = Number(
-    stats.chatbotTotal ?? stats.chatbotSent ?? chatbotEvents.length ?? 0
+    stats.chatbotTotal ??
+      stats.chatbotSent ??
+      (botOutboundCount || chatbotEvents.length) ??
+      0
   );
   const chatbotDelivered = Number(
     stats.chatbotDelivered ??
@@ -249,7 +300,10 @@ export default function DashboardPage() {
   );
 
   const flowTotal = Number(
-    stats.flowTotal ?? stats.flowSent ?? flowEvents.length ?? 0
+    stats.flowTotal ??
+      stats.flowSent ??
+      (flowInboundCount || flowEvents.length) ??
+      0
   );
   const flowDelivered = Number(
     stats.flowDelivered ??
@@ -271,7 +325,9 @@ export default function DashboardPage() {
       ).length ??
       0
   );
-  const flowCompleted = Number(stats.flowCompleted ?? flowRead ?? 0);
+  const flowCompleted = Number(
+    stats.flowCompleted ?? (flowInboundCount || flowRead) ?? 0
+  );
 
   const maxTrendVal = Math.max(
     ...(stats.trendData?.map((t: any) =>
@@ -298,13 +354,12 @@ export default function DashboardPage() {
             <span>📊</span> WABA Campaign Analytics & Performance Dashboard
           </h1>
           <p className="text-gray-400 text-[11px]">
-            Enterprise analytics, live webhook audit logs & default channel
-            performance
+            Enterprise analytics, live webhook audit logs, chat/flow/bot history
+            & default channel performance
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* QUICK ACTION SHORTCUTS */}
           <Link
             href={`/dashboard/campaigns${validQueryChannel}`}
             className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-1.5"
@@ -324,7 +379,6 @@ export default function DashboardPage() {
             <span>📥</span> Export CSV
           </button>
 
-          {/* ACCOUNT DROPDOWN (Includes All Accounts + Individual Onboarded WABAs) */}
           <select
             value={selectedChannel}
             onChange={(e) => setSelectedChannel(e.target.value)}
@@ -372,23 +426,28 @@ export default function DashboardPage() {
           ))}
         </div>
 
-        {filter === "CUSTOM" && (
-          <div className="flex items-center gap-2">
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="border px-3 py-1.5 rounded-xl bg-gray-50 font-mono text-[11px]"
-            />
-            <span className="text-gray-400">to</span>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="border px-3 py-1.5 rounded-xl bg-gray-50 font-mono text-[11px]"
-            />
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {filter === "CUSTOM" && (
+            <>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="border px-3 py-1.5 rounded-xl bg-gray-50 font-mono text-[11px]"
+              />
+              <span className="text-gray-400">to</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="border px-3 py-1.5 rounded-xl bg-gray-50 font-mono text-[11px]"
+              />
+            </>
+          )}
+          <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-1 rounded-lg">
+            All-Time Live History: {loading ? "..." : allTimeHistoryTotal.toLocaleString()} (Chat {chatInboundCount} • Flow {flowInboundCount} • Bot {botOutboundCount})
+          </span>
+        </div>
       </div>
 
       {/* ROW 1: PRIMARY METRICS */}
@@ -579,8 +638,8 @@ export default function DashboardPage() {
               Live Chat Replies, Revert & 1,000 Free Quota Report
             </span>
             <p className="text-gray-400 text-[10px]">
-              Webhook inbound replies, reverted count & free service tier (1,000)
-              vs post-free tracking
+              Chat + Flow + Bot service history, reverted count & free service
+              tier (1,000) vs post-free tracking
             </p>
           </div>
           <span
@@ -591,7 +650,7 @@ export default function DashboardPage() {
             }`}
           >
             {isOverFreeQuota
-              ? "1,000 Free Used • Post-Free Active"
+              ? `1,000 Free Used • Post-Free: ${postFreeMessages.toLocaleString()} (${formatINR(postFreeEstimatedSpend)})`
               : `Free Left: ${freeQuotaRemaining.toLocaleString()} / ${freeQuotaLimit.toLocaleString()}`}
           </span>
         </div>
@@ -599,11 +658,16 @@ export default function DashboardPage() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           <div className="bg-sky-50/70 p-3 rounded-xl border border-sky-100">
             <span className="text-sky-700 text-[10px] font-bold block">
-              Customer Replies (Inbound)
+              Customer Replies (Chat + Flow)
             </span>
             <p className="text-lg font-black font-mono text-sky-900 mt-0.5">
               {loading ? "..." : inboundReplies.toLocaleString()}
             </p>
+            <span className="text-[9px] font-semibold text-sky-800">
+              Chat: {chatInboundCount.toLocaleString()} • Flow:{" "}
+              {flowInboundCount.toLocaleString()} • Bot:{" "}
+              {botOutboundCount.toLocaleString()}
+            </span>
           </div>
 
           <div className="bg-emerald-50/70 p-3 rounded-xl border border-emerald-100">
@@ -628,7 +692,8 @@ export default function DashboardPage() {
                 : `${freeQuotaUsedInTier.toLocaleString()} / ${freeQuotaLimit.toLocaleString()}`}
             </p>
             <span className="text-[9px] font-semibold text-indigo-700">
-              Remaining: {freeQuotaRemaining.toLocaleString()}
+              Remaining: {freeQuotaRemaining.toLocaleString()} • All-Time:{" "}
+              {allTimeHistoryTotal.toLocaleString()}
             </span>
           </div>
 
@@ -640,9 +705,7 @@ export default function DashboardPage() {
               {loading ? "..." : postFreeMessages.toLocaleString()}
             </p>
             <span className="text-[9px] font-semibold text-amber-800">
-              {isOverFreeQuota
-                ? "Post-free / billed messages active"
-                : "Starts after 1,000 free quota"}
+              Est. Charge: {formatINR(postFreeEstimatedSpend)}
             </span>
           </div>
         </div>
@@ -668,7 +731,6 @@ export default function DashboardPage() {
 
       {/* ROW 2.5: SERVICE MESSAGES & CHATBOT / FLOW LIVE REPORT */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Service Messages Real & Webhook Report */}
         <div className="bg-white p-5 rounded-2xl shadow-xs border border-gray-100 space-y-3">
           <div className="flex justify-between items-center border-b pb-2.5">
             <span className="font-bold text-gray-800 flex items-center gap-1.5">
@@ -714,7 +776,6 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Chatbot & WhatsApp Flow Combined Report */}
         <div className="bg-white p-5 rounded-2xl shadow-xs border border-gray-100 space-y-3">
           <div className="flex justify-between items-center border-b pb-2.5">
             <span className="font-bold text-gray-800 flex items-center gap-1.5">
@@ -907,9 +968,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* NEW ROW 4: HOURLY ACTIVITY SPARKLINE, TOP TEMPLATES & LIVE WEBHOOK FEED */}
+      {/* ROW 4: HOURLY ACTIVITY SPARKLINE, TOP TEMPLATES & LIVE WEBHOOK FEED */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* 1. Hourly Peak Activity Meter */}
         <div className="bg-white p-6 rounded-2xl shadow-xs border border-gray-100 flex flex-col justify-between space-y-4">
           <div>
             <h3 className="font-bold text-sm text-gray-900 flex items-center gap-1.5">
@@ -952,7 +1012,6 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* 2. Top Performing Templates Leaderboard */}
         <div className="bg-white p-6 rounded-2xl shadow-xs border border-gray-100 flex flex-col justify-between space-y-4">
           <div>
             <h3 className="font-bold text-sm text-gray-900 flex items-center gap-1.5">
@@ -996,7 +1055,6 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* 3. Live Webhook Audit Log Ticker */}
         <div className="bg-white p-6 rounded-2xl shadow-xs border border-gray-100 flex flex-col justify-between space-y-4">
           <div className="flex justify-between items-center">
             <div>

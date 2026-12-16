@@ -42,6 +42,14 @@ function resolveUserBalance(u: any): number {
   return Number.isFinite(actual) ? actual : 0;
 }
 
+function resolveServiceUnitRate(u: any): number {
+  const sRate = Number(u?.serviceRate ?? 0);
+  if (Number.isFinite(sRate) && sRate > 0) return sRate;
+  const pRate = Number(u?.perMsgRate ?? 0);
+  if (Number.isFinite(pRate) && pRate > 0) return pRate;
+  return 0;
+}
+
 async function collectDescendantIds(rootIds: string[]): Promise<string[]> {
   const collected = new Set<string>(rootIds.filter(Boolean));
   let frontier = Array.from(collected);
@@ -118,13 +126,17 @@ export async function GET(req: Request) {
 
     const isSuperAdmin = actor.role === "SUPER_ADMIN";
     const { searchParams } = new URL(req.url);
-    const days = Number(searchParams.get("days") || 7);
+    const rawDays = String(searchParams.get("days") || "7").trim().toUpperCase();
+    const isAllTime = rawDays === "ALL" || rawDays === "0";
+    const days = isAllTime ? 3650 : Math.max(1, Number(rawDays || 7));
     const selectedUserId = searchParams.get("userId") || "ALL";
     const liveFetch = searchParams.get("live") !== "false";
     const startParam = searchParams.get("startDate");
     const endParam = searchParams.get("endDate");
 
-    let sinceDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    let sinceDate = isAllTime
+      ? new Date("2020-01-01T00:00:00.000Z")
+      : new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     let untilDate = new Date();
 
     if (startParam && endParam) {
@@ -217,8 +229,59 @@ export async function GET(req: Request) {
       actualBalance: u.actualBalance,
       walletBalance: u.walletBalance,
       virtualBalance: u.virtualBalance,
+      serviceRate: u.serviceRate,
+      perMsgRate: u.perMsgRate,
       wabaAccounts: u.wabaAccounts || [],
     }));
+
+    // Map WABA IDs & Phone Number IDs back to owning user so old/unassigned "admin" sessions also match
+    const wabaToUserMap = new Map<string, string>();
+    const phoneIdToUserMap = new Map<string, string>();
+    const digitsToUserMap = new Map<string, string>();
+
+    for (const u of users) {
+      for (const w of u.wabaAccounts) {
+        if (w?.wabaId) wabaToUserMap.set(String(w.wabaId).trim(), u.id);
+        if (w?.phoneNumberId) {
+          phoneIdToUserMap.set(String(w.phoneNumberId).trim(), u.id);
+        }
+        const digits = String(w?.displayPhone || "")
+          .replace(/\D/g, "")
+          .slice(-10);
+        if (digits.length === 10) digitsToUserMap.set(digits, u.id);
+      }
+    }
+
+    const resolveSessionOwnerId = (session: any): string | null => {
+      if (!session) return null;
+      const wId = String(session.wabaId || "").trim();
+      if (wId && wabaToUserMap.has(wId)) return wabaToUserMap.get(wId)!;
+      const pId = String(session.phoneNumberId || "").trim();
+      if (pId && phoneIdToUserMap.has(pId)) return phoneIdToUserMap.get(pId)!;
+      const chDigits = String(session.channel || "")
+        .replace(/\D/g, "")
+        .slice(-10);
+      if (chDigits.length === 10 && digitsToUserMap.has(chDigits)) {
+        return digitsToUserMap.get(chDigits)!;
+      }
+      const sUid = String(session.userId || "").trim();
+      if (sUid && sUid !== "admin") return sUid;
+      return null;
+    };
+
+    const allWabaIds = Array.from(wabaToUserMap.keys());
+    const allPhoneIds = Array.from(phoneIdToUserMap.keys());
+
+    const sessionScopeOr: Prisma.ChatSessionWhereInput[] = [];
+    if (allScopedUserIds.length > 0) {
+      sessionScopeOr.push({ userId: { in: allScopedUserIds } });
+    }
+    if (allWabaIds.length > 0) {
+      sessionScopeOr.push({ wabaId: { in: allWabaIds } });
+    }
+    if (allPhoneIds.length > 0) {
+      sessionScopeOr.push({ phoneNumberId: { in: allPhoneIds } });
+    }
 
     const logs =
       allScopedUserIds.length > 0
@@ -256,65 +319,56 @@ export async function GET(req: Request) {
       }
     }
 
-    let inboundChatRows: any[] = [];
-    let outboundChatRows: any[] = [];
-    let monthServiceInboundRows: any[] = [];
-    if (allScopedUserIds.length > 0) {
+    let allInboundChatRows: any[] = [];
+    let allOutboundChatRows: any[] = [];
+    if (sessionScopeOr.length > 0) {
       try {
-        [inboundChatRows, outboundChatRows, monthServiceInboundRows] =
-          await Promise.all([
-            prisma.chatMessage.findMany({
-              where: {
-                direction: "INBOUND",
-                senderType: "CUSTOMER",
-                createdAt: { gte: sinceDate, lte: untilDate },
-                chatSession: { userId: { in: allScopedUserIds } },
-              },
-              select: {
-                chatSessionId: true,
-                chatSession: {
-                  select: {
-                    userId: true,
-                  },
+        [allInboundChatRows, allOutboundChatRows] = await Promise.all([
+          prisma.chatMessage.findMany({
+            where: {
+              direction: "INBOUND",
+              senderType: "CUSTOMER",
+              chatSession: { OR: sessionScopeOr },
+            },
+            select: {
+              chatSessionId: true,
+              messageType: true,
+              messageCategory: true,
+              createdAt: true,
+              chatSession: {
+                select: {
+                  userId: true,
+                  wabaId: true,
+                  phoneNumberId: true,
+                  channel: true,
                 },
               },
-            }),
-            prisma.chatMessage.findMany({
-              where: {
-                direction: "OUTBOUND",
-                createdAt: { gte: sinceDate, lte: untilDate },
-                chatSession: { userId: { in: allScopedUserIds } },
-              },
-              select: {
-                chatSessionId: true,
-                chatSession: {
-                  select: {
-                    userId: true,
-                  },
+            },
+          }),
+          prisma.chatMessage.findMany({
+            where: {
+              direction: "OUTBOUND",
+              chatSession: { OR: sessionScopeOr },
+            },
+            select: {
+              chatSessionId: true,
+              senderType: true,
+              messageType: true,
+              createdAt: true,
+              chatSession: {
+                select: {
+                  userId: true,
+                  wabaId: true,
+                  phoneNumberId: true,
+                  channel: true,
                 },
               },
-            }),
-            prisma.chatMessage.findMany({
-              where: {
-                direction: "INBOUND",
-                senderType: "CUSTOMER",
-                messageCategory: "SERVICE",
-                createdAt: { gte: monthStart, lte: untilDate },
-                chatSession: { userId: { in: allScopedUserIds } },
-              },
-              select: {
-                chatSession: {
-                  select: {
-                    userId: true,
-                  },
-                },
-              },
-            }),
-          ]);
+            },
+          }),
+        ]);
       } catch {
-        inboundChatRows = [];
-        outboundChatRows = [];
-        monthServiceInboundRows = [];
+        allInboundChatRows = [];
+        allOutboundChatRows = [];
       }
     }
 
@@ -343,15 +397,29 @@ export async function GET(req: Request) {
           .reduce((acc, t) => acc + Math.abs(Number(t.amount || 0)), 0);
         const totalSpend = logSpend > 0 ? logSpend : walletDebitSpend;
 
-        const userInboundRows = inboundChatRows.filter(
-          (m) => m.chatSession?.userId === u.id
+        // All-time history for this user (via userId OR linked WABA/PhoneNumberId)
+        const userAllInbound = allInboundChatRows.filter(
+          (m) => resolveSessionOwnerId(m.chatSession) === u.id
         );
-        const userOutboundRows = outboundChatRows.filter(
-          (m) => m.chatSession?.userId === u.id
+        const userAllOutbound = allOutboundChatRows.filter(
+          (m) => resolveSessionOwnerId(m.chatSession) === u.id
         );
-        const userMonthServiceCount = monthServiceInboundRows.filter(
-          (m) => m.chatSession?.userId === u.id
-        ).length;
+
+        // Selected date range rows
+        const userInboundRows = userAllInbound.filter((m) => {
+          const dt = new Date(m.createdAt);
+          return dt >= sinceDate && dt <= untilDate;
+        });
+        const userOutboundRows = userAllOutbound.filter((m) => {
+          const dt = new Date(m.createdAt);
+          return dt >= sinceDate && dt <= untilDate;
+        });
+
+        // Current billing month rows for 1,000 free quota calculation
+        const userMonthServiceRows = userAllInbound.filter((m) => {
+          const dt = new Date(m.createdAt);
+          return dt >= monthStart && dt <= untilDate;
+        });
 
         const outboundSessionIds = new Set<string>(
           userOutboundRows
@@ -361,13 +429,39 @@ export async function GET(req: Request) {
         const inboundSessionIds = new Set<string>();
         const revertedInboundSessionIds = new Set<string>();
 
+        let flowInboundCount = 0;
+        let chatInboundCount = 0;
+
         for (const m of userInboundRows) {
           const sid = String(m.chatSessionId || "").trim();
           if (sid) inboundSessionIds.add(sid);
           if (sid && outboundSessionIds.has(sid)) {
             revertedInboundSessionIds.add(sid);
           }
+          const isFlow =
+            String(m.messageType || "").toLowerCase() === "flow_response" ||
+            String(m.messageCategory || "").toUpperCase() === "FLOW";
+          if (isFlow) flowInboundCount++;
+          else chatInboundCount++;
         }
+
+        const botOutboundCount = userOutboundRows.filter((m) =>
+          ["BOT", "AI", "AUTOMATION"].includes(
+            String(m.senderType || "").toUpperCase()
+          )
+        ).length;
+
+        const allTimeFlowCount = userAllInbound.filter(
+          (m) =>
+            String(m.messageType || "").toLowerCase() === "flow_response" ||
+            String(m.messageCategory || "").toUpperCase() === "FLOW"
+        ).length;
+        const allTimeChatCount = userAllInbound.length - allTimeFlowCount;
+        const allTimeBotCount = userAllOutbound.filter((m) =>
+          ["BOT", "AI", "AUTOMATION"].includes(
+            String(m.senderType || "").toUpperCase()
+          )
+        ).length;
 
         const inboundReplies = userInboundRows.length;
         const revertedCount =
@@ -376,7 +470,7 @@ export async function GET(req: Request) {
             : Math.min(inboundReplies, outboundSessionIds.size);
         const unrevertedCount = Math.max(0, inboundReplies - revertedCount);
 
-        const rawFreeUsed = Math.max(0, Number(userMonthServiceCount || 0));
+        const rawFreeUsed = Math.max(0, Number(userMonthServiceRows.length || 0));
         const freeServiceUsed = Math.min(rawFreeUsed, FREE_SERVICE_QUOTA_LIMIT);
         const freeServiceRemaining = Math.max(
           0,
@@ -388,6 +482,10 @@ export async function GET(req: Request) {
         );
         const isOverFreeQuota =
           rawFreeUsed >= FREE_SERVICE_QUOTA_LIMIT || postFreeMessages > 0;
+        const unitServiceRate = resolveServiceUnitRate(u);
+        const postFreeEstimatedSpend = Number(
+          (postFreeMessages * unitServiceRate).toFixed(4)
+        );
 
         let metaSent = 0;
         let metaDelivered = 0;
@@ -494,10 +592,38 @@ export async function GET(req: Request) {
             inboundReplies,
             revertedCount,
             unrevertedCount,
+            chatInboundCount,
+            flowInboundCount,
+            botOutboundCount,
+            allTimeInboundTotal: userAllInbound.length,
+            allTimeChatCount,
+            allTimeFlowCount,
+            allTimeBotCount,
             freeQuotaLimit: FREE_SERVICE_QUOTA_LIMIT,
             freeServiceUsed,
             freeServiceRemaining,
             postFreeMessages,
+            postFreeEstimatedSpend,
+            isOverFreeQuota,
+          },
+          serviceReport: {
+            includedChannels: ["CHAT", "FLOW", "BOT"],
+            totalServiceInboundInRange: inboundReplies,
+            chatInboundCount,
+            flowInboundCount,
+            botOutboundCount,
+            allTimeInboundTotal: userAllInbound.length,
+            allTimeChatCount,
+            allTimeFlowCount,
+            allTimeBotCount,
+            revertedCount,
+            unrevertedCount,
+            monthlyTotalServiceCount: rawFreeUsed,
+            freeQuotaLimit: FREE_SERVICE_QUOTA_LIMIT,
+            freeServiceUsed,
+            freeServiceRemaining,
+            postFreeMessages,
+            postFreeEstimatedSpend,
             isOverFreeQuota,
           },
         };
@@ -515,8 +641,18 @@ export async function GET(req: Request) {
         acc.spend += item.metrics.spend;
         acc.inboundReplies += item.chatMetrics?.inboundReplies || 0;
         acc.revertedCount += item.chatMetrics?.revertedCount || 0;
+        acc.chatInboundCount += item.chatMetrics?.chatInboundCount || 0;
+        acc.flowInboundCount += item.chatMetrics?.flowInboundCount || 0;
+        acc.botOutboundCount += item.chatMetrics?.botOutboundCount || 0;
+        acc.allTimeInboundTotal += item.chatMetrics?.allTimeInboundTotal || 0;
         acc.freeServiceUsed += item.chatMetrics?.freeServiceUsed || 0;
         acc.postFreeMessages += item.chatMetrics?.postFreeMessages || 0;
+        acc.postFreeEstimatedSpend = Number(
+          (
+            acc.postFreeEstimatedSpend +
+            Number(item.chatMetrics?.postFreeEstimatedSpend || 0)
+          ).toFixed(4)
+        );
         return acc;
       },
       {
@@ -529,8 +665,13 @@ export async function GET(req: Request) {
         spend: 0,
         inboundReplies: 0,
         revertedCount: 0,
+        chatInboundCount: 0,
+        flowInboundCount: 0,
+        botOutboundCount: 0,
+        allTimeInboundTotal: 0,
         freeServiceUsed: 0,
         postFreeMessages: 0,
+        postFreeEstimatedSpend: 0,
       }
     );
 
@@ -539,6 +680,19 @@ export async function GET(req: Request) {
         success: true,
         days,
         totals,
+        serviceReportSummary: {
+          includedChannels: ["CHAT", "FLOW", "BOT"],
+          freeQuotaLimitPerUser: FREE_SERVICE_QUOTA_LIMIT,
+          totalInboundReplies: totals.inboundReplies,
+          totalAllTimeHistory: totals.allTimeInboundTotal,
+          totalReverted: totals.revertedCount,
+          totalChatInbound: totals.chatInboundCount,
+          totalFlowInbound: totals.flowInboundCount,
+          totalBotOutbound: totals.botOutboundCount,
+          totalFreeServiceUsed: totals.freeServiceUsed,
+          totalPostFreeMessages: totals.postFreeMessages,
+          totalPostFreeEstimatedSpend: totals.postFreeEstimatedSpend,
+        },
         reports: userReports,
       },
       {

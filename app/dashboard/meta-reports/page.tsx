@@ -18,10 +18,18 @@ interface UserChatReportMetrics {
   inboundReplies?: number;
   revertedCount?: number;
   unrevertedCount?: number;
+  chatInboundCount?: number;
+  flowInboundCount?: number;
+  botOutboundCount?: number;
+  allTimeInboundTotal?: number;
+  allTimeChatCount?: number;
+  allTimeFlowCount?: number;
+  allTimeBotCount?: number;
   freeQuotaLimit?: number;
   freeServiceUsed?: number;
   freeServiceRemaining?: number;
   postFreeMessages?: number;
+  postFreeEstimatedSpend?: number;
   isOverFreeQuota?: boolean;
 }
 
@@ -60,8 +68,13 @@ const INITIAL_TOTALS = {
   spend: 0,
   inboundReplies: 0,
   revertedCount: 0,
+  chatInboundCount: 0,
+  flowInboundCount: 0,
+  botOutboundCount: 0,
+  allTimeInboundTotal: 0,
   freeServiceUsed: 0,
   postFreeMessages: 0,
+  postFreeEstimatedSpend: 0,
 };
 
 function getDateStringWithOffset(offsetDays = 0) {
@@ -136,15 +149,38 @@ function normalizeUserChatMetrics(item: UserMetaReport) {
     0,
     Number(cm.unrevertedCount ?? inboundReplies - revertedCount)
   );
+  const chatInboundCount = Math.max(0, Number(cm.chatInboundCount ?? 0));
+  const flowInboundCount = Math.max(0, Number(cm.flowInboundCount ?? 0));
+  const botOutboundCount = Math.max(0, Number(cm.botOutboundCount ?? 0));
+  const allTimeInboundTotal = Math.max(
+    inboundReplies,
+    Number(cm.allTimeInboundTotal ?? inboundReplies)
+  );
+  const allTimeChatCount = Math.max(
+    chatInboundCount,
+    Number(cm.allTimeChatCount ?? chatInboundCount)
+  );
+  const allTimeFlowCount = Math.max(
+    flowInboundCount,
+    Number(cm.allTimeFlowCount ?? flowInboundCount)
+  );
+  const allTimeBotCount = Math.max(
+    botOutboundCount,
+    Number(cm.allTimeBotCount ?? botOutboundCount)
+  );
   const freeQuotaLimit = Math.max(1, Number(cm.freeQuotaLimit ?? 1000));
   const rawFreeUsed = Math.max(
     0,
-    Number(cm.freeServiceUsed ?? inboundReplies ?? 0)
+    Number(cm.freeServiceUsed ?? allTimeInboundTotal ?? inboundReplies ?? 0)
   );
   const freeUsedInTier = Math.min(rawFreeUsed, freeQuotaLimit);
   const postFreeMessages = Math.max(
     0,
     Number(cm.postFreeMessages ?? Math.max(0, rawFreeUsed - freeQuotaLimit))
+  );
+  const postFreeEstimatedSpend = Math.max(
+    0,
+    Number(cm.postFreeEstimatedSpend ?? 0)
   );
   const freeRemaining = Math.max(
     0,
@@ -158,10 +194,18 @@ function normalizeUserChatMetrics(item: UserMetaReport) {
     inboundReplies,
     revertedCount,
     unrevertedCount,
+    chatInboundCount,
+    flowInboundCount,
+    botOutboundCount,
+    allTimeInboundTotal,
+    allTimeChatCount,
+    allTimeFlowCount,
+    allTimeBotCount,
     freeQuotaLimit,
     freeUsedInTier,
     freeRemaining,
     postFreeMessages,
+    postFreeEstimatedSpend,
     isOverFreeQuota,
   };
 }
@@ -173,9 +217,9 @@ export default function AdminMetaReportsDashboard() {
     Array<{ userId: string; name: string; username: string }>
   >([]);
   const [totals, setTotals] = useState(INITIAL_TOTALS);
-  const [days, setDays] = useState<number>(7);
+  const [days, setDays] = useState<number>(0);
   const [isCustomRange, setIsCustomRange] = useState<boolean>(false);
-  const [fromDate, setFromDate] = useState<string>("");
+  const [fromDate, setFromDate] = useState<string>("2020-01-01");
   const [toDate, setToDate] = useState<string>("");
   const [selectedUser, setSelectedUser] = useState("ALL");
   const [qualityFilter, setQualityFilter] = useState("ALL");
@@ -196,7 +240,7 @@ export default function AdminMetaReportsDashboard() {
   const isSuperAdminViewer = normalizedViewerRole === "SUPER_ADMIN";
 
   useEffect(() => {
-    setFromDate(getDateStringWithOffset(7));
+    setFromDate("2020-01-01");
     setToDate(getDateStringWithOffset(0));
   }, []);
 
@@ -279,22 +323,24 @@ export default function AdminMetaReportsDashboard() {
           setReports(safeReports);
           setTotals({ ...INITIAL_TOTALS, ...(data.totals || {}) });
 
-          if (selectedUser === "ALL" && safeReports.length > 0) {
-            setUserOptions(
-              safeReports.map((r) => ({
-                userId: r.userId,
-                name: r.name,
-                username: r.username,
-              }))
-            );
-          } else if (userOptions.length === 0 && safeReports.length > 0) {
-            setUserOptions(
-              safeReports.map((r) => ({
-                userId: r.userId,
-                name: r.name,
-                username: r.username,
-              }))
-            );
+          if (safeReports.length > 0) {
+            setUserOptions((prev) => {
+              const map = new Map<
+                string,
+                { userId: string; name: string; username: string }
+              >();
+              if (selectedUser !== "ALL") {
+                for (const u of prev) map.set(u.userId, u);
+              }
+              for (const r of safeReports) {
+                map.set(r.userId, {
+                  userId: r.userId,
+                  name: r.name,
+                  username: r.username,
+                });
+              }
+              return Array.from(map.values());
+            });
           }
 
           setLastSyncedAt(
@@ -319,7 +365,6 @@ export default function AdminMetaReportsDashboard() {
       isSuperAdminViewer,
       selectedUser,
       toDate,
-      userOptions.length,
     ]
   );
 
@@ -342,7 +387,9 @@ export default function AdminMetaReportsDashboard() {
   const handlePresetClick = (presetDays: number) => {
     setIsCustomRange(false);
     setDays(presetDays);
-    setFromDate(getDateStringWithOffset(presetDays));
+    setFromDate(
+      presetDays === 0 ? "2020-01-01" : getDateStringWithOffset(presetDays)
+    );
     setToDate(getDateStringWithOffset(0));
     setCurrentPage(1);
   };
@@ -411,20 +458,64 @@ export default function AdminMetaReportsDashboard() {
         const cm = normalizeUserChatMetrics(r);
         acc.replies += cm.inboundReplies;
         acc.reverted += cm.revertedCount;
+        acc.chatInbound += cm.chatInboundCount;
+        acc.flowInbound += cm.flowInboundCount;
+        acc.botOutbound += cm.botOutboundCount;
+        acc.allTimeHistory += cm.allTimeInboundTotal;
         acc.freeUsed += cm.freeUsedInTier;
         acc.postFree += cm.postFreeMessages;
+        acc.postFreeSpend += cm.postFreeEstimatedSpend;
         return acc;
       },
-      { replies: 0, reverted: 0, freeUsed: 0, postFree: 0 }
+      {
+        replies: 0,
+        reverted: 0,
+        chatInbound: 0,
+        flowInbound: 0,
+        botOutbound: 0,
+        allTimeHistory: 0,
+        freeUsed: 0,
+        postFree: 0,
+        postFreeSpend: 0,
+      }
     );
 
+    const isFiltered =
+      selectedUser !== "ALL" ||
+      qualityFilter !== "ALL" ||
+      Boolean(searchTerm.trim());
+
+    if (isFiltered) {
+      return computed;
+    }
+
     return {
-      replies: Number(totals.inboundReplies || computed.replies),
-      reverted: Number(totals.revertedCount || computed.reverted),
-      freeUsed: Number(totals.freeServiceUsed || computed.freeUsed),
-      postFree: Number(totals.postFreeMessages || computed.postFree),
+      replies: Math.max(computed.replies, Number(totals.inboundReplies || 0)),
+      reverted: Math.max(computed.reverted, Number(totals.revertedCount || 0)),
+      chatInbound: Math.max(
+        computed.chatInbound,
+        Number(totals.chatInboundCount || 0)
+      ),
+      flowInbound: Math.max(
+        computed.flowInbound,
+        Number(totals.flowInboundCount || 0)
+      ),
+      botOutbound: Math.max(
+        computed.botOutbound,
+        Number(totals.botOutboundCount || 0)
+      ),
+      allTimeHistory: Math.max(
+        computed.allTimeHistory,
+        Number(totals.allTimeInboundTotal || 0)
+      ),
+      freeUsed: Math.max(computed.freeUsed, Number(totals.freeServiceUsed || 0)),
+      postFree: Math.max(computed.postFree, Number(totals.postFreeMessages || 0)),
+      postFreeSpend: Math.max(
+        computed.postFreeSpend,
+        Number(totals.postFreeEstimatedSpend || 0)
+      ),
     };
-  }, [filteredReports, totals]);
+  }, [filteredReports, totals, selectedUser, qualityFilter, searchTerm]);
 
   const totalPages = Math.max(1, Math.ceil(filteredReports.length / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -458,11 +549,16 @@ export default function AdminMetaReportsDashboard() {
       "Read",
       "Read Rate",
       "Failed",
-      "Chat Replies",
+      "Service Inbound (Range)",
+      "All-Time Service History",
+      "Chat Inbound",
+      "Flow Inbound",
+      "Bot Outbound",
       "Reverted Count",
       "Free Quota Used",
       "Free Quota Limit",
       "Post-Free Messages",
+      "Post-Free Charge (INR)",
       "Spend (INR)",
       "Balance (INR)",
     ];
@@ -493,16 +589,25 @@ export default function AdminMetaReportsDashboard() {
         getPercent(r.metrics.read, r.metrics.delivered || r.metrics.sent),
         r.metrics.failed,
         cm.inboundReplies,
+        cm.allTimeInboundTotal,
+        cm.chatInboundCount,
+        cm.flowInboundCount,
+        cm.botOutboundCount,
         cm.revertedCount,
         cm.freeUsedInTier,
         cm.freeQuotaLimit,
         cm.postFreeMessages,
+        cm.postFreeEstimatedSpend.toFixed(2),
         r.metrics.spend.toFixed(2),
         getAccountBalanceValue(r).toFixed(2),
       ];
     });
 
-    const rangeLabel = isCustomRange ? `${fromDate}_to_${toDate}` : `${days}d`;
+    const rangeLabel = isCustomRange
+      ? `${fromDate}_to_${toDate}`
+      : days === 0
+      ? "all-time"
+      : `${days}d`;
     const csvContent =
       "data:text/csv;charset=utf-8," +
       [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
@@ -518,6 +623,8 @@ export default function AdminMetaReportsDashboard() {
 
   const activeRangeLabel = isCustomRange
     ? `${fromDate} → ${toDate}`
+    : days === 0
+    ? "All Time History"
     : days === 1
     ? "Last 24 Hours"
     : `Last ${days} Days`;
@@ -552,13 +659,13 @@ export default function AdminMetaReportsDashboard() {
             </h1>
             <p className="text-xs text-slate-500">
               User-wise visibility into panel API keys, connected WhatsApp
-              Business Accounts, quality ratings, webhook chat replies, 1,000
-              free quota & balances.
+              Business Accounts, quality ratings, chat/flow/bot service history,
+              1,000 free quota & post-free charges.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {[1, 7, 30].map((d) => (
+            {[1, 7, 30, 0].map((d) => (
               <button
                 key={d}
                 type="button"
@@ -569,7 +676,7 @@ export default function AdminMetaReportsDashboard() {
                     : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                 }`}
               >
-                {d === 1 ? "Last 24h" : `Last ${d} Days`}
+                {d === 1 ? "Last 24h" : d === 0 ? "All Time" : `Last ${d} Days`}
               </button>
             ))}
 
@@ -710,14 +817,21 @@ export default function AdminMetaReportsDashboard() {
 
         <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs">
           <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-            Webhook Replies
+            Service (Chat / Flow / Bot)
           </div>
           <div className="text-2xl font-extrabold text-indigo-700 mt-1">
             {formatNumber(chatTotals.replies)}
           </div>
-          <div className="text-[11px] font-semibold text-emerald-700 mt-1">
-            Reverted: {formatNumber(chatTotals.reverted)} • Post-Free:{" "}
-            {formatNumber(chatTotals.postFree)}
+          <div className="text-[10px] font-semibold text-slate-600 mt-1">
+            Chat: {formatNumber(chatTotals.chatInbound)} • Flow:{" "}
+            {formatNumber(chatTotals.flowInbound)} • Bot:{" "}
+            {formatNumber(chatTotals.botOutbound)}
+          </div>
+          <div className="text-[10px] font-semibold text-emerald-700 mt-0.5">
+            All-Time: {formatNumber(chatTotals.allTimeHistory)} • Reverted:{" "}
+            {formatNumber(chatTotals.reverted)} • Post-1K:{" "}
+            {formatNumber(chatTotals.postFree)} (
+            {formatINR(chatTotals.postFreeSpend)})
           </div>
         </div>
 
@@ -752,7 +866,10 @@ export default function AdminMetaReportsDashboard() {
         <div className="flex flex-wrap items-center gap-2.5">
           <select
             value={selectedUser}
-            onChange={(e) => setSelectedUser(e.target.value)}
+            onChange={(e) => {
+              setSelectedUser(e.target.value);
+              setCurrentPage(1);
+            }}
             className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 bg-white cursor-pointer"
           >
             <option value="ALL">All Users ({dropdownUsers.length})</option>
@@ -813,7 +930,9 @@ export default function AdminMetaReportsDashboard() {
                 <th className="p-4 text-right">Delivered</th>
                 <th className="p-4 text-right">Read</th>
                 <th className="p-4 text-right">Failed</th>
-                <th className="p-4 text-right">Chat, Free 1,000 & Spend</th>
+                <th className="p-4 text-right">
+                  Service (Chat/Flow/Bot) & Spend
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
@@ -1003,7 +1122,7 @@ export default function AdminMetaReportsDashboard() {
                         </div>
                       </td>
 
-                      <td className="p-4 align-top text-right whitespace-nowrap min-w-[185px]">
+                      <td className="p-4 align-top text-right whitespace-nowrap min-w-[215px]">
                         <div className="font-mono font-bold text-slate-900">
                           {formatINR(item.metrics.spend)}
                         </div>
@@ -1031,6 +1150,21 @@ export default function AdminMetaReportsDashboard() {
                               </span>
                             )}
                           </div>
+                          <div className="text-[10px] text-slate-500">
+                            Chat:{" "}
+                            <strong>{formatNumber(cm.chatInboundCount)}</strong>{" "}
+                            • Flow:{" "}
+                            <strong>{formatNumber(cm.flowInboundCount)}</strong>{" "}
+                            • Bot:{" "}
+                            <strong>{formatNumber(cm.botOutboundCount)}</strong>
+                          </div>
+                          <div className="text-[10px] text-indigo-700 font-semibold">
+                            All-Time History:{" "}
+                            {formatNumber(cm.allTimeInboundTotal)} (C:{" "}
+                            {formatNumber(cm.allTimeChatCount)} | F:{" "}
+                            {formatNumber(cm.allTimeFlowCount)} | B:{" "}
+                            {formatNumber(cm.allTimeBotCount)})
+                          </div>
                           <div>
                             Free 1,000:{" "}
                             <strong
@@ -1043,12 +1177,11 @@ export default function AdminMetaReportsDashboard() {
                               {formatNumber(cm.freeUsedInTier)}/
                               {formatNumber(cm.freeQuotaLimit)}
                             </strong>
-                            {cm.postFreeMessages > 0 && (
-                              <div className="text-[10px] font-bold text-amber-800">
-                                After 1,000 Free:{" "}
-                                {formatNumber(cm.postFreeMessages)}
-                              </div>
-                            )}
+                            <div className="text-[10px] font-bold text-amber-800">
+                              After 1,000 Free:{" "}
+                              {formatNumber(cm.postFreeMessages)} (
+                              {formatINR(cm.postFreeEstimatedSpend)})
+                            </div>
                           </div>
                         </div>
                       </td>

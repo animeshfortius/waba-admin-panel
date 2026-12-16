@@ -139,7 +139,7 @@ function getDefaultDateRange() {
 
 export default function DashboardCatalogsPage() {
   const [activeView, setActiveView] = useState<
-    "hub" | "workspace" | "data-file" | "add-item" | "activity"
+    "hub" | "create" | "workspace" | "data-file" | "add-item" | "activity"
   >("hub");
 
   const [workspaceTab, setWorkspaceTab] = useState<
@@ -162,9 +162,6 @@ export default function DashboardCatalogsPage() {
   const [errorMessage, setErrorMessage] = useState("");
 
   // Connect / Create Catalog State
-  const [catalogMode, setCatalogMode] = useState<"connect" | "create_meta">(
-    "connect"
-  );
   const [newCatalogId, setNewCatalogId] = useState("");
   const [newCatalogName, setNewCatalogName] = useState("");
   const [catalogVertical, setCatalogVertical] = useState("commerce");
@@ -495,33 +492,24 @@ export default function DashboardCatalogsPage() {
   const selectedCatalogObj = catalogs.find((c) => c.id === selectedCatalogId);
   const primaryDraftRow = draftRows[0];
 
-  const handleConnectOrCreateCatalog = async (e: React.FormEvent) => {
+  const handleConnectExistingCatalog = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMessage("");
     setErrorMessage("");
 
     if (!userId) {
-      setErrorMessage("Please sign in to manage a catalog.");
+      setErrorMessage("Please sign in to connect a catalog.");
       return;
     }
-
     if (!selectedWabaId) {
-      setErrorMessage(
-        "No onboarded WhatsApp number found under your logged-in account."
-      );
+      setErrorMessage("No onboarded WhatsApp number found for this account.");
       return;
     }
 
     const cleanId = newCatalogId.trim();
     const cleanName = newCatalogName.trim();
-
-    if (catalogMode === "connect" && !cleanId && !cleanName) {
-      setErrorMessage("Please enter a Meta Catalogue ID or Catalog Name.");
-      return;
-    }
-
-    if (catalogMode === "create_meta" && !cleanName) {
-      setErrorMessage("Please enter a Catalog Name to create on Meta.");
+    if (!cleanId && !cleanName) {
+      setErrorMessage("Please enter an existing Catalogue ID or Name.");
       return;
     }
 
@@ -533,13 +521,9 @@ export default function DashboardCatalogsPage() {
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          action:
-            catalogMode === "create_meta"
-              ? "create_meta_catalog"
-              : "connect_catalog",
+          action: "connect_catalog",
           catalogId: cleanId,
           name: cleanName,
-          vertical: catalogVertical,
           wabaId: selectedWabaId,
           channelNumber: channelNo,
           userId,
@@ -548,13 +532,7 @@ export default function DashboardCatalogsPage() {
       const data = await res.json();
 
       if (!res.ok || !data.success || !data.catalog) {
-        setErrorMessage(
-          data && data.error
-            ? data.error
-            : catalogMode === "create_meta"
-            ? "Could not create catalog in Meta Business Manager."
-            : "Could not connect catalog."
-        );
+        setErrorMessage(data?.error || "Could not connect catalog.");
         return;
       }
 
@@ -578,22 +556,93 @@ export default function DashboardCatalogsPage() {
         return [added, ...filtered];
       });
       setSelectedCatalogId(added.id);
-
       setNewCatalogId("");
       setNewCatalogName("");
       setStatusMessage(
-        catalogMode === "create_meta"
-          ? `Catalog "${added.name}" (ID: ${added.id}) created & synced for Channel #${channelNo} (${
-              added.displayPhone || selectedWabaId
-            }).`
-          : `Catalog "${added.name}" (ID: ${added.id}) linked to Channel #${channelNo} (${
-              added.displayPhone || selectedWabaId
-            }).`
+        `Catalog "${added.name}" (${added.id}) connected to Channel #${channelNo}.`
       );
       await loadCatalogs(userId, selectedWabaId);
     } catch (err) {
-      console.error("Connect/create catalog error:", err);
-      setErrorMessage("Network error while saving catalog.");
+      console.error("Connect catalog error:", err);
+      setErrorMessage("Network error while connecting catalog.");
+    } finally {
+      setSavingCatalog(false);
+    }
+  };
+
+  const handleCreateNewCatalog = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatusMessage("");
+    setErrorMessage("");
+
+    if (!userId) {
+      setErrorMessage("Please sign in to create a catalog.");
+      return;
+    }
+    if (!selectedWabaId) {
+      setErrorMessage("No onboarded WhatsApp number found for this account.");
+      return;
+    }
+
+    const cleanName = newCatalogName.trim();
+    if (!cleanName) {
+      setErrorMessage("Please enter a Catalog Name.");
+      return;
+    }
+
+    setSavingCatalog(true);
+    try {
+      const channelNo = getActiveChannelNumber(selectedWabaId);
+      const res = await fetch("/api/catalogs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          action: "create_meta_catalog",
+          name: cleanName,
+          vertical: catalogVertical,
+          wabaId: selectedWabaId,
+          channelNumber: channelNo,
+          userId,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success || !data.catalog) {
+        setErrorMessage(data?.error || "Could not create catalog.");
+        return;
+      }
+
+      const added: ConnectedCatalog = {
+        id: String(data.catalog.id),
+        dbId: data.catalog.dbId,
+        name: String(data.catalog.name),
+        wabaId: selectedWabaId,
+        phoneNumberId: data.catalog.phoneNumberId,
+        channelNumber: data.catalog.channelNumber || channelNo,
+        displayPhone:
+          data.catalog.displayPhone || activeWabaAccount?.displayPhone,
+        source: data.catalog.source || "database",
+        metaSynced: Boolean(data.metaSynced),
+      };
+
+      setCatalogs((prev) => {
+        const filtered = prev.filter(
+          (c) => !(c.id === added.id && c.wabaId === added.wabaId)
+        );
+        return [added, ...filtered];
+      });
+      setSelectedCatalogId(added.id);
+      setNewCatalogName("");
+      setStatusMessage(
+        `Catalog "${added.name}" (ID: ${added.id}) created for Channel #${channelNo}.`
+      );
+      await loadCatalogs(userId, selectedWabaId);
+      setWorkspaceTab("catalogs");
+      setActiveView("workspace");
+    } catch (err) {
+      console.error("Create catalog error:", err);
+      setErrorMessage("Network error while creating catalog.");
     } finally {
       setSavingCatalog(false);
     }
@@ -702,8 +751,8 @@ export default function DashboardCatalogsPage() {
       setDraftRows([createEmptyDraftRow(1)]);
       setStatusMessage(
         data.syncedToMeta
-          ? `${payloadItems.length} item(s) saved to database and synced with Meta Commerce Manager.`
-          : `${payloadItems.length} item(s) saved to database.`
+          ? `${payloadItems.length} item(s) saved and synced with Meta.`
+          : `${payloadItems.length} item(s) saved.`
       );
       await loadCatalogProductsAndFeeds(userId, selectedWabaId, selectedCatalogId);
       setWorkspaceTab("products");
@@ -914,10 +963,10 @@ export default function DashboardCatalogsPage() {
   });
 
   return (
-    <div className="w-full min-h-screen bg-[#f4f7f5] p-4 sm:p-6 lg:p-7 text-xs font-sans text-slate-800">
-      <div className="max-w-7xl mx-auto space-y-5">
-        {/* Top Header Bar: Breadcrumb / Context + Channel Switcher + Catalog Selector */}
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-white/90 backdrop-blur-xs border border-slate-200/80 rounded-xl px-4 py-3 shadow-2xs">
+    <div className="w-full min-h-full bg-[#f4f7f5] p-4 sm:p-6 text-xs font-sans text-slate-800">
+      <div className="w-full space-y-5">
+        {/* Top Bar: Context + Channel Switcher + Catalog Selector */}
+        <div className="w-full flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-white border border-slate-200/80 rounded-xl px-4 py-3 shadow-2xs">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-600 text-white font-bold text-[11px]">
               W
@@ -936,13 +985,15 @@ export default function DashboardCatalogsPage() {
               <>
                 <span className="text-slate-400">›</span>
                 <span className="font-semibold text-slate-700 capitalize">
-                  {activeView === "workspace"
-                    ? `WA Catalog (${workspaceTab})`
+                  {activeView === "create"
+                    ? "Create Catalog"
+                    : activeView === "workspace"
+                    ? `Manage Catalog (${workspaceTab})`
                     : activeView === "data-file"
-                    ? "Add Products via Data File"
+                    ? "Upload Data File"
                     : activeView === "add-item"
-                    ? "Add Catalog Item"
-                    : "WA Catalog Activity"}
+                    ? "Add Product"
+                    : "Catalog Activity"}
                 </span>
               </>
             )}
@@ -976,7 +1027,7 @@ export default function DashboardCatalogsPage() {
               <select
                 value={selectedCatalogId}
                 onChange={(e) => setSelectedCatalogId(e.target.value)}
-                className="border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 hover:bg-white text-slate-800 font-semibold max-w-[260px]"
+                className="border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 hover:bg-white text-slate-800 font-semibold"
               >
                 {catalogs.map((cat) => (
                   <option key={`${cat.wabaId}:${cat.id}`} value={cat.id}>
@@ -997,7 +1048,7 @@ export default function DashboardCatalogsPage() {
                 }}
                 className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
               >
-                ← Commerce Hub
+                ← Back
               </button>
             )}
           </div>
@@ -1033,20 +1084,20 @@ export default function DashboardCatalogsPage() {
         {!loadingWabas && wabaAccounts.length === 0 && (
           <div className="bg-amber-50 border border-amber-200 text-amber-900 p-4 rounded-xl text-xs font-medium">
             No onboarded WhatsApp Business numbers found under your logged-in
-            account. Please onboard a number first to create or view catalogs.
+            account. Please onboard a number first.
           </div>
         )}
 
-        {/* VIEW 1: COMMERCE HUB CARDS */}
+        {/* VIEW 1: MAIN HUB — MANAGE CATALOG + CREATE CATALOG SIDE BY SIDE */}
         {activeView === "hub" && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <button
               type="button"
               onClick={() => {
                 setWorkspaceTab("catalogs");
                 setActiveView("workspace");
               }}
-              className="group bg-white border border-slate-200/80 hover:border-emerald-400 rounded-xl p-6 text-center shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col items-center justify-center min-h-[160px]"
+              className="group bg-white border border-slate-200/80 hover:border-emerald-400 rounded-xl p-6 text-center shadow-2xs hover:shadow-md transition-all cursor-pointer flex flex-col items-center justify-center min-h-[165px]"
             >
               <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-xl mb-3 group-hover:scale-105 transition-transform">
                 📦
@@ -1055,14 +1106,33 @@ export default function DashboardCatalogsPage() {
                 Manage Catalog
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
-                View and Manage Catalog
+                View existing catalogs, connect ID, or manage products
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setNewCatalogName("");
+                setActiveView("create");
+              }}
+              className="group bg-white border border-slate-200/80 hover:border-blue-400 rounded-xl p-6 text-center shadow-2xs hover:shadow-md transition-all cursor-pointer flex flex-col items-center justify-center min-h-[165px]"
+            >
+              <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center text-xl mb-3 group-hover:scale-105 transition-transform">
+                ➕
+              </div>
+              <div className="text-xs font-bold text-slate-900">
+                Create Catalog
+              </div>
+              <div className="text-[11px] text-slate-500 mt-1">
+                Create a new WhatsApp / Meta catalog
               </div>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveView("activity")}
-              className="group bg-white border border-slate-200/80 hover:border-emerald-400 rounded-xl p-6 text-center shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col items-center justify-center min-h-[160px]"
+              className="group bg-white border border-slate-200/80 hover:border-amber-400 rounded-xl p-6 text-center shadow-2xs hover:shadow-md transition-all cursor-pointer flex flex-col items-center justify-center min-h-[165px]"
             >
               <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center text-xl mb-3 group-hover:scale-105 transition-transform">
                 📊
@@ -1071,34 +1141,119 @@ export default function DashboardCatalogsPage() {
                 Catalog Activity
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
-                View and Manage Catalog Activity
+                View orders, buyers, and revenue
               </div>
             </button>
           </div>
         )}
 
-        {/* VIEW 2: WA CATALOG WORKSPACE */}
+        {/* VIEW 2: DEDICATED CREATE CATALOG SCREEN */}
+        {activeView === "create" && (
+          <div className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-2xs space-y-5">
+            <div className="flex items-center justify-between border-b pb-3 flex-wrap gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Create Catalog
+                </h2>
+                <p className="text-[11px] text-slate-500 font-mono">
+                  Channel #{activeChannelNumber} •{" "}
+                  {activeWabaAccount?.displayPhone || selectedWabaId || "None"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setWorkspaceTab("catalogs");
+                  setActiveView("workspace");
+                }}
+                className="px-3 py-1.5 rounded-lg border bg-slate-50 hover:bg-slate-100 font-semibold cursor-pointer"
+              >
+                Manage Existing Catalogs →
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleCreateNewCatalog}
+              className="w-full max-w-xl space-y-4"
+            >
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  CATALOG NAME *
+                </label>
+                <input
+                  type="text"
+                  value={newCatalogName}
+                  onChange={(e) => setNewCatalogName(e.target.value)}
+                  placeholder="e.g. My Store Catalog"
+                  className="w-full border rounded-lg p-2.5 bg-slate-50 focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  CATEGORY / VERTICAL
+                </label>
+                <select
+                  value={catalogVertical}
+                  onChange={(e) => setCatalogVertical(e.target.value)}
+                  className="w-full border rounded-lg p-2.5 bg-slate-50 focus:bg-white"
+                >
+                  <option value="commerce">commerce (Products / Store)</option>
+                  <option value="vehicles">vehicles</option>
+                  <option value="destinations">destinations</option>
+                  <option value="home_listings">home_listings</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2.5 pt-2">
+                <button
+                  type="submit"
+                  disabled={savingCatalog || wabaAccounts.length === 0}
+                  className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {savingCatalog ? "Creating..." : "+ Create Catalog"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView("hub")}
+                  className="px-4 py-2.5 rounded-lg border bg-white hover:bg-slate-50 font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* VIEW 3: MANAGE CATALOG WORKSPACE (Already Created / Connect ID + Products + Feeds) */}
         {activeView === "workspace" && (
           <div className="space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white border border-slate-200/80 rounded-xl px-4 py-3 shadow-2xs">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-900">WA Catalog</span>
-                  <span className="text-slate-400">›</span>
-                  <span className="text-slate-600">Configuration</span>
-                  <span className="text-slate-400">›</span>
-                  <span className="font-semibold text-emerald-700">
-                    Manage &amp; Sync Catalog
+                  <span className="font-bold text-slate-900">
+                    Manage Catalog
+                  </span>
+                  <span className="text-slate-400">•</span>
+                  <span className="text-[11px] font-mono text-slate-500">
+                    Channel #{activeChannelNumber}:{" "}
+                    {activeWabaAccount?.displayPhone || selectedWabaId || "None"}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-0.5 font-mono">
-                  Channel #{activeChannelNumber}:{" "}
-                  {activeWabaAccount?.displayPhone || selectedWabaId || "None"}{" "}
-                  • WABA: {selectedWabaId || "-"}
-                </p>
               </div>
 
               <div className="flex items-center gap-2 relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewCatalogName("");
+                    setActiveView("create");
+                  }}
+                  className="px-3.5 py-2 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold cursor-pointer"
+                >
+                  + Create Catalog
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setActiveView("activity")}
@@ -1112,7 +1267,7 @@ export default function DashboardCatalogsPage() {
                   onClick={() => setAddDropdownOpen((prev) => !prev)}
                   className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-2xs cursor-pointer"
                 >
-                  + Add New Items ▾
+                  + Add Products ▾
                 </button>
 
                 {addDropdownOpen && (
@@ -1128,10 +1283,10 @@ export default function DashboardCatalogsPage() {
                       <span className="text-base">📄</span>
                       <div>
                         <div className="font-bold text-slate-900 text-xs">
-                          Data File
+                          Upload CSV / TSV File
                         </div>
                         <div className="text-[10px] text-slate-500">
-                          Upload multiple products using a CSV/TSV file
+                          Bulk upload products from file
                         </div>
                       </div>
                     </button>
@@ -1147,80 +1302,15 @@ export default function DashboardCatalogsPage() {
                       <span className="text-base">✏️</span>
                       <div>
                         <div className="font-bold text-slate-900 text-xs">
-                          Manual entry
+                          Add Product Manually
                         </div>
                         <div className="text-[10px] text-slate-500">
-                          Add or edit product details one by one
+                          Add products one by one
                         </div>
                       </div>
                     </button>
                   </div>
                 )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              <div className="lg:col-span-8 bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-blue-600 text-white font-bold flex items-center justify-center text-base shrink-0">
-                    f
-                  </div>
-                  <div className="space-y-1">
-                    <div className="font-bold text-slate-900 text-xs">
-                      Facebook Catalog Sync
-                    </div>
-                    <p className="text-[11px] text-slate-500">
-                      Create or connect a Meta catalog, sync products &amp; data
-                      feeds, and map items to WhatsApp templates.
-                    </p>
-                    <div className="flex items-center gap-3 pt-1 text-[10px] font-semibold text-slate-600">
-                      <span>1. Connect / Create Catalog</span>
-                      <span>•</span>
-                      <span>2. Map Products &amp; Feeds</span>
-                      <span>•</span>
-                      <span>3. Start Selling</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCatalogMode("create_meta");
-                      setWorkspaceTab("catalogs");
-                    }}
-                    className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold cursor-pointer"
-                  >
-                    + Create on Meta
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => loadCatalogs(userId, selectedWabaId)}
-                    className="px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer"
-                  >
-                    Sync Live
-                  </button>
-                </div>
-              </div>
-
-              <div className="lg:col-span-4 bg-amber-50/80 border border-amber-200 rounded-xl p-4 shadow-2xs space-y-1.5">
-                <div className="font-bold text-amber-950 text-xs">
-                  Important Note
-                </div>
-                <p className="text-[11px] text-amber-900 leading-relaxed">
-                  Catalogs link at the WABA level and sync with Commerce
-                  Manager. Ensure your selected channel has valid WABA /
-                  catalog access.
-                </p>
-                <a
-                  href="https://developers.facebook.com/docs/whatsapp/cloud-api/guides/sell-products-and-services"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-block text-[11px] font-bold text-blue-700 hover:underline pt-0.5"
-                >
-                  View Meta Documentation ↗
-                </a>
               </div>
             </div>
 
@@ -1236,7 +1326,7 @@ export default function DashboardCatalogsPage() {
                         : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                     }`}
                   >
-                    Catalogs ({catalogs.length})
+                    My Catalogs ({catalogs.length})
                   </button>
                   <button
                     type="button"
@@ -1264,7 +1354,7 @@ export default function DashboardCatalogsPage() {
 
                 {selectedCatalogObj && (
                   <div className="text-[11px] font-mono text-slate-600">
-                    Active Catalog:{" "}
+                    Selected:{" "}
                     <span className="font-bold text-slate-900">
                       {selectedCatalogObj.name}
                     </span>{" "}
@@ -1273,80 +1363,44 @@ export default function DashboardCatalogsPage() {
                 )}
               </div>
 
-              {/* TAB 1: CATALOGS */}
+              {/* TAB 1: EXISTING CATALOGS + CONNECT EXISTING CATALOG ID */}
               {workspaceTab === "catalogs" && (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                  <div className="lg:col-span-5 border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-4">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setCatalogMode("connect")}
-                        className={`flex-1 py-2 rounded-lg font-bold cursor-pointer ${
-                          catalogMode === "connect"
-                            ? "bg-slate-900 text-white"
-                            : "bg-white border text-slate-700"
-                        }`}
-                      >
-                        Link Existing ID
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setCatalogMode("create_meta")}
-                        className={`flex-1 py-2 rounded-lg font-bold cursor-pointer ${
-                          catalogMode === "create_meta"
-                            ? "bg-emerald-600 text-white"
-                            : "bg-white border text-slate-700"
-                        }`}
-                      >
-                        Create on Meta
-                      </button>
+                  <div className="lg:col-span-5 border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-3">
+                    <div className="font-bold text-slate-900">
+                      Connect Already Created Catalog
                     </div>
+                    <p className="text-[11px] text-slate-500">
+                      Agar aapka catalog pehle se bana hai, toh uski Catalogue
+                      ID yahan enter karke link karein.
+                    </p>
 
                     <form
-                      onSubmit={handleConnectOrCreateCatalog}
+                      onSubmit={handleConnectExistingCatalog}
                       className="space-y-3"
                     >
-                      {catalogMode === "connect" ? (
-                        <div>
-                          <label className="block font-bold text-slate-600 mb-1">
-                            META CATALOGUE ID
-                          </label>
-                          <input
-                            type="text"
-                            value={newCatalogId}
-                            onChange={(e) => setNewCatalogId(e.target.value)}
-                            placeholder="e.g. 123456789012345"
-                            className="w-full border rounded-lg p-2.5 bg-white font-mono"
-                          />
-                        </div>
-                      ) : (
-                        <div>
-                          <label className="block font-bold text-slate-600 mb-1">
-                            CATALOG VERTICAL
-                          </label>
-                          <select
-                            value={catalogVertical}
-                            onChange={(e) => setCatalogVertical(e.target.value)}
-                            className="w-full border rounded-lg p-2.5 bg-white"
-                          >
-                            <option value="commerce">commerce</option>
-                            <option value="vehicles">vehicles</option>
-                            <option value="destinations">destinations</option>
-                            <option value="home_listings">home_listings</option>
-                          </select>
-                        </div>
-                      )}
+                      <div>
+                        <label className="block font-bold text-slate-600 mb-1">
+                          CATALOGUE ID *
+                        </label>
+                        <input
+                          type="text"
+                          value={newCatalogId}
+                          onChange={(e) => setNewCatalogId(e.target.value)}
+                          placeholder="e.g. 123456789012345"
+                          className="w-full border rounded-lg p-2.5 bg-white font-mono"
+                        />
+                      </div>
 
                       <div>
                         <label className="block font-bold text-slate-600 mb-1">
-                          CATALOGUE NAME{" "}
-                          {catalogMode === "create_meta" ? "*" : ""}
+                          CATALOG NAME (OPTIONAL)
                         </label>
                         <input
                           type="text"
                           value={newCatalogName}
                           onChange={(e) => setNewCatalogName(e.target.value)}
-                          placeholder="e.g. Fortius Official Store Catalog"
+                          placeholder="e.g. Main Store Catalog"
                           className="w-full border rounded-lg p-2.5 bg-white"
                         />
                       </div>
@@ -1354,29 +1408,34 @@ export default function DashboardCatalogsPage() {
                       <button
                         type="submit"
                         disabled={savingCatalog || wabaAccounts.length === 0}
-                        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg cursor-pointer disabled:opacity-50"
+                        className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-lg cursor-pointer disabled:opacity-50"
                       >
-                        {savingCatalog
-                          ? "Processing..."
-                          : catalogMode === "create_meta"
-                          ? "+ Create Catalog & Sync"
-                          : "+ Connect Catalog"}
+                        {savingCatalog ? "Connecting..." : "Connect Catalog"}
                       </button>
                     </form>
                   </div>
 
                   <div className="lg:col-span-7 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="font-bold text-slate-900">
-                        Connected Catalogs ({filteredCatalogs.length})
+                        Created / Connected Catalogs ({filteredCatalogs.length})
                       </div>
-                      <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search name or ID..."
-                        className="border rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white w-48"
-                      />
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Search name or ID..."
+                          className="border rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white w-44"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => loadCatalogs(userId, selectedWabaId)}
+                          className="px-3 py-1.5 rounded-lg border bg-slate-50 hover:bg-slate-100 font-semibold cursor-pointer"
+                        >
+                          Refresh
+                        </button>
+                      </div>
                     </div>
 
                     {loadingCatalogs ? (
@@ -1387,12 +1446,11 @@ export default function DashboardCatalogsPage() {
                       <div className="p-10 text-center text-slate-500 border rounded-xl bg-slate-50/50 space-y-1.5">
                         <div className="text-2xl">🛍️</div>
                         <div className="font-bold text-slate-800">
-                          No Catalogues Available
+                          No Catalog Found
                         </div>
                         <div className="text-[11px]">
-                          Currently there are no catalogs linked to this
-                          WhatsApp channel. Create one on Meta or link a Catalog
-                          ID.
+                          Is number par abhi koi catalog linked nahi hai. Naya
+                          catalog banayein ya existing ID connect karein.
                         </div>
                       </div>
                     ) : (
@@ -1424,9 +1482,7 @@ export default function DashboardCatalogsPage() {
                                 </div>
                               </div>
                               <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold shrink-0">
-                                {isSelected
-                                  ? "Active Catalog"
-                                  : cat.source || "Synced"}
+                                {isSelected ? "Selected" : "Use"}
                               </span>
                             </div>
                           );
@@ -1445,7 +1501,7 @@ export default function DashboardCatalogsPage() {
                       type="text"
                       value={productSearchQuery}
                       onChange={(e) => setProductSearchQuery(e.target.value)}
-                      placeholder="Filter Records (title or SKU)..."
+                      placeholder="Search product or SKU..."
                       className="border rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white w-64"
                     />
                     <button
@@ -1459,21 +1515,21 @@ export default function DashboardCatalogsPage() {
                       }
                       className="px-3 py-1.5 rounded-lg border bg-slate-50 hover:bg-slate-100 font-semibold cursor-pointer"
                     >
-                      {loadingDetails ? "Loading..." : "Refresh Products"}
+                      {loadingDetails ? "Loading..." : "Refresh"}
                     </button>
                   </div>
 
                   {loadingDetails ? (
                     <div className="p-8 text-center text-slate-500 border rounded-xl">
-                      Loading catalog products...
+                      Loading products...
                     </div>
                   ) : filteredProducts.length === 0 ? (
                     <div className="p-8 text-center text-slate-500 border rounded-xl bg-slate-50/50">
-                      No products found. Use{" "}
+                      No products in this catalog yet. Click{" "}
                       <span className="font-bold text-slate-800">
-                        + Add New Items
+                        + Add Products
                       </span>{" "}
-                      to add products via Data File or Manual entry.
+                      to add items.
                     </div>
                   ) : (
                     <div className="overflow-x-auto border rounded-xl">
@@ -1481,11 +1537,13 @@ export default function DashboardCatalogsPage() {
                         <thead>
                           <tr className="bg-slate-50 border-b text-slate-600">
                             <th className="p-2.5 font-bold">PRODUCT</th>
-                            <th className="p-2.5 font-bold">RETAILER PRODUCT ID</th>
+                            <th className="p-2.5 font-bold">SKU / ID</th>
                             <th className="p-2.5 font-bold">PRICE</th>
                             <th className="p-2.5 font-bold">AVAILABILITY</th>
-                            <th className="p-2.5 font-bold">VISIBILITY</th>
-                            <th className="p-2.5 font-bold text-right">ACTION</th>
+                            <th className="p-2.5 font-bold">STATUS</th>
+                            <th className="p-2.5 font-bold text-right">
+                              ACTION
+                            </th>
                           </tr>
                         </thead>
                         <tbody className="divide-y">
@@ -1551,26 +1609,26 @@ export default function DashboardCatalogsPage() {
               {workspaceTab === "feeds" && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="font-bold text-slate-800">Data sources</div>
+                    <div className="font-bold text-slate-800">Data Feeds</div>
                     <button
                       type="button"
                       onClick={() => setActiveView("data-file")}
                       className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
                     >
-                      + Upload Data File
+                      + Upload CSV / TSV
                     </button>
                   </div>
 
                   {feeds.length === 0 ? (
                     <div className="p-8 text-center text-slate-500 border rounded-xl bg-slate-50/50">
-                      No data sources configured yet.
+                      No data feeds uploaded yet.
                     </div>
                   ) : (
                     <div className="overflow-x-auto border rounded-xl">
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className="bg-slate-50 border-b text-slate-600">
-                            <th className="p-2.5 font-bold">FEED NAME</th>
+                            <th className="p-2.5 font-bold">FILE NAME</th>
                             <th className="p-2.5 font-bold">CATALOG</th>
                             <th className="p-2.5 font-bold">IMPORTED</th>
                             <th className="p-2.5 font-bold">STATUS</th>
@@ -1606,17 +1664,16 @@ export default function DashboardCatalogsPage() {
           </div>
         )}
 
-        {/* VIEW 3: ADD PRODUCTS VIA DATA FILE */}
+        {/* VIEW 4: ADD PRODUCTS VIA DATA FILE */}
         {activeView === "data-file" && (
-          <div className="bg-white border border-slate-200/80 rounded-xl p-5 shadow-2xs space-y-5">
+          <div className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-2xs space-y-5">
             <div className="flex items-center justify-between border-b pb-3 flex-wrap gap-2">
               <div>
                 <h2 className="text-sm font-bold text-slate-900">
-                  Add products via Data file
+                  Upload Products via Data File
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  Currently only Commerce Manager format is supported for data
-                  file uploads.
+                  CSV or TSV file upload up to 100 MB.
                 </p>
               </div>
               <button
@@ -1624,14 +1681,14 @@ export default function DashboardCatalogsPage() {
                 onClick={() => setActiveView("workspace")}
                 className="px-3 py-1.5 rounded-lg border bg-slate-50 hover:bg-slate-100 font-semibold cursor-pointer"
               >
-                ← Back to Catalog
+                ← Back
               </button>
             </div>
 
             <form onSubmit={handleUploadDataFeed} className="space-y-5">
               <div>
                 <label className="block font-bold text-slate-700 mb-1.5">
-                  Select A Catalog
+                  Select Catalog
                 </label>
                 <select
                   value={selectedCatalogId}
@@ -1639,7 +1696,7 @@ export default function DashboardCatalogsPage() {
                   className="w-full max-w-md border rounded-lg p-2.5 bg-slate-50 font-semibold text-slate-800"
                 >
                   {catalogs.length === 0 ? (
-                    <option value="">No Catalogues Found</option>
+                    <option value="">No Catalogs Found</option>
                   ) : (
                     catalogs.map((cat) => (
                       <option key={`${cat.wabaId}:${cat.id}`} value={cat.id}>
@@ -1652,25 +1709,20 @@ export default function DashboardCatalogsPage() {
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-700">
-                    Choose how to upload your file
-                  </span>
+                  <span className="font-bold text-slate-700">Choose File</span>
                   <button
                     type="button"
                     onClick={handleDownloadSampleFile}
                     className="text-blue-600 hover:underline font-semibold cursor-pointer"
                   >
-                    Download Sample File
+                    Download Sample CSV
                   </button>
                 </div>
 
                 <label className="block border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-xl p-8 text-center bg-slate-50/60 cursor-pointer transition">
                   <div className="text-2xl mb-2">☁️</div>
                   <div className="font-bold text-slate-800">
-                    Drop your file or choose file from your device.
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-1">
-                    You can upload a CSV or TSV file up to 100 MB.
+                    Click to choose a CSV or TSV file
                   </div>
                   <input
                     type="file"
@@ -1700,21 +1752,19 @@ export default function DashboardCatalogsPage() {
                   disabled={uploadingFeed || !selectedCatalogId || !feedCsvContent}
                   className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
                 >
-                  {uploadingFeed ? "Uploading..." : "Next / Import"}
+                  {uploadingFeed ? "Uploading..." : "Import Products"}
                 </button>
               </div>
             </form>
           </div>
         )}
 
-        {/* VIEW 4: ADD CATALOG ITEM MANUAL ENTRY + LIVE PREVIEW */}
+        {/* VIEW 5: ADD CATALOG ITEM MANUAL ENTRY + LIVE PREVIEW */}
         {activeView === "add-item" && (
           <div className="space-y-4">
             <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs flex items-center justify-between flex-wrap gap-2">
               <div>
-                <div className="font-bold text-slate-900">
-                  WA Catalog › Add Catalog Item
-                </div>
+                <div className="font-bold text-slate-900">Add Product</div>
                 <p className="text-[11px] text-slate-500 font-mono">
                   Channel #{activeChannelNumber} • Catalog:{" "}
                   {selectedCatalogObj?.name || selectedCatalogId || "None"}
@@ -1725,7 +1775,7 @@ export default function DashboardCatalogsPage() {
                 onClick={() => setActiveView("workspace")}
                 className="px-3 py-1.5 rounded-lg border bg-slate-50 hover:bg-slate-100 font-semibold cursor-pointer"
               >
-                ← Back to Catalog
+                ← Back
               </button>
             </div>
 
@@ -1738,8 +1788,8 @@ export default function DashboardCatalogsPage() {
                   <table className="w-full text-left border-collapse min-w-[1450px]">
                     <thead>
                       <tr className="bg-slate-50 border-b text-[10px] font-bold text-slate-600 uppercase">
-                        <th className="p-2 w-12">Action</th>
-                        <th className="p-2 w-24">Media +</th>
+                        <th className="p-2 w-12">Del</th>
+                        <th className="p-2 w-28">Image URL</th>
                         <th className="p-2 w-40">Title *</th>
                         <th className="p-2 w-44">Description</th>
                         <th className="p-2 w-44">Link</th>
@@ -1749,7 +1799,7 @@ export default function DashboardCatalogsPage() {
                         <th className="p-2 w-28">Availability</th>
                         <th className="p-2 w-24">Status</th>
                         <th className="p-2 w-28">Brand</th>
-                        <th className="p-2 w-28">Content ID</th>
+                        <th className="p-2 w-28">SKU / ID</th>
                         <th className="p-2 w-24">Color</th>
                         <th className="p-2 w-28">Gender</th>
                         <th className="p-2 w-28">Material</th>
@@ -1782,7 +1832,7 @@ export default function DashboardCatalogsPage() {
                                   e.target.value
                                 )
                               }
-                              placeholder="Image URL"
+                              placeholder="https://..."
                               className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
                             />
                           </td>
@@ -1797,7 +1847,7 @@ export default function DashboardCatalogsPage() {
                                   e.target.value
                                 )
                               }
-                              placeholder={`Item ${index + 1} title`}
+                              placeholder={`Product ${index + 1}`}
                               className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
                             />
                           </td>
@@ -1812,7 +1862,7 @@ export default function DashboardCatalogsPage() {
                                   e.target.value
                                 )
                               }
-                              placeholder="Enter product description"
+                              placeholder="Short details"
                               className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
                             />
                           </td>
@@ -1969,7 +2019,7 @@ export default function DashboardCatalogsPage() {
                               }
                               className="w-full border rounded px-2 py-1.5 bg-slate-50 text-[11px]"
                             >
-                              <option value="">Select Gender</option>
+                              <option value="">Select</option>
                               <option value="unisex">Unisex</option>
                               <option value="male">Male</option>
                               <option value="female">Female</option>
@@ -2032,7 +2082,7 @@ export default function DashboardCatalogsPage() {
                     onClick={handleAddDraftRow}
                     className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
                   >
-                    + New Item
+                    + Add Another Row
                   </button>
 
                   <div className="flex items-center gap-2.5">
@@ -2048,16 +2098,14 @@ export default function DashboardCatalogsPage() {
                       disabled={savingItem || !selectedCatalogId}
                       className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
                     >
-                      {savingItem ? "Uploading..." : "Upload Item"}
+                      {savingItem ? "Saving..." : "Save Product(s)"}
                     </button>
                   </div>
                 </div>
               </div>
 
               <div className="xl:col-span-3 bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs space-y-3">
-                <div className="font-bold text-slate-900">
-                  Live Catalog Card Preview
-                </div>
+                <div className="font-bold text-slate-900">Live Preview</div>
                 <div className="border rounded-xl p-3 bg-slate-50 space-y-2.5">
                   <div className="aspect-square rounded-lg bg-white border flex items-center justify-center overflow-hidden text-slate-400">
                     {primaryDraftRow?.imageUrl ? (
@@ -2067,7 +2115,7 @@ export default function DashboardCatalogsPage() {
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <span className="text-[11px]">No image URL entered</span>
+                      <span className="text-[11px]">No image URL</span>
                     )}
                   </div>
                   <div className="font-bold text-slate-900 text-xs truncate">
@@ -2075,7 +2123,7 @@ export default function DashboardCatalogsPage() {
                   </div>
                   <div className="text-[11px] text-slate-500 line-clamp-2">
                     {primaryDraftRow?.description ||
-                      "Product description will appear here live as you type."}
+                      "Product description preview"}
                   </div>
                   <div className="flex items-center justify-between pt-1">
                     <span className="font-bold font-mono text-emerald-700 text-xs">
@@ -2094,21 +2142,21 @@ export default function DashboardCatalogsPage() {
           </div>
         )}
 
-        {/* VIEW 5: WA CATALOG ACTIVITY & REVENUE REPORT */}
+        {/* VIEW 6: CATALOG ACTIVITY & REVENUE REPORT */}
         {activeView === "activity" && (
-          <div className="bg-white border border-slate-200/80 rounded-xl p-5 shadow-2xs space-y-5">
+          <div className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-2xs space-y-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b pb-3">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="text-sm font-bold text-slate-900">
-                    WA Catalog Activity
+                    Catalog Activity
                   </h2>
                   <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
                     Channel #{activeChannelNumber}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  View Catalog Activity for{" "}
+                  Channel:{" "}
                   <span className="font-mono font-semibold text-slate-700">
                     {activeWabaAccount?.displayPhone || selectedWabaId || "All"}
                   </span>
@@ -2158,7 +2206,7 @@ export default function DashboardCatalogsPage() {
                   href="/dashboard/templates/create"
                   className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold"
                 >
-                  + Create Catalog Template
+                  + Catalog Template
                 </Link>
               </div>
             </div>
@@ -2200,7 +2248,7 @@ export default function DashboardCatalogsPage() {
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               <div className="lg:col-span-4 border rounded-xl p-4 space-y-2.5">
-                <div className="font-bold text-slate-900">Revenue Report</div>
+                <div className="font-bold text-slate-900">Revenue Summary</div>
                 <div className="flex items-center justify-between text-xs py-1 border-b">
                   <span className="text-slate-600">Total Revenue</span>
                   <span className="font-bold font-mono text-slate-900">
@@ -2235,7 +2283,7 @@ export default function DashboardCatalogsPage() {
                 </div>
                 {activityData.revenueOverTime.length === 0 ? (
                   <div className="py-8 text-center text-slate-400 text-[11px]">
-                    No revenue points in selected range.
+                    No revenue in selected range.
                   </div>
                 ) : (
                   <div className="divide-y max-h-44 overflow-y-auto">
@@ -2347,7 +2395,7 @@ export default function DashboardCatalogsPage() {
             <div className="border rounded-xl divide-y">
               {activityData.recentOrders.length === 0 ? (
                 <div className="p-6 text-center text-slate-500">
-                  No catalog orders recorded in the selected date range.
+                  No catalog orders in the selected date range.
                 </div>
               ) : (
                 activityData.recentOrders.map((ord) => (

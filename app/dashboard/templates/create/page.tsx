@@ -39,6 +39,13 @@ const META_LANGUAGES = [
   { code: "uk", label: "Ukrainian - Українська (uk)" },
 ];
 
+interface ConnectedCatalog {
+  id: string;
+  name: string;
+  productCount?: number;
+  wabaId?: string;
+}
+
 function GroceryProduceArtwork() {
   return (
     <svg
@@ -141,15 +148,68 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
       viewBox="0 0 240 120"
       className="w-full h-24 object-cover bg-[#fef9c3]"
       role="img"
-      aria-label={`Citrus slide ${slideIndex + 1}`}
-    >
-      <rect width="240" height="120" fill="#fef9c3" />
-      <ellipse cx="120" cy="96" rx="88" ry="12" fill="#fde047" />
-      <circle cx="96" cy="62" r="24" fill="#facc15" />
-      <circle cx="144" cy="66" r="21" fill="#eab308" />
-      <circle cx="122" cy="48" r="18" fill="#fef08a" />
-      <path d="M122 30 Q134 22 142 32 Q130 38 122 30 Z" fill="#16a34a" />
-    </svg>
+      aria-label={`Citrus slide ${slideIndex + 1}`} > <rect width="240" height="120" fill="#fef9c3" /> <ellipse cx="120" cy="96" rx="88" ry="12" fill="#fde047" /> <circle cx="96" cy="62" r="24" fill="#facc15" /> <circle cx="144" cy="66" r="21" fill="#eab308" /> <circle cx="122" cy="48" r="18" fill="#fef08a" /> <path d="M122 30 Q134 22 142 32 Q130 38 122 30 Z" fill="#16a34a" /> </svg> ); }  function CatalogStorefrontMockup({ storeName, catalogTitle, }: { storeName: string; catalogTitle: string; }) { return ( <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800"> <div className="p-2.5 bg-[#f8fafc] border-b flex items-center justify-between gap-2"> <div className="min-w-0"> <div className="text-[11px] font-bold text-slate-900 truncate"> {catalogTitle ? catalogTitle : `${storeName}'s Catalog`}
+          </div>
+          <div className="text-[9px] text-slate-500 truncate">
+            {storeName} • WhatsApp Commerce Storefront
+          </div>
+        </div>
+        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-bold shrink-0">
+          Catalog
+        </span>
+      </div>
+
+      <div className="p-2.5 space-y-2">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          {["All Items", "Best Sellers", "New Arrivals"].map((cat, idx) => (
+            <span
+              key={cat}
+              className={`px-2 py-0.5 rounded-full text-[9px] font-semibold whitespace-nowrap ${
+                idx === 0
+                  ? "bg-emerald-600 text-white"
+                  : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {cat}
+            </span>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1">
+            <div className="h-14 rounded overflow-hidden border">
+              <GroceryProduceArtwork />
+            </div>
+            <div className="text-[10px] font-bold text-slate-900 truncate">
+              Fresh Daily Combo
+            </div>
+            <div className="flex items-center justify-between text-[9px]">
+              <span className="font-bold text-emerald-700">₹299</span>
+              <span className="text-slate-400">In Stock</span>
+            </div>
+          </div>
+
+          <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1">
+            <div className="h-14 rounded overflow-hidden border">
+              <CookingFlowArtwork />
+            </div>
+            <div className="text-[10px] font-bold text-slate-900 truncate">
+              Chef Starter Pack
+            </div>
+            <div className="flex items-center justify-between text-[9px]">
+              <span className="font-bold text-emerald-700">₹549</span>
+              <span className="text-slate-400">In Stock</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+      </div>
+
+      <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
+        View catalog
+      </div>
+    </div>
   );
 }
 
@@ -165,6 +225,25 @@ export default function CreateWhatsAppTemplateModule() {
   const [subType, setSubType] = useState("Default");
 
   const [previewSheetOpen, setPreviewSheetOpen] = useState(true);
+
+  const [catalogueFormat, setCatalogueFormat] = useState<
+    "catalogue_message" | "multi_product_message"
+  >("catalogue_message");
+  const [catalogsList, setCatalogsList] = useState<ConnectedCatalog[]>([]);
+  const [loadingCatalogs, setLoadingCatalogs] = useState(false);
+  const [selectedCatalogId, setSelectedCatalogId] = useState("");
+  const [selectedCatalogName, setSelectedCatalogName] = useState("");
+  const [catalogSearchQuery, setCatalogSearchQuery] = useState("");
+  const [manualCatalogId, setManualCatalogId] = useState("");
+  const [manualCatalogName, setManualCatalogName] = useState("");
+  const [connectCatalogModalOpen, setConnectCatalogModalOpen] = useState(false);
+  const [productSectionTitle, setProductSectionTitle] =
+    useState("Featured Products");
+  const [productRetailerIds, setProductRetailerIds] =
+    useState("SKU_101, SKU_102");
+
+  const [validityPeriodEnabled, setValidityPeriodEnabled] = useState(false);
+  const [validityHours, setValidityHours] = useState(72);
 
   const [templateName, setTemplateName] = useState("");
   const [language, setLanguage] = useState("en_US");
@@ -225,26 +304,7 @@ export default function CreateWhatsAppTemplateModule() {
         const vars: { [key: string]: string } = {};
         matches.forEach((m) => {
           const num = m.replace(/[{}]/g, "");
-          vars[num] = prev[num] || `Sample ${num}`;
-        });
-        return vars;
-      });
-    } else {
-      setVariableSamples({});
-    }
-  }, [bodyText]);
-
-  useEffect(() => {
-    return () => {
-      if (mediaPreviewUrl) {
-        URL.revokeObjectURL(mediaPreviewUrl);
-      }
-    };
-  }, [mediaPreviewUrl]);
-
-  const fetchWabaAccounts = async (uid: string) => {
-    try {
-      const url = uid ? `/api/templates?userId=${uid}` : `/api/templates`;
+          vars[num] = prev[num] ? prev[num] : `Sample ${num}`; }); return vars; }); } else { setVariableSamples({}); } }, [bodyText]);  useEffect(() => { return () => { if (mediaPreviewUrl) { URL.revokeObjectURL(mediaPreviewUrl); } }; }, [mediaPreviewUrl]);  const fetchWabaAccounts = async (uid: string) => { try { const url = uid ? `/api/templates?userId=${uid}` : `/api/templates`;
       const res = await fetch(url);
       const data = await res.json();
       if (data.success && Array.isArray(data.wabaAccounts)) {
@@ -261,16 +321,62 @@ export default function CreateWhatsAppTemplateModule() {
     }
   };
 
+  const fetchConnectedCatalogs = async (activeWabaId: string) => {
+    setLoadingCatalogs(true);
+    try {
+      const query = new URLSearchParams();
+      if (userId) query.set("userId", userId);
+      if (activeWabaId) query.set("wabaId", activeWabaId);
+
+      const res = await fetch(`/api/catalogs?${query.toString()}`); if (!res.ok) { setCatalogsList([]); return; } const data = await res.json(); let rawCatalogs: any[] = []; if (data && Array.isArray(data.catalogs)) { rawCatalogs = data.catalogs; } else if (data && Array.isArray(data.data)) { rawCatalogs = data.data; }  const normalized: ConnectedCatalog[] = rawCatalogs.map( (c: any, idx: number) => { let resolvedId: any = idx + 1; if (c.id) resolvedId = c.id; else if (c.catalogId) resolvedId = c.catalogId; else if (c.catalog_id) resolvedId = c.catalog_id;  let resolvedName: any = `Catalog #${idx + 1}`;
+          if (c.name) resolvedName = c.name;
+          else if (c.title) resolvedName = c.title;
+          else if (c.catalogName) resolvedName = c.catalogName;
+
+          let resolvedCount: number | undefined = undefined;
+          if (typeof c.productCount === "number") {
+            resolvedCount = c.productCount;
+          } else if (typeof c.product_count === "number") {
+            resolvedCount = c.product_count;
+          }
+
+          let resolvedWaba = activeWabaId;
+          if (c.wabaId) resolvedWaba = c.wabaId;
+          else if (c.waba_id) resolvedWaba = c.waba_id;
+
+          return {
+            id: String(resolvedId),
+            name: String(resolvedName),
+            productCount: resolvedCount,
+            wabaId: resolvedWaba,
+          };
+        }
+      );
+
+      setCatalogsList(normalized);
+      if (normalized.length > 0 && !selectedCatalogId) {
+        setSelectedCatalogId(normalized[0].id);
+        setSelectedCatalogName(normalized[0].name);
+      }
+    } catch (err) {
+      console.error("Error fetching connected catalogs:", err);
+      setCatalogsList([]);
+    } finally {
+      setLoadingCatalogs(false);
+    }
+  };
+
   useEffect(() => {
     const initUserAndWabas = async () => {
       setLoadingWabas(true);
-      let activeUserId = localStorage.getItem("userId") || "";
+      const storedUserId = localStorage.getItem("userId");
+      let activeUserId = storedUserId ? storedUserId : "";
 
       if (!activeUserId) {
         try {
           const meRes = await fetch("/api/admin/me");
           const meData = await meRes.json();
-          if (meData?.user?.id) {
+          if (meData && meData.user && meData.user.id) {
             activeUserId = meData.user.id;
             localStorage.setItem("userId", activeUserId);
           }
@@ -287,16 +393,16 @@ export default function CreateWhatsAppTemplateModule() {
     initUserAndWabas();
   }, []);
 
+  useEffect(() => {
+    if (category === "Marketing" && subType === "Catalogue") {
+      fetchConnectedCatalogs(wabaAccount);
+    }
+  }, [category, subType, wabaAccount]);
+
   const addVariableToHeader = () => {
     const matches = headerText.match(/\{\{\d+\}\}/g);
     const nextVar = matches ? matches.length + 1 : 1;
-    setHeaderText((prev) => prev + ` {{${nextVar}}}`);
-  };
-
-  const addVariableToBody = () => {
-    const matches = bodyText.match(/\{\{(\d+)\}\}/g);
-    const nextVar = matches ? matches.length + 1 : 1;
-    setBodyText((prev) => prev + ` {{${nextVar}}}`);
+    setHeaderText((prev) => prev + ` {{${nextVar}}}`); };  const addVariableToBody = () => { const matches = bodyText.match(/\{\{(\d+)\}\}/g); const nextVar = matches ? matches.length + 1 : 1; setBodyText((prev) => prev + ` {{${nextVar}}}`);
   };
 
   const applyFormatting = (wrapper: string) => {
@@ -391,7 +497,7 @@ export default function CreateWhatsAppTemplateModule() {
       const regex = new RegExp(`\\{\\{${key}\\}\\}`, "g");
       previewText = previewText.replace(
         regex,
-        variableSamples[key] || `[${key}]`
+        variableSamples[key] ? variableSamples[key] : `[${key}]`
       );
     });
 
@@ -407,15 +513,14 @@ export default function CreateWhatsAppTemplateModule() {
       alert("Maximum 10 buttons allowed");
       return;
     }
+    let btnLabel = type;
+    if (type === "Custom") btnLabel = "Quick Reply";
+    else if (type === "Visit website") btnLabel = "Visit Website";
+
     const newBtn = {
       id: Date.now().toString(),
       type,
-      text:
-        type === "Custom"
-          ? "Quick Reply"
-          : type === "Visit website"
-          ? "Visit Website"
-          : type,
+      text: btnLabel,
       value: "",
     };
     setButtons([...buttons, newBtn]);
@@ -448,7 +553,7 @@ export default function CreateWhatsAppTemplateModule() {
   };
 
   const handleMediaFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const file = e.target.files && e.target.files[0] ? e.target.files[0] : null;
     if (!file) return;
 
     const sizeMB = file.size / (1024 * 1024);
@@ -470,6 +575,33 @@ export default function CreateWhatsAppTemplateModule() {
 
     setMediaFile(file);
     setMediaPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleConfirmCatalogConnection = () => {
+    const typedId = manualCatalogId.trim();
+    const typedName = manualCatalogName.trim();
+
+    if (typedId || typedName) {
+      const finalId = typedId
+        ? typedId
+        : typedName.toLowerCase().replace(/\s+/g, "_");
+      const finalName = typedName ? typedName : `Catalog (${finalId})`;
+      setSelectedCatalogId(finalId);
+      setSelectedCatalogName(finalName);
+      setConnectCatalogModalOpen(false);
+      return;
+    }
+
+    if (selectedCatalogId) {
+      const found = catalogsList.find((c) => c.id === selectedCatalogId);
+      setSelectedCatalogName(
+        found && found.name ? found.name : `Catalog (${selectedCatalogId})`
+      );
+      setConnectCatalogModalOpen(false);
+      return;
+    }
+
+    alert("Please select an available catalog or enter a Catalog ID / Name.");
   };
 
   const handleSubmitForReview = async () => {
@@ -504,14 +636,22 @@ export default function CreateWhatsAppTemplateModule() {
       (acc) => acc.wabaId === wabaAccount
     );
 
+    let resolvedUserId = "default_user";
+    if (userId) resolvedUserId = userId;
+    else if (selectedAccountObj && selectedAccountObj.userId) {
+      resolvedUserId = selectedAccountObj.userId;
+    }
+
+    const resolvedWabaNumber =
+      selectedAccountObj && selectedAccountObj.displayPhone
+        ? selectedAccountObj.displayPhone
+        : "";
+
     setSubmitting(true);
     const formData = new FormData();
-    formData.append(
-      "userId",
-      userId || selectedAccountObj?.userId || "default_user"
-    );
+    formData.append("userId", resolvedUserId);
     formData.append("wabaId", wabaAccount);
-    formData.append("wabaNumber", selectedAccountObj?.displayPhone || "");
+    formData.append("wabaNumber", resolvedWabaNumber);
     formData.append(
       "name",
       templateName.toLowerCase().trim().replace(/[^a-z0-9_]/g, "_")
@@ -538,28 +678,56 @@ export default function CreateWhatsAppTemplateModule() {
     formData.append("headerText", finalHeaderType === "TEXT" ? headerText : "");
 
     formData.append("bodyText", bodyText);
-    formData.append("footerText", footerText || "");
+    formData.append("footerText", footerText ? footerText : "");
     formData.append(
       "variableSamples",
       JSON.stringify(Object.values(variableSamples))
     );
-    formData.append(
-      "buttons",
-      JSON.stringify(
-        buttons.map((b) => ({
-          type:
-            b.type === "Visit website"
-              ? "URL"
-              : b.type === "Call Phone Number"
-              ? "PHONE_NUMBER"
-              : b.type === "Copy offer code"
-              ? "COPY_CODE"
-              : "QUICK_REPLY",
-          text: b.text,
-          value: b.value || "",
-        }))
-      )
-    );
+
+    if (category === "Marketing" && subType === "Catalogue") {
+      formData.append(
+        "catalogueConfig",
+        JSON.stringify({
+          format: catalogueFormat,
+          catalogId: selectedCatalogId,
+          catalogName: selectedCatalogName,
+          productSectionTitle,
+          productRetailerIds: productRetailerIds
+            .split(",")
+            .map((id) => id.trim())
+            .filter(Boolean),
+        })
+      );
+      formData.append(
+        "buttons",
+        JSON.stringify([{ type: "CATALOG", text: "View catalog", value: "" }])
+      );
+    } else {
+      formData.append(
+        "buttons",
+        JSON.stringify(
+          buttons.map((b) => {
+            let mappedType = "QUICK_REPLY";
+            if (b.type === "Visit website") mappedType = "URL";
+            else if (b.type === "Call Phone Number") mappedType = "PHONE_NUMBER";
+            else if (b.type === "Copy offer code") mappedType = "COPY_CODE";
+
+            return {
+              type: mappedType,
+              text: b.text,
+              value: b.value ? b.value : "",
+            };
+          })
+        )
+      );
+    }
+
+    if (validityPeriodEnabled) {
+      formData.append(
+        "validityPeriod",
+        JSON.stringify({ enabled: true, hours: validityHours })
+      );
+    }
 
     if (category === "Authentication") {
       formData.append(
@@ -600,9 +768,8 @@ export default function CreateWhatsAppTemplateModule() {
         );
         window.location.href = "/dashboard/templates";
       } else {
-        alert(
-          "❌ Meta API Error: " + (data.error || "Failed to submit template")
-        );
+        const errMsg = data && data.error ? data.error : "Failed to submit template";
+        alert("❌ Meta API Error: " + errMsg);
       }
     } catch (err) {
       console.error("Error submitting template:", err);
@@ -616,17 +783,19 @@ export default function CreateWhatsAppTemplateModule() {
     (acc) => acc.wabaId === wabaAccount
   );
 
-  const onboardedDisplayName =
-    selectedAccount?.displayName ||
-    selectedAccount?.businessName ||
-    selectedAccount?.name ||
-    "WhatsApp Business";
+  let onboardedDisplayName = "WhatsApp Business";
+  if (selectedAccount) {
+    if (selectedAccount.displayName) onboardedDisplayName = selectedAccount.displayName;
+    else if (selectedAccount.businessName) onboardedDisplayName = selectedAccount.businessName;
+    else if (selectedAccount.name) onboardedDisplayName = selectedAccount.name;
+  }
 
-  const onboardedPhoneNumber =
-    selectedAccount?.displayPhone ||
-    selectedAccount?.phoneNumber ||
-    selectedAccount?.phone ||
-    "";
+  let onboardedPhoneNumber = "";
+  if (selectedAccount) {
+    if (selectedAccount.displayPhone) onboardedPhoneNumber = selectedAccount.displayPhone;
+    else if (selectedAccount.phoneNumber) onboardedPhoneNumber = selectedAccount.phoneNumber;
+    else if (selectedAccount.phone) onboardedPhoneNumber = selectedAccount.phone;
+  }
 
   const renderButtonIcon = (btnType: string) => {
     if (btnType === "Visit website") return "↗";
@@ -690,7 +859,7 @@ export default function CreateWhatsAppTemplateModule() {
           </span>
           <div className="min-w-0">
             <div className="font-semibold text-slate-900 truncate">
-              {mediaFile?.name || `${onboardedDisplayName}_Brochure.pdf`}
+              {mediaFile ? mediaFile.name : `${onboardedDisplayName}_Brochure.pdf`}
             </div>
             <div className="text-[10px] text-slate-500">
               {mediaFile
@@ -718,12 +887,9 @@ export default function CreateWhatsAppTemplateModule() {
 
   const renderStep1CategoryPreview = () => {
     if (category === "Authentication") {
-      const actionLabel =
-        subType === "Copy code"
-          ? "Copy code"
-          : subType === "One-tap auto fill"
-          ? "Autofill"
-          : "Zero-tap verification";
+      let actionLabel = "Zero-tap verification";
+      if (subType === "Copy code") actionLabel = "Copy code";
+      else if (subType === "One-tap auto fill") actionLabel = "Autofill";
 
       return (
         <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
@@ -753,33 +919,10 @@ export default function CreateWhatsAppTemplateModule() {
     if (category === "Marketing") {
       if (subType === "Catalogue") {
         return (
-          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
-            <div className="p-2.5 bg-slate-50 border-b flex items-center gap-2.5">
-              <div className="w-12 h-11 rounded-lg overflow-hidden border shrink-0">
-                <CarouselSlideArtwork slideIndex={0} />
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-slate-900 truncate">
-                  {onboardedDisplayName} Catalog
-                </div>
-                <div className="text-[10px] text-slate-500 truncate">
-                  Browse fresh arrivals & bestsellers on WhatsApp
-                </div>
-              </div>
-            </div>
-            <div className="p-3 space-y-1">
-              <div className="text-xs text-slate-800 leading-relaxed">
-                Discover our latest products and pick items directly inside
-                chat.
-              </div>
-              <div className="text-[10px] text-slate-400 text-right">
-                1:48 PM
-              </div>
-            </div>
-            <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
-              View catalog
-            </div>
-          </div>
+          <CatalogStorefrontMockup
+            storeName={onboardedDisplayName}
+            catalogTitle={selectedCatalogName}
+          />
         );
       }
 
@@ -1109,6 +1252,63 @@ export default function CreateWhatsAppTemplateModule() {
       return renderStep1CategoryPreview();
     }
 
+    if (category === "Marketing" && subType === "Catalogue") {
+      const skuCount = productRetailerIds.split(",").filter(Boolean).length;
+      const sectionLabel = productSectionTitle
+        ? productSectionTitle
+        : "Selected Products";
+
+      return (
+        <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
+          <div className="p-2.5 bg-slate-50 border-b flex items-center gap-2.5">
+            <div className="w-12 h-11 rounded-lg overflow-hidden border shrink-0">
+              <GroceryProduceArtwork />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-900 truncate">
+                {selectedCatalogName
+                  ? selectedCatalogName
+                  : `${onboardedDisplayName} Catalog`}
+              </div>
+              <div className="text-[10px] text-slate-500 truncate">
+                {catalogueFormat === "multi_product_message"
+                  ? `${sectionLabel} • ${skuCount} items`
+                  : "Full catalogue on WhatsApp"}
+              </div>
+            </div>
+          </div>
+
+          <div className="p-3 space-y-1.5">
+            {headerText && (
+              <div className="font-bold text-slate-900 text-xs">
+                {headerText}
+              </div>
+            )}
+            <div className="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap">
+              {renderFormattedPreview(bodyText)}
+            </div>
+            <div className="flex items-end justify-between gap-2 pt-0.5">
+              {footerText ? (
+                <span className="text-[10px] text-slate-400 leading-tight">
+                  {footerText}
+                </span>
+              ) : (
+                <span />
+              )}
+              <span className="text-[10px] text-slate-400 shrink-0">
+                1:48 PM
+              </span>
+            </div>
+          </div>
+
+          <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white flex items-center justify-center gap-1.5">
+            <span>🛍️</span>
+            <span>View catalog</span>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="space-y-2">
         <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
@@ -1196,7 +1396,7 @@ export default function CreateWhatsAppTemplateModule() {
                   className="py-2 px-3 text-center text-xs font-semibold text-[#008069] flex items-center justify-center gap-1.5"
                 >
                   <span className="text-[11px]">{renderButtonIcon(b.type)}</span>
-                  <span className="truncate">{b.text || "Button"}</span>
+                  <span className="truncate">{b.text ? b.text : "Button"}</span>
                 </div>
               ))}
             </div>
@@ -1205,6 +1405,18 @@ export default function CreateWhatsAppTemplateModule() {
       </div>
     );
   };
+
+  const filteredCatalogs = catalogsList.filter((item) => {
+    const q = catalogSearchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      item.name.toLowerCase().includes(q) || item.id.toLowerCase().includes(q)
+    );
+  });
+
+  let defaultSubType = "Default";
+  if (category === "Utility") defaultSubType = "None";
+  else if (category === "Authentication") defaultSubType = "Zero-tap OTP";
 
   return (
     <div className="w-full bg-gray-50/50 p-4 lg:p-6 text-xs font-sans space-y-6 min-h-screen">
@@ -1272,33 +1484,33 @@ export default function CreateWhatsAppTemplateModule() {
 
               <div className="grid grid-cols-3 gap-3">
                 {(["Marketing", "Utility", "Authentication"] as const).map(
-                  (cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => {
-                        setCategory(cat);
-                        setPreviewSheetOpen(true);
-                        setSubType(
-                          cat === "Marketing"
-                            ? "Default"
-                            : cat === "Utility"
-                            ? "None"
-                            : "Zero-tap OTP"
-                        );
-                      }}
-                      className={`py-3 px-4 rounded-xl text-xs font-bold border transition text-center cursor-pointer ${
-                        category === cat
-                          ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
-                          : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
-                      }`}
-                    >
-                      {cat === "Marketing" && "📣 "}
-                      {cat === "Utility" && "🛠️ "}
-                      {cat === "Authentication" && "🔐 "}
-                      {cat}
-                    </button>
-                  )
+                  (cat) => {
+                    let nextSub = "Default";
+                    if (cat === "Utility") nextSub = "None";
+                    else if (cat === "Authentication") nextSub = "Zero-tap OTP";
+
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          setCategory(cat);
+                          setPreviewSheetOpen(true);
+                          setSubType(nextSub);
+                        }}
+                        className={`py-3 px-4 rounded-xl text-xs font-bold border transition text-center cursor-pointer ${
+                          category === cat
+                            ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                            : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
+                        }`}
+                      >
+                        {cat === "Marketing" && "📣 "}
+                        {cat === "Utility" && "🛠️ "}
+                        {cat === "Authentication" && "🔐 "}
+                        {cat}
+                      </button>
+                    );
+                  }
                 )}
               </div>
 
@@ -1524,7 +1736,7 @@ export default function CreateWhatsAppTemplateModule() {
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. order_update_v1"
+                    placeholder="e.g. catalog_promo_v1"
                     value={templateName}
                     onChange={(e) =>
                       setTemplateName(
@@ -1569,14 +1781,158 @@ export default function CreateWhatsAppTemplateModule() {
                     ) : (
                       wabaAccounts.map((acc) => (
                         <option key={acc.id} value={acc.wabaId}>
-                          {acc.displayPhone} — {acc.displayName || "Account"}{" "}
-                          (ID: {acc.wabaId})
+                          {acc.displayPhone} —{" "}
+                          {acc.displayName ? acc.displayName : "Account"} (ID:{" "}
+                          {acc.wabaId})
                         </option>
                       ))
                     )}
                   </select>
                 </div>
               </div>
+
+              {category === "Marketing" && subType === "Catalogue" && (
+                <div className="border-2 border-emerald-200 rounded-2xl p-4 bg-emerald-50/35 space-y-4">
+                  <div className="space-y-2">
+                    <h3 className="font-bold text-gray-800 text-sm">
+                      🛍️ Catalogue format
+                    </h3>
+                    <p className="text-[11px] text-gray-600">
+                      Choose the message format that best fits your needs.
+                    </p>
+
+                    <div className="space-y-2 pt-1">
+                      <label className="flex items-start space-x-3 bg-white p-3 rounded-xl border cursor-pointer">
+                        <input
+                          type="radio"
+                          name="catalogueFormat"
+                          checked={catalogueFormat === "catalogue_message"}
+                          onChange={() =>
+                            setCatalogueFormat("catalogue_message")
+                          }
+                          className="mt-0.5 accent-emerald-600"
+                        />
+                        <div>
+                          <div className="font-bold text-gray-800">
+                            Catalogue message
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            Include your entire catalogue to give your users a
+                            comprehensive view of all of your products.
+                          </div>
+                        </div>
+                      </label>
+
+                      <label className="flex items-start space-x-3 bg-white p-3 rounded-xl border cursor-pointer">
+                        <input
+                          type="radio"
+                          name="catalogueFormat"
+                          checked={catalogueFormat === "multi_product_message"}
+                          onChange={() =>
+                            setCatalogueFormat("multi_product_message")
+                          }
+                          className="mt-0.5 accent-emerald-600"
+                        />
+                        <div>
+                          <div className="font-bold text-gray-800">
+                            Multi-product message
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            Include up to 30 items from your catalogue. Useful
+                            for showcasing a specific collection or product
+                            category.
+                          </div>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+
+                  {catalogueFormat === "multi_product_message" && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white p-3.5 rounded-xl border">
+                      <div>
+                        <label className="block font-bold text-gray-600 mb-1">
+                          SECTION TITLE
+                        </label>
+                        <input
+                          type="text"
+                          value={productSectionTitle}
+                          onChange={(e) =>
+                            setProductSectionTitle(e.target.value)
+                          }
+                          placeholder="e.g. Featured Products"
+                          className="w-full border rounded-lg p-2 text-xs bg-gray-50 focus:bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-gray-600 mb-1">
+                          PRODUCT RETAILER / SKU IDS (UP TO 30)
+                        </label>
+                        <input
+                          type="text"
+                          value={productRetailerIds}
+                          onChange={(e) => setProductRetailerIds(e.target.value)}
+                          placeholder="SKU_101, SKU_102, SKU_103"
+                          className="w-full border rounded-lg p-2 text-xs font-mono bg-gray-50 focus:bg-white"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="border-t pt-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="font-bold text-gray-800 text-xs">
+                          Catalogue setup
+                        </h4>
+                        <p className="text-[11px] text-gray-600">
+                          Connecting a catalogue will allow customers to view
+                          your message and send carts containing your products
+                          and services via WhatsApp.
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConnectCatalogModalOpen(true);
+                          fetchConnectedCatalogs(wabaAccount);
+                        }}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-xs cursor-pointer shrink-0"
+                      >
+                        + Connect catalogue
+                      </button>
+                    </div>
+
+                    {selectedCatalogId ? (
+                      <div className="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-emerald-300">
+                        <div className="min-w-0">
+                          <div className="font-bold text-emerald-900 text-xs truncate">
+                            ✅ Connected: {selectedCatalogName}
+                          </div>
+                          <div className="text-[10px] text-gray-500 font-mono truncate">
+                            Catalog ID: {selectedCatalogId}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCatalogId("");
+                            setSelectedCatalogName("");
+                          }}
+                          className="text-rose-600 font-bold text-[11px] hover:underline cursor-pointer"
+                        >
+                          Disconnect
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2 rounded-xl text-[11px]">
+                        ⚠️ No catalogue connected yet. Click{" "}
+                        <strong>Connect catalogue</strong> to link your catalog.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {category === "Authentication" && (
                 <div className="border-2 border-emerald-200 rounded-2xl p-4 bg-emerald-50/30 space-y-4">
@@ -1806,121 +2162,141 @@ export default function CreateWhatsAppTemplateModule() {
                 </div>
               )}
 
-              {category !== "Authentication" && subType !== "Carousel" && (
-                <div className="space-y-2 border-t pt-4">
-                  <label className="block font-bold text-gray-600">
-                    MEDIA HEADER • OPTIONAL
-                  </label>
-                  <div className="grid grid-cols-5 gap-2">
-                    {["None", "Image", "Video", "Document", "Location"].map(
-                      (m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => {
-                            setMediaType(m);
-                            setMediaFile(null);
-                            setMediaPreviewUrl("");
-                            if (m !== "None") {
-                              setHeaderText("");
-                            }
-                          }}
-                          className={`py-2 rounded-xl font-bold text-xs border transition cursor-pointer ${
-                            mediaType === m
-                              ? "bg-emerald-600 text-white border-emerald-600"
-                              : "bg-gray-50 text-gray-700"
-                          }`}
-                        >
-                          {m}
-                        </button>
-                      )
-                    )}
-                  </div>
-
-                  {mediaType === "None" && (
-                    <div className="space-y-1 pt-2">
-                      <div className="flex justify-between text-xs text-gray-500">
-                        <span className="font-bold text-gray-600">
-                          HEADER TEXT • OPTIONAL
-                        </span>
-                        <span>{headerText.length}/60</span>
-                      </div>
-                      <input
-                        type="text"
-                        placeholder="Add an optional header text line..."
-                        value={headerText}
-                        onChange={(e) => setHeaderText(e.target.value)}
-                        className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none"
-                      />
-                      <div className="flex justify-end pt-1">
-                        <button
-                          type="button"
-                          onClick={addVariableToHeader}
-                          className="text-blue-600 font-bold hover:underline cursor-pointer"
-                        >
-                          + Add Variable
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {(mediaType === "Image" ||
-                    mediaType === "Video" ||
-                    mediaType === "Document") && (
-                    <div className="border-2 border-dashed border-emerald-300 rounded-2xl p-4 bg-emerald-50/40 space-y-2.5 mt-3">
-                      {!mediaFile ? (
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div>
-                            <div className="font-bold text-gray-800 text-xs">
-                              Upload Sample {mediaType} for Meta Template
-                              Approval *
-                            </div>
-                            <div className="text-[11px] text-gray-600 mt-0.5">
-                              {mediaType === "Image" &&
-                                "Allowed Types: JPG, JPEG, PNG • Maximum Size: 5 MB"}
-                              {mediaType === "Video" &&
-                                "Allowed Types: MP4, 3GP • Maximum Size: 16 MB"}
-                              {mediaType === "Document" &&
-                                "Allowed Types: PDF • Maximum Size: 100 MB"}
-                            </div>
-                          </div>
-
-                          <label className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer shadow-xs text-center inline-block">
-                            <span>📤 Choose {mediaType}</span>
-                            <input
-                              type="file"
-                              className="hidden"
-                              accept={
-                                mediaType === "Image"
-                                  ? ".jpg,.jpeg,.png,image/jpeg,image/png"
-                                  : mediaType === "Video"
-                                  ? ".mp4,.3gp,video/mp4,video/3gpp"
-                                  : ".pdf,application/pdf"
-                              }
-                              onChange={handleMediaFileChange}
-                            />
-                          </label>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-emerald-200 text-[11px]">
-                          <span className="font-semibold text-emerald-800 truncate">
-                            ✅ {mediaType} Header Uploaded: {mediaFile.name} (
-                            {(mediaFile.size / (1024 * 1024)).toFixed(2)} MB)
-                          </span>
+              {category !== "Authentication" &&
+                subType !== "Carousel" &&
+                subType !== "Catalogue" && (
+                  <div className="space-y-2 border-t pt-4">
+                    <label className="block font-bold text-gray-600">
+                      MEDIA HEADER • OPTIONAL
+                    </label>
+                    <div className="grid grid-cols-5 gap-2">
+                      {["None", "Image", "Video", "Document", "Location"].map(
+                        (m) => (
                           <button
+                            key={m}
                             type="button"
                             onClick={() => {
+                              setMediaType(m);
                               setMediaFile(null);
                               setMediaPreviewUrl("");
+                              if (m !== "None") {
+                                setHeaderText("");
+                              }
                             }}
-                            className="text-rose-600 font-bold hover:underline ml-2 cursor-pointer"
+                            className={`py-2 rounded-xl font-bold text-xs border transition cursor-pointer ${
+                              mediaType === m
+                                ? "bg-emerald-600 text-white border-emerald-600"
+                                : "bg-gray-50 text-gray-700"
+                            }`}
                           >
-                            Remove
+                            {m}
                           </button>
-                        </div>
+                        )
                       )}
                     </div>
-                  )}
+
+                    {mediaType === "None" && (
+                      <div className="space-y-1 pt-2">
+                        <div className="flex justify-between text-xs text-gray-500">
+                          <span className="font-bold text-gray-600">
+                            HEADER TEXT • OPTIONAL
+                          </span>
+                          <span>{headerText.length}/60</span>
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Add an optional header text line..."
+                          value={headerText}
+                          onChange={(e) => setHeaderText(e.target.value)}
+                          className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none"
+                        />
+                        <div className="flex justify-end pt-1">
+                          <button
+                            type="button"
+                            onClick={addVariableToHeader}
+                            className="text-blue-600 font-bold hover:underline cursor-pointer"
+                          >
+                            + Add Variable
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {(mediaType === "Image" ||
+                      mediaType === "Video" ||
+                      mediaType === "Document") && (
+                      <div className="border-2 border-dashed border-emerald-300 rounded-2xl p-4 bg-emerald-50/40 space-y-2.5 mt-3">
+                        {!mediaFile ? (
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                              <div className="font-bold text-gray-800 text-xs">
+                                Upload Sample {mediaType} for Meta Template
+                                Approval *
+                              </div>
+                              <div className="text-[11px] text-gray-600 mt-0.5">
+                                {mediaType === "Image" &&
+                                  "Allowed Types: JPG, JPEG, PNG • Maximum Size: 5 MB"}
+                                {mediaType === "Video" &&
+                                  "Allowed Types: MP4, 3GP • Maximum Size: 16 MB"}
+                                {mediaType === "Document" &&
+                                  "Allowed Types: PDF • Maximum Size: 100 MB"}
+                              </div>
+                            </div>
+
+                            <label className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer shadow-xs text-center inline-block">
+                              <span>📤 Choose {mediaType}</span>
+                              <input
+                                type="file"
+                                className="hidden"
+                                accept={
+                                  mediaType === "Image"
+                                    ? ".jpg,.jpeg,.png,image/jpeg,image/png"
+                                    : mediaType === "Video"
+                                    ? ".mp4,.3gp,video/mp4,video/3gpp"
+                                    : ".pdf,application/pdf"
+                                }
+                                onChange={handleMediaFileChange}
+                              />
+                            </label>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-emerald-200 text-[11px]">
+                            <span className="font-semibold text-emerald-800 truncate">
+                              ✅ {mediaType} Header Uploaded: {mediaFile.name} (
+                              {(mediaFile.size / (1024 * 1024)).toFixed(2)} MB)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMediaFile(null);
+                                setMediaPreviewUrl("");
+                              }}
+                              className="text-rose-600 font-bold hover:underline ml-2 cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+              {category === "Marketing" && subType === "Catalogue" && (
+                <div className="space-y-1 border-t pt-4">
+                  <div className="flex justify-between text-xs text-gray-500">
+                    <span className="font-bold text-gray-600">
+                      HEADER • OPTIONAL
+                    </span>
+                    <span>{headerText.length}/60</span>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Add a short line of text to the header of your message"
+                    value={headerText}
+                    onChange={(e) => setHeaderText(e.target.value)}
+                    className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none"
+                  />
                 </div>
               )}
 
@@ -2044,96 +2420,158 @@ export default function CreateWhatsAppTemplateModule() {
                 />
               </div>
 
-              <div className="space-y-3 border-t pt-4 relative">
-                <label className="block font-bold text-gray-600">
-                  INTERACTIVE BUTTONS • OPTIONAL
-                </label>
+              {category === "Marketing" && subType === "Catalogue" ? (
+                <div className="space-y-2 border-t pt-4">
+                  <label className="block font-bold text-gray-600">
+                    BUTTON • CATALOGUE CTA
+                  </label>
+                  <div className="bg-gray-50 border rounded-xl p-3 space-y-2">
+                    <div className="text-[11px] text-gray-600">
+                      Only one button is supported for this type of template and
+                      the button text is not editable.
+                    </div>
+                    <div className="flex items-center justify-between bg-white border rounded-lg px-3 py-2">
+                      <span className="font-semibold text-gray-800">
+                        View catalog
+                      </span>
+                      <span className="text-[10px] text-gray-400 font-mono">
+                        12/25
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3 border-t pt-4 relative">
+                  <label className="block font-bold text-gray-600">
+                    INTERACTIVE BUTTONS • OPTIONAL
+                  </label>
 
-                <div className="relative inline-block">
-                  <button
-                    type="button"
-                    onClick={() => setShowButtonMenu(!showButtonMenu)}
-                    className="bg-emerald-50 text-emerald-700 border border-emerald-300 px-4 py-2 rounded-xl font-bold cursor-pointer hover:bg-emerald-100 flex items-center space-x-1"
-                  >
-                    <span>+ Add Button</span>
-                  </button>
+                  <div className="relative inline-block">
+                    <button
+                      type="button"
+                      onClick={() => setShowButtonMenu(!showButtonMenu)}
+                      className="bg-emerald-50 text-emerald-700 border border-emerald-300 px-4 py-2 rounded-xl font-bold cursor-pointer hover:bg-emerald-100 flex items-center space-x-1"
+                    >
+                      <span>+ Add Button</span>
+                    </button>
 
-                  {showButtonMenu && (
-                    <div className="absolute left-0 mt-2 w-60 bg-white border rounded-2xl shadow-2xl z-30 py-2 divide-y font-medium text-gray-700">
-                      {[
-                        { type: "Custom", label: "Custom (Quick Reply)" },
-                        { type: "Visit website", label: "Visit Website" },
-                        {
-                          type: "Call Phone Number",
-                          label: "Call Phone Number",
-                        },
-                        { type: "Complete flow", label: "Complete Flow" },
-                        { type: "Copy offer code", label: "Copy Offer Code" },
-                      ].map((item) => (
-                        <button
-                          key={item.type}
-                          type="button"
-                          onClick={() => handleAddButton(item.type)}
-                          className="w-full text-left px-4 py-2 hover:bg-emerald-50 cursor-pointer text-xs"
-                        >
-                          {item.label}
-                        </button>
-                      ))}
+                    {showButtonMenu && (
+                      <div className="absolute left-0 mt-2 w-60 bg-white border rounded-2xl shadow-2xl z-30 py-2 divide-y font-medium text-gray-700">
+                        {[
+                          { type: "Custom", label: "Custom (Quick Reply)" },
+                          { type: "Visit website", label: "Visit Website" },
+                          {
+                            type: "Call Phone Number",
+                            label: "Call Phone Number",
+                          },
+                          { type: "Complete flow", label: "Complete Flow" },
+                          { type: "Copy offer code", label: "Copy Offer Code" },
+                        ].map((item) => (
+                          <button
+                            key={item.type}
+                            type="button"
+                            onClick={() => handleAddButton(item.type)}
+                            className="w-full text-left px-4 py-2 hover:bg-emerald-50 cursor-pointer text-xs"
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {buttons.length > 0 && (
+                    <div className="space-y-2 pt-2">
+                      {buttons.map((btn, idx) => {
+                        let placeholderVal = "OFFER20";
+                        if (btn.type === "Visit website") {
+                          placeholderVal = "[https://example.com](https://example.com)";
+                        } else if (btn.type === "Call Phone Number") {
+                          placeholderVal = "+919876543210";
+                        }
+
+                        return (
+                          <div
+                            key={btn.id}
+                            className="flex flex-wrap items-center gap-2 bg-gray-50 p-2.5 rounded-xl border"
+                          >
+                            <span className="font-bold text-gray-500 w-28">
+                              {btn.type}:
+                            </span>
+                            <input
+                              type="text"
+                              placeholder="Button Text"
+                              value={btn.text}
+                              onChange={(e) => {
+                                const updated = [...buttons];
+                                updated[idx].text = e.target.value;
+                                setButtons(updated);
+                              }}
+                              className="border rounded-lg p-1.5 flex-1 bg-white font-medium"
+                            />
+                            {(btn.type === "Visit website" ||
+                              btn.type === "Call Phone Number" ||
+                              btn.type === "Copy offer code") && (
+                              <input
+                                type="text"
+                                placeholder={placeholderVal}
+                                value={btn.value ? btn.value : ""}
+                                onChange={(e) => {
+                                  const updated = [...buttons];
+                                  updated[idx].value = e.target.value;
+                                  setButtons(updated);
+                                }}
+                                className="border rounded-lg p-1.5 flex-1 bg-white font-mono"
+                              />
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => removeButton(btn.id)}
+                              className="text-rose-600 font-bold px-2 py-1 hover:bg-rose-50 rounded-lg cursor-pointer"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
+              )}
 
-                {buttons.length > 0 && (
-                  <div className="space-y-2 pt-2">
-                    {buttons.map((btn, idx) => (
-                      <div
-                        key={btn.id}
-                        className="flex flex-wrap items-center gap-2 bg-gray-50 p-2.5 rounded-xl border"
-                      >
-                        <span className="font-bold text-gray-500 w-28">
-                          {btn.type}:
-                        </span>
-                        <input
-                          type="text"
-                          placeholder="Button Text"
-                          value={btn.text}
-                          onChange={(e) => {
-                            const updated = [...buttons];
-                            updated[idx].text = e.target.value;
-                            setButtons(updated);
-                          }}
-                          className="border rounded-lg p-1.5 flex-1 bg-white font-medium"
-                        />
-                        {(btn.type === "Visit website" ||
-                          btn.type === "Call Phone Number" ||
-                          btn.type === "Copy offer code") && (
-                          <input
-                            type="text"
-                            placeholder={
-                              btn.type === "Visit website"
-                                ? "https://example.com"
-                                : btn.type === "Call Phone Number"
-                                ? "+919876543210"
-                                : "OFFER20"
-                            }
-                            value={btn.value || ""}
-                            onChange={(e) => {
-                              const updated = [...buttons];
-                              updated[idx].value = e.target.value;
-                              setButtons(updated);
-                            }}
-                            className="border rounded-lg p-1.5 flex-1 bg-white font-mono"
-                          />
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => removeButton(btn.id)}
-                          className="text-rose-600 font-bold px-2 py-1 hover:bg-rose-50 rounded-lg cursor-pointer"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ))}
+              <div className="border-t pt-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-bold text-gray-700 text-xs">
+                      Message validity period • Optional
+                    </div>
+                    <div className="text-[11px] text-gray-500">
+                      Set custom validity period for marketing messages before
+                      they expire.
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={validityPeriodEnabled}
+                    onChange={(e) => setValidityPeriodEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                  />
+                </div>
+
+                {validityPeriodEnabled && (
+                  <div className="flex items-center gap-3 bg-gray-50 p-3 rounded-xl border">
+                    <label className="font-bold text-gray-700">
+                      Validity Duration (Hours):
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={720}
+                      value={validityHours}
+                      onChange={(e) => setValidityHours(Number(e.target.value))}
+                      className="border rounded-lg px-3 py-1.5 w-24 bg-white font-bold text-center"
+                    />
+                    <span className="text-[11px] text-gray-500">Hours</span>
                   </div>
                 )}
               </div>
@@ -2187,7 +2625,9 @@ export default function CreateWhatsAppTemplateModule() {
                     {onboardedDisplayName}
                   </div>
                   <div className="text-[11px] text-emerald-100 truncate">
-                    {onboardedPhoneNumber || `${category} • ${subType}`}
+                    {onboardedPhoneNumber
+                      ? onboardedPhoneNumber
+                      : `${category} • ${subType}`}
                   </div>
                 </div>
               </div>
@@ -2236,6 +2676,127 @@ export default function CreateWhatsAppTemplateModule() {
           </div>
         </div>
       </div>
+
+      {connectCatalogModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border shadow-2xl w-full max-w-md p-5 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b pb-2.5">
+              <div>
+                <h3 className="text-sm font-bold text-gray-900">
+                  Connect a catalogue
+                </h3>
+                <p className="text-[11px] text-gray-500">
+                  Select a linked catalogue or enter your Meta Catalogue ID.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConnectCatalogModalOpen(false)}
+                className="text-gray-400 hover:text-gray-700 font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block font-bold text-gray-700">
+                SEARCH CONNECTED CATALOGUES
+              </label>
+              <input
+                type="text"
+                value={catalogSearchQuery}
+                onChange={(e) => setCatalogSearchQuery(e.target.value)}
+                placeholder="Search by catalogue name or ID..."
+                className="w-full border rounded-xl p-2.5 bg-gray-50 focus:bg-white"
+              />
+
+              <div className="max-h-36 overflow-y-auto border rounded-xl divide-y bg-gray-50/50">
+                {loadingCatalogs ? (
+                  <div className="p-3 text-center text-gray-500">
+                    Loading catalogues...
+                  </div>
+                ) : filteredCatalogs.length === 0 ? (
+                  <div className="p-3 text-center text-gray-500">
+                    No catalogues returned from API. Enter Catalog ID below.
+                  </div>
+                ) : (
+                  filteredCatalogs.map((cat) => (
+                    <label
+                      key={cat.id}
+                      className={`flex items-center justify-between p-2.5 cursor-pointer ${
+                        selectedCatalogId === cat.id
+                          ? "bg-emerald-50 text-emerald-900 font-bold"
+                          : "hover:bg-gray-100"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <input
+                          type="radio"
+                          name="catalogSelect"
+                          checked={selectedCatalogId === cat.id}
+                          onChange={() => {
+                            setSelectedCatalogId(cat.id);
+                            setSelectedCatalogName(cat.name);
+                          }}
+                          className="accent-emerald-600"
+                        />
+                        <span className="truncate">{cat.name}</span>
+                      </div>
+                      <span className="text-[10px] font-mono text-gray-500 shrink-0 ml-2">
+                        ID: {cat.id}
+                      </span>
+                    </label>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div>
+                <label className="block font-bold text-gray-600 mb-1">
+                  CATALOGUE ID (OPTIONAL OVERRIDE)
+                </label>
+                <input
+                  type="text"
+                  value={manualCatalogId}
+                  onChange={(e) => setManualCatalogId(e.target.value)}
+                  placeholder="e.g. 9876543210"
+                  className="w-full border rounded-xl p-2 font-mono bg-gray-50 focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-gray-600 mb-1">
+                  CATALOGUE LABEL
+                </label>
+                <input
+                  type="text"
+                  value={manualCatalogName}
+                  onChange={(e) => setManualCatalogName(e.target.value)}
+                  placeholder="e.g. Main Store Catalog"
+                  className="w-full border rounded-xl p-2 bg-gray-50 focus:bg-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t">
+              <button
+                type="button"
+                onClick={() => setConnectCatalogModalOpen(false)}
+                className="px-4 py-2 rounded-xl border font-bold text-gray-700 hover:bg-gray-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmCatalogConnection}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+              >
+                Connect catalogue
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

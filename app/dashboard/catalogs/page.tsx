@@ -103,6 +103,14 @@ interface GridProductRow {
   size: string;
 }
 
+const CONDITION_OPTIONS = [
+  "New",
+  "Refurbished",
+  "Used (like new)",
+  "Used (good)",
+  "Used (fair)",
+] as const;
+
 function createEmptyGridRow(
   index = 1,
   defaults?: Partial<GridProductRow>
@@ -137,6 +145,13 @@ function getDefaultDateRange() {
     from: from.toISOString().slice(0, 10),
     to: to.toISOString().slice(0, 10),
   };
+}
+
+function mapConditionToMeta(cond: string): string {
+  const normalized = cond.trim().toLowerCase();
+  if (normalized === "refurbished") return "refurbished";
+  if (normalized.startsWith("used")) return "used";
+  return "new";
 }
 
 export default function DashboardCatalogsPage() {
@@ -687,35 +702,40 @@ export default function DashboardCatalogsPage() {
     setSavingItem(true);
     try {
       const channelNo = getActiveChannelNumber(selectedWabaId);
-      const payloadItems = activeRows.map((row, idx) => ({
-        title: row.title.trim(),
-        description: row.description.trim(),
-        link: row.link.trim(),
-        imageUrl: row.imageUrl.trim(),
-        price: Number(row.price),
-        salePrice:
-          row.salePrice.trim() !== "" && !Number.isNaN(Number(row.salePrice))
-            ? Number(row.salePrice)
-            : null,
-        category: row.category.trim() || undefined,
-        fbProductCategory: row.category.trim() || undefined,
-        condition: (row.condition || "new").toLowerCase(),
-        availability:
-          row.availability.toLowerCase() === "out of stock" ||
-          row.availability.toLowerCase() === "out_of_stock"
-            ? "out_of_stock"
-            : "in stock",
-        status: (row.status || "active").toLowerCase(),
-        brand: row.brand.trim() || undefined,
-        retailerId: row.contentId.trim() || `SKU_${Date.now()}_${idx + 1}`,
-        contentId: row.contentId.trim() || undefined,
-        color: row.color.trim() || undefined,
-        gender: row.gender.trim() || undefined,
-        material: row.material.trim() || undefined,
-        pattern: row.pattern.trim() || undefined,
-        size: row.size.trim() || undefined,
-        currency: "INR",
-      }));
+      const payloadItems = activeRows.map((row, idx) => {
+        const cleanCat =
+          row.category === "None" ? "" : row.category.trim() || undefined;
+        const isInStock = row.availability === "In stock";
+        const isShown = row.status === "Show";
+
+        return {
+          title: row.title.trim(),
+          description: row.description.trim(),
+          link: row.link.trim(),
+          imageUrl: row.imageUrl.trim(),
+          price: Number(row.price),
+          salePrice:
+            row.salePrice.trim() !== "" && !Number.isNaN(Number(row.salePrice))
+              ? Number(row.salePrice)
+              : null,
+          category: cleanCat,
+          fbProductCategory: cleanCat,
+          condition: mapConditionToMeta(row.condition),
+          conditionLabel: row.condition,
+          availability: isInStock ? "in stock" : "out_of_stock",
+          status: isShown ? "active" : "hidden",
+          visibility: isShown ? "published" : "hidden",
+          brand: row.brand.trim() || undefined,
+          retailerId: row.contentId.trim() || `SKU_${Date.now()}_${idx + 1}`,
+          contentId: row.contentId.trim() || undefined,
+          color: row.color.trim() || undefined,
+          gender: row.gender.trim() || undefined,
+          material: row.material.trim() || undefined,
+          pattern: row.pattern.trim() || undefined,
+          size: row.size.trim() || undefined,
+          currency: "INR",
+        };
+      });
 
       const res = await fetch("/api/catalogs", {
         method: "POST",
@@ -893,7 +913,7 @@ export default function DashboardCatalogsPage() {
                       ? "Manage Products"
                       : "Manage Connected Catalogs"
                     : activeView === "add-item"
-                    ? `Add / Edit ${selectedGridCount} Product${
+                    ? `Add ${selectedGridCount} product${
                         selectedGridCount === 1 ? "" : "s"
                       }`
                     : "Connected Catalogs Report"}
@@ -1497,7 +1517,7 @@ export default function DashboardCatalogsPage() {
 
             {/* Horizontally Scrollable Meta-Style Grid */}
             <div className="w-full overflow-x-auto">
-              <table className="min-w-[2350px] w-full text-left border-collapse text-[11px]">
+              <table className="min-w-[2380px] w-full text-left border-collapse text-[11px]">
                 <thead>
                   <tr className="bg-white border-b text-slate-700 font-semibold">
                     <th className="p-2.5 border-r w-10 text-center sticky left-0 bg-white z-10">
@@ -1532,7 +1552,7 @@ export default function DashboardCatalogsPage() {
                     <th className="p-2.5 border-r w-72">
                       Facebook product category · Optional •
                     </th>
-                    <th className="p-2.5 border-r w-32">Condition •</th>
+                    <th className="p-2.5 border-r w-44">Condition •</th>
                     <th className="p-2.5 border-r w-36">Availability •</th>
                     <th className="p-2.5 border-r w-32">Status •</th>
                     {showAllColumns && (
@@ -1566,30 +1586,56 @@ export default function DashboardCatalogsPage() {
 
                 <tbody className="divide-y bg-white">
                   {gridRows.map((row, rowIndex) => {
-                    const selectedParts = parseCategoryPath(row.category);
+                    const isNoneSelected = row.category === "None";
+                    const hasOtherSelected =
+                      !isNoneSelected &&
+                      row.category.split(">").some((part) => part.trim() === "Other");
+
+                    const rawParts = isNoneSelected
+                      ? []
+                      : parseCategoryPath(row.category);
+                    const nonOtherParts = rawParts.filter((p) => p !== "Other");
+
                     const categoryLevels: Array<{
                       levelIndex: number;
-                      options: { name: string }[];
+                      options: string[];
                       selectedValue: string;
                     }> = [
                       {
                         levelIndex: 0,
-                        options: META_CATEGORY_TREE,
-                        selectedValue: selectedParts[0] || "",
+                        options: [
+                          ...META_CATEGORY_TREE.map((n) => n.name),
+                          "Other",
+                          "None",
+                        ],
+                        selectedValue: isNoneSelected
+                          ? "None"
+                          : rawParts[0] || "",
                       },
                     ];
 
-                    for (let i = 0; i < selectedParts.length; i++) {
-                      const prefix = selectedParts.slice(0, i + 1);
-                      const children = getChildrenAtPath(prefix);
-                      if (children.length > 0) {
-                        categoryLevels.push({
-                          levelIndex: i + 1,
-                          options: children,
-                          selectedValue: selectedParts[i + 1] || "",
-                        });
-                      } else {
-                        break;
+                    if (!isNoneSelected && rawParts.length > 0) {
+                      for (let i = 0; i < nonOtherParts.length; i++) {
+                        const prefix = nonOtherParts.slice(0, i + 1);
+                        const children = getChildrenAtPath(prefix).map(
+                          (c) => c.name
+                        );
+                        if (children.length > 0) {
+                          const nextPart = rawParts[i + 1] || "";
+                          categoryLevels.push({
+                            levelIndex: i + 1,
+                            options: [...children, "Other", "None"],
+                            selectedValue: nextPart,
+                          });
+                        } else if (!hasOtherSelected) {
+                          // Even at leaf level, allow choosing "Other" or "None" if needed
+                          categoryLevels.push({
+                            levelIndex: i + 1,
+                            options: ["Other", "None"],
+                            selectedValue: "",
+                          });
+                          break;
+                        }
                       }
                     }
 
@@ -1597,16 +1643,34 @@ export default function DashboardCatalogsPage() {
                       lvlIdx: number,
                       chosenName: string
                     ) => {
-                      const nextParts = selectedParts.slice(0, lvlIdx);
-                      if (chosenName) {
-                        nextParts[lvlIdx] = chosenName;
+                      if (!chosenName) {
+                        const trimmed = rawParts.slice(0, lvlIdx);
+                        handleGridRowChange(
+                          row.tempId,
+                          "category",
+                          trimmed.join(" > ")
+                        );
+                        return;
                       }
+
+                      if (chosenName === "None") {
+                        handleGridRowChange(row.tempId, "category", "None");
+                        return;
+                      }
+
+                      const baseParts = rawParts
+                        .slice(0, lvlIdx)
+                        .filter((p) => p !== "None");
+                      const nextParts = [...baseParts, chosenName];
                       handleGridRowChange(
                         row.tempId,
                         "category",
                         nextParts.join(" > ")
                       );
                     };
+
+                    const isInStock = row.availability !== "Out of stock";
+                    const isShown = row.status !== "Hide";
 
                     return (
                       <tr
@@ -1802,7 +1866,7 @@ export default function DashboardCatalogsPage() {
                           </div>
                         </td>
 
-                        {/* Facebook product category · Optional (Cascading) */}
+                        {/* Facebook product category · Optional (Cascading + Other + None) */}
                         <td className="p-2.5 border-r space-y-1.5">
                           {categoryLevels.map((lvl) => (
                             <select
@@ -1821,9 +1885,9 @@ export default function DashboardCatalogsPage() {
                                   ? "Select a category"
                                   : `Sub-category L${lvl.levelIndex + 1}`}
                               </option>
-                              {lvl.options.map((opt) => (
-                                <option key={opt.name} value={opt.name}>
-                                  {opt.name}
+                              {lvl.options.map((optName) => (
+                                <option key={optName} value={optName}>
+                                  {optName}
                                 </option>
                               ))}
                             </select>
@@ -1848,7 +1912,7 @@ export default function DashboardCatalogsPage() {
                           )}
                         </td>
 
-                        {/* Condition */}
+                        {/* Condition (5 Meta options) */}
                         <td className="p-2.5 border-r">
                           <select
                             value={row.condition}
@@ -1861,46 +1925,76 @@ export default function DashboardCatalogsPage() {
                             }
                             className="w-full border rounded px-2 py-1.5 bg-white"
                           >
-                            <option value="New">New</option>
-                            <option value="Refurbished">Refurbished</option>
-                            <option value="Used">Used</option>
+                            {CONDITION_OPTIONS.map((cond) => (
+                              <option key={cond} value={cond}>
+                                {cond}
+                              </option>
+                            ))}
                           </select>
                         </td>
 
-                        {/* Availability */}
+                        {/* Availability (ON/OFF Toggle -> In stock / Out of stock) */}
                         <td className="p-2.5 border-r">
-                          <select
-                            value={row.availability}
-                            onChange={(e) =>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isInStock}
+                            onClick={() =>
                               handleGridRowChange(
                                 row.tempId,
                                 "availability",
-                                e.target.value
+                                isInStock ? "Out of stock" : "In stock"
                               )
                             }
-                            className="w-full border rounded px-2 py-1.5 bg-white"
+                            className="inline-flex items-center gap-2 cursor-pointer select-none py-1"
                           >
-                            <option value="In stock">In stock</option>
-                            <option value="Out of stock">Out of stock</option>
-                          </select>
+                            <span
+                              className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                                isInStock ? "bg-blue-600" : "bg-slate-300"
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                                  isInStock ? "translate-x-4.5" : "translate-x-1"
+                                }`}
+                              />
+                            </span>
+                            <span className="text-[11px] font-medium text-slate-800">
+                              {isInStock ? "In stock" : "Out of stock"}
+                            </span>
+                          </button>
                         </td>
 
-                        {/* Status */}
+                        {/* Status (ON/OFF Toggle -> Show / Hide) */}
                         <td className="p-2.5 border-r">
-                          <select
-                            value={row.status}
-                            onChange={(e) =>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isShown}
+                            onClick={() =>
                               handleGridRowChange(
                                 row.tempId,
                                 "status",
-                                e.target.value
+                                isShown ? "Hide" : "Show"
                               )
                             }
-                            className="w-full border rounded px-2 py-1.5 bg-white"
+                            className="inline-flex items-center gap-2 cursor-pointer select-none py-1"
                           >
-                            <option value="Show">Show</option>
-                            <option value="Hide">Hide</option>
-                          </select>
+                            <span
+                              className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                                isShown ? "bg-blue-600" : "bg-slate-300"
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                                  isShown ? "translate-x-4.5" : "translate-x-1"
+                                }`}
+                              />
+                            </span>
+                            <span className="text-[11px] font-medium text-slate-800">
+                              {isShown ? "Show" : "Hide"}
+                            </span>
+                          </button>
                         </td>
 
                         {showAllColumns && (

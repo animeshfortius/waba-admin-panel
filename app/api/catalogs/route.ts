@@ -483,6 +483,12 @@ export async function GET(req: NextRequest) {
             url: String(item.link || item.url || ""),
             imageUrl: String(item.imageUrl || item.image_url || ""),
             brand: String(item.brand || ""),
+            category: String(
+              item.fbProductCategory ||
+                item.googleProductCategory ||
+                item.category ||
+                ""
+            ),
             source: "db",
           }))
         : [];
@@ -496,7 +502,7 @@ export async function GET(req: NextRequest) {
         try {
           const pUrl = `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
             effectiveMetaCatalogId
-          )}/products?fields=id,retailer_id,name,description,price,currency,availability,visibility,url,image_url,brand&limit=100&access_token=${encodeURIComponent(
+          )}/products?fields=id,retailer_id,name,description,price,currency,availability,visibility,url,image_url,brand,fb_product_category&limit=100&access_token=${encodeURIComponent(
             primaryToken
           )}`;
 
@@ -516,6 +522,7 @@ export async function GET(req: NextRequest) {
               url: String(item.url || ""),
               imageUrl: String(item.image_url || ""),
               brand: String(item.brand || ""),
+              category: String(item.fb_product_category || ""),
               source: "meta",
             }));
 
@@ -701,6 +708,16 @@ export async function POST(req: NextRequest) {
         const currency = String(item.currency || "INR").trim();
         const rawImgUrl = String(item.imageUrl || "").trim();
         const isPublicHttpUrl = /^https?:\/\//i.test(rawImgUrl);
+        const rawCategory = String(
+          item.category ||
+            item.fbProductCategory ||
+            item.googleProductCategory ||
+            ""
+        ).trim();
+        const validMetaCategory =
+          rawCategory && rawCategory.toLowerCase() !== "other"
+            ? rawCategory
+            : undefined;
 
         return {
           method: "UPDATE",
@@ -715,6 +732,8 @@ export async function POST(req: NextRequest) {
               item.availability === "out_of_stock" ? "out of stock" : "in stock",
             condition: String(item.condition || "new").toLowerCase(),
             brand: String(item.brand || "").trim() || undefined,
+            fb_product_category: validMetaCategory,
+            google_product_category: validMetaCategory,
             color: String(item.color || "").trim() || undefined,
             gender: String(item.gender || "").trim() || undefined,
             material: String(item.material || "").trim() || undefined,
@@ -771,82 +790,107 @@ export async function POST(req: NextRequest) {
             String(item.salePrice).trim() !== ""
               ? Number(item.salePrice)
               : null;
+          const normalizedCategory =
+            String(
+              item.category ||
+                item.fbProductCategory ||
+                item.googleProductCategory ||
+                ""
+            ).trim() || null;
 
-          await dbAny.catalogItem.upsert({
-            where: {
-              catalogId_retailerId: {
-                catalogId: dbCatalog.id,
-                retailerId: reqItem.retailer_id,
+          const baseData = {
+            title: String(item.title || `Item ${idx + 1}`).trim(),
+            description: String(item.description || "").trim() || null,
+            link: String(item.link || "").trim() || null,
+            imageUrl: String(item.imageUrl || "").trim() || null,
+            price: Number.isNaN(priceNum) ? 0 : priceNum,
+            salePrice:
+              salePriceNum !== null && !Number.isNaN(salePriceNum)
+                ? salePriceNum
+                : null,
+            condition: String(item.condition || "new").toLowerCase(),
+            availability:
+              item.availability === "out_of_stock"
+                ? "out of stock"
+                : "in stock",
+            status: String(item.status || "active").toLowerCase(),
+            brand: String(item.brand || "").trim() || null,
+            contentId:
+              String(item.contentId || reqItem.retailer_id).trim() || null,
+            color: String(item.color || "").trim() || null,
+            gender: String(item.gender || "").trim() || null,
+            material: String(item.material || "").trim() || null,
+            pattern: String(item.pattern || "").trim() || null,
+            size: String(item.size || "").trim() || null,
+            variantsJson: item.variants ?? null,
+            metaSyncStatus: syncedToMeta
+              ? "SYNCED"
+              : metaErrorMessage
+              ? "FAILED"
+              : "PENDING",
+            metaError: metaErrorMessage || null,
+          };
+
+          try {
+            await dbAny.catalogItem.upsert({
+              where: {
+                catalogId_retailerId: {
+                  catalogId: dbCatalog.id,
+                  retailerId: reqItem.retailer_id,
+                },
               },
-            },
-            update: {
-              title: String(item.title || `Item ${idx + 1}`).trim(),
-              description: String(item.description || "").trim() || null,
-              link: String(item.link || "").trim() || null,
-              imageUrl: String(item.imageUrl || "").trim() || null,
-              price: Number.isNaN(priceNum) ? 0 : priceNum,
-              salePrice:
-                salePriceNum !== null && !Number.isNaN(salePriceNum)
-                  ? salePriceNum
-                  : null,
-              condition: String(item.condition || "new").toLowerCase(),
-              availability:
-                item.availability === "out_of_stock"
-                  ? "out of stock"
-                  : "in stock",
-              status: String(item.status || "active").toLowerCase(),
-              brand: String(item.brand || "").trim() || null,
-              contentId:
-                String(item.contentId || reqItem.retailer_id).trim() || null,
-              color: String(item.color || "").trim() || null,
-              gender: String(item.gender || "").trim() || null,
-              material: String(item.material || "").trim() || null,
-              pattern: String(item.pattern || "").trim() || null,
-              size: String(item.size || "").trim() || null,
-              variantsJson: item.variants ?? null,
-              metaSyncStatus: syncedToMeta
-                ? "SYNCED"
-                : metaErrorMessage
-                ? "FAILED"
-                : "PENDING",
-              metaError: metaErrorMessage || null,
-            },
-            create: {
-              catalogId: dbCatalog.id,
-              userId,
-              retailerId: reqItem.retailer_id,
-              title: String(item.title || `Item ${idx + 1}`).trim(),
-              description: String(item.description || "").trim() || null,
-              link: String(item.link || "").trim() || null,
-              imageUrl: String(item.imageUrl || "").trim() || null,
-              price: Number.isNaN(priceNum) ? 0 : priceNum,
-              salePrice:
-                salePriceNum !== null && !Number.isNaN(salePriceNum)
-                  ? salePriceNum
-                  : null,
-              condition: String(item.condition || "new").toLowerCase(),
-              availability:
-                item.availability === "out_of_stock"
-                  ? "out of stock"
-                  : "in stock",
-              status: String(item.status || "active").toLowerCase(),
-              brand: String(item.brand || "").trim() || null,
-              contentId:
-                String(item.contentId || reqItem.retailer_id).trim() || null,
-              color: String(item.color || "").trim() || null,
-              gender: String(item.gender || "").trim() || null,
-              material: String(item.material || "").trim() || null,
-              pattern: String(item.pattern || "").trim() || null,
-              size: String(item.size || "").trim() || null,
-              variantsJson: item.variants ?? null,
-              metaSyncStatus: syncedToMeta
-                ? "SYNCED"
-                : metaErrorMessage
-                ? "FAILED"
-                : "PENDING",
-              metaError: metaErrorMessage || null,
-            },
-          });
+              update: {
+                ...baseData,
+                fbProductCategory: normalizedCategory,
+              },
+              create: {
+                catalogId: dbCatalog.id,
+                userId,
+                retailerId: reqItem.retailer_id,
+                ...baseData,
+                fbProductCategory: normalizedCategory,
+              },
+            });
+          } catch {
+            // Fallback if Prisma schema uses `category` or omits `fbProductCategory`
+            try {
+              await dbAny.catalogItem.upsert({
+                where: {
+                  catalogId_retailerId: {
+                    catalogId: dbCatalog.id,
+                    retailerId: reqItem.retailer_id,
+                  },
+                },
+                update: {
+                  ...baseData,
+                  category: normalizedCategory,
+                },
+                create: {
+                  catalogId: dbCatalog.id,
+                  userId,
+                  retailerId: reqItem.retailer_id,
+                  ...baseData,
+                  category: normalizedCategory,
+                },
+              });
+            } catch {
+              await dbAny.catalogItem.upsert({
+                where: {
+                  catalogId_retailerId: {
+                    catalogId: dbCatalog.id,
+                    retailerId: reqItem.retailer_id,
+                  },
+                },
+                update: baseData,
+                create: {
+                  catalogId: dbCatalog.id,
+                  userId,
+                  retailerId: reqItem.retailer_id,
+                  ...baseData,
+                },
+              });
+            }
+          }
         }
       }
 

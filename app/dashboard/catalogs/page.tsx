@@ -3,6 +3,11 @@
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { getAgentPermittedChannels } from "@/lib/agentChannelFilter";
+import {
+  META_CATEGORY_TREE,
+  getChildrenAtPath,
+  parseCategoryPath,
+} from "@/lib/metaCategoryTree";
 
 interface ConnectedCatalog {
   id: string;
@@ -34,6 +39,8 @@ interface CatalogProductItem {
   url?: string;
   imageUrl?: string;
   image_url?: string;
+  category?: string;
+  fb_product_category?: string;
   metaSyncStatus?: string;
   source?: string;
 }
@@ -75,6 +82,7 @@ interface EssentialProductDraft {
   salePrice: string;
   contentId: string;
   availability: string;
+  category: string;
   imageUrl: string;
   link: string;
   description: string;
@@ -88,6 +96,7 @@ function createEmptyDraft(index = 1): EssentialProductDraft {
     salePrice: "",
     contentId: "",
     availability: "in stock",
+    category: "",
     imageUrl: "",
     link: "",
     description: "",
@@ -642,6 +651,8 @@ export default function DashboardCatalogsPage() {
         retailerId: row.contentId.trim() || `SKU_${Date.now()}_${idx + 1}`,
         contentId: row.contentId.trim() || undefined,
         availability: row.availability || "in stock",
+        category: row.category.trim() || undefined,
+        fbProductCategory: row.category.trim() || undefined,
         imageUrl: row.imageUrl.trim(),
         link: row.link.trim(),
         description: row.description.trim(),
@@ -1285,6 +1296,7 @@ export default function DashboardCatalogsPage() {
                           <thead>
                             <tr className="bg-slate-50 border-b text-slate-600">
                               <th className="p-2.5 font-bold">PRODUCT</th>
+                              <th className="p-2.5 font-bold">CATEGORY</th>
                               <th className="p-2.5 font-bold">SKU / ID</th>
                               <th className="p-2.5 font-bold">PRICE</th>
                               <th className="p-2.5 font-bold">AVAILABILITY</th>
@@ -1299,6 +1311,9 @@ export default function DashboardCatalogsPage() {
                               const pTitle = String(
                                 prod.title || prod.name || "Untitled Product"
                               );
+                              const pCategory = String(
+                                prod.category || prod.fb_product_category || "-"
+                              );
                               const pSku = String(
                                 prod.retailerId ||
                                   prod.retailer_id ||
@@ -1312,6 +1327,9 @@ export default function DashboardCatalogsPage() {
                                 >
                                   <td className="p-2.5 font-bold text-slate-900">
                                     {pTitle}
+                                  </td>
+                                  <td className="p-2.5 text-slate-600 text-[11px] max-w-[220px] truncate">
+                                    {pCategory}
                                   </td>
                                   <td className="p-2.5 font-mono text-slate-600">
                                     {pSku}
@@ -1349,7 +1367,7 @@ export default function DashboardCatalogsPage() {
           </div>
         )}
 
-        {/* VIEW 4: CLEAN ADD PRODUCT FORM + IMAGE UPLOAD + LIVE PREVIEW */}
+        {/* VIEW 4: CLEAN ADD PRODUCT FORM + CASCADING CATEGORY + IMAGE UPLOAD + LIVE PREVIEW */}
         {activeView === "add-item" && (
           <div className="space-y-4">
             <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs flex items-center justify-between flex-wrap gap-2">
@@ -1374,196 +1392,307 @@ export default function DashboardCatalogsPage() {
               className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
             >
               <div className="lg:col-span-8 bg-white border border-slate-200/80 rounded-xl p-5 shadow-2xs space-y-4">
-                {draftRows.map((row, index) => (
-                  <div
-                    key={row.tempId}
-                    className="border rounded-xl p-4 bg-slate-50/50 space-y-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-800">
-                        Product #{index + 1}
-                      </span>
-                      {draftRows.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraftRows((prev) =>
-                              prev.filter((r) => r.tempId !== row.tempId)
-                            )
-                          }
-                          className="text-rose-600 hover:underline font-semibold cursor-pointer"
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </div>
+                {draftRows.map((row, index) => {
+                  const selectedParts = parseCategoryPath(row.category);
+                  const categoryLevels: Array<{
+                    levelIndex: number;
+                    options: { name: string }[];
+                    selectedValue: string;
+                  }> = [
+                    {
+                      levelIndex: 0,
+                      options: META_CATEGORY_TREE,
+                      selectedValue: selectedParts[0] || "",
+                    },
+                  ];
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block font-bold text-slate-700 mb-1">
-                          TITLE *
-                        </label>
-                        <input
-                          type="text"
-                          value={row.title}
-                          onChange={(e) =>
-                            handleDraftChange(row.tempId, "title", e.target.value)
-                          }
-                          placeholder="Product name"
-                          className="w-full border rounded-lg p-2 bg-white"
-                        />
+                  for (let i = 0; i < selectedParts.length; i++) {
+                    const prefix = selectedParts.slice(0, i + 1);
+                    const children = getChildrenAtPath(prefix);
+                    if (children.length > 0) {
+                      categoryLevels.push({
+                        levelIndex: i + 1,
+                        options: children,
+                        selectedValue: selectedParts[i + 1] || "",
+                      });
+                    } else {
+                      break;
+                    }
+                  }
+
+                  const handleCategoryLevelChange = (
+                    lvlIdx: number,
+                    chosenName: string
+                  ) => {
+                    const nextParts = selectedParts.slice(0, lvlIdx);
+                    if (chosenName) {
+                      nextParts[lvlIdx] = chosenName;
+                    }
+                    handleDraftChange(
+                      row.tempId,
+                      "category",
+                      nextParts.join(" > ")
+                    );
+                  };
+
+                  return (
+                    <div
+                      key={row.tempId}
+                      className="border rounded-xl p-4 bg-slate-50/50 space-y-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-800">
+                          Product #{index + 1}
+                        </span>
+                        {draftRows.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraftRows((prev) =>
+                                prev.filter((r) => r.tempId !== row.tempId)
+                              )
+                            }
+                            className="text-rose-600 hover:underline font-semibold cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        )}
                       </div>
 
-                      <div>
-                        <label className="block font-bold text-slate-700 mb-1">
-                          SKU / ID
-                        </label>
-                        <input
-                          type="text"
-                          value={row.contentId}
-                          onChange={(e) =>
-                            handleDraftChange(
-                              row.tempId,
-                              "contentId",
-                              e.target.value
-                            )
-                          }
-                          placeholder="e.g. SKU-001"
-                          className="w-full border rounded-lg p-2 bg-white font-mono"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-bold text-slate-700 mb-1">
-                          PRICE (INR) *
-                        </label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={row.price}
-                          onChange={(e) =>
-                            handleDraftChange(row.tempId, "price", e.target.value)
-                          }
-                          placeholder="0.00"
-                          className="w-full border rounded-lg p-2 bg-white font-mono"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-bold text-slate-700 mb-1">
-                          SALE PRICE (OPTIONAL)
-                        </label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={row.salePrice}
-                          onChange={(e) =>
-                            handleDraftChange(
-                              row.tempId,
-                              "salePrice",
-                              e.target.value
-                            )
-                          }
-                          placeholder="0.00"
-                          className="w-full border rounded-lg p-2 bg-white font-mono"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-bold text-slate-700 mb-1">
-                          AVAILABILITY
-                        </label>
-                        <select
-                          value={row.availability}
-                          onChange={(e) =>
-                            handleDraftChange(
-                              row.tempId,
-                              "availability",
-                              e.target.value
-                            )
-                          }
-                          className="w-full border rounded-lg p-2 bg-white"
-                        >
-                          <option value="in stock">In stock</option>
-                          <option value="out of stock">Out of stock</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block font-bold text-slate-700 mb-1">
-                          IMAGE URL OR UPLOAD
-                        </label>
-                        <div className="flex items-center gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            TITLE *
+                          </label>
                           <input
                             type="text"
-                            value={row.imageUrl}
+                            value={row.title}
                             onChange={(e) =>
                               handleDraftChange(
                                 row.tempId,
-                                "imageUrl",
+                                "title",
                                 e.target.value
                               )
                             }
-                            placeholder="https://... or upload file"
-                            className="w-full border rounded-lg p-2 bg-white min-w-0"
+                            placeholder="Product name"
+                            className="w-full border rounded-lg p-2 bg-white"
                           />
-                          <label className="px-3 py-2 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold cursor-pointer shrink-0">
-                            {uploadingRowId === row.tempId
-                              ? "Uploading..."
-                              : "Upload"}
-                            <input
-                              type="file"
-                              accept="image/*"
-                              disabled={uploadingRowId === row.tempId}
-                              onChange={(e) => {
-                                handleProductImageUpload(
-                                  row.tempId,
-                                  e.target.files?.[0]
-                                );
-                                e.currentTarget.value = "";
-                              }}
-                              className="hidden"
-                            />
+                        </div>
+
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            SKU / ID
                           </label>
+                          <input
+                            type="text"
+                            value={row.contentId}
+                            onChange={(e) =>
+                              handleDraftChange(
+                                row.tempId,
+                                "contentId",
+                                e.target.value
+                              )
+                            }
+                            placeholder="e.g. SKU-001"
+                            className="w-full border rounded-lg p-2 bg-white font-mono"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            PRICE (INR) *
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={row.price}
+                            onChange={(e) =>
+                              handleDraftChange(
+                                row.tempId,
+                                "price",
+                                e.target.value
+                              )
+                            }
+                            placeholder="0.00"
+                            className="w-full border rounded-lg p-2 bg-white font-mono"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            SALE PRICE (OPTIONAL)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={row.salePrice}
+                            onChange={(e) =>
+                              handleDraftChange(
+                                row.tempId,
+                                "salePrice",
+                                e.target.value
+                              )
+                            }
+                            placeholder="0.00"
+                            className="w-full border rounded-lg p-2 bg-white font-mono"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            AVAILABILITY
+                          </label>
+                          <select
+                            value={row.availability}
+                            onChange={(e) =>
+                              handleDraftChange(
+                                row.tempId,
+                                "availability",
+                                e.target.value
+                              )
+                            }
+                            className="w-full border rounded-lg p-2 bg-white"
+                          >
+                            <option value="in stock">In stock</option>
+                            <option value="out of stock">Out of stock</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            IMAGE URL OR UPLOAD
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={row.imageUrl}
+                              onChange={(e) =>
+                                handleDraftChange(
+                                  row.tempId,
+                                  "imageUrl",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="https://... or upload file"
+                              className="w-full border rounded-lg p-2 bg-white min-w-0"
+                            />
+                            <label className="px-3 py-2 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold cursor-pointer shrink-0">
+                              {uploadingRowId === row.tempId
+                                ? "Uploading..."
+                                : "Upload"}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                disabled={uploadingRowId === row.tempId}
+                                onChange={(e) => {
+                                  handleProductImageUpload(
+                                    row.tempId,
+                                    e.target.files?.[0]
+                                  );
+                                  e.currentTarget.value = "";
+                                }}
+                                className="hidden"
+                              />
+                            </label>
+                          </div>
+                        </div>
+
+                        {/* Cascading Facebook Product Category */}
+                        <div className="sm:col-span-2">
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="block font-bold text-slate-700">
+                              FACEBOOK PRODUCT CATEGORY (OPTIONAL)
+                            </label>
+                            {row.category && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleDraftChange(row.tempId, "category", "")
+                                }
+                                className="text-[10px] text-rose-600 hover:underline font-semibold cursor-pointer"
+                              >
+                                Clear Category
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                            {categoryLevels.map((lvl) => (
+                              <select
+                                key={lvl.levelIndex}
+                                value={lvl.selectedValue}
+                                onChange={(e) =>
+                                  handleCategoryLevelChange(
+                                    lvl.levelIndex,
+                                    e.target.value
+                                  )
+                                }
+                                className="w-full border rounded-lg p-2 bg-white text-slate-800"
+                              >
+                                <option value="">
+                                  {lvl.levelIndex === 0
+                                    ? "Select Main Category"
+                                    : `Select Sub-category (Level ${
+                                        lvl.levelIndex + 1
+                                      })`}
+                                </option>
+                                {lvl.options.map((opt) => (
+                                  <option key={opt.name} value={opt.name}>
+                                    {opt.name}
+                                  </option>
+                                ))}
+                              </select>
+                            ))}
+                          </div>
+
+                          {row.category && (
+                            <div className="mt-1.5 px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-[11px] font-mono text-emerald-800">
+                              Selected: {row.category}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label className="block font-bold text-slate-700 mb-1">
+                            PRODUCT LINK
+                          </label>
+                          <input
+                            type="url"
+                            value={row.link}
+                            onChange={(e) =>
+                              handleDraftChange(
+                                row.tempId,
+                                "link",
+                                e.target.value
+                              )
+                            }
+                            placeholder="https://..."
+                            className="w-full border rounded-lg p-2 bg-white"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label className="block font-bold text-slate-700 mb-1">
+                            DESCRIPTION
+                          </label>
+                          <input
+                            type="text"
+                            value={row.description}
+                            onChange={(e) =>
+                              handleDraftChange(
+                                row.tempId,
+                                "description",
+                                e.target.value
+                              )
+                            }
+                            placeholder="Short description"
+                            className="w-full border rounded-lg p-2 bg-white"
+                          />
                         </div>
                       </div>
-
-                      <div className="sm:col-span-2">
-                        <label className="block font-bold text-slate-700 mb-1">
-                          PRODUCT LINK
-                        </label>
-                        <input
-                          type="url"
-                          value={row.link}
-                          onChange={(e) =>
-                            handleDraftChange(row.tempId, "link", e.target.value)
-                          }
-                          placeholder="https://..."
-                          className="w-full border rounded-lg p-2 bg-white"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2">
-                        <label className="block font-bold text-slate-700 mb-1">
-                          DESCRIPTION
-                        </label>
-                        <input
-                          type="text"
-                          value={row.description}
-                          onChange={(e) =>
-                            handleDraftChange(
-                              row.tempId,
-                              "description",
-                              e.target.value
-                            )
-                          }
-                          placeholder="Short description"
-                          className="w-full border rounded-lg p-2 bg-white"
-                        />
-                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
 
                 <div className="flex items-center justify-between pt-1 flex-wrap gap-3">
                   <button
@@ -1607,6 +1736,11 @@ export default function DashboardCatalogsPage() {
                       <span className="text-[11px]">No image URL</span>
                     )}
                   </div>
+                  {primaryDraft?.category && (
+                    <div className="text-[10px] font-mono text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded truncate">
+                      {primaryDraft.category}
+                    </div>
+                  )}
                   <div className="font-bold text-slate-900 text-xs truncate">
                     {primaryDraft?.title || "Product Title"}
                   </div>

@@ -35,6 +35,7 @@ interface CatalogProductItem {
   imageUrl?: string;
   image_url?: string;
   metaSyncStatus?: string;
+  source?: string;
 }
 
 interface ActivityReportData {
@@ -254,7 +255,6 @@ export default function DashboardCatalogsPage() {
         const list: ConnectedCatalog[] = Array.isArray(data.catalogs)
           ? data.catalogs
           : [];
-        // Only allow managing catalogs connected to this channel
         const connectedForChannel = list.filter(
           (item) => item.wabaId === wabaId && Boolean(item.id)
         );
@@ -307,7 +307,11 @@ export default function DashboardCatalogsPage() {
         });
         if (res.ok) {
           const json = await res.json();
-          setProducts(Array.isArray(json?.products) ? json.products : []);
+          const list = Array.isArray(json?.products) ? json.products : [];
+          setProducts(list);
+          if (list.length === 0 && json?.metaError) {
+            setErrorMessage(String(json.metaError));
+          }
         } else {
           setProducts([]);
         }
@@ -535,7 +539,7 @@ export default function DashboardCatalogsPage() {
       setNewCatalogName("");
       setSelectedCatalogId(connectedId);
       setStatusMessage(
-        `Catalog "${data.catalog.name}" (${connectedId}) connected to Channel #${channelNo}. You can now manage its products.`
+        `Catalog "${data.catalog.name}" (${connectedId}) connected to Channel #${channelNo}.`
       );
       await loadCatalogs(userId, selectedWabaId);
       setWorkspaceTab("catalogs");
@@ -677,7 +681,9 @@ export default function DashboardCatalogsPage() {
     setStatusMessage("");
 
     if (!userId || !selectedWabaId || !selectedCatalogId) {
-      setErrorMessage("Select channel and connected catalog before recording an order.");
+      setErrorMessage(
+        "Select channel and connected catalog before recording an order."
+      );
       return;
     }
     if (!orderBuyerPhone.trim()) {
@@ -714,7 +720,9 @@ export default function DashboardCatalogsPage() {
       setOrderBuyerName("");
       setOrderItemsCount("1");
       setOrderAmount("");
-      setStatusMessage("Order recorded for connected catalog and live report updated.");
+      setStatusMessage(
+        "Order recorded for connected catalog and live report updated."
+      );
       await loadCatalogActivity(
         userId,
         selectedWabaId,
@@ -740,7 +748,9 @@ export default function DashboardCatalogsPage() {
     const q = productSearchQuery.trim().toLowerCase();
     if (!q) return true;
     const title = String(p.title || p.name || "").toLowerCase();
-    const sku = String(p.retailerId || p.retailer_id || p.id || "").toLowerCase();
+    const sku = String(
+      p.retailerId || p.retailer_id || p.id || ""
+    ).toLowerCase();
     return title.includes(q) || sku.includes(q);
   });
 
@@ -888,7 +898,7 @@ export default function DashboardCatalogsPage() {
                 Connect Your Catalogue
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
-                Select channel, auto-fetch Business ID & link Catalogue ID
+                Select channel & link Catalogue ID in one step
               </div>
             </button>
 
@@ -907,7 +917,7 @@ export default function DashboardCatalogsPage() {
                 Manage Connected Catalogs
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
-                View connected catalogs & manage products
+                View connected catalogs, add products & send
               </div>
             </button>
 
@@ -923,13 +933,13 @@ export default function DashboardCatalogsPage() {
                 Live Activity Report
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
-                Live orders & revenue for connected catalogs only
+                Live orders & revenue for connected catalogs
               </div>
             </button>
           </div>
         )}
 
-        {/* VIEW 2: CONNECT YOUR CATALOGUE (CHANNEL SELECT + AUTO BUSINESS ID) */}
+        {/* VIEW 2: CONNECT YOUR CATALOGUE */}
         {activeView === "connect" && (
           <div className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-2xs max-w-2xl space-y-5">
             <div className="flex items-center justify-between border-b pb-3 flex-wrap gap-2">
@@ -938,8 +948,8 @@ export default function DashboardCatalogsPage() {
                   Connect Your Catalogue
                 </h2>
                 <p className="text-[11px] text-slate-500 font-mono">
-                  Channel #{activeChannelNumber} • Business ID:{" "}
-                  {effectiveBusinessId || "Auto-fetching from selected channel..."}
+                  Channel #{activeChannelNumber}
+                  {effectiveBusinessId ? ` • Business ID: ${effectiveBusinessId}` : ""}
                 </p>
               </div>
               <button
@@ -975,16 +985,6 @@ export default function DashboardCatalogsPage() {
                 </div>
               )}
 
-              <div className="border rounded-xl p-3.5 bg-slate-50/70 space-y-1">
-                <div className="font-bold text-slate-800">
-                  Auto-Fetched Channel & Business Details
-                </div>
-                <div className="text-[11px] text-slate-600 font-mono">
-                  Channel: #{activeChannelNumber} • WABA: {selectedWabaId || "None"} •
-                  Business ID: {effectiveBusinessId || "Fetching..."}
-                </div>
-              </div>
-
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
                   Meta Catalogue ID *
@@ -993,7 +993,7 @@ export default function DashboardCatalogsPage() {
                   type="text"
                   value={newCatalogId}
                   onChange={(e) => setNewCatalogId(e.target.value)}
-                  placeholder="e.g. 123456789012345"
+                  placeholder="e.g. 1629743938903161"
                   className="w-full border rounded-lg p-2.5 bg-slate-50 focus:bg-white font-mono"
                 />
               </div>
@@ -1081,13 +1081,12 @@ export default function DashboardCatalogsPage() {
                 >
                   + Add Product
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveView("activity")}
-                  className="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+                <Link
+                  href="/dashboard/templates/create"
+                  className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold"
                 >
-                  Activity Report
-                </button>
+                  + Send Catalog
+                </Link>
               </div>
             </div>
 
@@ -1153,7 +1152,8 @@ export default function DashboardCatalogsPage() {
                               🛍️ {cat.name}
                             </div>
                             <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
-                              ID: {cat.id} • Channel #{cat.channelNumber || activeChannelNumber}
+                              ID: {cat.id} • Channel #
+                              {cat.channelNumber || activeChannelNumber}
                             </div>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
@@ -1190,7 +1190,8 @@ export default function DashboardCatalogsPage() {
                   <>
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="font-bold text-slate-800">
-                        Managing Products: {selectedCatalogObj.name} ({selectedCatalogObj.id})
+                        Managing Products: {selectedCatalogObj.name} (
+                        {selectedCatalogObj.id})
                       </div>
                       <div className="flex items-center gap-2">
                         <input
@@ -1217,12 +1218,21 @@ export default function DashboardCatalogsPage() {
                         Loading products...
                       </div>
                     ) : filteredProducts.length === 0 ? (
-                      <div className="p-8 text-center text-slate-500 border rounded-xl bg-slate-50/50">
-                        No products in this connected catalog yet. Click{" "}
-                        <span className="font-bold text-slate-800">
+                      <div className="p-8 text-center text-slate-500 border rounded-xl bg-slate-50/50 space-y-3">
+                        <div>
+                          No products in this connected catalog yet. Click{" "}
+                          <span className="font-bold text-slate-800">
+                            + Add Product
+                          </span>{" "}
+                          to add items.
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setActiveView("add-item")}
+                          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                        >
                           + Add Product
-                        </span>{" "}
-                        to add items.
+                        </button>
                       </div>
                     ) : (
                       <div className="overflow-x-auto border rounded-xl">
@@ -1233,7 +1243,9 @@ export default function DashboardCatalogsPage() {
                               <th className="p-2.5 font-bold">SKU / ID</th>
                               <th className="p-2.5 font-bold">PRICE</th>
                               <th className="p-2.5 font-bold">AVAILABILITY</th>
-                              <th className="p-2.5 font-bold text-right">ACTION</th>
+                              <th className="p-2.5 font-bold text-right">
+                                ACTION
+                              </th>
                             </tr>
                           </thead>
                           <tbody className="divide-y">
@@ -1243,7 +1255,10 @@ export default function DashboardCatalogsPage() {
                                 prod.title || prod.name || "Untitled Product"
                               );
                               const pSku = String(
-                                prod.retailerId || prod.retailer_id || prod.id || "-"
+                                prod.retailerId ||
+                                  prod.retailer_id ||
+                                  prod.id ||
+                                  "-"
                               );
                               return (
                                 <tr
@@ -1263,7 +1278,7 @@ export default function DashboardCatalogsPage() {
                                     {prod.availability || "in stock"}
                                   </td>
                                   <td className="p-2.5 text-right">
-                                    {prod.id && (
+                                    {prod.id && prod.source === "db" && (
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -1623,25 +1638,36 @@ export default function DashboardCatalogsPage() {
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                   <div className="border rounded-xl p-3.5 bg-slate-50/70">
-                    <div className="text-[11px] text-slate-500">Total Orders</div>
+                    <div className="text-[11px] text-slate-500">
+                      Total Orders
+                    </div>
                     <div className="text-lg font-bold text-slate-900 mt-0.5 font-mono">
                       {activityData.summary.totalOrders}
                     </div>
                   </div>
                   <div className="border rounded-xl p-3.5 bg-slate-50/70">
-                    <div className="text-[11px] text-slate-500">Total Revenue</div>
+                    <div className="text-[11px] text-slate-500">
+                      Total Revenue
+                    </div>
                     <div className="text-lg font-bold text-emerald-700 mt-0.5 font-mono">
-                      ₹{Number(activityData.summary.totalRevenue || 0).toFixed(2)}
+                      ₹
+                      {Number(activityData.summary.totalRevenue || 0).toFixed(
+                        2
+                      )}
                     </div>
                   </div>
                   <div className="border rounded-xl p-3.5 bg-slate-50/70">
-                    <div className="text-[11px] text-slate-500">Items Sold</div>
+                    <div className="text-[11px] text-slate-500">
+                      Items Sold
+                    </div>
                     <div className="text-lg font-bold text-slate-900 mt-0.5 font-mono">
                       {activityData.summary.totalItemsSold}
                     </div>
                   </div>
                   <div className="border rounded-xl p-3.5 bg-slate-50/70">
-                    <div className="text-[11px] text-slate-500">Unique Buyers</div>
+                    <div className="text-[11px] text-slate-500">
+                      Unique Buyers
+                    </div>
                     <div className="text-lg font-bold text-slate-900 mt-0.5 font-mono">
                       {activityData.summary.uniqueBuyers}
                     </div>
@@ -1651,7 +1677,10 @@ export default function DashboardCatalogsPage() {
                       Avg. Order Value
                     </div>
                     <div className="text-lg font-bold text-slate-900 mt-0.5 font-mono">
-                      ₹{Number(activityData.summary.avgOrderValue || 0).toFixed(2)}
+                      ₹
+                      {Number(activityData.summary.avgOrderValue || 0).toFixed(
+                        2
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1776,7 +1805,8 @@ export default function DashboardCatalogsPage() {
                 <div className="border rounded-xl divide-y">
                   {activityData.recentOrders.length === 0 ? (
                     <div className="p-6 text-center text-slate-500">
-                      No orders in the selected date range for connected catalogs.
+                      No orders in the selected date range for connected
+                      catalogs.
                     </div>
                   ) : (
                     activityData.recentOrders.map((ord) => (
@@ -1792,8 +1822,9 @@ export default function DashboardCatalogsPage() {
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500 font-mono">
-                            Channel #{ord.channelNumber} • Items: {ord.itemsCount}{" "}
-                            • {new Date(ord.orderedAt).toLocaleDateString()}
+                            Channel #{ord.channelNumber} • Items:{" "}
+                            {ord.itemsCount} •{" "}
+                            {new Date(ord.orderedAt).toLocaleDateString()}
                           </div>
                         </div>
                         <span className="text-xs font-bold font-mono text-emerald-700">

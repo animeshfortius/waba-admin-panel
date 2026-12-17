@@ -31,7 +31,9 @@ interface CatalogProductItem {
   description?: string;
   price?: number | string;
   salePrice?: number | null;
+  sale_price?: number | null;
   currency?: string;
+  condition?: string;
   availability?: string;
   status?: string;
   visibility?: string;
@@ -41,12 +43,16 @@ interface CatalogProductItem {
   image_url?: string;
   category?: string;
   fb_product_category?: string;
+  google_product_category?: string;
   brand?: string;
   color?: string;
   gender?: string;
   material?: string;
   pattern?: string;
   size?: string;
+  variantsCount?: number;
+  updatedAt?: string;
+  updated_at?: string;
   metaSyncStatus?: string;
   source?: string;
 }
@@ -83,6 +89,7 @@ interface ActivityReportData {
 
 interface GridProductRow {
   tempId: string;
+  existingId?: string;
   selected: boolean;
   imageUrl: string;
   title: string;
@@ -117,7 +124,8 @@ function createEmptyGridRow(
 ): GridProductRow {
   return {
     tempId: `row_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 6)}`,
-    selected: true,
+    existingId: defaults?.existingId,
+    selected: defaults?.selected ?? true,
     imageUrl: defaults?.imageUrl ?? "",
     title: defaults?.title ?? "",
     description: defaults?.description ?? "",
@@ -154,6 +162,43 @@ function mapConditionToMeta(cond: string): string {
   return "new";
 }
 
+function formatConditionLabel(cond?: string): string {
+  const raw = (cond || "").trim();
+  if (!raw) return "New";
+  const found = CONDITION_OPTIONS.find(
+    (opt) => opt.toLowerCase() === raw.toLowerCase()
+  );
+  if (found) return found;
+  if (raw.toLowerCase() === "refurbished") return "Refurbished";
+  if (raw.toLowerCase() === "used") return "Used (good)";
+  return "New";
+}
+
+function extractNumericPrice(val: unknown): string {
+  if (val === null || val === undefined) return "";
+  if (typeof val === "number") return Number.isFinite(val) ? String(val) : "";
+  const cleaned = String(val).replace(/[^0-9.]/g, "");
+  return cleaned;
+}
+
+function formatInrPrice(amount: number): string {
+  return `₹${amount.toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function formatUpdatedDate(val?: string): string {
+  if (!val) return "17 Dec at 15:44";
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return val;
+  const day = d.getDate();
+  const month = d.toLocaleString("en-GB", { month: "short" });
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${day} ${month} at ${hh}:${mm}`;
+}
+
 export default function DashboardCatalogsPage() {
   const [activeView, setActiveView] = useState<
     "hub" | "connect" | "workspace" | "add-item" | "activity"
@@ -176,6 +221,13 @@ export default function DashboardCatalogsPage() {
   const [loadingCatalogs, setLoadingCatalogs] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [productSearchQuery, setProductSearchQuery] = useState("");
+  const [filterAvailability, setFilterAvailability] = useState<
+    "all" | "in_stock" | "out_of_stock"
+  >("all");
+  const [filterStatus, setFilterStatus] = useState<"all" | "show" | "hide">(
+    "all"
+  );
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -189,6 +241,7 @@ export default function DashboardCatalogsPage() {
   const [loadingProducts, setLoadingProducts] = useState(false);
 
   // Meta Grid Add/Edit Rows State
+  const [gridMode, setGridMode] = useState<"add" | "edit">("add");
   const [gridRows, setGridRows] = useState<GridProductRow[]>([
     createEmptyGridRow(1),
   ]);
@@ -359,6 +412,7 @@ export default function DashboardCatalogsPage() {
           const json = await res.json();
           const list = Array.isArray(json?.products) ? json.products : [];
           setProducts(list);
+          setSelectedProductIds([]);
         } else {
           setProducts([]);
         }
@@ -536,6 +590,62 @@ export default function DashboardCatalogsPage() {
   const effectiveBusinessId =
     detectedBusinessId || activeWabaAccount?.businessId || null;
 
+  const openAddProductsGrid = () => {
+    setErrorMessage("");
+    setStatusMessage("");
+    setGridMode("add");
+    setGridRows([createEmptyGridRow(1)]);
+    setActiveView("add-item");
+  };
+
+  const openEditProductsGrid = (itemsToEdit: CatalogProductItem[]) => {
+    if (!itemsToEdit || itemsToEdit.length === 0) return;
+    setErrorMessage("");
+    setStatusMessage("");
+    setGridMode("edit");
+    const mappedRows = itemsToEdit.map((prod, idx) => {
+      const availStr = String(prod.availability || "in stock").toLowerCase();
+      const isOut =
+        availStr.includes("out") || availStr === "out_of_stock";
+      const statusStr = String(
+        prod.status || prod.visibility || "active"
+      ).toLowerCase();
+      const isHidden =
+        statusStr === "hidden" || statusStr === "hide" || statusStr === "archived";
+
+      const catVal = String(
+        prod.category ||
+          prod.fb_product_category ||
+          prod.google_product_category ||
+          ""
+      ).trim();
+
+      return createEmptyGridRow(idx + 1, {
+        existingId: prod.id ? String(prod.id) : undefined,
+        selected: true,
+        imageUrl: String(prod.imageUrl || prod.image_url || ""),
+        title: String(prod.title || prod.name || ""),
+        description: String(prod.description || ""),
+        link: String(prod.link || prod.url || ""),
+        price: extractNumericPrice(prod.price),
+        salePrice: extractNumericPrice(prod.salePrice ?? prod.sale_price),
+        category: catVal,
+        condition: formatConditionLabel(prod.condition),
+        availability: isOut ? "Out of stock" : "In stock",
+        status: isHidden ? "Hide" : "Show",
+        brand: String(prod.brand || ""),
+        contentId: String(prod.retailerId || prod.retailer_id || prod.id || ""),
+        color: String(prod.color || ""),
+        gender: String(prod.gender || ""),
+        material: String(prod.material || ""),
+        pattern: String(prod.pattern || ""),
+        size: String(prod.size || ""),
+      });
+    });
+    setGridRows(mappedRows);
+    setActiveView("add-item");
+  };
+
   const handleConnectExistingCatalog = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMessage("");
@@ -613,6 +723,7 @@ export default function DashboardCatalogsPage() {
       const idx = prev.findIndex((r) => r.tempId === sourceRow.tempId);
       const variantCopy = createEmptyGridRow(prev.length + 1, {
         ...sourceRow,
+        existingId: undefined,
         title: sourceRow.title ? `${sourceRow.title} - Variant` : "",
         contentId: sourceRow.contentId ? `${sourceRow.contentId}-VAR` : "",
       });
@@ -709,6 +820,7 @@ export default function DashboardCatalogsPage() {
         const isShown = row.status === "Show";
 
         return {
+          id: row.existingId,
           title: row.title.trim(),
           description: row.description.trim(),
           link: row.link.trim(),
@@ -742,7 +854,7 @@ export default function DashboardCatalogsPage() {
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          action: "add_items_batch",
+          action: gridMode === "edit" ? "update_items_batch" : "add_items_batch",
           userId,
           wabaId: selectedWabaId,
           channelNumber: channelNo,
@@ -761,10 +873,12 @@ export default function DashboardCatalogsPage() {
       setGridRows([createEmptyGridRow(1)]);
       setStatusMessage(
         data.syncedToMeta
-          ? `${payloadItems.length} product(s) saved and synced live to Meta.`
-          : `${payloadItems.length} product(s) saved.${
-              data.metaWarning ? ` (${data.metaWarning})` : ""
-            }`
+          ? `${payloadItems.length} product(s) ${
+              gridMode === "edit" ? "updated" : "saved"
+            } and synced live to Meta.`
+          : `${payloadItems.length} product(s) ${
+              gridMode === "edit" ? "updated" : "saved"
+            }.${data.metaWarning ? ` (${data.metaWarning})` : ""}`
       );
       await loadProducts(userId, selectedWabaId, selectedCatalogId);
       setWorkspaceTab("products");
@@ -774,6 +888,61 @@ export default function DashboardCatalogsPage() {
       setErrorMessage("Network error while saving product(s).");
     } finally {
       setSavingItem(false);
+    }
+  };
+
+  const handleQuickToggleRowVisibility = async (prod: CatalogProductItem) => {
+    if (!userId || !selectedWabaId || !selectedCatalogId) return;
+    setErrorMessage("");
+    setStatusMessage("");
+
+    const currentStatus = String(
+      prod.status || prod.visibility || "active"
+    ).toLowerCase();
+    const currentlyHidden =
+      currentStatus === "hidden" ||
+      currentStatus === "hide" ||
+      currentStatus === "archived";
+    const nextShown = currentlyHidden;
+
+    try {
+      const channelNo = getActiveChannelNumber(selectedWabaId);
+      const res = await fetch("/api/catalogs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          action: "update_items_batch",
+          userId,
+          wabaId: selectedWabaId,
+          channelNumber: channelNo,
+          catalogId: selectedCatalogId,
+          catalogName: selectedCatalogObj?.name,
+          items: [
+            {
+              id: prod.id,
+              retailerId: prod.retailerId || prod.retailer_id || prod.id,
+              title: prod.title || prod.name || "",
+              status: nextShown ? "active" : "hidden",
+              visibility: nextShown ? "published" : "hidden",
+            },
+          ],
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMessage(data?.error || "Failed to update product visibility.");
+        return;
+      }
+      setStatusMessage(
+        `Product "${prod.title || prod.name}" set to ${
+          nextShown ? "Show (Eligible)" : "Hide"
+        }.`
+      );
+      await loadProducts(userId, selectedWabaId, selectedCatalogId);
+    } catch (err) {
+      console.error("Toggle visibility error:", err);
+      setErrorMessage("Network error while updating visibility.");
     }
   };
 
@@ -876,12 +1045,47 @@ export default function DashboardCatalogsPage() {
 
   const filteredProducts = products.filter((p) => {
     const q = productSearchQuery.trim().toLowerCase();
-    if (!q) return true;
     const title = String(p.title || p.name || "").toLowerCase();
     const sku = String(
       p.retailerId || p.retailer_id || p.id || ""
     ).toLowerCase();
-    return title.includes(q) || sku.includes(q);
+    const cat = String(
+      p.category || p.fb_product_category || p.google_product_category || ""
+    ).toLowerCase();
+
+    const matchesQuery =
+      !q || title.includes(q) || sku.includes(q) || cat.includes(q);
+
+    const avail = String(p.availability || "in stock").toLowerCase();
+    const isOut = avail.includes("out") || avail === "out_of_stock";
+    const matchesAvail =
+      filterAvailability === "all"
+        ? true
+        : filterAvailability === "in_stock"
+        ? !isOut
+        : isOut;
+
+    const st = String(p.status || p.visibility || "active").toLowerCase();
+    const isHidden = st === "hidden" || st === "hide" || st === "archived";
+    const matchesStatus =
+      filterStatus === "all"
+        ? true
+        : filterStatus === "show"
+        ? !isHidden
+        : isHidden;
+
+    return matchesQuery && matchesAvail && matchesStatus;
+  });
+
+  const toggleProductSelection = (keyId: string) => {
+    setSelectedProductIds((prev) =>
+      prev.includes(keyId) ? prev.filter((id) => id !== keyId) : [...prev, keyId]
+    );
+  };
+
+  const selectedProductsForBulkEdit = filteredProducts.filter((p, idx) => {
+    const keyId = String(p.id || p.retailerId || p.retailer_id || `prod_${idx}`);
+    return selectedProductIds.includes(keyId);
   });
 
   const selectedGridCount = gridRows.filter((r) => r.selected).length;
@@ -913,9 +1117,9 @@ export default function DashboardCatalogsPage() {
                       ? "Manage Products"
                       : "Manage Connected Catalogs"
                     : activeView === "add-item"
-                    ? `Add ${selectedGridCount} product${
-                        selectedGridCount === 1 ? "" : "s"
-                      }`
+                    ? `${gridMode === "edit" ? "Edit" : "Add"} ${
+                        selectedGridCount
+                      } product${selectedGridCount === 1 ? "" : "s"}`
                     : "Connected Catalogs Report"}
                 </span>
               </>
@@ -1051,7 +1255,7 @@ export default function DashboardCatalogsPage() {
                 Manage Connected Catalogs
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
-                View connected catalogs, add products & send
+                View connected catalogs, add/edit products & send
               </div>
             </button>
 
@@ -1193,7 +1397,7 @@ export default function DashboardCatalogsPage() {
                       : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                   }`}
                 >
-                  Products ({products.length})
+                  All products ({products.length})
                 </button>
               </div>
 
@@ -1211,7 +1415,7 @@ export default function DashboardCatalogsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveView("add-item")}
+                  onClick={openAddProductsGrid}
                   disabled={!selectedCatalogId}
                   className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-40"
                 >
@@ -1324,18 +1528,66 @@ export default function DashboardCatalogsPage() {
                   </div>
                 ) : (
                   <>
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="font-bold text-slate-800">
-                        Managing Products: {selectedCatalogObj.name} (
-                        {selectedCatalogObj.id})
+                    {/* Filter & Action Toolbar (Commerce Manager style) */}
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 border-b pb-3">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-slate-900">
+                          All products ({filteredProducts.length})
+                        </span>
+                        <select
+                          value={filterAvailability}
+                          onChange={(e) =>
+                            setFilterAvailability(
+                              e.target.value as
+                                | "all"
+                                | "in_stock"
+                                | "out_of_stock"
+                            )
+                          }
+                          className="border rounded-lg px-2.5 py-1 bg-slate-50 text-[11px] font-semibold"
+                        >
+                          <option value="all">+ Filter: All Stock</option>
+                          <option value="in_stock">In stock</option>
+                          <option value="out_of_stock">Out of stock</option>
+                        </select>
+
+                        <select
+                          value={filterStatus}
+                          onChange={(e) =>
+                            setFilterStatus(
+                              e.target.value as "all" | "show" | "hide"
+                            )
+                          }
+                          className="border rounded-lg px-2.5 py-1 bg-slate-50 text-[11px] font-semibold"
+                        >
+                          <option value="all">Status: All</option>
+                          <option value="show">Eligible (Show)</option>
+                          <option value="hide">Hidden (Hide)</option>
+                        </select>
+
+                        <button
+                          type="button"
+                          disabled={selectedProductsForBulkEdit.length === 0}
+                          onClick={() =>
+                            openEditProductsGrid(selectedProductsForBulkEdit)
+                          }
+                          className="px-3 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-semibold cursor-pointer disabled:opacity-40"
+                        >
+                          ✎ Edit (
+                          {selectedProductsForBulkEdit.length > 0
+                            ? selectedProductsForBulkEdit.length
+                            : ""}
+                          )
+                        </button>
                       </div>
+
                       <div className="flex items-center gap-2">
                         <input
                           type="text"
                           value={productSearchQuery}
                           onChange={(e) => setProductSearchQuery(e.target.value)}
-                          placeholder="Search product or SKU..."
-                          className="border rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white w-56"
+                          placeholder="Describe what you're looking for..."
+                          className="border rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white w-60"
                         />
                         <button
                           type="button"
@@ -1356,7 +1608,7 @@ export default function DashboardCatalogsPage() {
                     ) : filteredProducts.length === 0 ? (
                       <div className="p-8 text-center text-slate-500 border rounded-xl bg-slate-50/50 space-y-3">
                         <div>
-                          No products in this connected catalog yet. Click{" "}
+                          No products found in this connected catalog. Click{" "}
                           <span className="font-bold text-slate-800">
                             + Add Product
                           </span>{" "}
@@ -1364,7 +1616,7 @@ export default function DashboardCatalogsPage() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => setActiveView("add-item")}
+                          onClick={openAddProductsGrid}
                           className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
                         >
                           + Add Product
@@ -1374,25 +1626,65 @@ export default function DashboardCatalogsPage() {
                       <div className="overflow-x-auto border rounded-xl">
                         <table className="w-full text-left border-collapse">
                           <thead>
-                            <tr className="bg-slate-50 border-b text-slate-600">
-                              <th className="p-2.5 font-bold">PRODUCT</th>
-                              <th className="p-2.5 font-bold">CATEGORY</th>
-                              <th className="p-2.5 font-bold">CONTENT ID</th>
-                              <th className="p-2.5 font-bold">PRICE</th>
-                              <th className="p-2.5 font-bold">AVAILABILITY</th>
-                              <th className="p-2.5 font-bold text-right">
-                                ACTION
+                            <tr className="bg-slate-50 border-b text-slate-600 text-[11px]">
+                              <th className="p-2.5 w-10 text-center">
+                                <input
+                                  type="checkbox"
+                                  checked={
+                                    filteredProducts.length > 0 &&
+                                    filteredProducts.every((p, idx) =>
+                                      selectedProductIds.includes(
+                                        String(
+                                          p.id ||
+                                            p.retailerId ||
+                                            p.retailer_id ||
+                                            `prod_${idx}`
+                                        )
+                                      )
+                                    )
+                                  }
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setSelectedProductIds(
+                                        filteredProducts.map((p, idx) =>
+                                          String(
+                                            p.id ||
+                                              p.retailerId ||
+                                              p.retailer_id ||
+                                              `prod_${idx}`
+                                          )
+                                        )
+                                      );
+                                    } else {
+                                      setSelectedProductIds([]);
+                                    }
+                                  }}
+                                  className="cursor-pointer"
+                                />
+                              </th>
+                              <th className="p-2.5 font-bold">Name</th>
+                              <th className="p-2.5 font-bold">Category</th>
+                              <th className="p-2.5 font-bold">Status</th>
+                              <th className="p-2.5 font-bold">Variants</th>
+                              <th className="p-2.5 font-bold">Availability</th>
+                              <th className="p-2.5 font-bold">Price</th>
+                              <th className="p-2.5 font-bold">
+                                Last updated
                               </th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y">
+                          <tbody className="divide-y bg-white text-[11px]">
                             {filteredProducts.map((prod, idx) => {
-                              const pId = String(prod.id || `prod_${idx}`);
+                              const rowKey = String(
+                                prod.id ||
+                                  prod.retailerId ||
+                                  prod.retailer_id ||
+                                  `prod_${idx}`
+                              );
+                              const isChecked =
+                                selectedProductIds.includes(rowKey);
                               const pTitle = String(
                                 prod.title || prod.name || "Untitled Product"
-                              );
-                              const pCategory = String(
-                                prod.category || prod.fb_product_category || "-"
                               );
                               const pSku = String(
                                 prod.retailerId ||
@@ -1400,37 +1692,175 @@ export default function DashboardCatalogsPage() {
                                   prod.id ||
                                   "-"
                               );
+                              const pCategory = String(
+                                prod.category ||
+                                  prod.fb_product_category ||
+                                  prod.google_product_category ||
+                                  "-"
+                              );
+                              const pImg = String(
+                                prod.imageUrl || prod.image_url || ""
+                              );
+
+                              const availRaw = String(
+                                prod.availability || "in stock"
+                              ).toLowerCase();
+                              const isOutOfStock =
+                                availRaw.includes("out") ||
+                                availRaw === "out_of_stock";
+
+                              const stRaw = String(
+                                prod.status || prod.visibility || "active"
+                              ).toLowerCase();
+                              const isHidden =
+                                stRaw === "hidden" ||
+                                stRaw === "hide" ||
+                                stRaw === "archived";
+
+                              const basePriceNum = Number(
+                                extractNumericPrice(prod.price) || 0
+                              );
+                              const salePriceNum = Number(
+                                extractNumericPrice(
+                                  prod.salePrice ?? prod.sale_price
+                                ) || 0
+                              );
+                              const hasSale =
+                                salePriceNum > 0 &&
+                                basePriceNum > salePriceNum;
+
                               return (
                                 <tr
-                                  key={`${pId}_${idx}`}
-                                  className="hover:bg-slate-50/60"
+                                  key={`${rowKey}_${idx}`}
+                                  className="group hover:bg-slate-50/90 align-top"
                                 >
-                                  <td className="p-2.5 font-bold text-slate-900">
-                                    {pTitle}
+                                  <td className="p-2.5 text-center pt-3">
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={() =>
+                                        toggleProductSelection(rowKey)
+                                      }
+                                      className="cursor-pointer"
+                                    />
                                   </td>
-                                  <td className="p-2.5 text-slate-600 text-[11px] max-w-[220px] truncate">
-                                    {pCategory}
+
+                                  {/* Name + Content ID + Quick Action Pills (Edit / Hide / Delete) */}
+                                  <td className="p-2.5">
+                                    <div className="flex items-start gap-2.5">
+                                      <div className="w-10 h-10 rounded border bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                                        {pImg ? (
+                                          <img
+                                            src={pImg}
+                                            alt={pTitle}
+                                            className="w-full h-full object-cover"
+                                          />
+                                        ) : (
+                                          <span className="text-[10px] font-bold text-slate-400">
+                                            IMG
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      <div className="min-w-0 space-y-1">
+                                        <div className="font-semibold text-slate-900">
+                                          {pTitle}
+                                        </div>
+                                        <div className="text-[10px] font-mono text-slate-500">
+                                          Content ID: {pSku}
+                                        </div>
+
+                                        <div className="flex items-center gap-1.5 pt-0.5 flex-wrap">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              openEditProductsGrid([prod])
+                                            }
+                                            className="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-300 text-slate-700 hover:text-blue-700 font-semibold text-[10px] cursor-pointer"
+                                          >
+                                            ✎ Edit
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              handleQuickToggleRowVisibility(
+                                                prod
+                                              )
+                                            }
+                                            className="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-amber-50 hover:border-amber-300 text-slate-700 hover:text-amber-800 font-semibold text-[10px] cursor-pointer"
+                                          >
+                                            {isHidden ? "👁 Show" : "⊘ Hide"}
+                                          </button>
+                                          {prod.id && prod.source === "db" && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleDeleteProduct(
+                                                  String(prod.id)
+                                                )
+                                              }
+                                              className="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-300 text-slate-700 hover:text-rose-700 font-semibold text-[10px] cursor-pointer"
+                                            >
+                                              🗑 Delete
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
                                   </td>
-                                  <td className="p-2.5 font-mono text-slate-600">
-                                    {pSku}
+
+                                  <td className="p-2.5 text-slate-600 max-w-[200px]">
+                                    <div className="line-clamp-2">
+                                      {pCategory}
+                                    </div>
                                   </td>
-                                  <td className="p-2.5 font-mono font-semibold text-slate-800">
-                                    {prod.price ?? 0} {prod.currency || "INR"}
+
+                                  <td className="p-2.5 whitespace-nowrap">
+                                    {isHidden ? (
+                                      <span className="inline-flex items-center gap-1.5 text-slate-500 font-medium">
+                                        <span className="w-2 h-2 rounded-full bg-slate-400" />
+                                        Hidden
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1.5 text-slate-800 font-medium">
+                                        <span className="w-2 h-2 rounded-full bg-emerald-600" />
+                                        Eligible
+                                      </span>
+                                    )}
                                   </td>
-                                  <td className="p-2.5 text-slate-700">
-                                    {prod.availability || "in stock"}
+
+                                  <td className="p-2.5 font-mono text-slate-500">
+                                    {prod.variantsCount && prod.variantsCount > 0
+                                      ? prod.variantsCount
+                                      : "—"}
                                   </td>
-                                  <td className="p-2.5 text-right">
-                                    {prod.id && prod.source === "db" && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleDeleteProduct(String(prod.id))
-                                        }
-                                        className="px-2.5 py-1 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 font-semibold cursor-pointer"
-                                      >
-                                        Delete
-                                      </button>
+
+                                  <td className="p-2.5 whitespace-nowrap text-slate-800">
+                                    {isOutOfStock
+                                      ? "Out of stock"
+                                      : "In stock"}
+                                  </td>
+
+                                  <td className="p-2.5 whitespace-nowrap font-mono">
+                                    {hasSale ? (
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="font-semibold text-slate-900">
+                                          {formatInrPrice(salePriceNum)}
+                                        </span>
+                                        <span className="line-through text-slate-400 text-[10px]">
+                                          {formatInrPrice(basePriceNum)}
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <span className="font-semibold text-slate-900">
+                                        {formatInrPrice(basePriceNum)}
+                                      </span>
+                                    )}
+                                  </td>
+
+                                  <td className="p-2.5 whitespace-nowrap text-slate-600">
+                                    {formatUpdatedDate(
+                                      prod.updatedAt || prod.updated_at
                                     )}
                                   </td>
                                 </tr>
@@ -1447,15 +1877,15 @@ export default function DashboardCatalogsPage() {
           </div>
         )}
 
-        {/* VIEW 4: META COMMERCE MANAGER SPREADSHEET / TABLE GRID */}
+        {/* VIEW 4: META COMMERCE MANAGER SPREADSHEET / TABLE GRID (STICKY SR. NO. + IMAGE/VIDEO + TITLE) */}
         {activeView === "add-item" && (
           <div className="bg-white border border-slate-200/90 rounded-xl shadow-2xs overflow-hidden">
             {/* Grid Top Action Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-b bg-slate-50/70">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h2 className="text-sm font-bold text-slate-900">
-                  Add {selectedGridCount} product
-                  {selectedGridCount === 1 ? "" : "s"}
+                  {gridMode === "edit" ? "Edit" : "Add"} {selectedGridCount}{" "}
+                  product{selectedGridCount === 1 ? "" : "s"}
                 </h2>
                 <span className="text-[11px] text-slate-500">
                   • Unsaved changes
@@ -1515,34 +1945,43 @@ export default function DashboardCatalogsPage() {
               </div>
             </div>
 
-            {/* Horizontally Scrollable Meta-Style Grid */}
+            {/* Horizontally Scrollable Meta-Style Grid with Sticky Sr. No. + Image/Video + Title */}
             <div className="w-full overflow-x-auto">
-              <table className="min-w-[2380px] w-full text-left border-collapse text-[11px]">
+              <table className="min-w-[2420px] w-full text-left border-collapse text-[11px]">
                 <thead>
                   <tr className="bg-white border-b text-slate-700 font-semibold">
-                    <th className="p-2.5 border-r w-10 text-center sticky left-0 bg-white z-10">
-                      <input
-                        type="checkbox"
-                        checked={
-                          gridRows.length > 0 &&
-                          gridRows.every((r) => r.selected)
-                        }
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setGridRows((prev) =>
-                            prev.map((r) => ({ ...r, selected: checked }))
-                          );
-                        }}
-                        className="cursor-pointer"
-                      />
+                    {/* Sticky #1: Checkbox + Sr. No. */}
+                    <th className="p-2.5 border-r w-16 text-center sticky left-0 bg-white z-20 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.12)]">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={
+                            gridRows.length > 0 &&
+                            gridRows.every((r) => r.selected)
+                          }
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setGridRows((prev) =>
+                              prev.map((r) => ({ ...r, selected: checked }))
+                            );
+                          }}
+                          className="cursor-pointer"
+                        />
+                        <span className="text-slate-400">#</span>
+                      </div>
                     </th>
-                    <th className="p-2.5 border-r w-10 text-center text-slate-400">
-                      #
-                    </th>
-                    <th className="p-2.5 border-r w-44">
+
+                    {/* Sticky #2: Images and videos */}
+                    <th className="p-2.5 border-r w-44 sticky left-16 bg-white z-20 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.12)]">
                       Images and videos •
                     </th>
-                    <th className="p-2.5 border-r w-60">Title •</th>
+
+                    {/* Sticky #3: Title */}
+                    <th className="p-2.5 border-r w-64 sticky left-60 bg-white z-20 shadow-[3px_0_6px_-2px_rgba(15,23,42,0.18)]">
+                      Title •
+                    </th>
+
+                    {/* Scrollable Columns */}
                     <th className="p-2.5 border-r w-64">Description •</th>
                     <th className="p-2.5 border-r w-56">Website link •</th>
                     <th className="p-2.5 border-r w-40">Price •</th>
@@ -1589,7 +2028,9 @@ export default function DashboardCatalogsPage() {
                     const isNoneSelected = row.category === "None";
                     const hasOtherSelected =
                       !isNoneSelected &&
-                      row.category.split(">").some((part) => part.trim() === "Other");
+                      row.category
+                        .split(">")
+                        .some((part) => part.trim() === "Other");
 
                     const rawParts = isNoneSelected
                       ? []
@@ -1628,7 +2069,6 @@ export default function DashboardCatalogsPage() {
                             selectedValue: nextPart,
                           });
                         } else if (!hasOtherSelected) {
-                          // Even at leaf level, allow choosing "Other" or "None" if needed
                           categoryLevels.push({
                             levelIndex: i + 1,
                             options: ["Other", "None"],
@@ -1681,29 +2121,29 @@ export default function DashboardCatalogsPage() {
                             : "bg-slate-50/40 opacity-70"
                         }`}
                       >
-                        {/* Select */}
-                        <td className="p-2.5 border-r text-center sticky left-0 bg-white z-10">
-                          <input
-                            type="checkbox"
-                            checked={row.selected}
-                            onChange={(e) =>
-                              handleGridRowChange(
-                                row.tempId,
-                                "selected",
-                                e.target.checked
-                              )
-                            }
-                            className="cursor-pointer"
-                          />
+                        {/* Sticky #1: Checkbox + Sr. No. */}
+                        <td className="p-2.5 border-r text-center sticky left-0 bg-white z-10 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.12)]">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <input
+                              type="checkbox"
+                              checked={row.selected}
+                              onChange={(e) =>
+                                handleGridRowChange(
+                                  row.tempId,
+                                  "selected",
+                                  e.target.checked
+                                )
+                              }
+                              className="cursor-pointer"
+                            />
+                            <span className="font-mono text-slate-500">
+                              {rowIndex + 1}
+                            </span>
+                          </div>
                         </td>
 
-                        {/* Row # */}
-                        <td className="p-2.5 border-r text-center font-mono text-slate-500">
-                          {rowIndex + 1}
-                        </td>
-
-                        {/* Images and videos + Add variant */}
-                        <td className="p-2.5 border-r space-y-1.5">
+                        {/* Sticky #2: Images and videos + Add variant */}
+                        <td className="p-2.5 border-r space-y-1.5 sticky left-16 bg-white z-10 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.12)]">
                           <div className="flex items-center gap-2">
                             <div className="w-11 h-11 rounded border bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
                               {row.imageUrl ? (
@@ -1761,8 +2201,8 @@ export default function DashboardCatalogsPage() {
                           </button>
                         </td>
 
-                        {/* Title */}
-                        <td className="p-2.5 border-r space-y-1">
+                        {/* Sticky #3: Title */}
+                        <td className="p-2.5 border-r space-y-1 sticky left-60 bg-white z-10 shadow-[3px_0_6px_-2px_rgba(15,23,42,0.18)]">
                           <input
                             type="text"
                             maxLength={200}

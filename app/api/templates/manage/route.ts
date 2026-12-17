@@ -21,6 +21,18 @@ function safeJsonArray(raw?: string | null): any[] {
   }
 }
 
+function safeJsonObject(raw?: string | null): Record<string, any> | null {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -40,12 +52,16 @@ export async function POST(req: Request) {
     let name: string | undefined;
     let language: string | undefined;
     let category: string | undefined;
+    let subType: string | undefined;
     let headerType: string | undefined;
     let headerText: string | undefined;
     let bodyText: string | undefined;
     let footerText: string | undefined;
     let buttons: any[] = [];
     let variableSamples: string[] = [];
+    let flowId: string | undefined;
+    let flowConfig: Record<string, any> | null = null;
+    let catalogueConfig: Record<string, any> | null = null;
     let metaTemplateId: string | undefined;
     let templateId: string | undefined;
     let newCategory: string | undefined;
@@ -59,13 +75,20 @@ export async function POST(req: Request) {
       name = formData.get("name")?.toString();
       language = formData.get("language")?.toString();
       category = formData.get("category")?.toString();
+      subType = formData.get("subType")?.toString();
       headerType = formData.get("headerType")?.toString();
       headerText = formData.get("headerText")?.toString();
       bodyText = formData.get("bodyText")?.toString();
       footerText = formData.get("footerText")?.toString();
+      flowId = formData.get("flowId")?.toString();
       metaTemplateId = formData.get("metaTemplateId")?.toString();
       templateId = formData.get("templateId")?.toString();
       newCategory = formData.get("newCategory")?.toString();
+
+      flowConfig = safeJsonObject(formData.get("flowConfig")?.toString());
+      catalogueConfig = safeJsonObject(
+        formData.get("catalogueConfig")?.toString()
+      );
 
       const rawFile = formData.get("mediaFile");
       if (
@@ -90,10 +113,14 @@ export async function POST(req: Request) {
         name,
         language,
         category,
+        subType,
         headerType,
         headerText,
         bodyText,
         footerText,
+        flowId,
+        flowConfig = null,
+        catalogueConfig = null,
         buttons = [],
         variableSamples = [],
         metaTemplateId,
@@ -554,6 +581,20 @@ export async function POST(req: Request) {
       });
     }
 
+    const resolvedFlowId = String(
+      flowId || flowConfig?.flowId || flowConfig?.flow_id || ""
+    ).trim();
+
+    if (subType === "Flows" && !resolvedFlowId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Flow ID is required when creating a Flows template",
+        },
+        { status: 400 }
+      );
+    }
+
     // Build Components for Meta with dynamic media file handle upload
     const components: any[] = [];
     const upperHeader = (headerType || "NONE").toUpperCase();
@@ -710,17 +751,61 @@ export async function POST(req: Request) {
       components.push({ type: "FOOTER", text: footerText });
     }
 
-    if (buttons && buttons.length > 0) {
+    const effectiveButtons =
+      Array.isArray(buttons) && buttons.length > 0
+        ? buttons
+        : subType === "Flows" && resolvedFlowId
+        ? [
+            {
+              type: "FLOW",
+              text: String(flowConfig?.ctaText || "Open Flow").trim() || "Open Flow",
+              flowId: resolvedFlowId,
+              value: resolvedFlowId,
+            },
+          ]
+        : subType === "Catalogue"
+        ? [{ type: "CATALOG", text: "View catalog" }]
+        : [];
+
+    if (effectiveButtons.length > 0) {
       components.push({
         type: "BUTTONS",
-        buttons: buttons.map((b: any) => {
-          if (b.type === "URL")
-            return { type: "URL", text: b.text, url: b.value };
-          if (b.type === "PHONE_NUMBER")
-            return { type: "PHONE_NUMBER", text: b.text, phone_number: b.value };
-          if (b.type === "COPY_CODE")
-            return { type: "COPY_CODE", example: b.value || "123456" };
-          return { type: "QUICK_REPLY", text: b.text };
+        buttons: effectiveButtons.map((b: any) => {
+          const bType = String(b.type || "QUICK_REPLY").toUpperCase();
+          if (bType === "URL") {
+            return { type: "URL", text: b.text || "View", url: b.value };
+          }
+          if (bType === "PHONE_NUMBER") {
+            return {
+              type: "PHONE_NUMBER",
+              text: b.text || "Call",
+              phone_number: b.value,
+            };
+          }
+          if (bType === "COPY_CODE") {
+            return {
+              type: "COPY_CODE",
+              example: b.value || "123456",
+            };
+          }
+          if (bType === "FLOW" || bType === "COMPLETE FLOW") {
+            const targetFlowId = String(
+              b.flowId || b.flow_id || b.value || resolvedFlowId || ""
+            ).trim();
+            return {
+              type: "FLOW",
+              text: b.text || "Open Flow",
+              flow_id: targetFlowId,
+              flow_action: "NAVIGATE",
+            };
+          }
+          if (bType === "CATALOG" || bType === "MPM") {
+            return {
+              type: "CATALOG",
+              text: b.text || "View catalog",
+            };
+          }
+          return { type: "QUICK_REPLY", text: b.text || "OK" };
         }),
       });
     }
@@ -777,7 +862,7 @@ export async function POST(req: Request) {
           headerText: headerText || null,
           bodyText,
           footerText: footerText || null,
-          buttons: buttons || [],
+          buttons: effectiveButtons,
           components,
         },
       });
@@ -793,6 +878,10 @@ export async function POST(req: Request) {
         id: createData.id,
         name: formattedName,
         status: "PENDING",
+      },
+      metaMeta: {
+        flowId: resolvedFlowId || null,
+        catalogueId: catalogueConfig?.catalogId || null,
       },
     });
   } catch (error: any) {

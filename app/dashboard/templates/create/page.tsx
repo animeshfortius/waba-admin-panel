@@ -46,6 +46,13 @@ interface ConnectedCatalog {
   wabaId?: string;
 }
 
+interface ConnectedFlow {
+  id: string;
+  name: string;
+  status?: string;
+  wabaId?: string;
+}
+
 function GroceryProduceArtwork() {
   return (
     <svg
@@ -164,205 +171,151 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
           {["All Items", "Best Sellers", "New Arrivals"].map((cat, idx) => (
             <span
               key={cat}
-              className={`px-2 py-0.5 rounded-full text-[9px] font-semibold whitespace-nowrap ${
-                idx === 0
-                  ? "bg-emerald-600 text-white"
-                  : "bg-slate-100 text-slate-600"
-              }`}
-            >
-              {cat}
-            </span>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1">
-            <div className="h-14 rounded overflow-hidden border">
-              <GroceryProduceArtwork />
-            </div>
-            <div className="text-[10px] font-bold text-slate-900 truncate">
-              Fresh Daily Combo
-            </div>
-            <div className="flex items-center justify-between text-[9px]">
-              <span className="font-bold text-emerald-700">₹299</span>
-              <span className="text-slate-400">In Stock</span>
-            </div>
-          </div>
-
-          <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1">
-            <div className="h-14 rounded overflow-hidden border">
-              <CookingFlowArtwork />
-            </div>
-            <div className="text-[10px] font-bold text-slate-900 truncate">
-              Chef Starter Pack
-            </div>
-            <div className="flex items-center justify-between text-[9px]">
-              <span className="font-bold text-emerald-700">₹549</span>
-              <span className="text-slate-400">In Stock</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
-      </div>
-
-      <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
-        View catalog
-      </div>
-    </div>
-  );
-}
-
-export default function CreateWhatsAppTemplateModule() {
-  const [step, setStep] = useState(1);
-  const [userId, setUserId] = useState("");
-  const [wabaAccounts, setWabaAccounts] = useState<any[]>([]);
-  const [loadingWabas, setLoadingWabas] = useState(true);
-
-  const [category, setCategory] = useState<
-    "Marketing" | "Utility" | "Authentication"
-  >("Marketing");
-  const [subType, setSubType] = useState("Default");
-
-  const [previewSheetOpen, setPreviewSheetOpen] = useState(true);
-
-  const [catalogueFormat, setCatalogueFormat] = useState<
-    "catalogue_message" | "multi_product_message"
-  >("catalogue_message");
-  const [catalogsList, setCatalogsList] = useState<ConnectedCatalog[]>([]);
-  const [loadingCatalogs, setLoadingCatalogs] = useState(false);
-  const [selectedCatalogId, setSelectedCatalogId] = useState("");
-  const [selectedCatalogName, setSelectedCatalogName] = useState("");
-  const [catalogSearchQuery, setCatalogSearchQuery] = useState("");
-  const [manualCatalogId, setManualCatalogId] = useState("");
-  const [manualCatalogName, setManualCatalogName] = useState("");
-  const [connectCatalogModalOpen, setConnectCatalogModalOpen] = useState(false);
-  const [productSectionTitle, setProductSectionTitle] =
-    useState("Featured Products");
-  const [productRetailerIds, setProductRetailerIds] =
-    useState("SKU_101, SKU_102");
-
-  const [validityPeriodEnabled, setValidityPeriodEnabled] = useState(false);
-  const [validityHours, setValidityHours] = useState(72);
-
-  const [templateName, setTemplateName] = useState("");
-  const [language, setLanguage] = useState("en_US");
-  const [wabaAccount, setWabaAccount] = useState("");
-  const [allowCategoryChange, setAllowCategoryChange] = useState(false);
-
-  const [mediaType, setMediaType] = useState("None");
-  const [headerText, setHeaderText] = useState("");
-  const [mediaFile, setMediaFile] = useState<File | null>(null);
-  const [mediaPreviewUrl, setMediaPreviewUrl] = useState("");
-  const [bodyText, setBodyText] = useState(
-    "Hello {{1}}, thank you for connecting with us!"
-  );
-  const [footerText, setFooterText] = useState("");
-
-  const bodyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
-
-  const [variableSamples, setVariableSamples] = useState<{
-    [key: string]: string;
-  }>({ "1": "Customer" });
-
-  const [buttons, setButtons] = useState<
-    { id: string; type: string; text: string; value?: string }[]
-  >([]);
-  const [showButtonMenu, setShowButtonMenu] = useState(false);
-
-  const [codeDeliveryOption, setCodeDeliveryOption] = useState("zero_tap");
-  const [apps, setApps] = useState<
-    { packageName: string; signatureHash: string }[]
-  >([{ packageName: "com.example.myapp", signatureHash: "12345678901" }]);
-  const [otpExpiryMinutes, setOtpExpiryMinutes] = useState(10);
-  const [addSecurityRecommendation, setAddSecurityRecommendation] =
-    useState(true);
-
-  const [carouselCards, setCarouselCards] = useState([
-    {
-      id: 1,
-      mediaType: "Image",
-      mediaUrl: "",
-      text: "Fresh seasonal picks for quick refreshments and offers.",
-      buttonText: "Buy now",
-    },
-    {
-      id: 2,
-      mediaType: "Image",
-      mediaUrl: "",
-      text: "Handpicked bundles and daily combos available now.",
-      buttonText: "Explore",
-    },
-  ]);
-  const [activeCarouselIndex, setActiveCarouselIndex] = useState(0);
-  const [submitting, setSubmitting] = useState(false);
+              className={`px-2 py-0.5 rounded-full text-[9px] font-semibold whitespace-nowrap ${ idx === 0 ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600" }`} > {cat} </span> ))} </div>  <div className="grid grid-cols-2 gap-2"> <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1"> <div className="h-14 rounded overflow-hidden border"> <GroceryProduceArtwork /> </div> <div className="text-[10px] font-bold text-slate-900 truncate"> Fresh Daily Combo </div> <div className="flex items-center justify-between text-[9px]"> <span className="font-bold text-emerald-700">₹299</span> <span className="text-slate-400">In Stock</span> </div> </div>  <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1"> <div className="h-14 rounded overflow-hidden border"> <CookingFlowArtwork /> </div> <div className="text-[10px] font-bold text-slate-900 truncate"> Chef Starter Pack </div> <div className="flex items-center justify-between text-[9px]"> <span className="font-bold text-emerald-700">₹549</span> <span className="text-slate-400">In Stock</span> </div> </div> </div>  <div className="text-[10px] text-slate-400 text-right">1:48 PM</div> </div>  <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white"> View catalog </div> </div> ); }  export default function CreateWhatsAppTemplateModule() { const [step, setStep] = useState(1); const [userId, setUserId] = useState(""); const [wabaAccounts, setWabaAccounts] = useState<any[]>([]); const [loadingWabas, setLoadingWabas] = useState(true);  const [category, setCategory] = useState< "Marketing" \vert{} "Utility" \vert{} "Authentication" >("Marketing"); const [subType, setSubType] = useState("Default");  const [previewSheetOpen, setPreviewSheetOpen] = useState(true);  // Catalogue state const [catalogueFormat, setCatalogueFormat] = useState< "catalogue_message" \vert{} "multi_product_message" >("catalogue_message"); const [catalogsList, setCatalogsList] = useState<ConnectedCatalog[]>([]); const [loadingCatalogs, setLoadingCatalogs] = useState(false); const [selectedCatalogId, setSelectedCatalogId] = useState(""); const [selectedCatalogName, setSelectedCatalogName] = useState(""); const [catalogSearchQuery, setCatalogSearchQuery] = useState(""); const [manualCatalogId, setManualCatalogId] = useState(""); const [manualCatalogName, setManualCatalogName] = useState(""); const [connectCatalogModalOpen, setConnectCatalogModalOpen] = useState(false); const [productSectionTitle, setProductSectionTitle] = useState("Featured Products"); const [productRetailerIds, setProductRetailerIds] = useState("SKU_101, SKU_102");  // Flows state (fetched from panel) const [flowsList, setFlowsList] = useState<ConnectedFlow[]>([]); const [loadingFlows, setLoadingFlows] = useState(false); const [selectedFlowId, setSelectedFlowId] = useState(""); const [selectedFlowName, setSelectedFlowName] = useState(""); const [flowCtaText, setFlowCtaText] = useState("Open Flow"); const [manualFlowId, setManualFlowId] = useState("");  const [validityPeriodEnabled, setValidityPeriodEnabled] = useState(false); const [validityHours, setValidityHours] = useState(72);  const [templateName, setTemplateName] = useState(""); const [language, setLanguage] = useState("en_US"); const [wabaAccount, setWabaAccount] = useState(""); const [allowCategoryChange, setAllowCategoryChange] = useState(false);  const [mediaType, setMediaType] = useState("None"); const [headerText, setHeaderText] = useState(""); const [mediaFile, setMediaFile] = useState<File \vert{} null>(null); const [mediaPreviewUrl, setMediaPreviewUrl] = useState(""); const [bodyText, setBodyText] = useState( "Hello {{1}}, thank you for connecting with us!" ); const [footerText, setFooterText] = useState("");  const bodyTextareaRef = useRef<HTMLTextAreaElement \vert{} null>(null);  const [variableSamples, setVariableSamples] = useState<{ [key: string]: string; }>({ "1": "Customer" });  const [buttons, setButtons] = useState< { id: string; type: string; text: string; value?: string }[] >([]); const [showButtonMenu, setShowButtonMenu] = useState(false);  const [codeDeliveryOption, setCodeDeliveryOption] = useState("zero_tap"); const [apps, setApps] = useState< { packageName: string; signatureHash: string }[] >([{ packageName: "com.example.myapp", signatureHash: "12345678901" }]); const [otpExpiryMinutes, setOtpExpiryMinutes] = useState(10); const [addSecurityRecommendation, setAddSecurityRecommendation] = useState(true);  const [carouselCards, setCarouselCards] = useState([ { id: 1, mediaType: "Image", mediaUrl: "", text: "Fresh seasonal picks for quick refreshments and offers.", buttonText: "Buy now", }, { id: 2, mediaType: "Image", mediaUrl: "", text: "Handpicked bundles and daily combos available now.", buttonText: "Explore", }, ]); const [activeCarouselIndex, setActiveCarouselIndex] = useState(0); const [submitting, setSubmitting] = useState(false);  useEffect(() => { const matches = bodyText.match(/\{\{(\d+)\}\}/g); if (matches) { setVariableSamples((prev) => { const vars: { [key: string]: string } = {}; matches.forEach((m) => { const num = m.replace(/[{}]/g, ""); vars[num] = prev[num] ? prev[num] : `Sample ${num}`;
+        });
+        return vars;
+      });
+    } else {
+      setVariableSamples({});
+    }
+  }, [bodyText]);
 
   useEffect(() => {
-    const matches = bodyText.match(/\{\{(\d+)\}\}/g);
-    if (matches) {
-      setVariableSamples((prev) => {
-        const vars: { [key: string]: string } = {};
-        matches.forEach((m) => {
-          const num = m.replace(/[{}]/g, "");
-          vars[num] = prev[num] ? prev[num] : `Sample ${num}`; }); return vars; }); } else { setVariableSamples({}); } }, [bodyText]);  useEffect(() => { return () => { if (mediaPreviewUrl) { URL.revokeObjectURL(mediaPreviewUrl); } }; }, [mediaPreviewUrl]);  const fetchWabaAccounts = async (uid: string) => { try { const url = uid ? `/api/templates?userId=${uid}` : `/api/templates`;
-      const res = await fetch(url);
-      const data = await res.json();
-      if (data.success && Array.isArray(data.wabaAccounts)) {
-        const permitted = getAgentPermittedChannels(data.wabaAccounts);
-        setWabaAccounts(permitted);
-        if (permitted.length > 0) {
-          setWabaAccount(permitted[0].wabaId);
-        } else {
-          setWabaAccount("");
-        }
+    return () => {
+      if (mediaPreviewUrl) {
+        URL.revokeObjectURL(mediaPreviewUrl);
       }
-    } catch (err) {
-      console.error("Error fetching WABA accounts:", err);
-    }
-  };
+    };
+  }, [mediaPreviewUrl]);
 
-  const fetchConnectedCatalogs = async (activeWabaId: string) => {
-    setLoadingCatalogs(true);
+  const fetchWabaAccounts = async (uid: string) => {
     try {
-      const query = new URLSearchParams();
-      if (userId) query.set("userId", userId);
-      if (activeWabaId) query.set("wabaId", activeWabaId);
+      const url = uid ? `/api/templates?userId=${uid}` : `/api/templates`; const res = await fetch(url); const data = await res.json(); if (data.success && Array.isArray(data.wabaAccounts)) { const permitted = getAgentPermittedChannels(data.wabaAccounts); setWabaAccounts(permitted); if (permitted.length > 0) { setWabaAccount(permitted[0].wabaId); } else { setWabaAccount(""); } } } catch (err) { console.error("Error fetching WABA accounts:", err); } };  const fetchConnectedCatalogs = async ( activeWabaId: string, activeUserId: string ) => { setLoadingCatalogs(true); try { const query = new URLSearchParams(); if (activeUserId) query.set("userId", activeUserId); if (activeWabaId) query.set("wabaId", activeWabaId);  const res = await fetch(`/api/catalogs?${query.toString()}`);
+      if (!res.ok) {
+        setCatalogsList([]);
+        return;
+      }
+      const data = await res.json();
+      let rawCatalogs: any[] = [];
+      if (Array.isArray(data?.catalogs)) {
+        rawCatalogs = data.catalogs;
+      } else if (Array.isArray(data?.data)) {
+        rawCatalogs = data.data;
+      } else if (Array.isArray(data)) {
+        rawCatalogs = data;
+      }
 
-      const res = await fetch(`/api/catalogs?${query.toString()}`); if (!res.ok) { setCatalogsList([]); return; } const data = await res.json(); let rawCatalogs: any[] = []; if (data && Array.isArray(data.catalogs)) { rawCatalogs = data.catalogs; } else if (data && Array.isArray(data.data)) { rawCatalogs = data.data; }  const normalized: ConnectedCatalog[] = rawCatalogs.map( (c: any, idx: number) => { let resolvedId: any = idx + 1; if (c.id) resolvedId = c.id; else if (c.catalogId) resolvedId = c.catalogId; else if (c.catalog_id) resolvedId = c.catalog_id;  let resolvedName: any = `Catalog #${idx + 1}`;
-          if (c.name) resolvedName = c.name;
-          else if (c.title) resolvedName = c.title;
-          else if (c.catalogName) resolvedName = c.catalogName;
-
-          let resolvedCount: number | undefined = undefined;
-          if (typeof c.productCount === "number") {
-            resolvedCount = c.productCount;
-          } else if (typeof c.product_count === "number") {
-            resolvedCount = c.product_count;
-          }
-
-          let resolvedWaba = activeWabaId;
-          if (c.wabaId) resolvedWaba = c.wabaId;
-          else if (c.waba_id) resolvedWaba = c.waba_id;
+      const normalized: ConnectedCatalog[] = rawCatalogs.map(
+        (c: any, idx: number) => {
+          const resolvedId =
+            c.id || c.catalogId || c.catalog_id || c.metaCatalogId || `${idx + 1}`; const resolvedName = c.name \vert{}\vert{} c.title \vert{}\vert{} c.catalogName \vert{}\vert{} `Catalog #${idx + 1}`;
+          const resolvedCount =
+            typeof c.productCount === "number"
+              ? c.productCount
+              : typeof c.product_count === "number"
+              ? c.product_count
+              : undefined;
+          const resolvedWaba = c.wabaId || c.waba_id || activeWabaId;
 
           return {
             id: String(resolvedId),
             name: String(resolvedName),
             productCount: resolvedCount,
-            wabaId: resolvedWaba,
+            wabaId: resolvedWaba ? String(resolvedWaba) : undefined,
           };
         }
       );
 
       setCatalogsList(normalized);
-      if (normalized.length > 0 && !selectedCatalogId) {
-        setSelectedCatalogId(normalized[0].id);
-        setSelectedCatalogName(normalized[0].name);
+      if (normalized.length > 0) {
+        setSelectedCatalogId((prev) =>
+          prev && normalized.some((item) => item.id === prev)
+            ? prev
+            : normalized[0].id
+        );
+        setSelectedCatalogName((prev) => {
+          const matched = normalized.find((item) => item.id === selectedCatalogId);
+          return matched ? matched.name : prev || normalized[0].name;
+        });
+      } else {
+        setSelectedCatalogId("");
+        setSelectedCatalogName("");
       }
     } catch (err) {
       console.error("Error fetching connected catalogs:", err);
       setCatalogsList([]);
     } finally {
       setLoadingCatalogs(false);
+    }
+  };
+
+  const fetchConnectedFlows = async (
+    activeWabaId: string,
+    activeUserId: string
+  ) => {
+    setLoadingFlows(true);
+    try {
+      const query = new URLSearchParams();
+      if (activeUserId) query.set("userId", activeUserId);
+      if (activeWabaId) query.set("wabaId", activeWabaId);
+
+      // Primary panel flows endpoint; fallback if panel uses /api/whatsapp/flows
+      let res = await fetch(`/api/flows?${query.toString()}`); if (!res.ok && res.status === 404) { res = await fetch(`/api/whatsapp/flows?${query.toString()}`);
+      }
+
+      if (!res.ok) {
+        setFlowsList([]);
+        return;
+      }
+
+      const data = await res.json();
+      let rawFlows: any[] = [];
+      if (Array.isArray(data?.flows)) {
+        rawFlows = data.flows;
+      } else if (Array.isArray(data?.data)) {
+        rawFlows = data.data;
+      } else if (Array.isArray(data)) {
+        rawFlows = data;
+      }
+
+      const normalized: ConnectedFlow[] = rawFlows.map((f: any, idx: number) => {
+        const resolvedId =
+          f.metaFlowId ||
+          f.flowId ||
+          f.flow_id ||
+          f.id ||
+          `flow_${idx + 1}`; const resolvedName = f.name \vert{}\vert{} f.title \vert{}\vert{} f.flowName \vert{}\vert{} `Flow #${idx + 1}`;
+        const resolvedStatus = f.status || f.flowStatus || undefined;
+        const resolvedWaba = f.wabaId || f.waba_id || activeWabaId;
+
+        return {
+          id: String(resolvedId),
+          name: String(resolvedName),
+          status: resolvedStatus ? String(resolvedStatus) : undefined,
+          wabaId: resolvedWaba ? String(resolvedWaba) : undefined,
+        };
+      });
+
+      setFlowsList(normalized);
+      if (normalized.length > 0) {
+        setSelectedFlowId((prev) =>
+          prev && normalized.some((item) => item.id === prev)
+            ? prev
+            : normalized[0].id
+        );
+        setSelectedFlowName((prev) => {
+          const matched = normalized.find((item) => item.id === selectedFlowId);
+          return matched ? matched.name : prev || normalized[0].name;
+        });
+      } else {
+        setSelectedFlowId("");
+        setSelectedFlowName("");
+      }
+    } catch (err) {
+      console.error("Error fetching connected flows:", err);
+      setFlowsList([]);
+    } finally {
+      setLoadingFlows(false);
     }
   };
 
@@ -394,10 +347,16 @@ export default function CreateWhatsAppTemplateModule() {
   }, []);
 
   useEffect(() => {
-    if (category === "Marketing" && subType === "Catalogue") {
-      fetchConnectedCatalogs(wabaAccount);
+    if (subType === "Catalogue") {
+      fetchConnectedCatalogs(wabaAccount, userId);
     }
-  }, [category, subType, wabaAccount]);
+    if (
+      subType === "Flows" ||
+      buttons.some((b) => b.type === "Complete flow")
+    ) {
+      fetchConnectedFlows(wabaAccount, userId);
+    }
+  }, [category, subType, wabaAccount, userId]);
 
   const addVariableToHeader = () => {
     const matches = headerText.match(/\{\{\d+\}\}/g);
@@ -516,15 +475,19 @@ export default function CreateWhatsAppTemplateModule() {
     let btnLabel = type;
     if (type === "Custom") btnLabel = "Quick Reply";
     else if (type === "Visit website") btnLabel = "Visit Website";
+    else if (type === "Complete flow") btnLabel = flowCtaText || "Open Flow";
 
     const newBtn = {
       id: Date.now().toString(),
       type,
       text: btnLabel,
-      value: "",
+      value: type === "Complete flow" ? selectedFlowId || "" : "",
     };
     setButtons([...buttons, newBtn]);
     setShowButtonMenu(false);
+    if (type === "Complete flow") {
+      fetchConnectedFlows(wabaAccount, userId);
+    }
   };
 
   const removeButton = (id: string) => {
@@ -604,6 +567,8 @@ export default function CreateWhatsAppTemplateModule() {
     alert("Please select an available catalog or enter a Catalog ID / Name.");
   };
 
+  const resolvedActiveFlowId = (manualFlowId.trim() || selectedFlowId || "").trim();
+
   const handleSubmitForReview = async () => {
     if (!templateName.trim()) {
       alert("Please enter template name");
@@ -611,6 +576,14 @@ export default function CreateWhatsAppTemplateModule() {
     }
     if (!wabaAccount) {
       alert("Please select an onboarded WABA account");
+      return;
+    }
+    if (subType === "Catalogue" && !selectedCatalogId) {
+      alert("Please connect or select a catalogue before submitting to Meta.");
+      return;
+    }
+    if (subType === "Flows" && !resolvedActiveFlowId) {
+      alert("Please select a panel flow or enter a Flow ID before submitting to Meta.");
       return;
     }
 
@@ -684,7 +657,7 @@ export default function CreateWhatsAppTemplateModule() {
       JSON.stringify(Object.values(variableSamples))
     );
 
-    if (category === "Marketing" && subType === "Catalogue") {
+    if (subType === "Catalogue") {
       formData.append(
         "catalogueConfig",
         JSON.stringify({
@@ -702,6 +675,28 @@ export default function CreateWhatsAppTemplateModule() {
         "buttons",
         JSON.stringify([{ type: "CATALOG", text: "View catalog", value: "" }])
       );
+    } else if (subType === "Flows") {
+      const ctaLabel = (flowCtaText || "Open Flow").trim();
+      formData.append(
+        "flowConfig",
+        JSON.stringify({
+          flowId: resolvedActiveFlowId,
+          flowName: selectedFlowName || resolvedActiveFlowId,
+          ctaText: ctaLabel,
+        })
+      );
+      formData.append("flowId", resolvedActiveFlowId);
+      formData.append(
+        "buttons",
+        JSON.stringify([
+          {
+            type: "FLOW",
+            text: ctaLabel,
+            value: resolvedActiveFlowId,
+            flowId: resolvedActiveFlowId,
+          },
+        ])
+      );
     } else {
       formData.append(
         "buttons",
@@ -711,11 +706,19 @@ export default function CreateWhatsAppTemplateModule() {
             if (b.type === "Visit website") mappedType = "URL";
             else if (b.type === "Call Phone Number") mappedType = "PHONE_NUMBER";
             else if (b.type === "Copy offer code") mappedType = "COPY_CODE";
+            else if (b.type === "Complete flow") mappedType = "FLOW";
 
             return {
               type: mappedType,
               text: b.text,
-              value: b.value ? b.value : "",
+              value:
+                mappedType === "FLOW"
+                  ? b.value || resolvedActiveFlowId
+                  : b.value || "",
+              flowId:
+                mappedType === "FLOW"
+                  ? b.value || resolvedActiveFlowId
+                  : undefined,
             };
           })
         )
@@ -768,7 +771,8 @@ export default function CreateWhatsAppTemplateModule() {
         );
         window.location.href = "/dashboard/templates";
       } else {
-        const errMsg = data && data.error ? data.error : "Failed to submit template";
+        const errMsg =
+          data && data.error ? data.error : "Failed to submit template";
         alert("❌ Meta API Error: " + errMsg);
       }
     } catch (err) {
@@ -785,15 +789,19 @@ export default function CreateWhatsAppTemplateModule() {
 
   let onboardedDisplayName = "WhatsApp Business";
   if (selectedAccount) {
-    if (selectedAccount.displayName) onboardedDisplayName = selectedAccount.displayName;
-    else if (selectedAccount.businessName) onboardedDisplayName = selectedAccount.businessName;
+    if (selectedAccount.displayName)
+      onboardedDisplayName = selectedAccount.displayName;
+    else if (selectedAccount.businessName)
+      onboardedDisplayName = selectedAccount.businessName;
     else if (selectedAccount.name) onboardedDisplayName = selectedAccount.name;
   }
 
   let onboardedPhoneNumber = "";
   if (selectedAccount) {
-    if (selectedAccount.displayPhone) onboardedPhoneNumber = selectedAccount.displayPhone;
-    else if (selectedAccount.phoneNumber) onboardedPhoneNumber = selectedAccount.phoneNumber;
+    if (selectedAccount.displayPhone)
+      onboardedPhoneNumber = selectedAccount.displayPhone;
+    else if (selectedAccount.phoneNumber)
+      onboardedPhoneNumber = selectedAccount.phoneNumber;
     else if (selectedAccount.phone) onboardedPhoneNumber = selectedAccount.phone;
   }
 
@@ -859,7 +867,9 @@ export default function CreateWhatsAppTemplateModule() {
           </span>
           <div className="min-w-0">
             <div className="font-semibold text-slate-900 truncate">
-              {mediaFile ? mediaFile.name : `${onboardedDisplayName}_Brochure.pdf`}
+              {mediaFile
+                ? mediaFile.name
+                : `${onboardedDisplayName}_Brochure.pdf`}
             </div>
             <div className="text-[10px] text-slate-500">
               {mediaFile
@@ -935,48 +945,18 @@ export default function CreateWhatsAppTemplateModule() {
               </div>
               <div className="p-3 space-y-1">
                 <div className="text-xs text-slate-800 leading-relaxed">
-                  Join our upcoming session with {onboardedDisplayName}! Sign up
-                  today to reserve your spot.
+                  {selectedFlowName
+                    ? `Start "${selectedFlowName}" with ${onboardedDisplayName}.`
+                    : `Join our upcoming session with ${onboardedDisplayName}! Sign up today to reserve your spot.`}
                 </div>
                 <div className="text-[10px] text-slate-400 text-right">
                   1:48 PM
                 </div>
               </div>
               <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
-                Sign up
+                {flowCtaText || "Open Flow"}
               </div>
             </div>
-
-            {previewSheetOpen && (
-              <div className="bg-white rounded-xl border border-emerald-200 shadow-md p-3 space-y-2 text-slate-800">
-                <div className="flex items-center justify-between border-b pb-1.5">
-                  <span className="text-[11px] font-bold text-slate-900">
-                    Sign up
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewSheetOpen(false)}
-                    className="text-[10px] text-slate-400 hover:text-slate-700 cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
-                <div className="space-y-1.5">
-                  <div className="text-[10px] text-slate-500 border rounded-lg px-2.5 py-1.5 bg-slate-50">
-                    First Name
-                  </div>
-                  <div className="text-[10px] text-slate-500 border rounded-lg px-2.5 py-1.5 bg-slate-50">
-                    Last Name
-                  </div>
-                  <div className="text-[10px] text-slate-500 border rounded-lg px-2.5 py-1.5 bg-slate-50">
-                    Email Address
-                  </div>
-                </div>
-                <div className="w-full py-1.5 rounded-lg bg-[#008069] text-white text-[11px] font-semibold text-center">
-                  Done
-                </div>
-              </div>
-            )}
           </div>
         );
       }
@@ -1187,46 +1167,18 @@ export default function CreateWhatsAppTemplateModule() {
           <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
             <div className="p-3 space-y-1.5">
               <div className="text-xs text-slate-800 leading-relaxed">
-                Your feedback helps us improve. Please share your thoughts on
-                your recent interaction.
+                {selectedFlowName
+                  ? `Complete "${selectedFlowName}" to share your details.`
+                  : "Your feedback helps us improve. Please share your thoughts on your recent interaction."}
               </div>
               <div className="text-[10px] text-slate-400 text-right">
                 1:48 PM
               </div>
             </div>
             <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
-              Share feedback
+              {flowCtaText || "Open Flow"}
             </div>
           </div>
-
-          {previewSheetOpen && (
-            <div className="bg-white rounded-xl border border-emerald-200 shadow-md p-3 space-y-2 text-slate-800">
-              <div className="flex items-center justify-between border-b pb-1.5">
-                <span className="text-[11px] font-bold text-slate-900">
-                  Share feedback
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPreviewSheetOpen(false)}
-                  className="text-[10px] text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="text-[11px] font-semibold text-slate-800">
-                Would you recommend us to a friend?
-              </div>
-              <div className="space-y-1 text-[11px] text-slate-700">
-                <div className="p-1.5 rounded-lg bg-slate-50 border">
-                  ○ Yes
-                </div>
-                <div className="p-1.5 rounded-lg bg-slate-50 border">○ No</div>
-              </div>
-              <div className="text-[10px] text-slate-400 border rounded-lg px-2 py-1.5 bg-slate-50">
-                Leave a comment (Optional)
-              </div>
-            </div>
-          )}
         </div>
       );
     }
@@ -1252,7 +1204,7 @@ export default function CreateWhatsAppTemplateModule() {
       return renderStep1CategoryPreview();
     }
 
-    if (category === "Marketing" && subType === "Catalogue") {
+    if (subType === "Catalogue") {
       const skuCount = productRetailerIds.split(",").filter(Boolean).length;
       const sectionLabel = productSectionTitle
         ? productSectionTitle
@@ -1388,6 +1340,13 @@ export default function CreateWhatsAppTemplateModule() {
             </>
           )}
 
+          {subType === "Flows" && (
+            <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] flex items-center justify-center gap-1.5 bg-white">
+              <span className="text-[11px]">📋</span>
+              <span className="truncate">{flowCtaText || "Open Flow"}</span>
+            </div>
+          )}
+
           {buttons.length > 0 && (
             <div className="border-t divide-y bg-white">
               {buttons.map((b) => (
@@ -1413,10 +1372,6 @@ export default function CreateWhatsAppTemplateModule() {
       item.name.toLowerCase().includes(q) || item.id.toLowerCase().includes(q)
     );
   });
-
-  let defaultSubType = "Default";
-  if (category === "Utility") defaultSubType = "None";
-  else if (category === "Authentication") defaultSubType = "Zero-tap OTP";
 
   return (
     <div className="w-full bg-gray-50/50 p-4 lg:p-6 text-xs font-sans space-y-6 min-h-screen">
@@ -1791,7 +1746,7 @@ export default function CreateWhatsAppTemplateModule() {
                 </div>
               </div>
 
-              {category === "Marketing" && subType === "Catalogue" && (
+              {subType === "Catalogue" && (
                 <div className="border-2 border-emerald-200 rounded-2xl p-4 bg-emerald-50/35 space-y-4">
                   <div className="space-y-2">
                     <h3 className="font-bold text-gray-800 text-sm">
@@ -1895,7 +1850,7 @@ export default function CreateWhatsAppTemplateModule() {
                         type="button"
                         onClick={() => {
                           setConnectCatalogModalOpen(true);
-                          fetchConnectedCatalogs(wabaAccount);
+                          fetchConnectedCatalogs(wabaAccount, userId);
                         }}
                         className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-xs cursor-pointer shrink-0"
                       >
@@ -1930,6 +1885,107 @@ export default function CreateWhatsAppTemplateModule() {
                         <strong>Connect catalogue</strong> to link your catalog.
                       </div>
                     )}
+                  </div>
+                </div>
+              )}
+
+              {subType === "Flows" && (
+                <div className="border-2 border-teal-200 rounded-2xl p-4 bg-teal-50/35 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-bold text-gray-800 text-sm">
+                        📋 Select Panel Flow for Meta Template
+                      </h3>
+                      <p className="text-[11px] text-gray-600">
+                        Panel mein bane flows yahan fetch hokar aayenge. Flow
+                        select karein aur button CTA set karein.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => fetchConnectedFlows(wabaAccount, userId)}
+                      className="bg-teal-600 hover:bg-teal-700 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs cursor-pointer"
+                    >
+                      {loadingFlows ? "Refreshing..." : "🔄 Refresh Flows"}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white p-3.5 rounded-xl border">
+                    <div>
+                      <label className="block font-bold text-gray-600 mb-1">
+                        PANEL FLOW *
+                      </label>
+                      <select
+                        value={selectedFlowId}
+                        onChange={(e) => {
+                          const fId = e.target.value;
+                          setSelectedFlowId(fId);
+                          const found = flowsList.find((item) => item.id === fId);
+                          setSelectedFlowName(found ? found.name : "");
+                        }}
+                        className="w-full border rounded-lg p-2 text-xs bg-gray-50 focus:bg-white font-semibold"
+                      >
+                        {loadingFlows ? (
+                          <option value="">Loading flows from panel...</option>
+                        ) : flowsList.length === 0 ? (
+                          <option value="">
+                            No flows found in panel (enter Flow ID on right)
+                          </option>
+                        ) : (
+                          flowsList.map((fl) => (
+                            <option key={fl.id} value={fl.id}>
+                              {fl.name} ({fl.id})
+                              {fl.status ? ` • ${fl.status}` : ""}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-gray-600 mb-1">
+                        FLOW CTA BUTTON TEXT *
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={25}
+                        value={flowCtaText}
+                        onChange={(e) => setFlowCtaText(e.target.value)}
+                        placeholder="e.g. Open Flow / Book Now"
+                        className="w-full border rounded-lg p-2 text-xs bg-gray-50 focus:bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white p-3.5 rounded-xl border">
+                    <div>
+                      <label className="block font-bold text-gray-600 mb-1">
+                        MANUAL META FLOW ID (OPTIONAL OVERRIDE)
+                      </label>
+                      <input
+                        type="text"
+                        value={manualFlowId}
+                        onChange={(e) => setManualFlowId(e.target.value)}
+                        placeholder="e.g. 123456789012345"
+                        className="w-full border rounded-lg p-2 text-xs font-mono bg-gray-50 focus:bg-white"
+                      />
+                    </div>
+
+                    <div className="flex flex-col justify-center text-[11px] text-gray-700">
+                      {resolvedActiveFlowId ? (
+                        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg px-3 py-2">
+                          ✅ Active Flow: <strong>{selectedFlowName || "Custom Flow"}</strong>{" "}
+                          <span className="font-mono text-[10px]">
+                            ({resolvedActiveFlowId})
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2">
+                          ⚠️ Koi flow select nahi hua. Panel se flow choose karein
+                          ya Flow ID dalein.
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
@@ -2282,7 +2338,7 @@ export default function CreateWhatsAppTemplateModule() {
                   </div>
                 )}
 
-              {category === "Marketing" && subType === "Catalogue" && (
+              {subType === "Catalogue" && (
                 <div className="space-y-1 border-t pt-4">
                   <div className="flex justify-between text-xs text-gray-500">
                     <span className="font-bold text-gray-600">
@@ -2420,7 +2476,7 @@ export default function CreateWhatsAppTemplateModule() {
                 />
               </div>
 
-              {category === "Marketing" && subType === "Catalogue" ? (
+              {subType === "Catalogue" ? (
                 <div className="space-y-2 border-t pt-4">
                   <label className="block font-bold text-gray-600">
                     BUTTON • CATALOGUE CTA
@@ -2438,6 +2494,20 @@ export default function CreateWhatsAppTemplateModule() {
                         12/25
                       </span>
                     </div>
+                  </div>
+                </div>
+              ) : subType === "Flows" ? (
+                <div className="space-y-2 border-t pt-4">
+                  <label className="block font-bold text-gray-600">
+                    BUTTON • FLOW CTA
+                  </label>
+                  <div className="bg-gray-50 border rounded-xl p-3 flex items-center justify-between">
+                    <span className="font-semibold text-gray-800">
+                      {flowCtaText || "Open Flow"}
+                    </span>
+                    <span className="text-[10px] font-mono text-gray-500">
+                      Flow ID: {resolvedActiveFlowId || "Not selected"}
+                    </span>
                   </div>
                 </div>
               ) : (
@@ -2488,6 +2558,8 @@ export default function CreateWhatsAppTemplateModule() {
                           placeholderVal = "[https://example.com](https://example.com)";
                         } else if (btn.type === "Call Phone Number") {
                           placeholderVal = "+919876543210";
+                        } else if (btn.type === "Complete flow") {
+                          placeholderVal = "Flow ID (e.g. 1234567890)";
                         }
 
                         return (
@@ -2509,20 +2581,41 @@ export default function CreateWhatsAppTemplateModule() {
                               }}
                               className="border rounded-lg p-1.5 flex-1 bg-white font-medium"
                             />
-                            {(btn.type === "Visit website" ||
-                              btn.type === "Call Phone Number" ||
-                              btn.type === "Copy offer code") && (
-                              <input
-                                type="text"
-                                placeholder={placeholderVal}
-                                value={btn.value ? btn.value : ""}
+                            {btn.type === "Complete flow" &&
+                            flowsList.length > 0 ? (
+                              <select
+                                value={btn.value || selectedFlowId}
                                 onChange={(e) => {
                                   const updated = [...buttons];
                                   updated[idx].value = e.target.value;
                                   setButtons(updated);
                                 }}
-                                className="border rounded-lg p-1.5 flex-1 bg-white font-mono"
-                              />
+                                className="border rounded-lg p-1.5 flex-1 bg-white font-mono text-xs"
+                              >
+                                <option value="">Select Panel Flow</option>
+                                {flowsList.map((fl) => (
+                                  <option key={fl.id} value={fl.id}>
+                                    {fl.name} ({fl.id})
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              (btn.type === "Visit website" ||
+                                btn.type === "Call Phone Number" ||
+                                btn.type === "Copy offer code" ||
+                                btn.type === "Complete flow") && (
+                                <input
+                                  type="text"
+                                  placeholder={placeholderVal}
+                                  value={btn.value ? btn.value : ""}
+                                  onChange={(e) => {
+                                    const updated = [...buttons];
+                                    updated[idx].value = e.target.value;
+                                    setButtons(updated);
+                                  }}
+                                  className="border rounded-lg p-1.5 flex-1 bg-white font-mono"
+                                />
+                              )
                             )}
                             <button
                               type="button"

@@ -356,7 +356,6 @@ export async function GET(req: NextRequest) {
 
     const dbAny = prisma as any;
 
-    // Fetch only catalogs connected in this panel for the target channel(s)
     const connectedCatalogs: Array<{
       id: string;
       dbId?: string;
@@ -427,13 +426,37 @@ export async function GET(req: NextRequest) {
         });
       }
 
+      let dbCatalogRow: any = null;
+      try {
+        if (dbAny?.catalog?.findFirst) {
+          dbCatalogRow = await dbAny.catalog.findFirst({
+            where: {
+              userId,
+              wabaId: { in: targetWabas.map((w) => w.wabaId) },
+              isConnected: true,
+              OR: [{ id: catalogId }, { metaCatalogId: catalogId }],
+            },
+          });
+        }
+      } catch (dbCatErr) {
+        console.warn("DB catalog row lookup failed:", dbCatErr);
+      }
+
       let dbItems: any[] = [];
       try {
         if (dbAny?.catalogItem?.findMany) {
+          const catalogFilterIds = Array.from(
+            new Set(
+              [catalogId, dbCatalogRow?.id, dbCatalogRow?.metaCatalogId].filter(
+                Boolean
+              )
+            )
+          );
+
           dbItems = await dbAny.catalogItem.findMany({
             where: {
               userId,
-              OR: [{ catalogId }, { catalog: { metaCatalogId: catalogId } }],
+              catalogId: { in: catalogFilterIds },
             },
             orderBy: { updatedAt: "desc" },
           });
@@ -442,45 +465,91 @@ export async function GET(req: NextRequest) {
         console.warn("DB catalogItem lookup failed:", dbErr);
       }
 
+      const normalizedDbItems = Array.isArray(dbItems)
+        ? dbItems.map((item: any) => ({
+            id: String(item.id || ""),
+            retailerId: String(
+              item.retailerId || item.contentId || item.id || ""
+            ),
+            name: String(item.title || item.name || "Untitled Product"),
+            description: String(item.description || ""),
+            price:
+              item.price !== undefined && item.price !== null
+                ? String(item.price)
+                : "",
+            currency: String(item.currency || "INR"),
+            availability: String(item.availability || "in stock"),
+            visibility: String(item.status || item.visibility || "published"),
+            url: String(item.link || item.url || ""),
+            imageUrl: String(item.imageUrl || item.image_url || ""),
+            brand: String(item.brand || ""),
+            source: "db",
+          }))
+        : [];
+
+      let metaError: string | null = null;
+      const effectiveMetaCatalogId = String(
+        dbCatalogRow?.metaCatalogId || catalogId
+      ).trim();
+
       if (primaryToken) {
         try {
-          const pRes = await fetch(
-            `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
-              catalogId
-            )}/products?fields=id,retailer_id,name,description,price,currency,availability,visibility,url,image_url,brand&limit=100&access_token=${encodeURIComponent(
-              primaryToken
-            )}`,
-            { cache: "no-store" }
-          );
-          if (pRes.ok) {
-            const pJson = await pRes.json();
-            const products = Array.isArray(pJson?.data)
-              ? pJson.data.map((item: any) => ({
-                  id: String(item.id || ""),
-                  retailerId: String(item.retailer_id || item.id || ""),
-                  name: String(item.name || "Untitled Product"),
-                  description: String(item.description || ""),
-                  price: String(item.price || ""),
-                  currency: String(item.currency || "INR"),
-                  availability: String(item.availability || "in stock"),
-                  visibility: String(item.visibility || "published"),
-                  url: String(item.url || ""),
-                  imageUrl: String(item.image_url || ""),
-                  brand: String(item.brand || ""),
-                  source: "meta",
-                }))
-              : [];
-            return NextResponse.json({
-              success: true,
-              products: products.length > 0 ? products : dbItems,
-            });
+          const pUrl = `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
+            effectiveMetaCatalogId
+          )}/products?fields=id,retailer_id,name,description,price,currency,availability,visibility,url,image_url,brand&limit=100&access_token=${encodeURIComponent(
+            primaryToken
+          )}`;
+
+          const pRes = await fetch(pUrl, { cache: "no-store" });
+          const pJson = await pRes.json().catch(() => ({}));
+
+          if (pRes.ok && Array.isArray(pJson?.data)) {
+            const metaProducts = pJson.data.map((item: any) => ({
+              id: String(item.id || ""),
+              retailerId: String(item.retailer_id || item.id || ""),
+              name: String(item.name || "Untitled Product"),
+              description: String(item.description || ""),
+              price: String(item.price || ""),
+              currency: String(item.currency || "INR"),
+              availability: String(item.availability || "in stock"),
+              visibility: String(item.visibility || "published"),
+              url: String(item.url || ""),
+              imageUrl: String(item.image_url || ""),
+              brand: String(item.brand || ""),
+              source: "meta",
+            }));
+
+            if (metaProducts.length > 0) {
+              return NextResponse.json({
+                success: true,
+                products: metaProducts,
+                source: "meta",
+              });
+            }
+          } else {
+            metaError =
+              pJson?.error?.message ||
+              `Meta Graph API returned status ${pRes.status}`;
+            console.warn(
+              "Meta catalog products error:",
+              metaError,
+              pJson?.error
+            );
           }
-        } catch (err) {
-          console.warn("Meta catalog products fetch failed:", err);
+        } catch (err: any) {
+          metaError = err?.message || "Failed to reach Meta Graph API";
+          console.warn("Meta catalog products fetch exception:", err);
         }
+      } else {
+        metaError = "Missing Meta access token for selected channel";
       }
 
-      return NextResponse.json({ success: true, products: dbItems });
+      return NextResponse.json({
+        success: true,
+        products: normalizedDbItems,
+        source: normalizedDbItems.length > 0 ? "db" : "none",
+        metaError,
+      });
     }
 
     if (mode === "feeds") {
@@ -532,7 +601,9 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const action = String(body?.action || "connect_catalog").trim();
     const requestedWabaId = String(body?.wabaId || "").trim();
-    const channelParam = String(body?.channelNumber ?? body?.channel ?? "").trim();
+    const channelParam = String(
+      body?.channelNumber ?? body?.channel ?? ""
+    ).trim();
     const bodyUserId = String(body?.userId || "").trim();
     const userId = bodyUserId || (await getAuthenticatedUserId(req));
 
@@ -797,7 +868,6 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Default / connect_catalog flow
     const rawId = body ? (body.catalogId ? body.catalogId : body.id) : "";
     const catalogId = String(rawId ? rawId : "").trim();
     const name = String(body && body.name ? body.name : "").trim();

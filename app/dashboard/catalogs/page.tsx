@@ -225,7 +225,6 @@ export default function DashboardCatalogsPage() {
       }
 
       setLoadingCatalogs(true);
-      setErrorMessage("");
       try {
         const channelNo = getActiveChannelNumber(wabaId);
         const params = new URLSearchParams({
@@ -244,7 +243,6 @@ export default function DashboardCatalogsPage() {
           setCatalogs([]);
           setSelectedCatalogId("");
           setDetectedBusinessId(null);
-          setErrorMessage(data?.error || "Failed to load connected catalogs");
           return;
         }
 
@@ -269,7 +267,6 @@ export default function DashboardCatalogsPage() {
         setCatalogs([]);
         setSelectedCatalogId("");
         setDetectedBusinessId(null);
-        setErrorMessage("Network error while fetching connected catalogs.");
       } finally {
         setLoadingCatalogs(false);
       }
@@ -309,9 +306,6 @@ export default function DashboardCatalogsPage() {
           const json = await res.json();
           const list = Array.isArray(json?.products) ? json.products : [];
           setProducts(list);
-          if (list.length === 0 && json?.metaError) {
-            setErrorMessage(String(json.metaError));
-          }
         } else {
           setProducts([]);
         }
@@ -949,7 +943,9 @@ export default function DashboardCatalogsPage() {
                 </h2>
                 <p className="text-[11px] text-slate-500 font-mono">
                   Channel #{activeChannelNumber}
-                  {effectiveBusinessId ? ` • Business ID: ${effectiveBusinessId}` : ""}
+                  {effectiveBusinessId
+                    ? ` • Business ID: ${effectiveBusinessId}`
+                    : ""}
                 </p>
               </div>
               <button

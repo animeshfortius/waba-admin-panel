@@ -699,6 +699,8 @@ export async function POST(req: NextRequest) {
         ).trim();
         const priceNum = Number(item.price || 0);
         const currency = String(item.currency || "INR").trim();
+        const rawImgUrl = String(item.imageUrl || "").trim();
+        const isPublicHttpUrl = /^https?:\/\//i.test(rawImgUrl);
 
         return {
           method: "UPDATE",
@@ -707,7 +709,7 @@ export async function POST(req: NextRequest) {
             name: String(item.title || `Item ${idx + 1}`).trim(),
             description: String(item.description || "").trim(),
             url: String(item.link || "https://fortius.in.net").trim(),
-            image_url: String(item.imageUrl || "").trim() || undefined,
+            image_url: isPublicHttpUrl ? rawImgUrl : undefined,
             price: `${Math.round(priceNum * 100)} ${currency}`,
             availability:
               item.availability === "out_of_stock" ? "out of stock" : "in stock",
@@ -727,29 +729,34 @@ export async function POST(req: NextRequest) {
       let metaErrorMessage = "";
 
       if (token) {
-        const batchRes = await fetch(
-          `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
-            targetCatalogId
-          )}/batch`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              access_token: token,
-              allow_upsert: true,
-              requests: requestsPayload,
-            }),
-          }
-        );
+        try {
+          const batchRes = await fetch(
+            `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
+              targetCatalogId
+            )}/batch`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                access_token: token,
+                allow_upsert: true,
+                requests: requestsPayload,
+              }),
+            }
+          );
 
-        const batchJson = await batchRes.json().catch(() => ({}));
-        if (!batchRes.ok) {
+          const batchJson = await batchRes.json().catch(() => ({}));
+          if (!batchRes.ok) {
+            metaErrorMessage =
+              batchJson?.error?.message ||
+              "Meta Graph API rejected catalog batch items";
+          } else {
+            syncedToMeta = true;
+            metaResponse = batchJson;
+          }
+        } catch (metaErr: any) {
           metaErrorMessage =
-            batchJson?.error?.message ||
-            "Meta Graph API rejected catalog batch items";
-        } else {
-          syncedToMeta = true;
-          metaResponse = batchJson;
+            metaErr?.message || "Failed to reach Meta Graph API";
         }
       }
 
@@ -843,17 +850,6 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      if (token && metaErrorMessage) {
-        return NextResponse.json(
-          {
-            success: false,
-            savedToDb: Boolean(dbCatalog),
-            error: metaErrorMessage,
-          },
-          { status: 400 }
-        );
-      }
-
       return NextResponse.json({
         success: true,
         syncedToMeta,
@@ -862,9 +858,10 @@ export async function POST(req: NextRequest) {
         channelNumber,
         metaBusinessId: effectiveBizId,
         metaResponse,
+        metaWarning: metaErrorMessage || undefined,
         message: syncedToMeta
           ? "Items saved to DB and synced to Meta Commerce Manager."
-          : "Items saved to DB. Configure Meta access token to push directly to Meta Commerce Manager.",
+          : "Items saved to panel database.",
       });
     }
 

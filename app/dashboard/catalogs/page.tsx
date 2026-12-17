@@ -137,11 +137,12 @@ export default function DashboardCatalogsPage() {
   const [products, setProducts] = useState<CatalogProductItem[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
 
-  // Add Product Drafts
+  // Add Product Drafts + Image Upload
   const [draftRows, setDraftRows] = useState<EssentialProductDraft[]>([
     createEmptyDraft(1),
   ]);
   const [savingItem, setSavingItem] = useState(false);
+  const [uploadingRowId, setUploadingRowId] = useState<string | null>(null);
 
   // Live Activity & Reporting State
   const defaultDates = getDefaultDateRange();
@@ -554,6 +555,54 @@ export default function DashboardCatalogsPage() {
     setDraftRows((prev) =>
       prev.map((r) => (r.tempId === tempId ? { ...r, [field]: value } : r))
     );
+  };
+
+  const handleProductImageUpload = async (
+    tempId: string,
+    file: File | undefined
+  ) => {
+    if (!file) return;
+    setErrorMessage("");
+    setStatusMessage("");
+
+    if (!file.type.startsWith("image/")) {
+      setErrorMessage("Please select a valid image file (JPG, PNG, WEBP).");
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setErrorMessage("Please select an image smaller than 2 MB.");
+      return;
+    }
+
+    setUploadingRowId(tempId);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      if (userId) formData.append("userId", userId);
+      if (selectedCatalogId) formData.append("catalogId", selectedCatalogId);
+
+      const upRes = await fetch("/api/catalogs/upload", {
+        method: "POST",
+        credentials: "include",
+        body: formData,
+      });
+      const upJson = await upRes.json().catch(() => ({}));
+
+      if (!upRes.ok || !upJson?.success || !upJson?.url) {
+        setErrorMessage(upJson?.error || "Failed to upload image.");
+        return;
+      }
+
+      const realUrl = String(upJson.url).trim();
+      handleDraftChange(tempId, "imageUrl", realUrl);
+      setStatusMessage(`Image uploaded: ${realUrl}`);
+    } catch (err) {
+      console.error("Image upload error:", err);
+      setErrorMessage("Network error while uploading image.");
+    } finally {
+      setUploadingRowId(null);
+    }
   };
 
   const handleSaveProducts = async (e: React.FormEvent) => {
@@ -1300,7 +1349,7 @@ export default function DashboardCatalogsPage() {
           </div>
         )}
 
-        {/* VIEW 4: CLEAN ADD PRODUCT FORM + LIVE PREVIEW */}
+        {/* VIEW 4: CLEAN ADD PRODUCT FORM + IMAGE UPLOAD + LIVE PREVIEW */}
         {activeView === "add-item" && (
           <div className="space-y-4">
             <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs flex items-center justify-between flex-wrap gap-2">
@@ -1442,21 +1491,41 @@ export default function DashboardCatalogsPage() {
 
                       <div>
                         <label className="block font-bold text-slate-700 mb-1">
-                          IMAGE URL
+                          IMAGE URL OR UPLOAD
                         </label>
-                        <input
-                          type="url"
-                          value={row.imageUrl}
-                          onChange={(e) =>
-                            handleDraftChange(
-                              row.tempId,
-                              "imageUrl",
-                              e.target.value
-                            )
-                          }
-                          placeholder="https://..."
-                          className="w-full border rounded-lg p-2 bg-white"
-                        />
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={row.imageUrl}
+                            onChange={(e) =>
+                              handleDraftChange(
+                                row.tempId,
+                                "imageUrl",
+                                e.target.value
+                              )
+                            }
+                            placeholder="https://... or upload file"
+                            className="w-full border rounded-lg p-2 bg-white min-w-0"
+                          />
+                          <label className="px-3 py-2 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold cursor-pointer shrink-0">
+                            {uploadingRowId === row.tempId
+                              ? "Uploading..."
+                              : "Upload"}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              disabled={uploadingRowId === row.tempId}
+                              onChange={(e) => {
+                                handleProductImageUpload(
+                                  row.tempId,
+                                  e.target.files?.[0]
+                                );
+                                e.currentTarget.value = "";
+                              }}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
                       </div>
 
                       <div className="sm:col-span-2">
@@ -1512,7 +1581,11 @@ export default function DashboardCatalogsPage() {
 
                   <button
                     type="submit"
-                    disabled={savingItem || !selectedCatalogId}
+                    disabled={
+                      savingItem ||
+                      uploadingRowId !== null ||
+                      !selectedCatalogId
+                    }
                     className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
                   >
                     {savingItem ? "Saving..." : "Save Product(s)"}

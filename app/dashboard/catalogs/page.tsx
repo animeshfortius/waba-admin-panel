@@ -41,6 +41,12 @@ interface CatalogProductItem {
   image_url?: string;
   category?: string;
   fb_product_category?: string;
+  brand?: string;
+  color?: string;
+  gender?: string;
+  material?: string;
+  pattern?: string;
+  size?: string;
   metaSyncStatus?: string;
   source?: string;
 }
@@ -75,31 +81,52 @@ interface ActivityReportData {
   }>;
 }
 
-interface EssentialProductDraft {
+interface GridProductRow {
   tempId: string;
+  selected: boolean;
+  imageUrl: string;
   title: string;
+  description: string;
+  link: string;
   price: string;
   salePrice: string;
-  contentId: string;
-  availability: string;
   category: string;
-  imageUrl: string;
-  link: string;
-  description: string;
+  condition: string;
+  availability: string;
+  status: string;
+  brand: string;
+  contentId: string;
+  color: string;
+  gender: string;
+  material: string;
+  pattern: string;
+  size: string;
 }
 
-function createEmptyDraft(index = 1): EssentialProductDraft {
+function createEmptyGridRow(
+  index = 1,
+  defaults?: Partial<GridProductRow>
+): GridProductRow {
   return {
-    tempId: `item_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 6)}`,
-    title: "",
-    price: "",
-    salePrice: "",
-    contentId: "",
-    availability: "in stock",
-    category: "",
-    imageUrl: "",
-    link: "",
-    description: "",
+    tempId: `row_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 6)}`,
+    selected: true,
+    imageUrl: defaults?.imageUrl ?? "",
+    title: defaults?.title ?? "",
+    description: defaults?.description ?? "",
+    link: defaults?.link ?? "",
+    price: defaults?.price ?? "",
+    salePrice: defaults?.salePrice ?? "",
+    category: defaults?.category ?? "",
+    condition: defaults?.condition ?? "New",
+    availability: defaults?.availability ?? "In stock",
+    status: defaults?.status ?? "Show",
+    brand: defaults?.brand ?? "",
+    contentId: defaults?.contentId ?? "",
+    color: defaults?.color ?? "",
+    gender: defaults?.gender ?? "",
+    material: defaults?.material ?? "",
+    pattern: defaults?.pattern ?? "",
+    size: defaults?.size ?? "",
   };
 }
 
@@ -146,10 +173,11 @@ export default function DashboardCatalogsPage() {
   const [products, setProducts] = useState<CatalogProductItem[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
 
-  // Add Product Drafts + Image Upload
-  const [draftRows, setDraftRows] = useState<EssentialProductDraft[]>([
-    createEmptyDraft(1),
+  // Meta Grid Add/Edit Rows State
+  const [gridRows, setGridRows] = useState<GridProductRow[]>([
+    createEmptyGridRow(1),
   ]);
+  const [showAllColumns, setShowAllColumns] = useState(true);
   const [savingItem, setSavingItem] = useState(false);
   const [uploadingRowId, setUploadingRowId] = useState<string | null>(null);
 
@@ -490,7 +518,6 @@ export default function DashboardCatalogsPage() {
     ? getActiveChannelNumber(selectedWabaId)
     : 1;
   const selectedCatalogObj = catalogs.find((c) => c.id === selectedCatalogId);
-  const primaryDraft = draftRows[0];
   const effectiveBusinessId =
     detectedBusinessId || activeWabaAccount?.businessId || null;
 
@@ -556,17 +583,32 @@ export default function DashboardCatalogsPage() {
     }
   };
 
-  const handleDraftChange = (
+  const handleGridRowChange = (
     tempId: string,
-    field: keyof EssentialProductDraft,
-    value: string
+    field: keyof GridProductRow,
+    value: string | boolean
   ) => {
-    setDraftRows((prev) =>
+    setGridRows((prev) =>
       prev.map((r) => (r.tempId === tempId ? { ...r, [field]: value } : r))
     );
   };
 
-  const handleProductImageUpload = async (
+  const handleCloneVariantRow = (sourceRow: GridProductRow) => {
+    setGridRows((prev) => {
+      const idx = prev.findIndex((r) => r.tempId === sourceRow.tempId);
+      const variantCopy = createEmptyGridRow(prev.length + 1, {
+        ...sourceRow,
+        title: sourceRow.title ? `${sourceRow.title} - Variant` : "",
+        contentId: sourceRow.contentId ? `${sourceRow.contentId}-VAR` : "",
+      });
+      if (idx < 0) return [...prev, variantCopy];
+      const copy = [...prev];
+      copy.splice(idx + 1, 0, variantCopy);
+      return copy;
+    });
+  };
+
+  const handleRowImageUpload = async (
     tempId: string,
     file: File | undefined
   ) => {
@@ -604,7 +646,7 @@ export default function DashboardCatalogsPage() {
       }
 
       const realUrl = String(upJson.url).trim();
-      handleDraftChange(tempId, "imageUrl", realUrl);
+      handleGridRowChange(tempId, "imageUrl", realUrl);
       setStatusMessage(`Image uploaded: ${realUrl}`);
     } catch (err) {
       console.error("Image upload error:", err);
@@ -614,8 +656,8 @@ export default function DashboardCatalogsPage() {
     }
   };
 
-  const handleSaveProducts = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveGridProducts = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     setStatusMessage("");
     setErrorMessage("");
 
@@ -624,13 +666,17 @@ export default function DashboardCatalogsPage() {
       return;
     }
 
-    const validRows = draftRows.filter((r) => r.title.trim().length > 0);
-    if (validRows.length === 0) {
-      setErrorMessage("Please enter at least one Product Title.");
+    const activeRows = gridRows.filter(
+      (r) => r.selected && r.title.trim().length > 0
+    );
+    if (activeRows.length === 0) {
+      setErrorMessage(
+        "Please check at least one row and enter a valid Title."
+      );
       return;
     }
 
-    for (const row of validRows) {
+    for (const row of activeRows) {
       const p = Number(row.price);
       if (row.price.trim() === "" || Number.isNaN(p) || p < 0) {
         setErrorMessage(`Please enter a valid price for "${row.title}".`);
@@ -641,23 +687,33 @@ export default function DashboardCatalogsPage() {
     setSavingItem(true);
     try {
       const channelNo = getActiveChannelNumber(selectedWabaId);
-      const payloadItems = validRows.map((row, idx) => ({
+      const payloadItems = activeRows.map((row, idx) => ({
         title: row.title.trim(),
+        description: row.description.trim(),
+        link: row.link.trim(),
+        imageUrl: row.imageUrl.trim(),
         price: Number(row.price),
         salePrice:
           row.salePrice.trim() !== "" && !Number.isNaN(Number(row.salePrice))
             ? Number(row.salePrice)
             : null,
-        retailerId: row.contentId.trim() || `SKU_${Date.now()}_${idx + 1}`,
-        contentId: row.contentId.trim() || undefined,
-        availability: row.availability || "in stock",
         category: row.category.trim() || undefined,
         fbProductCategory: row.category.trim() || undefined,
-        imageUrl: row.imageUrl.trim(),
-        link: row.link.trim(),
-        description: row.description.trim(),
-        condition: "new",
-        status: "active",
+        condition: (row.condition || "new").toLowerCase(),
+        availability:
+          row.availability.toLowerCase() === "out of stock" ||
+          row.availability.toLowerCase() === "out_of_stock"
+            ? "out_of_stock"
+            : "in stock",
+        status: (row.status || "active").toLowerCase(),
+        brand: row.brand.trim() || undefined,
+        retailerId: row.contentId.trim() || `SKU_${Date.now()}_${idx + 1}`,
+        contentId: row.contentId.trim() || undefined,
+        color: row.color.trim() || undefined,
+        gender: row.gender.trim() || undefined,
+        material: row.material.trim() || undefined,
+        pattern: row.pattern.trim() || undefined,
+        size: row.size.trim() || undefined,
         currency: "INR",
       }));
 
@@ -682,7 +738,7 @@ export default function DashboardCatalogsPage() {
         return;
       }
 
-      setDraftRows([createEmptyDraft(1)]);
+      setGridRows([createEmptyGridRow(1)]);
       setStatusMessage(
         data.syncedToMeta
           ? `${payloadItems.length} product(s) saved and synced live to Meta.`
@@ -808,6 +864,8 @@ export default function DashboardCatalogsPage() {
     return title.includes(q) || sku.includes(q);
   });
 
+  const selectedGridCount = gridRows.filter((r) => r.selected).length;
+
   return (
     <div className="w-full min-h-full bg-[#f4f7f5] p-4 sm:p-6 text-xs font-sans text-slate-800">
       <div className="w-full space-y-5">
@@ -835,7 +893,9 @@ export default function DashboardCatalogsPage() {
                       ? "Manage Products"
                       : "Manage Connected Catalogs"
                     : activeView === "add-item"
-                    ? "Add Product"
+                    ? `Add / Edit ${selectedGridCount} Product${
+                        selectedGridCount === 1 ? "" : "s"
+                      }`
                     : "Connected Catalogs Report"}
                 </span>
               </>
@@ -1297,7 +1357,7 @@ export default function DashboardCatalogsPage() {
                             <tr className="bg-slate-50 border-b text-slate-600">
                               <th className="p-2.5 font-bold">PRODUCT</th>
                               <th className="p-2.5 font-bold">CATEGORY</th>
-                              <th className="p-2.5 font-bold">SKU / ID</th>
+                              <th className="p-2.5 font-bold">CONTENT ID</th>
                               <th className="p-2.5 font-bold">PRICE</th>
                               <th className="p-2.5 font-bold">AVAILABILITY</th>
                               <th className="p-2.5 font-bold text-right">
@@ -1367,225 +1427,243 @@ export default function DashboardCatalogsPage() {
           </div>
         )}
 
-        {/* VIEW 4: CLEAN ADD PRODUCT FORM + CASCADING CATEGORY + IMAGE UPLOAD + LIVE PREVIEW */}
+        {/* VIEW 4: META COMMERCE MANAGER SPREADSHEET / TABLE GRID */}
         {activeView === "add-item" && (
-          <div className="space-y-4">
-            <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <div className="font-bold text-slate-900">Add Product</div>
-                <p className="text-[11px] text-slate-500 font-mono">
-                  Connected Catalog:{" "}
-                  {selectedCatalogObj?.name || selectedCatalogId || "None"}
-                </p>
+          <div className="bg-white border border-slate-200/90 rounded-xl shadow-2xs overflow-hidden">
+            {/* Grid Top Action Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-b bg-slate-50/70">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h2 className="text-sm font-bold text-slate-900">
+                  Add {selectedGridCount} product
+                  {selectedGridCount === 1 ? "" : "s"}
+                </h2>
+                <span className="text-[11px] text-slate-500">
+                  • Unsaved changes
+                </span>
+                <span className="text-[11px] font-mono text-slate-500">
+                  ({selectedCatalogObj?.name || selectedCatalogId})
+                </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveView("workspace")}
-                className="px-3 py-1.5 rounded-lg border bg-slate-50 hover:bg-slate-100 font-semibold cursor-pointer"
-              >
-                ← Back
-              </button>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setGridRows((prev) => [
+                      ...prev,
+                      createEmptyGridRow(prev.length + 1),
+                    ])
+                  }
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-semibold cursor-pointer"
+                >
+                  + Add Row
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowAllColumns((prev) => !prev)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+                >
+                  {showAllColumns
+                    ? "Columns: Show all ✓"
+                    : "Columns: Essential"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGridRows([createEmptyGridRow(1)]);
+                    setActiveView("workspace");
+                  }}
+                  className="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSaveGridProducts()}
+                  disabled={
+                    savingItem ||
+                    uploadingRowId !== null ||
+                    !selectedCatalogId
+                  }
+                  className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {savingItem ? "Saving..." : "Save changes"}
+                </button>
+              </div>
             </div>
 
-            <form
-              onSubmit={handleSaveProducts}
-              className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
-            >
-              <div className="lg:col-span-8 bg-white border border-slate-200/80 rounded-xl p-5 shadow-2xs space-y-4">
-                {draftRows.map((row, index) => {
-                  const selectedParts = parseCategoryPath(row.category);
-                  const categoryLevels: Array<{
-                    levelIndex: number;
-                    options: { name: string }[];
-                    selectedValue: string;
-                  }> = [
-                    {
-                      levelIndex: 0,
-                      options: META_CATEGORY_TREE,
-                      selectedValue: selectedParts[0] || "",
-                    },
-                  ];
+            {/* Horizontally Scrollable Meta-Style Grid */}
+            <div className="w-full overflow-x-auto">
+              <table className="min-w-[2350px] w-full text-left border-collapse text-[11px]">
+                <thead>
+                  <tr className="bg-white border-b text-slate-700 font-semibold">
+                    <th className="p-2.5 border-r w-10 text-center sticky left-0 bg-white z-10">
+                      <input
+                        type="checkbox"
+                        checked={
+                          gridRows.length > 0 &&
+                          gridRows.every((r) => r.selected)
+                        }
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setGridRows((prev) =>
+                            prev.map((r) => ({ ...r, selected: checked }))
+                          );
+                        }}
+                        className="cursor-pointer"
+                      />
+                    </th>
+                    <th className="p-2.5 border-r w-10 text-center text-slate-400">
+                      #
+                    </th>
+                    <th className="p-2.5 border-r w-44">
+                      Images and videos •
+                    </th>
+                    <th className="p-2.5 border-r w-60">Title •</th>
+                    <th className="p-2.5 border-r w-64">Description •</th>
+                    <th className="p-2.5 border-r w-56">Website link •</th>
+                    <th className="p-2.5 border-r w-40">Price •</th>
+                    <th className="p-2.5 border-r w-44">
+                      Sale price · Optional
+                    </th>
+                    <th className="p-2.5 border-r w-72">
+                      Facebook product category · Optional •
+                    </th>
+                    <th className="p-2.5 border-r w-32">Condition •</th>
+                    <th className="p-2.5 border-r w-36">Availability •</th>
+                    <th className="p-2.5 border-r w-32">Status •</th>
+                    {showAllColumns && (
+                      <>
+                        <th className="p-2.5 border-r w-48">
+                          Brand · Optional
+                        </th>
+                        <th className="p-2.5 border-r w-48">
+                          Content ID · Optional
+                        </th>
+                        <th className="p-2.5 border-r w-40">
+                          Colour · Optional
+                        </th>
+                        <th className="p-2.5 border-r w-36">
+                          Gender · Optional
+                        </th>
+                        <th className="p-2.5 border-r w-40">
+                          Material · Optional
+                        </th>
+                        <th className="p-2.5 border-r w-40">
+                          Pattern · Optional
+                        </th>
+                        <th className="p-2.5 border-r w-36">
+                          Size · Optional
+                        </th>
+                      </>
+                    )}
+                    <th className="p-2.5 w-24 text-center">Actions</th>
+                  </tr>
+                </thead>
 
-                  for (let i = 0; i < selectedParts.length; i++) {
-                    const prefix = selectedParts.slice(0, i + 1);
-                    const children = getChildrenAtPath(prefix);
-                    if (children.length > 0) {
-                      categoryLevels.push({
-                        levelIndex: i + 1,
-                        options: children,
-                        selectedValue: selectedParts[i + 1] || "",
-                      });
-                    } else {
-                      break;
+                <tbody className="divide-y bg-white">
+                  {gridRows.map((row, rowIndex) => {
+                    const selectedParts = parseCategoryPath(row.category);
+                    const categoryLevels: Array<{
+                      levelIndex: number;
+                      options: { name: string }[];
+                      selectedValue: string;
+                    }> = [
+                      {
+                        levelIndex: 0,
+                        options: META_CATEGORY_TREE,
+                        selectedValue: selectedParts[0] || "",
+                      },
+                    ];
+
+                    for (let i = 0; i < selectedParts.length; i++) {
+                      const prefix = selectedParts.slice(0, i + 1);
+                      const children = getChildrenAtPath(prefix);
+                      if (children.length > 0) {
+                        categoryLevels.push({
+                          levelIndex: i + 1,
+                          options: children,
+                          selectedValue: selectedParts[i + 1] || "",
+                        });
+                      } else {
+                        break;
+                      }
                     }
-                  }
 
-                  const handleCategoryLevelChange = (
-                    lvlIdx: number,
-                    chosenName: string
-                  ) => {
-                    const nextParts = selectedParts.slice(0, lvlIdx);
-                    if (chosenName) {
-                      nextParts[lvlIdx] = chosenName;
-                    }
-                    handleDraftChange(
-                      row.tempId,
-                      "category",
-                      nextParts.join(" > ")
-                    );
-                  };
+                    const handleCategoryLevelChange = (
+                      lvlIdx: number,
+                      chosenName: string
+                    ) => {
+                      const nextParts = selectedParts.slice(0, lvlIdx);
+                      if (chosenName) {
+                        nextParts[lvlIdx] = chosenName;
+                      }
+                      handleGridRowChange(
+                        row.tempId,
+                        "category",
+                        nextParts.join(" > ")
+                      );
+                    };
 
-                  return (
-                    <div
-                      key={row.tempId}
-                      className="border rounded-xl p-4 bg-slate-50/50 space-y-3"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-800">
-                          Product #{index + 1}
-                        </span>
-                        {draftRows.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDraftRows((prev) =>
-                                prev.filter((r) => r.tempId !== row.tempId)
-                              )
-                            }
-                            className="text-rose-600 hover:underline font-semibold cursor-pointer"
-                          >
-                            Remove
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block font-bold text-slate-700 mb-1">
-                            TITLE *
-                          </label>
+                    return (
+                      <tr
+                        key={row.tempId}
+                        className={`align-top ${
+                          row.selected
+                            ? "hover:bg-slate-50/70"
+                            : "bg-slate-50/40 opacity-70"
+                        }`}
+                      >
+                        {/* Select */}
+                        <td className="p-2.5 border-r text-center sticky left-0 bg-white z-10">
                           <input
-                            type="text"
-                            value={row.title}
+                            type="checkbox"
+                            checked={row.selected}
                             onChange={(e) =>
-                              handleDraftChange(
+                              handleGridRowChange(
                                 row.tempId,
-                                "title",
-                                e.target.value
+                                "selected",
+                                e.target.checked
                               )
                             }
-                            placeholder="Product name"
-                            className="w-full border rounded-lg p-2 bg-white"
+                            className="cursor-pointer"
                           />
-                        </div>
+                        </td>
 
-                        <div>
-                          <label className="block font-bold text-slate-700 mb-1">
-                            SKU / ID
-                          </label>
-                          <input
-                            type="text"
-                            value={row.contentId}
-                            onChange={(e) =>
-                              handleDraftChange(
-                                row.tempId,
-                                "contentId",
-                                e.target.value
-                              )
-                            }
-                            placeholder="e.g. SKU-001"
-                            className="w-full border rounded-lg p-2 bg-white font-mono"
-                          />
-                        </div>
+                        {/* Row # */}
+                        <td className="p-2.5 border-r text-center font-mono text-slate-500">
+                          {rowIndex + 1}
+                        </td>
 
-                        <div>
-                          <label className="block font-bold text-slate-700 mb-1">
-                            PRICE (INR) *
-                          </label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={row.price}
-                            onChange={(e) =>
-                              handleDraftChange(
-                                row.tempId,
-                                "price",
-                                e.target.value
-                              )
-                            }
-                            placeholder="0.00"
-                            className="w-full border rounded-lg p-2 bg-white font-mono"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block font-bold text-slate-700 mb-1">
-                            SALE PRICE (OPTIONAL)
-                          </label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={row.salePrice}
-                            onChange={(e) =>
-                              handleDraftChange(
-                                row.tempId,
-                                "salePrice",
-                                e.target.value
-                              )
-                            }
-                            placeholder="0.00"
-                            className="w-full border rounded-lg p-2 bg-white font-mono"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block font-bold text-slate-700 mb-1">
-                            AVAILABILITY
-                          </label>
-                          <select
-                            value={row.availability}
-                            onChange={(e) =>
-                              handleDraftChange(
-                                row.tempId,
-                                "availability",
-                                e.target.value
-                              )
-                            }
-                            className="w-full border rounded-lg p-2 bg-white"
-                          >
-                            <option value="in stock">In stock</option>
-                            <option value="out of stock">Out of stock</option>
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block font-bold text-slate-700 mb-1">
-                            IMAGE URL OR UPLOAD
-                          </label>
+                        {/* Images and videos + Add variant */}
+                        <td className="p-2.5 border-r space-y-1.5">
                           <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              value={row.imageUrl}
-                              onChange={(e) =>
-                                handleDraftChange(
-                                  row.tempId,
-                                  "imageUrl",
-                                  e.target.value
-                                )
-                              }
-                              placeholder="https://... or upload file"
-                              className="w-full border rounded-lg p-2 bg-white min-w-0"
-                            />
-                            <label className="px-3 py-2 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold cursor-pointer shrink-0">
+                            <div className="w-11 h-11 rounded border bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                              {row.imageUrl ? (
+                                <img
+                                  src={row.imageUrl}
+                                  alt={row.title || `Item ${rowIndex + 1}`}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <span className="text-[10px] text-slate-400">
+                                  Img
+                                </span>
+                              )}
+                            </div>
+                            <label className="px-2 py-1 rounded border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold cursor-pointer">
                               {uploadingRowId === row.tempId
-                                ? "Uploading..."
+                                ? "..."
                                 : "Upload"}
                               <input
                                 type="file"
                                 accept="image/*"
                                 disabled={uploadingRowId === row.tempId}
                                 onChange={(e) => {
-                                  handleProductImageUpload(
+                                  handleRowImageUpload(
                                     row.tempId,
                                     e.target.files?.[0]
                                   );
@@ -1595,169 +1673,410 @@ export default function DashboardCatalogsPage() {
                               />
                             </label>
                           </div>
-                        </div>
 
-                        {/* Cascading Facebook Product Category */}
-                        <div className="sm:col-span-2">
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="block font-bold text-slate-700">
-                              FACEBOOK PRODUCT CATEGORY (OPTIONAL)
-                            </label>
-                            {row.category && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleDraftChange(row.tempId, "category", "")
-                                }
-                                className="text-[10px] text-rose-600 hover:underline font-semibold cursor-pointer"
-                              >
-                                Clear Category
-                              </button>
-                            )}
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                            {categoryLevels.map((lvl) => (
-                              <select
-                                key={lvl.levelIndex}
-                                value={lvl.selectedValue}
-                                onChange={(e) =>
-                                  handleCategoryLevelChange(
-                                    lvl.levelIndex,
-                                    e.target.value
-                                  )
-                                }
-                                className="w-full border rounded-lg p-2 bg-white text-slate-800"
-                              >
-                                <option value="">
-                                  {lvl.levelIndex === 0
-                                    ? "Select Main Category"
-                                    : `Select Sub-category (Level ${
-                                        lvl.levelIndex + 1
-                                      })`}
-                                </option>
-                                {lvl.options.map((opt) => (
-                                  <option key={opt.name} value={opt.name}>
-                                    {opt.name}
-                                  </option>
-                                ))}
-                              </select>
-                            ))}
-                          </div>
-
-                          {row.category && (
-                            <div className="mt-1.5 px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-[11px] font-mono text-emerald-800">
-                              Selected: {row.category}
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="sm:col-span-2">
-                          <label className="block font-bold text-slate-700 mb-1">
-                            PRODUCT LINK
-                          </label>
                           <input
-                            type="url"
-                            value={row.link}
+                            type="text"
+                            value={row.imageUrl}
                             onChange={(e) =>
-                              handleDraftChange(
+                              handleGridRowChange(
                                 row.tempId,
-                                "link",
+                                "imageUrl",
                                 e.target.value
                               )
                             }
-                            placeholder="https://..."
-                            className="w-full border rounded-lg p-2 bg-white"
+                            placeholder="https://image-url..."
+                            className="w-full border rounded px-2 py-1 bg-white text-[10px]"
                           />
-                        </div>
 
-                        <div className="sm:col-span-2">
-                          <label className="block font-bold text-slate-700 mb-1">
-                            DESCRIPTION
-                          </label>
+                          <button
+                            type="button"
+                            onClick={() => handleCloneVariantRow(row)}
+                            className="w-full py-1 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+                          >
+                            + Add variant
+                          </button>
+                        </td>
+
+                        {/* Title */}
+                        <td className="p-2.5 border-r space-y-1">
                           <input
                             type="text"
+                            maxLength={200}
+                            value={row.title}
+                            onChange={(e) =>
+                              handleGridRowChange(
+                                row.tempId,
+                                "title",
+                                e.target.value
+                              )
+                            }
+                            placeholder="Product title"
+                            className="w-full border rounded px-2 py-1.5 bg-white font-semibold text-slate-900"
+                          />
+                          <div className="text-right text-[10px] text-slate-400 font-mono">
+                            {row.title.length}/200
+                          </div>
+                        </td>
+
+                        {/* Description */}
+                        <td className="p-2.5 border-r space-y-1">
+                          <textarea
+                            rows={2}
+                            maxLength={9999}
                             value={row.description}
                             onChange={(e) =>
-                              handleDraftChange(
+                              handleGridRowChange(
                                 row.tempId,
                                 "description",
                                 e.target.value
                               )
                             }
-                            placeholder="Short description"
-                            className="w-full border rounded-lg p-2 bg-white"
+                            placeholder="Product description"
+                            className="w-full border rounded px-2 py-1 bg-white resize-y"
                           />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                          <div className="text-right text-[10px] text-slate-400 font-mono">
+                            {row.description.length}/9999
+                          </div>
+                        </td>
 
-                <div className="flex items-center justify-between pt-1 flex-wrap gap-3">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraftRows((prev) => [
-                        ...prev,
-                        createEmptyDraft(prev.length + 1),
-                      ])
-                    }
-                    className="px-3.5 py-2 rounded-lg border bg-slate-50 hover:bg-slate-100 font-bold cursor-pointer"
-                  >
-                    + Add Another Product
-                  </button>
+                        {/* Website link */}
+                        <td className="p-2.5 border-r">
+                          <input
+                            type="url"
+                            value={row.link}
+                            onChange={(e) =>
+                              handleGridRowChange(
+                                row.tempId,
+                                "link",
+                                e.target.value
+                              )
+                            }
+                            placeholder="https://fortius.in.net"
+                            className="w-full border rounded px-2 py-1.5 bg-white"
+                          />
+                        </td>
 
-                  <button
-                    type="submit"
-                    disabled={
-                      savingItem ||
-                      uploadingRowId !== null ||
-                      !selectedCatalogId
-                    }
-                    className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
-                  >
-                    {savingItem ? "Saving..." : "Save Product(s)"}
-                  </button>
-                </div>
-              </div>
+                        {/* Price */}
+                        <td className="p-2.5 border-r">
+                          <div className="flex items-center border rounded overflow-hidden bg-white">
+                            <span className="px-2 py-1.5 bg-slate-100 border-r font-mono text-[10px] font-bold text-slate-600">
+                              INR
+                            </span>
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={row.price}
+                              onChange={(e) =>
+                                handleGridRowChange(
+                                  row.tempId,
+                                  "price",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="0.00"
+                              className="w-full px-2 py-1.5 font-mono focus:outline-none"
+                            />
+                          </div>
+                        </td>
 
-              <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs space-y-3">
-                <div className="font-bold text-slate-900">Live Preview</div>
-                <div className="border rounded-xl p-3 bg-slate-50 space-y-2.5">
-                  <div className="aspect-square rounded-lg bg-white border flex items-center justify-center overflow-hidden text-slate-400">
-                    {primaryDraft?.imageUrl ? (
-                      <img
-                        src={primaryDraft.imageUrl}
-                        alt={primaryDraft.title || "Product preview"}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <span className="text-[11px]">No image URL</span>
-                    )}
-                  </div>
-                  {primaryDraft?.category && (
-                    <div className="text-[10px] font-mono text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded truncate">
-                      {primaryDraft.category}
-                    </div>
-                  )}
-                  <div className="font-bold text-slate-900 text-xs truncate">
-                    {primaryDraft?.title || "Product Title"}
-                  </div>
-                  <div className="text-[11px] text-slate-500 line-clamp-2">
-                    {primaryDraft?.description || "Product description"}
-                  </div>
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="font-bold font-mono text-emerald-700 text-xs">
-                      ₹{primaryDraft?.salePrice || primaryDraft?.price || "0.00"}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                      {primaryDraft?.availability || "in stock"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </form>
+                        {/* Sale price · Optional */}
+                        <td className="p-2.5 border-r">
+                          <div className="flex items-center border rounded overflow-hidden bg-white">
+                            <span className="px-2 py-1.5 bg-slate-100 border-r font-mono text-[10px] font-bold text-slate-600">
+                              INR
+                            </span>
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={row.salePrice}
+                              onChange={(e) =>
+                                handleGridRowChange(
+                                  row.tempId,
+                                  "salePrice",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="Optional"
+                              className="w-full px-2 py-1.5 font-mono focus:outline-none"
+                            />
+                          </div>
+                        </td>
+
+                        {/* Facebook product category · Optional (Cascading) */}
+                        <td className="p-2.5 border-r space-y-1.5">
+                          {categoryLevels.map((lvl) => (
+                            <select
+                              key={lvl.levelIndex}
+                              value={lvl.selectedValue}
+                              onChange={(e) =>
+                                handleCategoryLevelChange(
+                                  lvl.levelIndex,
+                                  e.target.value
+                                )
+                              }
+                              className="w-full border rounded px-2 py-1 bg-white text-[11px]"
+                            >
+                              <option value="">
+                                {lvl.levelIndex === 0
+                                  ? "Select a category"
+                                  : `Sub-category L${lvl.levelIndex + 1}`}
+                              </option>
+                              {lvl.options.map((opt) => (
+                                <option key={opt.name} value={opt.name}>
+                                  {opt.name}
+                                </option>
+                              ))}
+                            </select>
+                          ))}
+                          {row.category && (
+                            <div className="flex items-center justify-between gap-1 text-[10px] font-mono text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">
+                              <span className="truncate">{row.category}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleGridRowChange(
+                                    row.tempId,
+                                    "category",
+                                    ""
+                                  )
+                                }
+                                className="text-rose-600 font-bold cursor-pointer shrink-0"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Condition */}
+                        <td className="p-2.5 border-r">
+                          <select
+                            value={row.condition}
+                            onChange={(e) =>
+                              handleGridRowChange(
+                                row.tempId,
+                                "condition",
+                                e.target.value
+                              )
+                            }
+                            className="w-full border rounded px-2 py-1.5 bg-white"
+                          >
+                            <option value="New">New</option>
+                            <option value="Refurbished">Refurbished</option>
+                            <option value="Used">Used</option>
+                          </select>
+                        </td>
+
+                        {/* Availability */}
+                        <td className="p-2.5 border-r">
+                          <select
+                            value={row.availability}
+                            onChange={(e) =>
+                              handleGridRowChange(
+                                row.tempId,
+                                "availability",
+                                e.target.value
+                              )
+                            }
+                            className="w-full border rounded px-2 py-1.5 bg-white"
+                          >
+                            <option value="In stock">In stock</option>
+                            <option value="Out of stock">Out of stock</option>
+                          </select>
+                        </td>
+
+                        {/* Status */}
+                        <td className="p-2.5 border-r">
+                          <select
+                            value={row.status}
+                            onChange={(e) =>
+                              handleGridRowChange(
+                                row.tempId,
+                                "status",
+                                e.target.value
+                              )
+                            }
+                            className="w-full border rounded px-2 py-1.5 bg-white"
+                          >
+                            <option value="Show">Show</option>
+                            <option value="Hide">Hide</option>
+                          </select>
+                        </td>
+
+                        {showAllColumns && (
+                          <>
+                            {/* Brand */}
+                            <td className="p-2.5 border-r space-y-1">
+                              <input
+                                type="text"
+                                maxLength={150}
+                                value={row.brand}
+                                onChange={(e) =>
+                                  handleGridRowChange(
+                                    row.tempId,
+                                    "brand",
+                                    e.target.value
+                                  )
+                                }
+                                placeholder="Brand"
+                                className="w-full border rounded px-2 py-1 bg-white"
+                              />
+                              <div className="text-right text-[10px] text-slate-400 font-mono">
+                                {row.brand.length}/150
+                              </div>
+                            </td>
+
+                            {/* Content ID */}
+                            <td className="p-2.5 border-r space-y-1">
+                              <input
+                                type="text"
+                                maxLength={100}
+                                value={row.contentId}
+                                onChange={(e) =>
+                                  handleGridRowChange(
+                                    row.tempId,
+                                    "contentId",
+                                    e.target.value
+                                  )
+                                }
+                                placeholder="PROD-001"
+                                className="w-full border rounded px-2 py-1 bg-white font-mono"
+                              />
+                              <div className="text-right text-[10px] text-slate-400 font-mono">
+                                {row.contentId.length}/100
+                              </div>
+                            </td>
+
+                            {/* Colour */}
+                            <td className="p-2.5 border-r space-y-1">
+                              <input
+                                type="text"
+                                maxLength={200}
+                                value={row.color}
+                                onChange={(e) =>
+                                  handleGridRowChange(
+                                    row.tempId,
+                                    "color",
+                                    e.target.value
+                                  )
+                                }
+                                placeholder="Colour"
+                                className="w-full border rounded px-2 py-1 bg-white"
+                              />
+                              <div className="text-right text-[10px] text-slate-400 font-mono">
+                                {row.color.length}/200
+                              </div>
+                            </td>
+
+                            {/* Gender */}
+                            <td className="p-2.5 border-r">
+                              <select
+                                value={row.gender}
+                                onChange={(e) =>
+                                  handleGridRowChange(
+                                    row.tempId,
+                                    "gender",
+                                    e.target.value
+                                  )
+                                }
+                                className="w-full border rounded px-2 py-1.5 bg-white"
+                              >
+                                <option value="">Select</option>
+                                <option value="Unisex">Unisex</option>
+                                <option value="Female">Female</option>
+                                <option value="Male">Male</option>
+                              </select>
+                            </td>
+
+                            {/* Material */}
+                            <td className="p-2.5 border-r space-y-1">
+                              <input
+                                type="text"
+                                maxLength={200}
+                                value={row.material}
+                                onChange={(e) =>
+                                  handleGridRowChange(
+                                    row.tempId,
+                                    "material",
+                                    e.target.value
+                                  )
+                                }
+                                placeholder="Material"
+                                className="w-full border rounded px-2 py-1 bg-white"
+                              />
+                              <div className="text-right text-[10px] text-slate-400 font-mono">
+                                {row.material.length}/200
+                              </div>
+                            </td>
+
+                            {/* Pattern */}
+                            <td className="p-2.5 border-r space-y-1">
+                              <input
+                                type="text"
+                                maxLength={100}
+                                value={row.pattern}
+                                onChange={(e) =>
+                                  handleGridRowChange(
+                                    row.tempId,
+                                    "pattern",
+                                    e.target.value
+                                  )
+                                }
+                                placeholder="Pattern"
+                                className="w-full border rounded px-2 py-1 bg-white"
+                              />
+                              <div className="text-right text-[10px] text-slate-400 font-mono">
+                                {row.pattern.length}/100
+                              </div>
+                            </td>
+
+                            {/* Size */}
+                            <td className="p-2.5 border-r space-y-1">
+                              <input
+                                type="text"
+                                maxLength={200}
+                                value={row.size}
+                                onChange={(e) =>
+                                  handleGridRowChange(
+                                    row.tempId,
+                                    "size",
+                                    e.target.value
+                                  )
+                                }
+                                placeholder="Size"
+                                className="w-full border rounded px-2 py-1 bg-white"
+                              />
+                              <div className="text-right text-[10px] text-slate-400 font-mono">
+                                {row.size.length}/200
+                              </div>
+                            </td>
+                          </>
+                        )}
+
+                        {/* Row Remove */}
+                        <td className="p-2.5 text-center">
+                          {gridRows.length > 1 ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setGridRows((prev) =>
+                                  prev.filter((r) => r.tempId !== row.tempId)
+                                )
+                              }
+                              className="px-2 py-1 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 font-semibold cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          ) : (
+                            <span className="text-slate-300">-</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 

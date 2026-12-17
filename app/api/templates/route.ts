@@ -548,6 +548,8 @@ export async function POST(req: Request) {
     const postWhere: any = {};
     if (scopedWabaIds.length > 0) {
       postWhere.wabaId = { in: scopedWabaIds };
+    } else if (isValidFilterParam(userId) && userId !== "emergency_admin_id") {
+      postWhere.userId = userId;
     } else if (!tenant.isSuperAdmin) {
       postWhere.wabaId = "__NONE__";
     }

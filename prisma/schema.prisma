@@ -597,6 +597,7 @@ model Catalog {
   wabaAccount   WabaAccount?      @relation(fields: [wabaAccountId], references: [id], onDelete: SetNull)
   wabaId        String
   phoneNumberId String?
+  businessId    String?
   channelNumber Int               @default(1)
   metaCatalogId String?           @unique
   syncSource    String?           @default("MANUAL")
@@ -629,9 +630,11 @@ model CatalogItem {
   imageUrl       String?  @db.Text
   price          Float    @default(0.0)
   salePrice      Float?
+  category       String?  @db.Text
   condition      String   @default("new")
   availability   String   @default("in stock")
   status         String   @default("active")
+  visibility     String   @default("published")
   brand          String?
   contentId      String?
   color          String?

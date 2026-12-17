@@ -15,6 +15,32 @@ const MIME_TO_EXT: Record<string, string> = {
   "image/gif": ".gif",
 };
 
+function resolvePublicBaseUrl(req: NextRequest): string {
+  const envBase = String(
+    process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  if (envBase) return envBase;
+
+  const forwardedHost = String(req.headers.get("x-forwarded-host") || "")
+    .split(",")[0]
+    .trim();
+  const host = forwardedHost || String(req.headers.get("host") || "").trim();
+  const forwardedProto = String(req.headers.get("x-forwarded-proto") || "")
+    .split(",")[0]
+    .trim();
+  const proto =
+    forwardedProto ||
+    (req.nextUrl?.protocol ? req.nextUrl.protocol.replace(":", "") : "https");
+
+  if (host) {
+    return `${proto}://${host}`;
+  }
+
+  return String(req.nextUrl?.origin || "").replace(/\/+$/, "");
+}
+
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
@@ -27,7 +53,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const mimeType = String(rawFile.type || "").toLowerCase().trim();
+    const mimeType = String(rawFile.type || "")
+      .toLowerCase()
+      .trim();
     const ext = MIME_TO_EXT[mimeType];
 
     if (!ext) {
@@ -61,8 +89,8 @@ export async function POST(req: NextRequest) {
     await writeFile(fullPath, buffer);
 
     const publicPath = `/uploads/catalogs/${uniqueName}`;
-    const origin = req.nextUrl?.origin || "";
-    const absoluteUrl = origin ? `${origin}${publicPath}` : publicPath;
+    const baseUrl = resolvePublicBaseUrl(req);
+    const absoluteUrl = baseUrl ? `${baseUrl}${publicPath}` : publicPath;
 
     return NextResponse.json({
       success: true,

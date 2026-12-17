@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 
 const GRAPH_API_VERSION = process.env.META_GRAPH_API_VERSION
   ? process.env.META_GRAPH_API_VERSION
-  : "v21.0";
+  : "v27.0";
 
 interface OnboardedWaba {
   id?: string;
@@ -385,9 +385,10 @@ export async function GET(req: NextRequest) {
         for (const c of dbCatalogs) {
           const wInfo = targetWabas.find((w) => w.wabaId === c.wabaId);
           const catBizId =
-            wInfo?.wabaId === primaryWaba?.wabaId && resolvedBizId
+            c.businessId ||
+            (wInfo?.wabaId === primaryWaba?.wabaId && resolvedBizId
               ? resolvedBizId
-              : wInfo?.businessId || null;
+              : wInfo?.businessId || null);
           connectedCatalogs.push({
             id: String(c.metaCatalogId || c.id),
             dbId: String(c.id),
@@ -414,7 +415,9 @@ export async function GET(req: NextRequest) {
     ).filter((c) => allowedWabaIds.has(c.wabaId));
 
     const isCatalogConnected = (targetId: string) =>
-      uniqueConnectedCatalogs.some((c) => c.id === targetId || c.dbId === targetId);
+      uniqueConnectedCatalogs.some(
+        (c) => c.id === targetId || c.dbId === targetId
+      );
 
     if (mode === "products") {
       if (!catalogId || !isCatalogConnected(catalogId)) {
@@ -466,32 +469,60 @@ export async function GET(req: NextRequest) {
       }
 
       const normalizedDbItems = Array.isArray(dbItems)
-        ? dbItems.map((item: any) => ({
-            id: String(item.id || ""),
-            retailerId: String(
-              item.retailerId || item.contentId || item.id || ""
-            ),
-            name: String(item.title || item.name || "Untitled Product"),
-            description: String(item.description || ""),
-            price:
-              item.price !== undefined && item.price !== null
-                ? String(item.price)
-                : "",
-            currency: String(item.currency || "INR"),
-            availability: String(item.availability || "in stock"),
-            visibility: String(item.status || item.visibility || "published"),
-            url: String(item.link || item.url || ""),
-            imageUrl: String(item.imageUrl || item.image_url || ""),
-            brand: String(item.brand || ""),
-            category: String(
-              item.fbProductCategory ||
+        ? dbItems.map((item: any) => {
+            const resolvedCategory = String(
+              item.category ||
+                item.fbProductCategory ||
                 item.googleProductCategory ||
-                item.category ||
                 ""
-            ),
-            source: "db",
-          }))
+            ).trim();
+            return {
+              id: String(item.id || ""),
+              retailerId: String(
+                item.retailerId || item.contentId || item.id || ""
+              ),
+              title: String(item.title || item.name || "Untitled Product"),
+              name: String(item.title || item.name || "Untitled Product"),
+              description: String(item.description || ""),
+              price:
+                item.price !== undefined && item.price !== null
+                  ? String(item.price)
+                  : "",
+              salePrice:
+                item.salePrice !== undefined && item.salePrice !== null
+                  ? Number(item.salePrice)
+                  : null,
+              currency: String(item.currency || "INR"),
+              condition: String(item.condition || "new"),
+              availability: String(item.availability || "in stock"),
+              status: String(item.status || item.visibility || "active"),
+              visibility: String(item.visibility || item.status || "published"),
+              link: String(item.link || item.url || ""),
+              url: String(item.link || item.url || ""),
+              imageUrl: String(item.imageUrl || item.image_url || ""),
+              brand: String(item.brand || ""),
+              color: String(item.color || ""),
+              gender: String(item.gender || ""),
+              material: String(item.material || ""),
+              pattern: String(item.pattern || ""),
+              size: String(item.size || ""),
+              category: resolvedCategory,
+              fb_product_category: resolvedCategory,
+              updatedAt: item.updatedAt
+                ? new Date(item.updatedAt).toISOString()
+                : undefined,
+              source: "db",
+            };
+          })
         : [];
+
+      if (normalizedDbItems.length > 0) {
+        return NextResponse.json({
+          success: true,
+          products: normalizedDbItems,
+          source: "db",
+        });
+      }
 
       let metaError: string | null = null;
       const effectiveMetaCatalogId = String(
@@ -502,7 +533,7 @@ export async function GET(req: NextRequest) {
         try {
           const pUrl = `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
             effectiveMetaCatalogId
-          )}/products?fields=id,retailer_id,name,description,price,currency,availability,visibility,url,image_url,brand,fb_product_category&limit=100&access_token=${encodeURIComponent(
+          )}/products?fields=id,retailer_id,name,description,price,sale_price,currency,condition,availability,visibility,url,image_url,brand,fb_product_category,color,gender,material,pattern,size&limit=100&access_token=${encodeURIComponent(
             primaryToken
           )}`;
 
@@ -510,42 +541,52 @@ export async function GET(req: NextRequest) {
           const pJson = await pRes.json().catch(() => ({}));
 
           if (pRes.ok && Array.isArray(pJson?.data)) {
-            const metaProducts = pJson.data.map((item: any) => ({
-              id: String(item.id || ""),
-              retailerId: String(item.retailer_id || item.id || ""),
-              name: String(item.name || "Untitled Product"),
-              description: String(item.description || ""),
-              price: String(item.price || ""),
-              currency: String(item.currency || "INR"),
-              availability: String(item.availability || "in stock"),
-              visibility: String(item.visibility || "published"),
-              url: String(item.url || ""),
-              imageUrl: String(item.image_url || ""),
-              brand: String(item.brand || ""),
-              category: String(item.fb_product_category || ""),
-              source: "meta",
-            }));
-
-            if (metaProducts.length > 0) {
-              return NextResponse.json({
-                success: true,
-                products: metaProducts,
+            const metaProducts = pJson.data.map((item: any) => {
+              const catVal = String(item.fb_product_category || "").trim();
+              return {
+                id: String(item.id || ""),
+                retailerId: String(item.retailer_id || item.id || ""),
+                title: String(item.name || "Untitled Product"),
+                name: String(item.name || "Untitled Product"),
+                description: String(item.description || ""),
+                price: String(item.price || ""),
+                salePrice: item.sale_price ? String(item.sale_price) : null,
+                currency: String(item.currency || "INR"),
+                condition: String(item.condition || "new"),
+                availability: String(item.availability || "in stock"),
+                status:
+                  String(item.visibility || "published").toLowerCase() ===
+                  "hidden"
+                    ? "hidden"
+                    : "active",
+                visibility: String(item.visibility || "published"),
+                link: String(item.url || ""),
+                url: String(item.url || ""),
+                imageUrl: String(item.image_url || ""),
+                brand: String(item.brand || ""),
+                color: String(item.color || ""),
+                gender: String(item.gender || ""),
+                material: String(item.material || ""),
+                pattern: String(item.pattern || ""),
+                size: String(item.size || ""),
+                category: catVal,
+                fb_product_category: catVal,
                 source: "meta",
-              });
-            }
+              };
+            });
+
+            return NextResponse.json({
+              success: true,
+              products: metaProducts,
+              source: "meta",
+            });
           } else {
             metaError =
               pJson?.error?.message ||
               `Meta Graph API returned status ${pRes.status}`;
-            console.warn(
-              "Meta catalog products error:",
-              metaError,
-              pJson?.error
-            );
           }
         } catch (err: any) {
           metaError = err?.message || "Failed to reach Meta Graph API";
-          console.warn("Meta catalog products fetch exception:", err);
         }
       } else {
         metaError = "Missing Meta access token for selected channel";
@@ -553,8 +594,8 @@ export async function GET(req: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        products: normalizedDbItems,
-        source: normalizedDbItems.length > 0 ? "db" : "none",
+        products: [],
+        source: "none",
         metaError,
       });
     }
@@ -659,7 +700,7 @@ export async function POST(req: NextRequest) {
     }
     const effectiveBizId = detectedBizId || matchedWaba.businessId || null;
 
-    if (action === "add_items_batch") {
+    if (action === "add_items_batch" || action === "update_items_batch") {
       const targetCatalogId = String(body?.catalogId || "").trim();
       const rawItems = Array.isArray(body?.items) ? body.items : [];
 
@@ -715,9 +756,18 @@ export async function POST(req: NextRequest) {
             ""
         ).trim();
         const validMetaCategory =
-          rawCategory && rawCategory.toLowerCase() !== "other"
+          rawCategory &&
+          rawCategory.toLowerCase() !== "other" &&
+          rawCategory.toLowerCase() !== "none"
             ? rawCategory
             : undefined;
+
+        const isOutOfStock =
+          String(item.availability || "").toLowerCase() === "out_of_stock" ||
+          String(item.availability || "").toLowerCase() === "out of stock";
+        const isHidden =
+          String(item.status || "").toLowerCase() === "hidden" ||
+          String(item.visibility || "").toLowerCase() === "hidden";
 
         return {
           method: "UPDATE",
@@ -728,8 +778,8 @@ export async function POST(req: NextRequest) {
             url: String(item.link || "https://fortius.in.net").trim(),
             image_url: isPublicHttpUrl ? rawImgUrl : undefined,
             price: `${Math.round(priceNum * 100)} ${currency}`,
-            availability:
-              item.availability === "out_of_stock" ? "out of stock" : "in stock",
+            availability: isOutOfStock ? "out of stock" : "in stock",
+            visibility: isHidden ? "hidden" : "published",
             condition: String(item.condition || "new").toLowerCase(),
             brand: String(item.brand || "").trim() || undefined,
             fb_product_category: validMetaCategory,
@@ -749,15 +799,19 @@ export async function POST(req: NextRequest) {
 
       if (token) {
         try {
+          const effectiveMetaCatId = String(
+            dbCatalog.metaCatalogId || targetCatalogId
+          ).trim();
           const batchRes = await fetch(
             `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
-              targetCatalogId
-            )}/batch`,
+              effectiveMetaCatId
+            )}/items_batch`,
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 access_token: token,
+                item_type: "PRODUCT_ITEM",
                 allow_upsert: true,
                 requests: requestsPayload,
               }),
@@ -768,7 +822,7 @@ export async function POST(req: NextRequest) {
           if (!batchRes.ok) {
             metaErrorMessage =
               batchJson?.error?.message ||
-              "Meta Graph API rejected catalog batch items";
+              "Meta Graph API rejected catalog items_batch";
           } else {
             syncedToMeta = true;
             metaResponse = batchJson;
@@ -790,6 +844,7 @@ export async function POST(req: NextRequest) {
             String(item.salePrice).trim() !== ""
               ? Number(item.salePrice)
               : null;
+
           const normalizedCategory =
             String(
               item.category ||
@@ -797,6 +852,10 @@ export async function POST(req: NextRequest) {
                 item.googleProductCategory ||
                 ""
             ).trim() || null;
+
+          const isHidden =
+            String(item.status || "").toLowerCase() === "hidden" ||
+            String(item.visibility || "").toLowerCase() === "hidden";
 
           const baseData = {
             title: String(item.title || `Item ${idx + 1}`).trim(),
@@ -808,12 +867,15 @@ export async function POST(req: NextRequest) {
               salePriceNum !== null && !Number.isNaN(salePriceNum)
                 ? salePriceNum
                 : null,
+            category: normalizedCategory,
             condition: String(item.condition || "new").toLowerCase(),
             availability:
-              item.availability === "out_of_stock"
+              item.availability === "out_of_stock" ||
+              item.availability === "out of stock"
                 ? "out of stock"
                 : "in stock",
-            status: String(item.status || "active").toLowerCase(),
+            status: isHidden ? "hidden" : "active",
+            visibility: isHidden ? "hidden" : "published",
             brand: String(item.brand || "").trim() || null,
             contentId:
               String(item.contentId || reqItem.retailer_id).trim() || null,
@@ -831,66 +893,21 @@ export async function POST(req: NextRequest) {
             metaError: metaErrorMessage || null,
           };
 
-          try {
-            await dbAny.catalogItem.upsert({
-              where: {
-                catalogId_retailerId: {
-                  catalogId: dbCatalog.id,
-                  retailerId: reqItem.retailer_id,
-                },
-              },
-              update: {
-                ...baseData,
-                fbProductCategory: normalizedCategory,
-              },
-              create: {
+          await dbAny.catalogItem.upsert({
+            where: {
+              catalogId_retailerId: {
                 catalogId: dbCatalog.id,
-                userId,
                 retailerId: reqItem.retailer_id,
-                ...baseData,
-                fbProductCategory: normalizedCategory,
               },
-            });
-          } catch {
-            // Fallback if Prisma schema uses `category` or omits `fbProductCategory`
-            try {
-              await dbAny.catalogItem.upsert({
-                where: {
-                  catalogId_retailerId: {
-                    catalogId: dbCatalog.id,
-                    retailerId: reqItem.retailer_id,
-                  },
-                },
-                update: {
-                  ...baseData,
-                  category: normalizedCategory,
-                },
-                create: {
-                  catalogId: dbCatalog.id,
-                  userId,
-                  retailerId: reqItem.retailer_id,
-                  ...baseData,
-                  category: normalizedCategory,
-                },
-              });
-            } catch {
-              await dbAny.catalogItem.upsert({
-                where: {
-                  catalogId_retailerId: {
-                    catalogId: dbCatalog.id,
-                    retailerId: reqItem.retailer_id,
-                  },
-                },
-                update: baseData,
-                create: {
-                  catalogId: dbCatalog.id,
-                  userId,
-                  retailerId: reqItem.retailer_id,
-                  ...baseData,
-                },
-              });
-            }
-          }
+            },
+            update: baseData,
+            create: {
+              catalogId: dbCatalog.id,
+              userId,
+              retailerId: reqItem.retailer_id,
+              ...baseData,
+            },
+          });
         }
       }
 
@@ -958,6 +975,7 @@ export async function POST(req: NextRequest) {
         update: {
           wabaAccountId: matchedWaba.id || null,
           phoneNumberId: matchedWaba.phoneNumberId || null,
+          businessId: effectiveBizId,
           metaCatalogId: catalogId,
           isConnected: true,
         },
@@ -966,6 +984,7 @@ export async function POST(req: NextRequest) {
           wabaAccountId: matchedWaba.id || null,
           wabaId,
           phoneNumberId: matchedWaba.phoneNumberId || null,
+          businessId: effectiveBizId,
           channelNumber,
           metaCatalogId: catalogId,
           name: resolvedName,

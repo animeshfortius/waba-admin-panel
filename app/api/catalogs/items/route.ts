@@ -74,6 +74,7 @@ export async function GET(req: NextRequest) {
           (item: any) =>
             String(item.title || "").toLowerCase().includes(search) ||
             String(item.retailerId || "").toLowerCase().includes(search) ||
+            String(item.category || "").toLowerCase().includes(search) ||
             String(item.brand || "").toLowerCase().includes(search)
         )
       : items;
@@ -186,6 +187,21 @@ export async function POST(req: NextRequest) {
         item.currency || dbCatalog?.currency || "INR"
       ).trim();
       const statusLower = String(item.status || "active").toLowerCase();
+      const visibilityLower = String(item.visibility || "").toLowerCase();
+      const isHidden = statusLower === "hidden" || visibilityLower === "hidden";
+
+      const rawCat = String(
+        item.category ||
+          item.fbProductCategory ||
+          item.googleProductCategory ||
+          ""
+      ).trim();
+      const validMetaCat =
+        rawCat &&
+        rawCat.toLowerCase() !== "other" &&
+        rawCat.toLowerCase() !== "none"
+          ? rawCat
+          : undefined;
 
       if (statusLower === "archived") {
         return {
@@ -208,8 +224,11 @@ export async function POST(req: NextRequest) {
             item.availability === "out of stock"
               ? "out of stock"
               : "in stock",
+          visibility: isHidden ? "hidden" : "published",
           condition: String(item.condition || "new").toLowerCase(),
           brand: String(item.brand || "").trim() || undefined,
+          fb_product_category: validMetaCat,
+          google_product_category: validMetaCat,
           color: String(item.color || "").trim() || undefined,
           gender: String(item.gender || "").trim() || undefined,
           material: String(item.material || "").trim() || undefined,
@@ -252,6 +271,54 @@ export async function POST(req: NextRequest) {
           ? Number(item.salePrice)
           : null;
 
+      const statusLower = String(item.status || "active").toLowerCase();
+      const visibilityLower = String(item.visibility || "").toLowerCase();
+      const isHidden = statusLower === "hidden" || visibilityLower === "hidden";
+
+      const categoryVal =
+        String(
+          item.category ||
+            item.fbProductCategory ||
+            item.googleProductCategory ||
+            ""
+        ).trim() || null;
+
+      const fieldsPayload = {
+        title,
+        description: String(item.description || "").trim() || null,
+        link: String(item.link || "").trim() || null,
+        imageUrl: String(item.imageUrl || "").trim() || null,
+        price: Number.isNaN(priceNum) ? 0 : priceNum,
+        salePrice:
+          salePriceNum !== null && !Number.isNaN(salePriceNum)
+            ? salePriceNum
+            : null,
+        category: categoryVal,
+        condition: String(item.condition || "new").toLowerCase(),
+        availability:
+          item.availability === "out_of_stock" ||
+          item.availability === "out of stock"
+            ? "out of stock"
+            : "in stock",
+        status: isHidden ? "hidden" : statusLower,
+        visibility: isHidden ? "hidden" : "published",
+        brand: String(item.brand || "").trim() || null,
+        contentId:
+          String(item.contentId || reqItem.retailer_id).trim() || null,
+        color: String(item.color || "").trim() || null,
+        gender: String(item.gender || "").trim() || null,
+        material: String(item.material || "").trim() || null,
+        pattern: String(item.pattern || "").trim() || null,
+        size: String(item.size || "").trim() || null,
+        variantsJson: item.variants ?? null,
+        metaSyncStatus: syncedToMeta
+          ? "SYNCED"
+          : metaErrorMessage
+          ? "FAILED"
+          : "PENDING",
+        metaError: metaErrorMessage || null,
+      };
+
       const upserted = await dbAny.catalogItem.upsert({
         where: {
           catalogId_retailerId: {
@@ -259,74 +326,12 @@ export async function POST(req: NextRequest) {
             retailerId: reqItem.retailer_id,
           },
         },
-        update: {
-          title,
-          description: String(item.description || "").trim() || null,
-          link: String(item.link || "").trim() || null,
-          imageUrl: String(item.imageUrl || "").trim() || null,
-          price: Number.isNaN(priceNum) ? 0 : priceNum,
-          salePrice:
-            salePriceNum !== null && !Number.isNaN(salePriceNum)
-              ? salePriceNum
-              : null,
-          condition: String(item.condition || "new").toLowerCase(),
-          availability:
-            item.availability === "out_of_stock" ||
-            item.availability === "out of stock"
-              ? "out of stock"
-              : "in stock",
-          status: String(item.status || "active").toLowerCase(),
-          brand: String(item.brand || "").trim() || null,
-          contentId:
-            String(item.contentId || reqItem.retailer_id).trim() || null,
-          color: String(item.color || "").trim() || null,
-          gender: String(item.gender || "").trim() || null,
-          material: String(item.material || "").trim() || null,
-          pattern: String(item.pattern || "").trim() || null,
-          size: String(item.size || "").trim() || null,
-          variantsJson: item.variants ?? null,
-          metaSyncStatus: syncedToMeta
-            ? "SYNCED"
-            : metaErrorMessage
-            ? "FAILED"
-            : "PENDING",
-          metaError: metaErrorMessage || null,
-        },
+        update: fieldsPayload,
         create: {
           catalogId: dbCatalog.id,
           userId,
           retailerId: reqItem.retailer_id,
-          title,
-          description: String(item.description || "").trim() || null,
-          link: String(item.link || "").trim() || null,
-          imageUrl: String(item.imageUrl || "").trim() || null,
-          price: Number.isNaN(priceNum) ? 0 : priceNum,
-          salePrice:
-            salePriceNum !== null && !Number.isNaN(salePriceNum)
-              ? salePriceNum
-              : null,
-          condition: String(item.condition || "new").toLowerCase(),
-          availability:
-            item.availability === "out_of_stock" ||
-            item.availability === "out of stock"
-              ? "out of stock"
-              : "in stock",
-          status: String(item.status || "active").toLowerCase(),
-          brand: String(item.brand || "").trim() || null,
-          contentId:
-            String(item.contentId || reqItem.retailer_id).trim() || null,
-          color: String(item.color || "").trim() || null,
-          gender: String(item.gender || "").trim() || null,
-          material: String(item.material || "").trim() || null,
-          pattern: String(item.pattern || "").trim() || null,
-          size: String(item.size || "").trim() || null,
-          variantsJson: item.variants ?? null,
-          metaSyncStatus: syncedToMeta
-            ? "SYNCED"
-            : metaErrorMessage
-            ? "FAILED"
-            : "PENDING",
-          metaError: metaErrorMessage || null,
+          ...fieldsPayload,
         },
       });
       savedRecords.push(upserted);
@@ -393,6 +398,17 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
+    const nextStatus =
+      body.status !== undefined
+        ? String(body.status).toLowerCase()
+        : existing.status;
+    const nextVisibility =
+      body.visibility !== undefined
+        ? String(body.visibility).toLowerCase()
+        : nextStatus === "hidden"
+        ? "hidden"
+        : "published";
+
     const updated = await dbAny.catalogItem.update({
       where: { id: itemId },
       data: {
@@ -409,11 +425,17 @@ export async function PATCH(req: NextRequest) {
                   : Number(body.salePrice),
             }
           : {}),
+        ...(body.category !== undefined
+          ? { category: String(body.category).trim() || null }
+          : {}),
         ...(body.availability !== undefined
           ? { availability: String(body.availability) }
           : {}),
-        ...(body.status !== undefined
-          ? { status: String(body.status).toLowerCase() }
+        ...(body.status !== undefined || body.visibility !== undefined
+          ? {
+              status: nextVisibility === "hidden" ? "hidden" : nextStatus,
+              visibility: nextVisibility,
+            }
           : {}),
         ...(body.brand !== undefined
           ? { brand: String(body.brand).trim() || null }
@@ -459,6 +481,11 @@ export async function PATCH(req: NextRequest) {
                     Number(updated.salePrice ?? updated.price) * 100
                   )} ${currency}`,
                   availability: updated.availability,
+                  visibility:
+                    String(updated.visibility || updated.status).toLowerCase() ===
+                    "hidden"
+                      ? "hidden"
+                      : "published",
                   condition: updated.condition,
                 },
               },

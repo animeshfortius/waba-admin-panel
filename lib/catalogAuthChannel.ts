@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 
 export const GRAPH_API_VERSION = process.env.META_GRAPH_API_VERSION
   ? process.env.META_GRAPH_API_VERSION
-  : "v21.0";
+  : "v27.0";
 
 export interface OnboardedWaba {
   id?: string;
@@ -77,7 +77,7 @@ export async function getUserOnboardedWabas(
               displayPhone: r?.displayPhone || r?.phoneNumber || undefined,
               displayName: r?.displayName || r?.name || undefined,
               accessToken: r?.accessToken || undefined,
-              businessId: r?.businessId || undefined,
+              businessId: r?.businessId || r?.business_id || undefined,
               isDefault: Boolean(r?.isDefault),
             });
           }
@@ -109,7 +109,7 @@ export async function getUserOnboardedWabas(
                 displayPhone: r?.displayPhone || r?.phoneNumber || undefined,
                 displayName: r?.displayName || r?.name || undefined,
                 accessToken: r?.accessToken || undefined,
-                businessId: r?.businessId || undefined,
+                businessId: r?.businessId || r?.business_id || undefined,
                 isDefault: Boolean(r?.isDefault),
               });
             }
@@ -189,6 +189,7 @@ export async function findOrCreateDbCatalog(params: {
   let dbCatalog = await dbAny.catalog.findFirst({
     where: {
       userId: params.userId,
+      wabaId: params.waba.wabaId,
       OR: [
         { id: params.targetCatalogId },
         { metaCatalogId: params.targetCatalogId },
@@ -196,25 +197,34 @@ export async function findOrCreateDbCatalog(params: {
     },
   });
 
-  if (!dbCatalog) {
-    dbCatalog = await dbAny.catalog.create({
-      data: {
-        userId: params.userId,
-        wabaAccountId: params.waba.id || null,
-        wabaId: params.waba.wabaId,
-        phoneNumberId: params.waba.phoneNumberId || null,
-        channelNumber: params.waba.channelNumber,
-        metaCatalogId: params.targetCatalogId,
-        name:
-          String(params.catalogName || "").trim() ||
-          `Catalog (${params.targetCatalogId})`,
-        currency: String(params.currency || "INR").trim() || "INR",
-        isConnected: params.hasToken,
-      },
-    });
+  if (dbCatalog) {
+    if (!dbCatalog.isConnected && params.hasToken) {
+      dbCatalog = await dbAny.catalog.update({
+        where: { id: dbCatalog.id },
+        data: { isConnected: true },
+      });
+    }
+    return dbCatalog;
   }
 
-  return dbCatalog;
+  const resolvedName =
+    String(params.catalogName || "").trim() ||
+    `Catalog (${params.targetCatalogId})`;
+
+  return await dbAny.catalog.create({
+    data: {
+      userId: params.userId,
+      wabaAccountId: params.waba.id || null,
+      wabaId: params.waba.wabaId,
+      phoneNumberId: params.waba.phoneNumberId || null,
+      businessId: params.waba.businessId || null,
+      channelNumber: params.waba.channelNumber,
+      metaCatalogId: params.targetCatalogId,
+      name: resolvedName,
+      currency: String(params.currency || "INR").trim() || "INR",
+      isConnected: Boolean(params.hasToken),
+    },
+  });
 }
 
 export async function pushBatchToMetaCatalog(params: {
@@ -225,12 +235,13 @@ export async function pushBatchToMetaCatalog(params: {
   const res = await fetch(
     `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
       params.metaCatalogId
-    )}/batch`,
+    )}/items_batch`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         access_token: params.accessToken,
+        item_type: "PRODUCT_ITEM",
         allow_upsert: true,
         requests: params.requests,
       }),
@@ -244,7 +255,8 @@ export async function pushBatchToMetaCatalog(params: {
     json,
     errorMessage: !res.ok
       ? String(
-          json?.error?.message || "Meta Graph API rejected catalog batch request"
+          json?.error?.message ||
+            "Meta Graph API rejected catalog items_batch request"
         )
       : "",
   };

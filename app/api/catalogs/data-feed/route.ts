@@ -201,6 +201,40 @@ export async function POST(req: NextRequest) {
           ? "out of stock"
           : "in stock";
 
+      const rawStatus = String(rowMap.status || "active").toLowerCase();
+      const isHidden = rawStatus === "hidden" || rawStatus === "hide";
+      const categoryVal =
+        String(
+          rowMap.category ||
+            rowMap.fb_product_category ||
+            rowMap.google_product_category ||
+            ""
+        ).trim() || null;
+
+      const itemFields = {
+        title,
+        description: String(rowMap.description || "").trim() || null,
+        link: String(rowMap.link || rowMap.url || "").trim() || null,
+        imageUrl:
+          String(
+            rowMap.image_link || rowMap.image_url || rowMap.media || ""
+          ).trim() || null,
+        price: priceNum,
+        salePrice: salePriceNum,
+        category: categoryVal,
+        condition: String(rowMap.condition || "new").toLowerCase(),
+        availability,
+        status: isHidden ? "hidden" : "active",
+        visibility: isHidden ? "hidden" : "published",
+        brand: String(rowMap.brand || "").trim() || null,
+        contentId: String(rowMap.content_id || retailerId).trim() || null,
+        color: String(rowMap.color || "").trim() || null,
+        gender: String(rowMap.gender || "").trim() || null,
+        material: String(rowMap.material || "").trim() || null,
+        pattern: String(rowMap.pattern || "").trim() || null,
+        size: String(rowMap.size || "").trim() || null,
+      };
+
       await dbAny.catalogItem.upsert({
         where: {
           catalogId_retailerId: {
@@ -208,54 +242,12 @@ export async function POST(req: NextRequest) {
             retailerId,
           },
         },
-        update: {
-          title,
-          description:
-            String(rowMap.description || "").trim() || null,
-          link:
-            String(rowMap.link || rowMap.url || "").trim() || null,
-          imageUrl:
-            String(
-              rowMap.image_link || rowMap.image_url || rowMap.media || ""
-            ).trim() || null,
-          price: priceNum,
-          salePrice: salePriceNum,
-          condition: String(rowMap.condition || "new").toLowerCase(),
-          availability,
-          status: String(rowMap.status || "active").toLowerCase(),
-          brand: String(rowMap.brand || "").trim() || null,
-          contentId: String(rowMap.content_id || retailerId).trim() || null,
-          color: String(rowMap.color || "").trim() || null,
-          gender: String(rowMap.gender || "").trim() || null,
-          material: String(rowMap.material || "").trim() || null,
-          pattern: String(rowMap.pattern || "").trim() || null,
-          size: String(rowMap.size || "").trim() || null,
-        },
+        update: itemFields,
         create: {
           catalogId: dbCatalog.id,
           userId,
           retailerId,
-          title,
-          description:
-            String(rowMap.description || "").trim() || null,
-          link:
-            String(rowMap.link || rowMap.url || "").trim() || null,
-          imageUrl:
-            String(
-              rowMap.image_link || rowMap.image_url || rowMap.media || ""
-            ).trim() || null,
-          price: priceNum,
-          salePrice: salePriceNum,
-          condition: String(rowMap.condition || "new").toLowerCase(),
-          availability,
-          status: String(rowMap.status || "active").toLowerCase(),
-          brand: String(rowMap.brand || "").trim() || null,
-          contentId: String(rowMap.content_id || retailerId).trim() || null,
-          color: String(rowMap.color || "").trim() || null,
-          gender: String(rowMap.gender || "").trim() || null,
-          material: String(rowMap.material || "").trim() || null,
-          pattern: String(rowMap.pattern || "").trim() || null,
-          size: String(rowMap.size || "").trim() || null,
+          ...itemFields,
         },
       });
 
@@ -274,8 +266,15 @@ export async function POST(req: NextRequest) {
             (salePriceNum && salePriceNum > 0 ? salePriceNum : priceNum) * 100
           )} ${currency}`,
           availability,
+          visibility: isHidden ? "hidden" : "published",
           condition: String(rowMap.condition || "new").toLowerCase(),
           brand: String(rowMap.brand || "").trim() || undefined,
+          fb_product_category:
+            categoryVal &&
+            categoryVal.toLowerCase() !== "other" &&
+            categoryVal.toLowerCase() !== "none"
+              ? categoryVal
+              : undefined,
           color: String(rowMap.color || "").trim() || undefined,
           gender: String(rowMap.gender || "").trim() || undefined,
           material: String(rowMap.material || "").trim() || undefined,

@@ -9,23 +9,36 @@ export function getAgentPermittedChannels(allAccounts: any[]): any[] {
 
     let permittedList: string[] = [];
     if (Array.isArray(agent.assignedChannelsList)) {
-      permittedList = agent.assignedChannelsList;
+      permittedList = agent.assignedChannelsList.map((v: any) => String(v).trim()).filter(Boolean);
     } else if (typeof agent.assignedChannels === "string") {
       try {
-        permittedList = JSON.parse(agent.assignedChannels);
+        const parsed = JSON.parse(agent.assignedChannels);
+        if (Array.isArray(parsed)) {
+          permittedList = parsed.map((v: any) => String(v).trim()).filter(Boolean);
+        }
       } catch {
-        permittedList = agent.assignedChannels.split(",").filter(Boolean);
+        permittedList = agent.assignedChannels
+          .split(",")
+          .map((s: string) => s.trim())
+          .filter(Boolean);
       }
     }
 
     if (permittedList.length > 0) {
-      const normalizedPermitted = permittedList.map((p) => p.replace(/\D/g, ""));
+      const normalizedPermitted = permittedList
+        .map((p) => p.replace(/\D/g, ""))
+        .filter(Boolean);
+
       return allAccounts.filter((acc) => {
-        const accPhone = (acc.displayPhone || "").replace(/\D/g, "");
+        const accPhone = String(acc?.displayPhone || "").replace(/\D/g, "");
+        const phoneNumberId = String(acc?.phoneNumberId || "").trim();
+        const wabaId = String(acc?.wabaId || "").trim();
+        const displayPhone = String(acc?.displayPhone || "").trim();
+
         return (
-          permittedList.includes(acc.displayPhone) ||
-          permittedList.includes(acc.phoneNumberId) ||
-          permittedList.includes(acc.wabaId) ||
+          (displayPhone && permittedList.includes(displayPhone)) ||
+          (phoneNumberId && permittedList.includes(phoneNumberId)) ||
+          (wabaId && permittedList.includes(wabaId)) ||
           (accPhone && normalizedPermitted.includes(accPhone))
         );
       });

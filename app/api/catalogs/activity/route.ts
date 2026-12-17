@@ -21,6 +21,9 @@ export async function GET(req: NextRequest) {
     const requestedWabaId = String(searchParams.get("wabaId") || "").trim();
     const channelParam = String(searchParams.get("channel") || "").trim();
     const catalogId = String(searchParams.get("catalogId") || "").trim();
+    const connectedIdsParam = String(
+      searchParams.get("connectedCatalogIds") || ""
+    ).trim();
     const fromDate = String(searchParams.get("from") || "").trim();
     const toDate = String(searchParams.get("to") || "").trim();
 
@@ -45,21 +48,58 @@ export async function GET(req: NextRequest) {
 
     const dbAny = prisma as any;
 
+    const connectedList = connectedIdsParam
+      ? connectedIdsParam
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+
+    if (connectedIdsParam && connectedList.length === 0) {
+      return NextResponse.json({
+        success: true,
+        activeChannelNumber,
+        summary: {
+          totalOrders: 0,
+          totalRevenue: 0,
+          totalItems: 0,
+          totalItemsSold: 0,
+          uniqueBuyers: 0,
+          avgOrderValue: 0,
+        },
+        revenueOverTime: [],
+        revenueByCatalog: [],
+        recentOrders: [],
+      });
+    }
+
+    const catalogScopeWhere: any = catalogId
+      ? {
+          OR: [{ catalogId }, { catalog: { metaCatalogId: catalogId } }],
+        }
+      : connectedList.length > 0
+      ? {
+          OR: [
+            { catalogId: { in: connectedList } },
+            { catalog: { metaCatalogId: { in: connectedList } } },
+          ],
+        }
+      : targetWabas.length > 0
+      ? {
+          catalog: {
+            wabaId: { in: targetWabas.map((w) => w.wabaId) },
+            isConnected: true,
+          },
+        }
+      : {
+          catalog: { isConnected: true },
+        };
+
     const orders = await dbAny.catalogOrder.findMany({
       where: {
         userId,
         ...(channelParam ? { channelNumber: activeChannelNumber } : {}),
-        ...(catalogId
-          ? {
-              OR: [{ catalogId }, { catalog: { metaCatalogId: catalogId } }],
-            }
-          : targetWabas.length > 0
-          ? {
-              catalog: {
-                wabaId: { in: targetWabas.map((w) => w.wabaId) },
-              },
-            }
-          : {}),
+        ...catalogScopeWhere,
         ...(Object.keys(orderedAtFilter).length
           ? { orderedAt: orderedAtFilter }
           : {}),
@@ -80,17 +120,7 @@ export async function GET(req: NextRequest) {
     const totalItems = await dbAny.catalogItem.count({
       where: {
         userId,
-        ...(catalogId
-          ? {
-              OR: [{ catalogId }, { catalog: { metaCatalogId: catalogId } }],
-            }
-          : targetWabas.length > 0
-          ? {
-              catalog: {
-                wabaId: { in: targetWabas.map((w) => w.wabaId) },
-              },
-            }
-          : {}),
+        ...catalogScopeWhere,
       },
     });
 

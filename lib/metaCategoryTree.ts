@@ -2259,6 +2259,7 @@ export function getChildrenAtPath(pathParts: string[]): MetaCategoryNode[] {
   let currentList: MetaCategoryNode[] = META_CATEGORY_TREE;
   for (const part of pathParts) {
     if (!part) break;
+    if (part === "Other" || part === "None") return [];
     const found = currentList.find((item) => item.name === part);
     if (!found || !found.children || found.children.length === 0) {
       return [];
@@ -2269,7 +2270,7 @@ export function getChildrenAtPath(pathParts: string[]): MetaCategoryNode[] {
 }
 
 export function parseCategoryPath(categoryValue?: string): string[] {
-  if (!categoryValue) return [];
+  if (!categoryValue || categoryValue === "None") return [];
   return categoryValue
     .split(">")
     .map((s) => s.trim())

@@ -239,13 +239,19 @@ export default function CreateWhatsAppTemplateModule() {
   >("Marketing");
   const [subType, setSubType] = useState("Default");
 
+  const isCatalogSubType = subType === "Catalogue";
+  const isMpmSubType = subType === "Multi-Product (MPM)";
+  const usesCatalogProducts = isCatalogSubType || isMpmSubType;
+
   const [previewSheetOpen, setPreviewSheetOpen] = useState(true);
 
   const [catalogsList, setCatalogsList] = useState<ConnectedCatalog[]>([]);
   const [loadingCatalogs, setLoadingCatalogs] = useState(false);
   const [selectedCatalogId, setSelectedCatalogId] = useState("");
   const [selectedCatalogName, setSelectedCatalogName] = useState("");
-  const [catalogProducts, setCatalogProducts] = useState<CatalogProductItem[]>([]);
+  const [catalogProducts, setCatalogProducts] = useState<CatalogProductItem[]>(
+    []
+  );
   const [loadingCatalogProducts, setLoadingCatalogProducts] = useState(false);
   const [selectedRetailerIds, setSelectedRetailerIds] = useState<string[]>([]);
   const [catalogSearchQuery, setCatalogSearchQuery] = useState("");
@@ -324,14 +330,22 @@ export default function CreateWhatsAppTemplateModule() {
       const vars: { [key: string]: string } = {};
       matches.forEach((m) => {
         const num = m.replace(/[{}]/g, "");
-        vars[num] = prev[num] ? prev[num] : `Sample ${num}`; }); return vars; }); }, [bodyText]);  useEffect(() => { return () => { if (mediaPreviewUrl) { URL.revokeObjectURL(mediaPreviewUrl); } }; }, [mediaPreviewUrl]);  const fetchWabaAccounts = async (uid: string) => { try { const url = uid ? `/api/templates?userId=${uid}` : `/api/templates`;
-      const res = await fetch(url);
+        vars[num] = prev[num] ? prev[num] : `Sample ${num}`; }); return vars; }); }, [bodyText]);  useEffect(() => { return () => { if (mediaPreviewUrl) { URL.revokeObjectURL(mediaPreviewUrl); } }; }, [mediaPreviewUrl]);  const fetchWabaAccounts = async (uid: string) => { try { const url = uid ? `/api/templates?userId=${encodeURIComponent(uid)}`
+        : `/api/templates`;
+      const res = await fetch(url, {
+        cache: "no-store",
+        credentials: "include",
+      });
       const data = await res.json();
       if (data.success && Array.isArray(data.wabaAccounts)) {
         const permitted = getAgentPermittedChannels(data.wabaAccounts);
         setWabaAccounts(permitted);
         if (permitted.length > 0) {
-          setWabaAccount(permitted[0].wabaId);
+          setWabaAccount((prev) =>
+            permitted.some((p: any) => p.wabaId === prev)
+              ? prev
+              : permitted[0].wabaId
+          );
         } else {
           setWabaAccount("");
         }
@@ -358,9 +372,12 @@ export default function CreateWhatsAppTemplateModule() {
       if (activeUserId) query.set("userId", activeUserId);
       if (activeWabaId) query.set("wabaId", activeWabaId);
 
-      let res = await fetch(`/api/catalogs/products?${query.toString()}`); if (!res.ok && res.status === 404) { res = await fetch( `/api/catalogs/${encodeURIComponent(catId)}/products?${query.toString()}` ); } if (!res.ok) { setCatalogProducts([]); return; }  const data = await res.json(); const rawItems: any[] = Array.isArray(data?.products) ? data.products : Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];  const mapped: CatalogProductItem[] = rawItems.map((p: any, idx: number) => ({ id: String(p.id || p._id || idx + 1), retailerId: String( p.retailerId || p.retailer_id || p.sku || p.contentId || p.id || `SKU_${idx + 1}`
+      let res = await fetch(`/api/catalogs/products?${query.toString()}`, { cache: "no-store", credentials: "include", }); if (!res.ok && res.status === 404) { res = await fetch( `/api/catalogs/${encodeURIComponent(catId)}/products?${query.toString()}`, { cache: "no-store", credentials: "include" } ); } if (!res.ok) { setCatalogProducts([]); return; }  const data = await res.json(); const rawItems: any[] = Array.isArray(data?.products) ? data.products : Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];  const mapped: CatalogProductItem[] = rawItems.map((p: any, idx: number) => ({ id: String(p.id  ||  p._id  ||  idx + 1), retailerId: String( p.retailerId  ||  p.retailer_id  ||  p.sku  ||  p.contentId  ||  p.id  ||  `SKU_${idx + 1}`
         ),
-        name: String(p.name || p.title || p.productName || `Item #${idx + 1}`), price: p.price ?? p.salePrice ?? undefined, imageUrl: p.imageUrl || p.image_url || p.image || undefined, }));  setCatalogProducts(mapped); setSelectedRetailerIds(mapped.slice(0, 30).map((item) => item.retailerId)); } catch (err) { console.error("Error fetching catalog products:", err); setCatalogProducts([]); } finally { setLoadingCatalogProducts(false); } };  const fetchConnectedCatalogs = async ( activeWabaId: string, activeUserId: string ) => { setLoadingCatalogs(true); try { const query = new URLSearchParams(); if (activeUserId) query.set("userId", activeUserId); if (activeWabaId) query.set("wabaId", activeWabaId);  const res = await fetch(`/api/catalogs?${query.toString()}`);
+        name: String(p.name || p.title || p.productName || `Item #${idx + 1}`), price: p.price ?? p.salePrice ?? undefined, imageUrl: p.imageUrl  ||  p.image_url  ||  p.image  ||  undefined, }));  setCatalogProducts(mapped); setSelectedRetailerIds(mapped.slice(0, 30).map((item) => item.retailerId)); } catch (err) { console.error("Error fetching catalog products:", err); setCatalogProducts([]); } finally { setLoadingCatalogProducts(false); } };  const fetchConnectedCatalogs = async ( activeWabaId: string, activeUserId: string ) => { setLoadingCatalogs(true); try { const query = new URLSearchParams(); if (activeUserId) query.set("userId", activeUserId); if (activeWabaId) query.set("wabaId", activeWabaId);  const res = await fetch(`/api/catalogs?${query.toString()}`, {
+        cache: "no-store",
+        credentials: "include",
+      });
       if (!res.ok) {
         setCatalogsList([]);
         return;
@@ -378,7 +395,11 @@ export default function CreateWhatsAppTemplateModule() {
       const normalized: ConnectedCatalog[] = rawCatalogs.map(
         (c: any, idx: number) => {
           const resolvedId =
-            c.id || c.catalogId || c.catalog_id || c.metaCatalogId || `${idx + 1}`; const resolvedName = c.name || c.title || c.catalogName || `Catalog #${idx + 1}`;
+            c.id ||
+            c.catalogId ||
+            c.catalog_id ||
+            c.metaCatalogId ||
+            `${idx + 1}`; const resolvedName = c.name  ||  c.title  ||  c.catalogName  ||  `Catalog #${idx + 1}`;
           const resolvedCount =
             typeof c.productCount === "number"
               ? c.productCount
@@ -428,7 +449,10 @@ export default function CreateWhatsAppTemplateModule() {
       if (activeUserId) query.set("userId", activeUserId);
       if (activeWabaId) query.set("wabaId", activeWabaId);
 
-      let res = await fetch(`/api/flows?${query.toString()}`); if (!res.ok && res.status === 404) { res = await fetch(`/api/whatsapp/flows?${query.toString()}`);
+      let res = await fetch(`/api/flows?${query.toString()}`, { cache: "no-store", credentials: "include", }); if (!res.ok && res.status === 404) { res = await fetch(`/api/whatsapp/flows?${query.toString()}`, {
+          cache: "no-store",
+          credentials: "include",
+        });
       }
 
       if (!res.ok) {
@@ -448,11 +472,7 @@ export default function CreateWhatsAppTemplateModule() {
 
       const normalized: ConnectedFlow[] = rawFlows.map((f: any, idx: number) => {
         const resolvedId =
-          f.metaFlowId ||
-          f.flowId ||
-          f.flow_id ||
-          f.id ||
-          `flow_${idx + 1}`; const resolvedName = f.name || f.title || f.flowName || `Flow #${idx + 1}`;
+          f.metaFlowId || f.flowId || f.flow_id || f.id || `flow_${idx + 1}`; const resolvedName = f.name  ||  f.title  ||  f.flowName  ||  `Flow #${idx + 1}`;
         const resolvedStatus = f.status || f.flowStatus || undefined;
         const resolvedWaba = f.wabaId || f.waba_id || activeWabaId;
 
@@ -466,15 +486,10 @@ export default function CreateWhatsAppTemplateModule() {
 
       setFlowsList(normalized);
       if (normalized.length > 0) {
-        setSelectedFlowId((prev) =>
-          prev && normalized.some((item) => item.id === prev)
-            ? prev
-            : normalized[0].id
-        );
-        setSelectedFlowName((prev) => {
-          const matched = normalized.find((item) => item.id === selectedFlowId);
-          return matched ? matched.name : prev || normalized[0].name;
-        });
+        const nextFlow =
+          normalized.find((item) => item.id === selectedFlowId) || normalized[0];
+        setSelectedFlowId(nextFlow.id);
+        setSelectedFlowName(nextFlow.name);
       } else {
         setSelectedFlowId("");
         setSelectedFlowName("");
@@ -495,7 +510,10 @@ export default function CreateWhatsAppTemplateModule() {
 
       if (!activeUserId) {
         try {
-          const meRes = await fetch("/api/admin/me");
+          const meRes = await fetch("/api/admin/me", {
+            cache: "no-store",
+            credentials: "include",
+          });
           const meData = await meRes.json();
           if (meData && meData.user && meData.user.id) {
             activeUserId = meData.user.id;
@@ -515,7 +533,7 @@ export default function CreateWhatsAppTemplateModule() {
   }, []);
 
   useEffect(() => {
-    if (subType === "Catalogue") {
+    if (usesCatalogProducts) {
       fetchConnectedCatalogs(wabaAccount, userId);
     }
     if (
@@ -524,7 +542,7 @@ export default function CreateWhatsAppTemplateModule() {
     ) {
       fetchConnectedFlows(wabaAccount, userId);
     }
-  }, [category, subType, wabaAccount, userId]);
+  }, [category, subType, wabaAccount, userId, usesCatalogProducts, buttons]);
 
   const addVariableToHeader = () => {
     const matches = headerText.match(/\{\{\d+\}\}/g);
@@ -684,7 +702,8 @@ export default function CreateWhatsAppTemplateModule() {
   };
 
   const handleMediaFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files && e.target.files[0] ? e.target.files[0] : null;
+    const file =
+      e.target.files && e.target.files[0] ? e.target.files[0] : null;
     if (!file) return;
 
     const sizeMB = file.size / (1024 * 1024);
@@ -737,7 +756,11 @@ export default function CreateWhatsAppTemplateModule() {
     alert("Please select an available catalog or enter a Catalog ID / Name.");
   };
 
-  const resolvedActiveFlowId = (manualFlowId.trim() || selectedFlowId || "").trim();
+  const resolvedActiveFlowId = (
+    manualFlowId.trim() ||
+    selectedFlowId ||
+    ""
+  ).trim();
 
   const handleSubmitForReview = async () => {
     if (!templateName.trim()) {
@@ -748,16 +771,25 @@ export default function CreateWhatsAppTemplateModule() {
       alert("Please select an onboarded WABA account");
       return;
     }
-    if (subType === "Catalogue" && !selectedCatalogId) {
+    if (usesCatalogProducts && !selectedCatalogId) {
       alert("Please connect or select a catalogue before submitting to Meta.");
       return;
     }
+    if (isMpmSubType && selectedRetailerIds.length === 0) {
+      alert(
+        "Please select at least 1 product (up to 30) for Multi-Product Message (MPM)."
+      );
+      return;
+    }
     if (subType === "Flows" && !resolvedActiveFlowId) {
-      alert("Please select a panel flow or enter a Flow ID before submitting to Meta.");
+      alert(
+        "Please select a panel flow or enter a Flow ID before submitting to Meta."
+      );
       return;
     }
 
     if (
+      !isCatalogSubType &&
       mediaType !== "None" &&
       mediaType !== "Location" &&
       mediaType !== "" &&
@@ -805,7 +837,9 @@ export default function CreateWhatsAppTemplateModule() {
     formData.append("allowCategoryChange", String(allowCategoryChange));
 
     let finalHeaderType = "NONE";
-    if (
+    if (isCatalogSubType) {
+      finalHeaderType = "NONE";
+    } else if (
       mediaType === "Image" ||
       mediaType === "Video" ||
       mediaType === "Document"
@@ -817,8 +851,11 @@ export default function CreateWhatsAppTemplateModule() {
       finalHeaderType = "NONE";
     }
 
+    const finalHeaderText =
+      finalHeaderType === "TEXT" ? headerText.trim() : "";
+
     formData.append("headerType", finalHeaderType);
-    formData.append("headerText", finalHeaderType === "TEXT" ? headerText : "");
+    formData.append("headerText", finalHeaderText);
 
     formData.append("bodyText", bodyText);
     formData.append("footerText", footerText ? footerText : "");
@@ -827,7 +864,7 @@ export default function CreateWhatsAppTemplateModule() {
       JSON.stringify(Object.values(variableSamples))
     );
 
-    if (subType === "Catalogue") {
+    if (isCatalogSubType) {
       formData.append(
         "catalogueConfig",
         JSON.stringify({
@@ -839,6 +876,19 @@ export default function CreateWhatsAppTemplateModule() {
       formData.append(
         "buttons",
         JSON.stringify([{ type: "CATALOG", text: "View catalog", value: "" }])
+      );
+    } else if (isMpmSubType) {
+      formData.append(
+        "catalogueConfig",
+        JSON.stringify({
+          catalogId: selectedCatalogId,
+          catalogName: selectedCatalogName,
+          productRetailerIds: selectedRetailerIds,
+        })
+      );
+      formData.append(
+        "buttons",
+        JSON.stringify([{ type: "MPM", text: "View items", value: "" }])
       );
     } else if (subType === "Flows") {
       const ctaLabel = (flowCtaText || "Open Flow").trim();
@@ -914,6 +964,7 @@ export default function CreateWhatsAppTemplateModule() {
     }
 
     if (
+      !isCatalogSubType &&
       mediaFile &&
       (mediaType === "Image" ||
         mediaType === "Video" ||
@@ -925,6 +976,7 @@ export default function CreateWhatsAppTemplateModule() {
     try {
       const res = await fetch("/api/templates/manage", {
         method: "POST",
+        credentials: "include",
         body: formData,
       });
 
@@ -1092,7 +1144,7 @@ export default function CreateWhatsAppTemplateModule() {
     }
 
     if (category === "Marketing") {
-      if (subType === "Catalogue") {
+      if (usesCatalogProducts) {
         return (
           <CatalogStorefrontMockup
             storeName={onboardedDisplayName}
@@ -1369,7 +1421,7 @@ export default function CreateWhatsAppTemplateModule() {
       return renderStep1CategoryPreview();
     }
 
-    if (subType === "Catalogue") {
+    if (usesCatalogProducts) {
       return (
         <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
           <div className="p-2.5 bg-slate-50 border-b flex items-center gap-2.5">
@@ -1391,7 +1443,7 @@ export default function CreateWhatsAppTemplateModule() {
           </div>
 
           <div className="p-3 space-y-1.5">
-            {headerText && (
+            {isMpmSubType && headerText && (
               <div className="font-bold text-slate-900 text-xs">
                 {headerText}
               </div>
@@ -1415,7 +1467,7 @@ export default function CreateWhatsAppTemplateModule() {
 
           <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white flex items-center justify-center gap-1.5">
             <span>🛍️</span>
-            <span>View catalog</span>
+            <span>{isMpmSubType ? "View items" : "View catalog"}</span>
           </div>
         </div>
       );
@@ -1645,7 +1697,12 @@ export default function CreateWhatsAppTemplateModule() {
                       {
                         id: "Catalogue",
                         label: "Catalogue",
-                        desc: "Send messages with product catalog by connecting your products catalogue.",
+                        desc: "Send full storefront catalogue CTA (View catalog). Header is not allowed by Meta.",
+                      },
+                      {
+                        id: "Multi-Product (MPM)",
+                        label: "Multi-Product (MPM)",
+                        desc: "Highlight selected catalogue products (View items) with a text header.",
                       },
                       {
                         id: "Flows",
@@ -1682,6 +1739,12 @@ export default function CreateWhatsAppTemplateModule() {
                           checked={subType === item.id}
                           onChange={() => {
                             setSubType(item.id);
+                            if (item.id === "Catalogue") {
+                              setHeaderText("");
+                              setMediaType("None");
+                              setMediaFile(null);
+                              setMediaPreviewUrl("");
+                            }
                             setPreviewSheetOpen(true);
                           }}
                           className="mt-0.5 accent-emerald-600"
@@ -1906,7 +1969,7 @@ export default function CreateWhatsAppTemplateModule() {
                 </div>
               </div>
 
-              {subType === "Catalogue" && (
+              {usesCatalogProducts && (
                 <div className="border-2 border-emerald-200 rounded-2xl p-4 bg-emerald-50/35 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -1914,14 +1977,17 @@ export default function CreateWhatsAppTemplateModule() {
                         🛍️ Connected Catalogues ({catalogsList.length})
                       </h3>
                       <p className="text-[11px] text-gray-600">
-                        Panel mein bane catalogues yahan dikhenge — unke andar add kiye gaye products automatically load ho jayenge.
+                        Panel mein bane catalogues yahan dikhenge — unke andar
+                        add kiye gaye products automatically load ho jayenge.
                       </p>
                     </div>
 
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => fetchConnectedCatalogs(wabaAccount, userId)}
+                        onClick={() =>
+                          fetchConnectedCatalogs(wabaAccount, userId)
+                        }
                         className="bg-white hover:bg-gray-100 text-gray-700 border font-bold px-3 py-1.5 rounded-xl text-xs cursor-pointer"
                       >
                         {loadingCatalogs ? "Refreshing..." : "🔄 Refresh"}
@@ -2015,7 +2081,9 @@ export default function CreateWhatsAppTemplateModule() {
                     </div>
                   ) : (
                     <div className="bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2.5 rounded-xl text-[11px]">
-                      ⚠️ Koi connected catalogue list mein nahi mila. <strong>Refresh</strong> dabayein ya <strong>+ Link Catalogue</strong> se jodein.
+                      ⚠️ Koi connected catalogue list mein nahi mila.{" "}
+                      <strong>Refresh</strong> dabayein ya{" "}
+                      <strong>+ Link Catalogue</strong> se jodein.
                     </div>
                   )}
 
@@ -2023,14 +2091,16 @@ export default function CreateWhatsAppTemplateModule() {
                     <div className="bg-white p-3.5 rounded-xl border space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-gray-700 text-xs">
-                          📦 Catalogue ke Products ({selectedRetailerIds.length} selected)
+                          📦 Catalogue ke Products ({selectedRetailerIds.length}{" "}
+                          selected)
                         </span>
                         {catalogProducts.length > 0 && (
                           <button
                             type="button"
                             onClick={() =>
                               setSelectedRetailerIds(
-                                selectedRetailerIds.length === catalogProducts.length
+                                selectedRetailerIds.length ===
+                                  catalogProducts.length
                                   ? []
                                   : catalogProducts
                                       .slice(0, 30)
@@ -2039,7 +2109,8 @@ export default function CreateWhatsAppTemplateModule() {
                             }
                             className="text-emerald-700 font-bold text-[11px] hover:underline cursor-pointer"
                           >
-                            {selectedRetailerIds.length === catalogProducts.length
+                            {selectedRetailerIds.length ===
+                            catalogProducts.length
                               ? "Unselect All"
                               : "Select All"}
                           </button>
@@ -2144,7 +2215,9 @@ export default function CreateWhatsAppTemplateModule() {
                         onChange={(e) => {
                           const fId = e.target.value;
                           setSelectedFlowId(fId);
-                          const found = flowsList.find((item) => item.id === fId);
+                          const found = flowsList.find(
+                            (item) => item.id === fId
+                          );
                           setSelectedFlowName(found ? found.name : "");
                         }}
                         className="w-full border rounded-lg p-2 text-xs bg-gray-50 focus:bg-white font-semibold"
@@ -2445,7 +2518,7 @@ export default function CreateWhatsAppTemplateModule() {
 
               {category !== "Authentication" &&
                 subType !== "Carousel" &&
-                subType !== "Catalogue" && (
+                !usesCatalogProducts && (
                   <div className="space-y-2 border-t pt-4">
                     <label className="block font-bold text-gray-600">
                       MEDIA HEADER • OPTIONAL
@@ -2486,6 +2559,7 @@ export default function CreateWhatsAppTemplateModule() {
                         </div>
                         <input
                           type="text"
+                          maxLength={60}
                           placeholder="Add an optional header text line..."
                           value={headerText}
                           onChange={(e) => setHeaderText(e.target.value)}
@@ -2563,17 +2637,27 @@ export default function CreateWhatsAppTemplateModule() {
                   </div>
                 )}
 
-              {subType === "Catalogue" && (
+              {isCatalogSubType && (
+                <div className="border rounded-xl p-3 bg-amber-50/70 border-amber-200 text-[11px] text-amber-900">
+                  <strong>Header not supported:</strong> Meta{" "}
+                  <span className="font-mono">CATALOG</span> (
+                  <code>View catalog</code>) templates do not allow a text or
+                  media header. Header is automatically omitted on submit.
+                </div>
+              )}
+
+              {isMpmSubType && (
                 <div className="space-y-1 border-t pt-4">
                   <div className="flex justify-between text-xs text-gray-500">
                     <span className="font-bold text-gray-600">
-                      HEADER • OPTIONAL
+                      HEADER TEXT • REQUIRED FOR MPM
                     </span>
                     <span>{headerText.length}/60</span>
                   </div>
                   <input
                     type="text"
-                    placeholder="Add a short line of text to the header of your message"
+                    maxLength={60}
+                    placeholder="e.g. Enterprise SMS & Voice Plans"
                     value={headerText}
                     onChange={(e) => setHeaderText(e.target.value)}
                     className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none"
@@ -2694,6 +2778,7 @@ export default function CreateWhatsAppTemplateModule() {
                 </div>
                 <input
                   type="text"
+                  maxLength={60}
                   placeholder="e.g. Reply STOP to unsubscribe"
                   value={footerText}
                   onChange={(e) => setFooterText(e.target.value)}
@@ -2701,10 +2786,10 @@ export default function CreateWhatsAppTemplateModule() {
                 />
               </div>
 
-              {subType === "Catalogue" ? (
+              {usesCatalogProducts ? (
                 <div className="space-y-2 border-t pt-4">
                   <label className="block font-bold text-gray-600">
-                    BUTTON • CATALOGUE CTA
+                    BUTTON • {isMpmSubType ? "MPM CTA" : "CATALOGUE CTA"}
                   </label>
                   <div className="bg-gray-50 border rounded-xl p-3 space-y-2">
                     <div className="text-[11px] text-gray-600">
@@ -2713,10 +2798,10 @@ export default function CreateWhatsAppTemplateModule() {
                     </div>
                     <div className="flex items-center justify-between bg-white border rounded-lg px-3 py-2">
                       <span className="font-semibold text-gray-800">
-                        View catalog
+                        {isMpmSubType ? "View items" : "View catalog"}
                       </span>
                       <span className="text-[10px] text-gray-400 font-mono">
-                        12/25
+                        {isMpmSubType ? "10/25" : "12/25"}
                       </span>
                     </div>
                   </div>
@@ -2780,7 +2865,7 @@ export default function CreateWhatsAppTemplateModule() {
                       {buttons.map((btn, idx) => {
                         let placeholderVal = "OFFER20";
                         if (btn.type === "Visit website") {
-                          placeholderVal = "[https://example.com](https://example.com)";
+                          placeholderVal = "https://example.com";
                         } else if (btn.type === "Call Phone Number") {
                           placeholderVal = "+919876543210";
                         } else if (btn.type === "Complete flow") {

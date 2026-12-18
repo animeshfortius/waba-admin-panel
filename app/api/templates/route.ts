@@ -4,6 +4,26 @@ import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
 
 const META_GRAPH_VERSION = "v21.0";
 
+interface NormalizedTemplateButton {
+  type: string;
+  text: string;
+  index: number;
+  url?: string;
+  phoneNumber?: string;
+  catalogId?: string;
+  productRetailerIds?: string[];
+}
+
+interface CatalogTemplateMetadata {
+  hasCatalogButton: boolean;
+  hasMpmButton: boolean;
+  templateSubType: "MPM" | "CATALOG" | "STANDARD";
+  catalogButtonIndex: number | null;
+  catalogId: string | null;
+  productRetailerIds: string[];
+  buttons: NormalizedTemplateButton[];
+}
+
 function isValidFilterParam(val?: string | null): boolean {
   const clean = String(val || "").trim();
   return (
@@ -19,6 +39,125 @@ function normalizeId(val?: string | null): string {
     .replace(/^WABA_/i, "")
     .replace(/^PHONE_/i, "")
     .trim();
+}
+
+function extractCommerceMetadata(
+  rawButtons: any[],
+  components: any[]
+): CatalogTemplateMetadata {
+  const buttonsList = Array.isArray(rawButtons) ? rawButtons : [];
+  const compList = Array.isArray(components) ? components : [];
+
+  const normalizedButtons: NormalizedTemplateButton[] = buttonsList.map(
+    (btn: any, idx: number) => {
+      const rawType = String(btn?.type || btn?.sub_type || "").toUpperCase();
+      const retailerIds: string[] = Array.isArray(btn?.product_retailer_ids)
+        ? btn.product_retailer_ids.map((id: any) => String(id).trim()).filter(Boolean)
+        : Array.isArray(btn?.sections)
+          ? btn.sections.flatMap((s: any) =>
+              Array.isArray(s?.product_retailer_ids)
+                ? s.product_retailer_ids.map((id: any) => String(id).trim()).filter(Boolean)
+                : []
+            )
+          : [];
+
+      const catalogId =
+        String(
+          btn?.catalog_id ||
+            btn?.catalogId ||
+            btn?.example?.catalog_id ||
+            ""
+        ).trim() || undefined;
+
+      return {
+        type: rawType || "UNKNOWN",
+        text: String(btn?.text || btn?.title || "").trim(),
+        index: typeof btn?.index === "number" ? btn.index : idx,
+        ...(btn?.url ? { url: String(btn.url) } : {}),
+        ...(btn?.phone_number ? { phoneNumber: String(btn.phone_number) } : {}),
+        ...(catalogId ? { catalogId } : {}),
+        ...(retailerIds.length > 0 ? { productRetailerIds: retailerIds } : {}),
+      };
+    }
+  );
+
+  const mpmIdx = normalizedButtons.findIndex((b) =>
+    ["MPM", "MULTI_PRODUCT", "PRODUCT_LIST"].includes(b.type)
+  );
+  const catalogIdx = normalizedButtons.findIndex((b) =>
+    ["CATALOG", "CATALOGUE", "SPM", "SINGLE_PRODUCT"].includes(b.type)
+  );
+
+  const compBlob = JSON.stringify(compList).toUpperCase();
+  const hasMpmButton =
+    mpmIdx >= 0 ||
+    compBlob.includes('"SUB_TYPE":"MPM"') ||
+    compBlob.includes("MULTI_PRODUCT");
+
+  const hasCatalogButton =
+    catalogIdx >= 0 ||
+    hasMpmButton ||
+    compBlob.includes('"SUB_TYPE":"CATALOG"') ||
+    compBlob.includes('"TYPE":"CATALOG"');
+
+  const buttonIndex =
+    mpmIdx >= 0
+      ? normalizedButtons[mpmIdx].index
+      : catalogIdx >= 0
+        ? normalizedButtons[catalogIdx].index
+        : null;
+
+  const catalogId =
+    (mpmIdx >= 0 ? normalizedButtons[mpmIdx].catalogId : null) ||
+    (catalogIdx >= 0 ? normalizedButtons[catalogIdx].catalogId : null) ||
+    null;
+
+  const productRetailerIds = Array.from(
+    new Set(
+      normalizedButtons.flatMap((b) => b.productRetailerIds || []).filter(Boolean)
+    )
+  );
+
+  const templateSubType: "MPM" | "CATALOG" | "STANDARD" = hasMpmButton
+    ? "MPM"
+    : hasCatalogButton
+      ? "CATALOG"
+      : "STANDARD";
+
+  return {
+    hasCatalogButton,
+    hasMpmButton,
+    templateSubType,
+    catalogButtonIndex: buttonIndex,
+    catalogId,
+    productRetailerIds,
+    buttons: normalizedButtons,
+  };
+}
+
+function buildTemplateComponentsPayload(metaData: any) {
+  const components = Array.isArray(metaData?.components)
+    ? metaData.components
+    : [];
+  const headerComp = components.find((c: any) => c.type === "HEADER");
+  const bodyComp = components.find((c: any) => c.type === "BODY");
+  const footerComp = components.find((c: any) => c.type === "FOOTER");
+  const buttonsComp = components.find((c: any) => c.type === "BUTTONS");
+
+  const commerceMeta = extractCommerceMetadata(
+    buttonsComp?.buttons || [],
+    components
+  );
+
+  return {
+    headerType: headerComp?.format || "NONE",
+    headerText: headerComp?.text || null,
+    bodyText: bodyComp?.text || "",
+    footerText: footerComp?.text || null,
+    buttons: commerceMeta.buttons,
+    components,
+    commerceMeta,
+  };
 }
 
 export async function GET(req: Request) {
@@ -245,10 +384,27 @@ export async function GET(req: Request) {
 
     const templates = rawTemplates.map((tpl) => {
       const accInfo = accountByNormWaba.get(normalizeId(tpl.wabaId));
+      const parsedButtons = Array.isArray(tpl.buttons) ? tpl.buttons : [];
+      const parsedComponents = Array.isArray(tpl.components)
+        ? tpl.components
+        : [];
+      const commerceMeta = extractCommerceMetadata(
+        parsedButtons,
+        parsedComponents
+      );
+
       return {
         ...tpl,
         phoneNumberId: accInfo?.phoneNumberId ?? tpl.phoneNumberId ?? null,
         wabaNumber: tpl.wabaNumber ?? accInfo?.displayPhone ?? null,
+        templateSubType: commerceMeta.templateSubType,
+        catalogueConfig: {
+          hasCatalogButton: commerceMeta.hasCatalogButton,
+          hasMpmButton: commerceMeta.hasMpmButton,
+          catalogButtonIndex: commerceMeta.catalogButtonIndex,
+          catalogId: commerceMeta.catalogId,
+          productRetailerIds: commerceMeta.productRetailerIds,
+        },
       };
     });
 
@@ -405,11 +561,19 @@ export async function POST(req: Request) {
         );
       }
 
+      const compPayload = buildTemplateComponentsPayload(metaData);
+
       const updatedTemplate = await prisma.whatsAppTemplate.update({
         where: { id: targetTemplate.id },
         data: {
           status: metaData.status || targetTemplate.status,
           category: metaData.category || targetTemplate.category,
+          headerType: compPayload.headerType,
+          headerText: compPayload.headerText,
+          bodyText: compPayload.bodyText || targetTemplate.bodyText,
+          footerText: compPayload.footerText,
+          buttons: compPayload.buttons as any,
+          components: compPayload.components as any,
         },
       });
 
@@ -419,6 +583,14 @@ export async function POST(req: Request) {
         template: {
           ...updatedTemplate,
           phoneNumberId: wabaAccount.phoneNumberId || null,
+          templateSubType: compPayload.commerceMeta.templateSubType,
+          catalogueConfig: {
+            hasCatalogButton: compPayload.commerceMeta.hasCatalogButton,
+            hasMpmButton: compPayload.commerceMeta.hasMpmButton,
+            catalogButtonIndex: compPayload.commerceMeta.catalogButtonIndex,
+            catalogId: compPayload.commerceMeta.catalogId,
+            productRetailerIds: compPayload.commerceMeta.productRetailerIds,
+          },
         },
       });
     }
@@ -477,16 +649,7 @@ export async function POST(req: Request) {
 
         if (metaRes.ok && Array.isArray(metaData.data)) {
           for (const tpl of metaData.data) {
-            const headerComp = tpl.components?.find(
-              (c: any) => c.type === "HEADER"
-            );
-            const bodyComp = tpl.components?.find((c: any) => c.type === "BODY");
-            const footerComp = tpl.components?.find(
-              (c: any) => c.type === "FOOTER"
-            );
-            const buttonsComp = tpl.components?.find(
-              (c: any) => c.type === "BUTTONS"
-            );
+            const compPayload = buildTemplateComponentsPayload(tpl);
 
             const existing = await prisma.whatsAppTemplate.findFirst({
               where: {
@@ -507,12 +670,12 @@ export async function POST(req: Request) {
               language: tpl.language,
               category: tpl.category,
               status: tpl.status,
-              headerType: headerComp?.format || "NONE",
-              headerText: headerComp?.text || null,
-              bodyText: bodyComp?.text || "",
-              footerText: footerComp?.text || null,
-              buttons: buttonsComp?.buttons || [],
-              components: tpl.components || [],
+              headerType: compPayload.headerType,
+              headerText: compPayload.headerText,
+              bodyText: compPayload.bodyText,
+              footerText: compPayload.footerText,
+              buttons: compPayload.buttons as any,
+              components: compPayload.components as any,
             };
 
             if (existing) {
@@ -567,10 +730,29 @@ export async function POST(req: Request) {
       }
     }
 
-    const updatedTemplates = rawUpdated.map((tpl) => ({
-      ...tpl,
-      phoneNumberId: syncPhoneByWaba.get(normalizeId(tpl.wabaId)) ?? null,
-    }));
+    const updatedTemplates = rawUpdated.map((tpl) => {
+      const parsedButtons = Array.isArray(tpl.buttons) ? tpl.buttons : [];
+      const parsedComponents = Array.isArray(tpl.components)
+        ? tpl.components
+        : [];
+      const commerceMeta = extractCommerceMetadata(
+        parsedButtons,
+        parsedComponents
+      );
+
+      return {
+        ...tpl,
+        phoneNumberId: syncPhoneByWaba.get(normalizeId(tpl.wabaId)) ?? null,
+        templateSubType: commerceMeta.templateSubType,
+        catalogueConfig: {
+          hasCatalogButton: commerceMeta.hasCatalogButton,
+          hasMpmButton: commerceMeta.hasMpmButton,
+          catalogButtonIndex: commerceMeta.catalogButtonIndex,
+          catalogId: commerceMeta.catalogId,
+          productRetailerIds: commerceMeta.productRetailerIds,
+        },
+      };
+    });
 
     return NextResponse.json({
       success: true,

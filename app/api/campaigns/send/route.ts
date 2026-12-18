@@ -31,11 +31,44 @@ function isHttpUrl(val: unknown): val is string {
   return typeof val === "string" && val.trim().startsWith("http");
 }
 
+function normalizeMpmSections(
+  rawSections: unknown
+): Array<{ title: string; product_retailer_ids: string[] }> {
+  if (!Array.isArray(rawSections)) return [];
+  const normalized: Array<{ title: string; product_retailer_ids: string[] }> =
+    [];
+
+  for (const sec of rawSections) {
+    if (!sec || typeof sec !== "object") continue;
+    const title = String((sec as any).title || "").trim();
+    const rawIds = Array.isArray((sec as any).product_retailer_ids)
+      ? (sec as any).product_retailer_ids
+      : Array.isArray((sec as any).productRetailerIds)
+        ? (sec as any).productRetailerIds
+        : [];
+
+    const ids = Array.from(
+      new Set(
+        rawIds
+          .map((id: unknown) => String(id || "").trim())
+          .filter(Boolean)
+      )
+    );
+
+    if (title && ids.length > 0) {
+      normalized.push({ title, product_retailer_ids: ids });
+    }
+  }
+
+  return normalized;
+}
+
 function extractCatalogButtonInfo(dbTemplate: any): {
   isCatalog: boolean;
   isMpm: boolean;
   buttonIndex: string;
   thumbnailRetailerId?: string;
+  catalogId?: string;
 } {
   const rawButtons = dbTemplate?.buttons;
   let parsedButtons: any[] = [];
@@ -55,7 +88,8 @@ function extractCatalogButtonInfo(dbTemplate: any): {
     const t = String(b?.type || b?.sub_type || "").toUpperCase();
     return t === "CATALOG" || t === "MPM";
   });
-  const catalogBtn = catalogBtnIndex >= 0 ? parsedButtons[catalogBtnIndex] : null;
+  const catalogBtn =
+    catalogBtnIndex >= 0 ? parsedButtons[catalogBtnIndex] : null;
 
   const subTypeText = String(
     dbTemplate?.subType || dbTemplate?.sub_type || ""
@@ -80,7 +114,15 @@ function extractCatalogButtonInfo(dbTemplate: any): {
         ""
     ).trim() || undefined;
 
-  return { isCatalog, isMpm, buttonIndex, thumbnailRetailerId };
+  const catalogId =
+    String(
+      dbTemplate?.catalogueConfig?.catalogId ||
+        dbTemplate?.catalogId ||
+        catalogBtn?.catalog_id ||
+        ""
+    ).trim() || undefined;
+
+  return { isCatalog, isMpm, buttonIndex, thumbnailRetailerId, catalogId };
 }
 
 export async function POST(req: Request) {
@@ -102,9 +144,14 @@ export async function POST(req: Request) {
       numbers,
       templateName,
       language,
+      templateType,
       variables,
       headerMediaUrl,
       catalogProductId,
+      retailerId,
+      metaCatalogId,
+      catalogId,
+      mpmSections,
       isScheduled,
       scheduleDate,
       userId,
@@ -198,6 +245,48 @@ export async function POST(req: Request) {
         ? 0.8046
         : 0.155;
 
+    const requestedKind = String(templateType || "").toUpperCase();
+    const buttonInfo = extractCatalogButtonInfo(dbTemplate);
+    const isMpm = requestedKind === "MPM" || buttonInfo.isMpm;
+    const isCatalog =
+      requestedKind === "CATALOG" ||
+      requestedKind === "CATALOGUE" ||
+      buttonInfo.isCatalog ||
+      isMpm;
+    const buttonIndex = buttonInfo.buttonIndex;
+
+    const resolvedCatalogId = String(
+      metaCatalogId || catalogId || buttonInfo.catalogId || ""
+    ).trim();
+
+    const resolvedThumbnailSku = String(
+      catalogProductId || retailerId || buttonInfo.thumbnailRetailerId || ""
+    ).trim();
+
+    const normalizedSections = normalizeMpmSections(mpmSections);
+
+    if (isCatalog && !isMpm && !resolvedThumbnailSku) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "A valid synced product SKU (retailer_id) is required for CATALOG campaigns.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (isMpm && (!resolvedCatalogId || normalizedSections.length === 0)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "MPM campaigns require a valid catalogId and at least one section with product_retailer_ids.",
+        },
+        { status: 400 }
+      );
+    }
+
     if (isScheduled && scheduleDate) {
       const scheduledAtDate = parseScheduleDateIST(scheduleDate);
       if (Number.isNaN(scheduledAtDate.getTime())) {
@@ -247,8 +336,6 @@ export async function POST(req: Request) {
       : [];
 
     const headerType = (dbTemplate as any)?.headerType?.toUpperCase() || "NONE";
-    const { isCatalog, isMpm, buttonIndex, thumbnailRetailerId } =
-      extractCatalogButtonInfo(dbTemplate);
 
     const hasMediaHeader =
       !isCatalog &&
@@ -296,31 +383,6 @@ export async function POST(req: Request) {
       }
     }
 
-    let resolvedThumbnailSku = String(
-      catalogProductId || thumbnailRetailerId || ""
-    ).trim();
-
-    if (isCatalog && !isMpm && !resolvedThumbnailSku) {
-      const dbAny = prisma as any;
-      try {
-        const sampleItem = await dbAny?.catalogItem?.findFirst?.({
-          where: {
-            userId: ownerUserId,
-            ...(actualWabaId
-              ? { catalog: { is: { wabaId: actualWabaId } } }
-              : {}),
-          },
-          select: { retailerId: true },
-          orderBy: { createdAt: "desc" },
-        });
-        if (sampleItem?.retailerId) {
-          resolvedThumbnailSku = String(sampleItem.retailerId).trim();
-        }
-      } catch {
-        // ignore fallback lookup error
-      }
-    }
-
     let sentCount = 0;
     let failedCount = 0;
     const errors: any[] = [];
@@ -345,7 +407,22 @@ export async function POST(req: Request) {
         });
       }
 
-      if (isCatalog && !isMpm && resolvedThumbnailSku) {
+      if (isMpm) {
+        templateComponents.push({
+          type: "button",
+          sub_type: "mpm",
+          index: buttonIndex,
+          parameters: [
+            {
+              type: "action",
+              action: {
+                catalog_id: resolvedCatalogId,
+                sections: normalizedSections,
+              },
+            },
+          ],
+        });
+      } else if (isCatalog && resolvedThumbnailSku) {
         templateComponents.push({
           type: "button",
           sub_type: "catalog",

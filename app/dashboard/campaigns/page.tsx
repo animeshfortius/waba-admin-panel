@@ -1,9 +1,31 @@
 "use client";
 
-import { useState, useEffect, useMemo, Suspense } from "react";
+import { useState, useEffect, useMemo, useCallback, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import * as XLSX from "xlsx";
 import { getAgentPermittedChannels } from "@/lib/agentChannelFilter";
+
+interface CatalogItemOption {
+  id: string;
+  retailerId: string;
+  title: string;
+  price?: number;
+  currency?: string;
+  availability?: string | null;
+}
+
+interface CatalogRecordOption {
+  id: string;
+  wabaId: string;
+  metaCatalogId: string;
+  name: string;
+  items: CatalogItemOption[];
+}
+
+interface MpmSectionDraft {
+  title: string;
+  productRetailerIds: string[];
+}
 
 function normalizePhone(rawVal: any): string {
   if (rawVal === null || rawVal === undefined) return "";
@@ -19,6 +41,38 @@ function normalizePhone(rawVal: any): string {
     return digits;
   }
   return "";
+}
+
+function detectTemplateCommerceKind(
+  tpl: any,
+  uiTemplateType: string
+): "CATALOG" | "MPM" | "STANDARD" {
+  const uiNorm = String(uiTemplateType || "").toUpperCase();
+  if (uiNorm === "MPM" || uiNorm === "MULTI_PRODUCT") return "MPM";
+  if (uiNorm === "CATALOGUE" || uiNorm === "CATALOG") return "CATALOG";
+
+  const rawBlob = JSON.stringify({
+    type: tpl?.templateType || tpl?.type || "",
+    category: tpl?.category || "",
+    components: tpl?.components || tpl?.buttons || [],
+  }).toUpperCase();
+
+  if (
+    rawBlob.includes("MPM") ||
+    rawBlob.includes("MULTI_PRODUCT") ||
+    rawBlob.includes("PRODUCT_LIST")
+  ) {
+    return "MPM";
+  }
+  if (
+    rawBlob.includes("CATALOG") ||
+    rawBlob.includes("CATALOGUE") ||
+    rawBlob.includes("SPM") ||
+    rawBlob.includes("SINGLE_PRODUCT")
+  ) {
+    return "CATALOG";
+  }
+  return "STANDARD";
 }
 
 function parseSpreadsheetRows(rows: any[][], uploadType: string) {
@@ -50,7 +104,6 @@ function parseSpreadsheetRows(rows: any[][], uploadType: string) {
 
   const dataRows = hasHeader ? nonEmptyRows.slice(1) : nonEmptyRows;
 
-  // Count non-empty columns across rows
   const activeColIndices: number[] = [];
   headers.forEach((_, idx) => {
     const hasValues = dataRows.some((r) => String(r[idx] ?? "").trim() !== "");
@@ -62,7 +115,8 @@ function parseSpreadsheetRows(rows: any[][], uploadType: string) {
   if (uploadType === "Single Number Column" && activeColIndices.length > 1) {
     return {
       ok: false as const,
-      error: "File must have only 'number' column when 'Single Number Column' is selected.",
+      error:
+        "File must have only 'number' column when 'Single Number Column' is selected.",
     };
   }
 
@@ -72,7 +126,9 @@ function parseSpreadsheetRows(rows: any[][], uploadType: string) {
   const fallbackPhoneColIdx =
     phoneColIdx >= 0
       ? phoneColIdx
-      : headers.findIndex((h) => /(phone|mobile|number|contact|whatsapp|wa)/i.test(h));
+      : headers.findIndex((h) =>
+          /(phone|mobile|number|contact|whatsapp|wa)/i.test(h)
+        );
 
   const targetColIdx = fallbackPhoneColIdx >= 0 ? fallbackPhoneColIdx : 0;
 
@@ -100,7 +156,8 @@ function parseSpreadsheetRows(rows: any[][], uploadType: string) {
       numbers.push(phone);
       const rowObj: Record<string, string> = { _phone: phone };
       headers.forEach((col, idx) => {
-        rowObj[col] = r[idx] !== undefined && r[idx] !== null ? String(r[idx]).trim() : "";
+        rowObj[col] =
+          r[idx] !== undefined && r[idx] !== null ? String(r[idx]).trim() : "";
       });
       rowObjects.push(rowObj);
     }
@@ -127,12 +184,21 @@ function CampaignsContent() {
   const [allTemplates, setAllTemplates] = useState<any[]>([]);
   const [selectedChannel, setSelectedChannel] = useState("");
 
+  // Catalog & MPM State
+  const [catalogs, setCatalogs] = useState<CatalogRecordOption[]>([]);
+  const [loadingCatalogs, setLoadingCatalogs] = useState(false);
+  const [selectedMetaCatalogId, setSelectedMetaCatalogId] = useState("");
+  const [selectedRetailerId, setSelectedRetailerId] = useState("");
+  const [mpmSections, setMpmSections] = useState<MpmSectionDraft[]>([
+    { title: "Featured Plans", productRetailerIds: [] },
+  ]);
+
   // User Pricing Rates State
   const [userRates, setUserRates] = useState({
     marketing: 0.135,
-    utility: 0.100,
-    authentication: 0.080,
-    service: 0.090,
+    utility: 0.1,
+    authentication: 0.08,
+    service: 0.09,
   });
 
   // Audience & Numbers Processing
@@ -148,7 +214,8 @@ function CampaignsContent() {
 
   // Warning Toast & Modal State
   const [warningMessage, setWarningMessage] = useState("");
-  const [showDynamicNotAllowedModal, setShowDynamicNotAllowedModal] = useState(false);
+  const [showDynamicNotAllowedModal, setShowDynamicNotAllowedModal] =
+    useState(false);
 
   // Group Contacts Modal State
   const [showGroupsModal, setShowGroupsModal] = useState(false);
@@ -201,33 +268,109 @@ function CampaignsContent() {
     }, 5000);
   };
 
+  const activeAccount = useMemo(() => {
+    return (
+      wabaAccounts.find(
+        (a) =>
+          a.phoneNumberId === selectedChannel ||
+          a.wabaId === selectedChannel ||
+          a.id === selectedChannel
+      ) || null
+    );
+  }, [wabaAccounts, selectedChannel]);
+
+  const resolvedWabaIdForCatalog = useMemo(() => {
+    return String(activeAccount?.wabaId || selectedChannel || "").trim();
+  }, [activeAccount, selectedChannel]);
+
+  const loadCatalogOptions = useCallback(async (wabaIdToFetch: string) => {
+    if (!wabaIdToFetch) {
+      setCatalogs([]);
+      return;
+    }
+    setLoadingCatalogs(true);
+    try {
+      const res = await fetch(
+        `/api/catalogs/sync?wabaId=${encodeURIComponent(wabaIdToFetch)}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) {
+        setCatalogs([]);
+        return;
+      }
+      const data = await res.json();
+      if (data?.success && Array.isArray(data.catalogs)) {
+        setCatalogs(data.catalogs);
+        if (data.catalogs.length > 0) {
+          setSelectedMetaCatalogId((prev) =>
+            prev && data.catalogs.some((c: CatalogRecordOption) => c.metaCatalogId === prev)
+              ? prev
+              : data.catalogs[0].metaCatalogId
+          );
+        }
+      } else {
+        setCatalogs([]);
+      }
+    } catch {
+      setCatalogs([]);
+    } finally {
+      setLoadingCatalogs(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (resolvedWabaIdForCatalog) {
+      loadCatalogOptions(resolvedWabaIdForCatalog);
+    }
+  }, [resolvedWabaIdForCatalog, loadCatalogOptions]);
+
+  const activeCatalog = useMemo(() => {
+    return (
+      catalogs.find((c) => c.metaCatalogId === selectedMetaCatalogId) ||
+      catalogs[0] ||
+      null
+    );
+  }, [catalogs, selectedMetaCatalogId]);
+
+  const availableCatalogItems = useMemo(() => {
+    return Array.isArray(activeCatalog?.items) ? activeCatalog.items : [];
+  }, [activeCatalog]);
+
   const activeTemplate = useMemo(() => {
     return allTemplates.find((t) => t.id === selectedTemplateId) || null;
   }, [allTemplates, selectedTemplateId]);
 
-  const filteredApprovedTemplates = useMemo(() => {
-    const activeAcc = wabaAccounts.find(
-      (a) =>
-        a.phoneNumberId === selectedChannel ||
-        a.wabaId === selectedChannel ||
-        a.id === selectedChannel
-    );
+  const commerceKind = useMemo(
+    () => detectTemplateCommerceKind(activeTemplate, templateType),
+    [activeTemplate, templateType]
+  );
 
+  useEffect(() => {
+    if (commerceKind === "CATALOG" && availableCatalogItems.length > 0) {
+      setSelectedRetailerId((prev) =>
+        prev && availableCatalogItems.some((i) => i.retailerId === prev)
+          ? prev
+          : availableCatalogItems[0].retailerId
+      );
+    }
+  }, [commerceKind, availableCatalogItems]);
+
+  const filteredApprovedTemplates = useMemo(() => {
     return allTemplates.filter((tpl) => {
       const isApproved = tpl.status?.toUpperCase() === "APPROVED";
       const matchesWaba =
         !selectedChannel ||
         tpl.wabaId === selectedChannel ||
         tpl.phoneNumberId === selectedChannel ||
-        (activeAcc &&
-          (tpl.wabaId === activeAcc.wabaId ||
-            tpl.wabaNumber === activeAcc.displayPhone));
+        (activeAccount &&
+          (tpl.wabaId === activeAccount.wabaId ||
+            tpl.wabaNumber === activeAccount.displayPhone));
       const matchesCat =
         !selectedCategory ||
         tpl.category?.toUpperCase() === selectedCategory.toUpperCase();
       return isApproved && matchesWaba && matchesCat;
     });
-  }, [allTemplates, wabaAccounts, selectedChannel, selectedCategory]);
+  }, [allTemplates, activeAccount, selectedChannel, selectedCategory]);
 
   useEffect(() => {
     if (activeTemplate) {
@@ -253,7 +396,10 @@ function CampaignsContent() {
   useEffect(() => {
     const initialMaps: { [key: string]: { type: string; value: string } } = {};
     detectedVariables.forEach((v) => {
-      initialMaps[v] = variableMappings[v] || { type: "Assign Const Value", value: "" };
+      initialMaps[v] = variableMappings[v] || {
+        type: "Assign Const Value",
+        value: "",
+      };
     });
     setVariableMappings(initialMaps);
   }, [detectedVariables]);
@@ -264,7 +410,11 @@ function CampaignsContent() {
     detectedVariables.forEach((v) => {
       const mapping = variableMappings[v];
       let replacement = mapping?.value || "";
-      if (mapping?.type === "Map Column Value" && mapping.value && uploadedRows.length > 0) {
+      if (
+        mapping?.type === "Map Column Value" &&
+        mapping.value &&
+        uploadedRows.length > 0
+      ) {
         replacement = uploadedRows[0][mapping.value] || replacement;
       }
       if (replacement) {
@@ -277,7 +427,20 @@ function CampaignsContent() {
   useEffect(() => {
     const now = new Date();
     const day = String(now.getDate()).padStart(2, "0");
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const months = [
+      "Jan",
+      "Feb",
+      "Mar",
+      "Apr",
+      "May",
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov",
+      "Dec",
+    ];
     const month = months[now.getMonth()];
     const year = now.getFullYear();
     const hours = String(now.getHours()).padStart(2, "0");
@@ -287,17 +450,27 @@ function CampaignsContent() {
     const storedUserId = localStorage.getItem("userId") || "";
     const activeUid = storedUserId || "admin";
 
-    fetch(`/api/configuration/blacklist?userId=${encodeURIComponent(activeUid)}`)
+    fetch(
+      `/api/configuration/blacklist?userId=${encodeURIComponent(activeUid)}`
+    )
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        const list = Array.isArray(data) ? data : data?.blacklist || data?.numbers || data?.data || [];
+        const list = Array.isArray(data)
+          ? data
+          : data?.blacklist || data?.numbers || data?.data || [];
         const normalized = list
           .map((item: any) =>
-            normalizePhone(typeof item === "string" ? item : item.number || item.phone || item.mobile)
+            normalizePhone(
+              typeof item === "string"
+                ? item
+                : item.number || item.phone || item.mobile
+            )
           )
           .filter(Boolean);
         if (normalized.length > 0) {
-          setCustomBlacklist((prev) => Array.from(new Set([...prev, ...normalized])));
+          setCustomBlacklist((prev) =>
+            Array.from(new Set([...prev, ...normalized]))
+          );
         }
       })
       .catch(() => {});
@@ -327,7 +500,8 @@ function CampaignsContent() {
       if (data.success) {
         const rawAccounts = data.wabaAccounts || [];
         const permittedAccounts = getAgentPermittedChannels(rawAccounts);
-        const accountsToUse = permittedAccounts.length > 0 ? permittedAccounts : rawAccounts;
+        const accountsToUse =
+          permittedAccounts.length > 0 ? permittedAccounts : rawAccounts;
 
         const permittedWabaIds = accountsToUse.map((a: any) => a.wabaId);
         const permittedPhones = accountsToUse.map((a: any) => a.displayPhone);
@@ -365,7 +539,8 @@ function CampaignsContent() {
             );
           } else if (urlWaba) {
             const matchedAcc = accountsToUse.find(
-              (a: any) => a.displayPhone === urlWaba || a.wabaId === urlWaba
+              (a: any) =>
+                a.displayPhone === urlWaba || a.wabaId === urlWaba
             );
             setSelectedChannel(
               matchedAcc
@@ -402,9 +577,10 @@ function CampaignsContent() {
 
     try {
       const uid = userId || localStorage.getItem("userId") || "admin";
-      const res = await fetch(`/api/configuration/groups?userId=${encodeURIComponent(uid)}`, {
-        cache: "no-store",
-      });
+      const res = await fetch(
+        `/api/configuration/groups?userId=${encodeURIComponent(uid)}`,
+        { cache: "no-store" }
+      );
       const data = await res.json();
       const rawGroups = Array.isArray(data)
         ? data
@@ -420,7 +596,9 @@ function CampaignsContent() {
 
   const toggleGroupSelection = (groupKey: string) => {
     setSelectedGroupIds((prev) =>
-      prev.includes(groupKey) ? prev.filter((id) => id !== groupKey) : [...prev, groupKey]
+      prev.includes(groupKey)
+        ? prev.filter((id) => id !== groupKey)
+        : [...prev, groupKey]
     );
   };
 
@@ -438,20 +616,26 @@ function CampaignsContent() {
           (g: any) => String(g.id ?? g.groupId ?? g.name) === gid
         );
         if (matchedGroup) {
-          groupNamesAdded.push(matchedGroup.name || matchedGroup.groupName || gid);
+          groupNamesAdded.push(
+            matchedGroup.name || matchedGroup.groupName || gid
+          );
         }
 
         if (Array.isArray(matchedGroup?.contacts)) {
           for (const c of matchedGroup.contacts) {
             const p = normalizePhone(
-              typeof c === "string" ? c : c.phone || c.mobile || c.number || c.recipient
+              typeof c === "string"
+                ? c
+                : c.phone || c.mobile || c.number || c.recipient
             );
             if (p) collectedNumbers.push(p);
           }
         }
 
         const res = await fetch(
-          `/api/configuration/groups/contacts?groupId=${encodeURIComponent(gid)}&userId=${encodeURIComponent(uid)}`,
+          `/api/configuration/groups/contacts?groupId=${encodeURIComponent(
+            gid
+          )}&userId=${encodeURIComponent(uid)}`,
           { cache: "no-store" }
         );
         if (res.ok) {
@@ -463,7 +647,11 @@ function CampaignsContent() {
             const p = normalizePhone(
               typeof item === "string"
                 ? item
-                : item.phone || item.mobile || item.number || item.recipient || item.contactNumber
+                : item.phone ||
+                    item.mobile ||
+                    item.number ||
+                    item.recipient ||
+                    item.contactNumber
             );
             if (p) collectedNumbers.push(p);
           }
@@ -476,9 +664,13 @@ function CampaignsContent() {
       }
 
       setNumbersInput((prev) =>
-        prev ? `${prev}, ${collectedNumbers.join(", ")}` : collectedNumbers.join(", ")
+        prev
+          ? `${prev}, ${collectedNumbers.join(", ")}`
+          : collectedNumbers.join(", ")
       );
-      setSelectedSourceChips((prev) => Array.from(new Set([...prev, ...groupNamesAdded])));
+      setSelectedSourceChips((prev) =>
+        Array.from(new Set([...prev, ...groupNamesAdded]))
+      );
       setFileProcessed(true);
       setShowGroupsModal(false);
     } catch (err) {
@@ -501,12 +693,18 @@ function CampaignsContent() {
         const buffer = await file.arrayBuffer();
         const workbook = XLSX.read(buffer, { type: "array" });
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" }) as any[][];
+        rows = XLSX.utils.sheet_to_json(sheet, {
+          header: 1,
+          defval: "",
+        }) as any[][];
       } else {
         const text = await file.text();
         const workbook = XLSX.read(text, { type: "string" });
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" }) as any[][];
+        rows = XLSX.utils.sheet_to_json(sheet, {
+          header: 1,
+          defval: "",
+        }) as any[][];
       }
 
       const parsed = parseSpreadsheetRows(rows, uploadType);
@@ -550,7 +748,9 @@ function CampaignsContent() {
 
     if (pendingFileData.numbers.length > 0) {
       setNumbersInput((prev) =>
-        prev ? `${prev}, ${pendingFileData.numbers.join(", ")}` : pendingFileData.numbers.join(", ")
+        prev
+          ? `${prev}, ${pendingFileData.numbers.join(", ")}`
+          : pendingFileData.numbers.join(", ")
       );
       setSelectedSourceChips((prev) =>
         prev.includes(pendingFileData.fileName)
@@ -575,7 +775,8 @@ function CampaignsContent() {
   };
 
   const handleHeaderMediaChange = async (file: File) => {
-    const previousMedia = headerMediaUrl || activeTemplate?.headerMediaUrl || "";
+    const previousMedia =
+      headerMediaUrl || activeTemplate?.headerMediaUrl || "";
     const previousFileName = overrideFileName;
 
     setUploadingHeaderMedia(true);
@@ -638,6 +839,35 @@ function CampaignsContent() {
     };
   }, [activeTemplate, processedNumbers.length, userRates]);
 
+  // MPM Section Helpers
+  const addMpmSection = () => {
+    setMpmSections((prev) => [
+      ...prev,
+      { title: `Section ${prev.length + 1}`, productRetailerIds: [] },
+    ]);
+  };
+
+  const updateMpmSectionTitle = (idx: number, title: string) => {
+    setMpmSections((prev) =>
+      prev.map((sec, i) => (i === idx ? { ...sec, title } : sec))
+    );
+  };
+
+  const toggleMpmProductInSection = (secIdx: number, retailerId: string) => {
+    setMpmSections((prev) =>
+      prev.map((sec, i) => {
+        if (i !== secIdx) return sec;
+        const exists = sec.productRetailerIds.includes(retailerId);
+        return {
+          ...sec,
+          productRetailerIds: exists
+            ? sec.productRetailerIds.filter((id) => id !== retailerId)
+            : [...sec.productRetailerIds, retailerId],
+        };
+      })
+    );
+  };
+
   const handleNextStep1 = () => {
     if (!campaignName.trim()) {
       alert("Please enter a Campaign Name.");
@@ -672,11 +902,44 @@ function CampaignsContent() {
       activeTemplate.headerType &&
       activeTemplate.headerType !== "TEXT" &&
       activeTemplate.headerType !== "NONE" &&
+      commerceKind === "STANDARD" &&
       !headerMediaUrl.trim()
     ) {
-      alert(`Please ensure a ${activeTemplate.headerType} file is attached for the header.`);
+      alert(
+        `Please ensure a ${activeTemplate.headerType} file is attached for the header.`
+      );
       return;
     }
+
+    if (commerceKind === "CATALOG") {
+      if (!selectedMetaCatalogId.trim()) {
+        alert("Please select or enter a synced Meta Catalog ID.");
+        return;
+      }
+      if (!selectedRetailerId.trim()) {
+        alert(
+          "Please select a synced Product SKU (retailer_id) from your Catalog."
+        );
+        return;
+      }
+    }
+
+    if (commerceKind === "MPM") {
+      if (!selectedMetaCatalogId.trim()) {
+        alert("Please select or enter a synced Meta Catalog ID for MPM.");
+        return;
+      }
+      const validSections = mpmSections.filter(
+        (s) => s.title.trim() && s.productRetailerIds.length > 0
+      );
+      if (validSections.length === 0) {
+        alert(
+          "Please add at least one MPM section with a title and at least one synced SKU."
+        );
+        return;
+      }
+    }
+
     setStep(3);
   };
 
@@ -690,11 +953,22 @@ function CampaignsContent() {
     try {
       const orderedVars = detectedVariables.map((v) => {
         const mapping = variableMappings[v];
-        if (mapping?.type === "Map Column Value" && mapping.value && uploadedRows.length > 0) {
+        if (
+          mapping?.type === "Map Column Value" &&
+          mapping.value &&
+          uploadedRows.length > 0
+        ) {
           return uploadedRows[0][mapping.value] || mapping.value;
         }
         return mapping?.value || "";
       });
+
+      const normalizedMpmSections = mpmSections
+        .filter((s) => s.title.trim() && s.productRetailerIds.length > 0)
+        .map((s) => ({
+          title: s.title.trim(),
+          product_retailer_ids: s.productRetailerIds,
+        }));
 
       const res = await fetch("/api/campaigns/send", {
         method: "POST",
@@ -702,10 +976,22 @@ function CampaignsContent() {
         body: JSON.stringify({
           userId,
           campaignName,
-          wabaId: selectedChannel,
+          wabaId: resolvedWabaIdForCatalog || selectedChannel,
+          phoneNumberId: activeAccount?.phoneNumberId || selectedChannel,
           numbers: processedNumbers,
           templateName: activeTemplate?.name,
           language: activeTemplate?.language || "en_US",
+          templateType: commerceKind,
+          metaCatalogId:
+            commerceKind === "STANDARD" ? undefined : selectedMetaCatalogId,
+          catalogId:
+            commerceKind === "STANDARD" ? undefined : selectedMetaCatalogId,
+          catalogProductId:
+            commerceKind === "CATALOG" ? selectedRetailerId : undefined,
+          retailerId:
+            commerceKind === "CATALOG" ? selectedRetailerId : undefined,
+          mpmSections:
+            commerceKind === "MPM" ? normalizedMpmSections : undefined,
           variables: orderedVars,
           headerMediaUrl,
           isScheduled,
@@ -721,7 +1007,7 @@ function CampaignsContent() {
       } else {
         alert(`❌ Failed: ${data.error}`);
       }
-    } catch (err: any) {
+    } catch {
       alert("❌ Network error while launching campaign.");
     } finally {
       setSending(false);
@@ -750,32 +1036,67 @@ function CampaignsContent() {
       {/* Top Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-5 rounded-2xl border shadow-xs gap-3 w-full">
         <div>
-          <div className="text-gray-400 font-medium">Dashboard › Campaigns & Broadcast</div>
-          <h1 className="text-xl font-bold text-gray-800">Start Your Campaign</h1>
+          <div className="text-gray-400 font-medium">
+            Dashboard › Campaigns & Broadcast
+          </div>
+          <h1 className="text-xl font-bold text-gray-800">
+            Start Your Campaign
+          </h1>
         </div>
         <div className="text-gray-500 font-semibold">
-          Configure audience, customize templates, and broadcast messages seamlessly.
+          Configure audience, customize templates, and broadcast messages
+          seamlessly.
         </div>
       </div>
 
       {/* Step Indicator Bar */}
       <div className="flex items-center justify-between bg-white p-4 rounded-2xl border shadow-xs max-w-3xl mx-auto">
-        <div className={`flex items-center space-x-2 font-bold ${step === 1 ? "text-emerald-600" : "text-gray-400"}`}>
-          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${step === 1 ? "bg-emerald-600 text-white" : "bg-gray-200 text-gray-600"}`}>
+        <div
+          className={`flex items-center space-x-2 font-bold ${
+            step === 1 ? "text-emerald-600" : "text-gray-400"
+          }`}
+        >
+          <span
+            className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+              step === 1
+                ? "bg-emerald-600 text-white"
+                : "bg-gray-200 text-gray-600"
+            }`}
+          >
             1
           </span>
           <span>STEP 1: Campaign</span>
         </div>
         <span className="text-gray-300">────────</span>
-        <div className={`flex items-center space-x-2 font-bold ${step === 2 ? "text-emerald-600" : "text-gray-400"}`}>
-          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${step === 2 ? "bg-emerald-600 text-white" : "bg-gray-200 text-gray-600"}`}>
+        <div
+          className={`flex items-center space-x-2 font-bold ${
+            step === 2 ? "text-emerald-600" : "text-gray-400"
+          }`}
+        >
+          <span
+            className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+              step === 2
+                ? "bg-emerald-600 text-white"
+                : "bg-gray-200 text-gray-600"
+            }`}
+          >
             2
           </span>
           <span>STEP 2: Template</span>
         </div>
         <span className="text-gray-300">────────</span>
-        <div className={`flex items-center space-x-2 font-bold ${step === 3 ? "text-emerald-600" : "text-gray-400"}`}>
-          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${step === 3 ? "bg-emerald-600 text-white" : "bg-gray-200 text-gray-600"}`}>
+        <div
+          className={`flex items-center space-x-2 font-bold ${
+            step === 3 ? "text-emerald-600" : "text-gray-400"
+          }`}
+        >
+          <span
+            className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+              step === 3
+                ? "bg-emerald-600 text-white"
+                : "bg-gray-200 text-gray-600"
+            }`}
+          >
             3
           </span>
           <span>STEP 3: Verify & Send</span>
@@ -787,11 +1108,15 @@ function CampaignsContent() {
         <div className="lg:col-span-8 bg-white p-6 rounded-2xl border shadow-xs space-y-6">
           {step === 1 && (
             <div className="space-y-6">
-              <h2 className="text-base font-bold text-gray-800 border-b pb-3">Campaign Details</h2>
+              <h2 className="text-base font-bold text-gray-800 border-b pb-3">
+                Campaign Details
+              </h2>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">CAMPAIGN NAME *</label>
+                  <label className="block font-bold text-gray-600 mb-1">
+                    CAMPAIGN NAME *
+                  </label>
                   <input
                     type="text"
                     value={campaignName}
@@ -801,23 +1126,30 @@ function CampaignsContent() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">WABA CHANNEL *</label>
+                  <label className="block font-bold text-gray-600 mb-1">
+                    WABA CHANNEL *
+                  </label>
                   <select
                     value={selectedChannel}
                     onChange={(e) => {
                       setSelectedChannel(e.target.value);
                       setSelectedTemplateId("");
+                      setSelectedRetailerId("");
                     }}
                     className="w-full border rounded-xl p-2.5 bg-gray-50 font-mono text-gray-700 focus:outline-none focus:border-emerald-500"
                   >
                     {wabaAccounts.length === 0 ? (
-                      <option value="">No Permitted WABA Channel Assigned</option>
+                      <option value="">
+                        No Permitted WABA Channel Assigned
+                      </option>
                     ) : (
                       wabaAccounts.map((acc) => {
                         const accKey = acc.phoneNumberId || acc.wabaId;
                         return (
                           <option key={acc.id} value={accKey}>
-                            📱 {acc.displayPhone || acc.phoneNumberId} — {acc.displayName || "Active WABA"} {acc.isDefault ? "⭐ (Default)" : ""}
+                            📱 {acc.displayPhone || acc.phoneNumberId} —{" "}
+                            {acc.displayName || "Active WABA"}{" "}
+                            {acc.isDefault ? "⭐ (Default)" : ""}
                           </option>
                         );
                       })
@@ -828,7 +1160,9 @@ function CampaignsContent() {
 
               <div className="space-y-2">
                 <div className="flex justify-between items-center">
-                  <label className="block font-bold text-gray-600">NUMBERS *</label>
+                  <label className="block font-bold text-gray-600">
+                    NUMBERS *
+                  </label>
                   <span className="text-emerald-700 font-bold text-[11px] bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                     Total Count ({processedNumbers.length})
                   </span>
@@ -886,7 +1220,9 @@ function CampaignsContent() {
                 >
                   <span>📁 Upload File (CSV / Excel)</span>
                   {uploadedFileName && (
-                    <span className="text-emerald-600 font-bold ml-2">✓ ({uploadedFileName})</span>
+                    <span className="text-emerald-600 font-bold ml-2">
+                      ✓ ({uploadedFileName})
+                    </span>
                   )}
                 </button>
               </div>
@@ -929,7 +1265,9 @@ function CampaignsContent() {
 
               {isScheduled && (
                 <div className="bg-emerald-50 p-3.5 rounded-xl border border-emerald-200 flex flex-wrap items-center gap-3">
-                  <label className="font-bold text-emerald-900">⏰ Select Schedule Date & Time:</label>
+                  <label className="font-bold text-emerald-900">
+                    ⏰ Select Schedule Date & Time:
+                  </label>
                   <input
                     type="datetime-local"
                     value={scheduleDate}
@@ -953,11 +1291,15 @@ function CampaignsContent() {
 
           {step === 2 && (
             <div className="space-y-6">
-              <h2 className="text-base font-bold text-gray-800 border-b pb-3">Template Information</h2>
+              <h2 className="text-base font-bold text-gray-800 border-b pb-3">
+                Template Information
+              </h2>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">TEMPLATE CATEGORY *</label>
+                  <label className="block font-bold text-gray-600 mb-1">
+                    TEMPLATE CATEGORY *
+                  </label>
                   <select
                     value={selectedCategory}
                     onChange={(e) => {
@@ -975,7 +1317,9 @@ function CampaignsContent() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">TEMPLATE TYPE *</label>
+                  <label className="block font-bold text-gray-600 mb-1">
+                    TEMPLATE TYPE *
+                  </label>
                   <select
                     value={templateType}
                     onChange={(e) => setTemplateType(e.target.value)}
@@ -986,16 +1330,21 @@ function CampaignsContent() {
                     <option value="Flows">Flows</option>
                     {selectedCategory === "MARKETING" && (
                       <>
-                        <option value="LimitedTimeOffer">Limited Time Offer</option>
+                        <option value="LimitedTimeOffer">
+                          Limited Time Offer
+                        </option>
                         <option value="Carousel">Carousel</option>
                         <option value="Catalogue">Catalogue</option>
+                        <option value="MPM">Multi-Product (MPM)</option>
                       </>
                     )}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">APPROVED META TEMPLATE *</label>
+                  <label className="block font-bold text-gray-600 mb-1">
+                    APPROVED META TEMPLATE *
+                  </label>
                   <select
                     value={selectedTemplateId}
                     onChange={(e) => setSelectedTemplateId(e.target.value)}
@@ -1018,6 +1367,169 @@ function CampaignsContent() {
                 </div>
               </div>
 
+              {/* Catalog / MPM Synced SKU Configuration */}
+              {activeTemplate && commerceKind !== "STANDARD" && (
+                <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200 pb-2">
+                    <div>
+                      <span className="font-bold text-emerald-950 text-xs">
+                        {commerceKind === "MPM"
+                          ? "Multi-Product Message (MPM) Sections"
+                          : "Catalog Product Binding (retailer_id / SKU)"}
+                      </span>
+                      <p className="text-[11px] text-emerald-800">
+                        Only synced Meta Catalog SKUs are allowed to prevent
+                        #131000 / #131009 errors.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => loadCatalogOptions(resolvedWabaIdForCatalog)}
+                      className="text-[11px] font-bold px-3 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                    >
+                      {loadingCatalogs ? "Refreshing..." : "↻ Refresh Catalogs"}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-gray-700 text-[11px] mb-1">
+                        Meta Catalog ID *
+                      </label>
+                      {catalogs.length > 0 ? (
+                        <select
+                          value={selectedMetaCatalogId}
+                          onChange={(e) => {
+                            setSelectedMetaCatalogId(e.target.value);
+                            setSelectedRetailerId("");
+                          }}
+                          className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
+                        >
+                          {catalogs.map((cat) => (
+                            <option key={cat.id} value={cat.metaCatalogId}>
+                              {cat.name} ({cat.metaCatalogId})
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="text"
+                          value={selectedMetaCatalogId}
+                          onChange={(e) =>
+                            setSelectedMetaCatalogId(e.target.value)
+                          }
+                          placeholder="Enter synced Meta Catalog ID"
+                          className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
+                        />
+                      )}
+                    </div>
+
+                    {commerceKind === "CATALOG" && (
+                      <div>
+                        <label className="block font-bold text-gray-700 text-[11px] mb-1">
+                          Product SKU (retailer_id) *
+                        </label>
+                        {availableCatalogItems.length > 0 ? (
+                          <select
+                            value={selectedRetailerId}
+                            onChange={(e) =>
+                              setSelectedRetailerId(e.target.value)
+                            }
+                            className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
+                          >
+                            <option value="">Select synced SKU</option>
+                            {availableCatalogItems.map((item) => (
+                              <option key={item.id} value={item.retailerId}>
+                                {item.retailerId} — {item.title}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            value={selectedRetailerId}
+                            onChange={(e) =>
+                              setSelectedRetailerId(e.target.value)
+                            }
+                            placeholder="Sync Catalog first or enter exact SKU"
+                            className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {commerceKind === "MPM" && (
+                    <div className="space-y-3">
+                      {mpmSections.map((sec, secIdx) => (
+                        <div
+                          key={secIdx}
+                          className="bg-white border border-emerald-200 rounded-xl p-3 space-y-2.5"
+                        >
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={sec.title}
+                              onChange={(e) =>
+                                updateMpmSectionTitle(secIdx, e.target.value)
+                              }
+                              placeholder="Section title (e.g. Starter Packs)"
+                              className="flex-1 border rounded-lg px-3 py-1.5 text-xs font-semibold"
+                            />
+                            <span className="text-[11px] font-mono text-emerald-700">
+                              {sec.productRetailerIds.length} SKU(s)
+                            </span>
+                          </div>
+
+                          {availableCatalogItems.length > 0 ? (
+                            <div className="flex flex-wrap gap-2">
+                              {availableCatalogItems.map((item) => {
+                                const checked = sec.productRetailerIds.includes(
+                                  item.retailerId
+                                );
+                                return (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() =>
+                                      toggleMpmProductInSection(
+                                        secIdx,
+                                        item.retailerId
+                                      )
+                                    }
+                                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono cursor-pointer ${
+                                      checked
+                                        ? "bg-emerald-600 text-white border-emerald-600"
+                                        : "bg-gray-50 text-gray-700 border-gray-300"
+                                    }`}
+                                  >
+                                    {checked ? "✓ " : "+ "}
+                                    {item.retailerId}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-amber-700">
+                              No synced products found for this catalog. Sync
+                              from Dashboard → Catalogs first.
+                            </div>
+                          )}
+                        </div>
+                      ))}
+
+                      <button
+                        type="button"
+                        onClick={addMpmSection}
+                        className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
+                      >
+                        + Add Another Section
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {activeTemplate &&
                 activeTemplate.headerType &&
                 activeTemplate.headerType !== "TEXT" &&
@@ -1025,7 +1537,8 @@ function CampaignsContent() {
                   <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 space-y-3">
                     <div className="flex justify-between items-center">
                       <label className="font-bold text-blue-900 text-xs">
-                        HEADER {activeTemplate.headerType} (Default Auto-Fetched & Changeable)
+                        HEADER {activeTemplate.headerType} (Default Auto-Fetched
+                        & Changeable)
                       </label>
                       <span className="text-[10px] bg-blue-200 text-blue-800 px-2 py-0.5 rounded font-mono">
                         {uploadingHeaderMedia
@@ -1039,15 +1552,23 @@ function CampaignsContent() {
                     <div className="bg-white p-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs font-mono">
                       <span className="truncate text-gray-700">
                         {overrideFileName
-                          ? `Changed To: ${overrideFileName} (${headerMediaUrl || "Pending"})`
-                          : `Default Media: ${headerMediaUrl || activeTemplate.headerMediaUrl || "Auto-attached from Template"}`}
+                          ? `Changed To: ${overrideFileName} (${
+                              headerMediaUrl || "Pending"
+                            })`
+                          : `Default Media: ${
+                              headerMediaUrl ||
+                              activeTemplate.headerMediaUrl ||
+                              "Auto-attached from Template"
+                            }`}
                       </span>
                       {overrideFileName && (
                         <button
                           type="button"
                           onClick={() => {
                             setOverrideFileName("");
-                            setHeaderMediaUrl(activeTemplate.headerMediaUrl || "");
+                            setHeaderMediaUrl(
+                              activeTemplate.headerMediaUrl || ""
+                            );
                           }}
                           className="text-red-600 font-bold text-[10px] hover:underline ml-2 shrink-0 cursor-pointer"
                         >
@@ -1058,7 +1579,8 @@ function CampaignsContent() {
 
                     <div className="pt-1 space-y-1.5">
                       <label className="block font-semibold text-gray-700 text-[11px]">
-                        Change {activeTemplate.headerType.toLowerCase()} (Choose new file anytime to override default):
+                        Change {activeTemplate.headerType.toLowerCase()} (Choose
+                        new file anytime to override default):
                       </label>
                       <input
                         type="file"
@@ -1084,7 +1606,9 @@ function CampaignsContent() {
               {activeTemplate && (
                 <div className="bg-gray-50 border rounded-2xl p-4 space-y-4">
                   <div className="flex justify-between items-center border-b pb-2">
-                    <span className="font-bold text-gray-700">Template Variables & Body Mapping ⓘ</span>
+                    <span className="font-bold text-gray-700">
+                      Template Variables & Body Mapping ⓘ
+                    </span>
                     <span className="text-[11px] font-mono text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">
                       {detectedVariables.length} Variable(s) Detected
                     </span>
@@ -1096,9 +1620,14 @@ function CampaignsContent() {
                     </div>
                   ) : (
                     detectedVariables.map((variableKey) => {
-                      const currentType = variableMappings[variableKey]?.type || "Assign Const Value";
+                      const currentType =
+                        variableMappings[variableKey]?.type ||
+                        "Assign Const Value";
                       return (
-                        <div key={variableKey} className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
+                        <div
+                          key={variableKey}
+                          className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center"
+                        >
                           <div className="font-mono font-bold text-gray-700 text-xs bg-white border px-3 py-2 rounded-xl text-center">
                             {variableKey}
                           </div>
@@ -1108,7 +1637,8 @@ function CampaignsContent() {
                               const nextType = e.target.value;
                               if (
                                 nextType === "Map Column Value" &&
-                                (uploadedUploadType !== "Multiple Data Columns" ||
+                                (uploadedUploadType !==
+                                  "Multiple Data Columns" ||
                                   uploadedColumns.length === 0)
                               ) {
                                 setVariableMappings((prev) => ({
@@ -1132,8 +1662,12 @@ function CampaignsContent() {
                             }}
                             className="border rounded-xl p-2 bg-white text-xs font-semibold focus:outline-none"
                           >
-                            <option value="Assign Const Value">Assign Const Value</option>
-                            <option value="Map Column Value">Map Column Value</option>
+                            <option value="Assign Const Value">
+                              Assign Const Value
+                            </option>
+                            <option value="Map Column Value">
+                              Map Column Value
+                            </option>
                           </select>
 
                           {currentType === "Map Column Value" &&
@@ -1204,22 +1738,34 @@ function CampaignsContent() {
 
           {step === 3 && (
             <div className="space-y-6">
-              <h2 className="text-base font-bold text-gray-800 border-b pb-3">Campaign Summary & Verify</h2>
+              <h2 className="text-base font-bold text-gray-800 border-b pb-3">
+                Campaign Summary & Verify
+              </h2>
 
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-gray-50 p-4 rounded-2xl border text-center">
                 <div>
-                  <div className="text-gray-400 font-semibold text-[10px]">CAMPAIGN NAME</div>
-                  <div className="font-bold text-gray-800 mt-0.5 truncate">{campaignName}</div>
+                  <div className="text-gray-400 font-semibold text-[10px]">
+                    CAMPAIGN NAME
+                  </div>
+                  <div className="font-bold text-gray-800 mt-0.5 truncate">
+                    {campaignName}
+                  </div>
                 </div>
                 <div>
-                  <div className="text-gray-400 font-semibold text-[10px]">TEMPLATE</div>
+                  <div className="text-gray-400 font-semibold text-[10px]">
+                    TEMPLATE
+                  </div>
                   <div className="font-bold text-emerald-700 mt-0.5 truncate">
                     {activeTemplate?.name || "None"}
                   </div>
                 </div>
                 <div>
-                  <div className="text-gray-400 font-semibold text-[10px]">TOTAL RECIPIENTS</div>
-                  <div className="font-bold text-gray-800 mt-0.5">{processedNumbers.length}</div>
+                  <div className="text-gray-400 font-semibold text-[10px]">
+                    TOTAL RECIPIENTS
+                  </div>
+                  <div className="font-bold text-gray-800 mt-0.5">
+                    {processedNumbers.length}
+                  </div>
                 </div>
                 <div>
                   <div className="text-gray-400 font-semibold text-[10px]">
@@ -1231,14 +1777,29 @@ function CampaignsContent() {
                 </div>
               </div>
 
+              {commerceKind !== "STANDARD" && (
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 font-mono text-[11px] text-slate-700">
+                  Mode: <strong>{commerceKind}</strong> • Catalog:{" "}
+                  <strong>{selectedMetaCatalogId || "N/A"}</strong>
+                  {commerceKind === "CATALOG" && (
+                    <>
+                      {" "}
+                      • SKU: <strong>{selectedRetailerId || "N/A"}</strong>
+                    </>
+                  )}
+                </div>
+              )}
+
               {isScheduled && scheduleDate && (
                 <div className="bg-blue-50 border border-blue-200 p-3 rounded-xl text-blue-800 font-semibold text-center text-xs">
-                  ⏰ Campaign scheduled for: {new Date(scheduleDate).toLocaleString()}
+                  ⏰ Campaign scheduled for:{" "}
+                  {new Date(scheduleDate).toLocaleString()}
                 </div>
               )}
 
               <div className="bg-emerald-50 border border-emerald-300 p-4 rounded-2xl text-emerald-900 font-semibold text-center">
-                ✅ Sufficient credit available to broadcast this campaign successfully.
+                ✅ Sufficient credit available to broadcast this campaign
+                successfully.
               </div>
 
               <div className="flex justify-between items-center pt-6 border-t">
@@ -1279,34 +1840,41 @@ function CampaignsContent() {
             </div>
 
             <div className="bg-emerald-900/60 p-3.5 rounded-2xl space-y-2 shadow-inner border border-emerald-800/50">
-              {activeTemplate?.headerType && activeTemplate.headerType !== "NONE" && (
-                <div className="border-b border-emerald-800/60 pb-1.5 text-xs font-semibold text-slate-200">
-                  {activeTemplate.headerType === "TEXT" ? (
-                    <div>{activeTemplate.headerText || "Header Text"}</div>
-                  ) : (
-                    <div className="bg-slate-800 p-2 rounded-xl text-center text-[10px] font-mono text-emerald-400 truncate">
-                      📎 [{activeTemplate.headerType} Header Media]
-                      <div className="text-white truncate mt-0.5">
-                        {overrideFileName || headerMediaUrl || "Default Template Media"}
+              {activeTemplate?.headerType &&
+                activeTemplate.headerType !== "NONE" && (
+                  <div className="border-b border-emerald-800/60 pb-1.5 text-xs font-semibold text-slate-200">
+                    {activeTemplate.headerType === "TEXT" ? (
+                      <div>{activeTemplate.headerText || "Header Text"}</div>
+                    ) : (
+                      <div className="bg-slate-800 p-2 rounded-xl text-center text-[10px] font-mono text-emerald-400 truncate">
+                        📎 [{activeTemplate.headerType} Header Media]
+                        <div className="text-white truncate mt-0.5">
+                          {overrideFileName ||
+                            headerMediaUrl ||
+                            "Default Template Media"}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </div>
-              )}
+                    )}
+                  </div>
+                )}
 
               <div className="text-slate-100 leading-relaxed text-xs whitespace-pre-wrap">
                 {livePreviewBody}
               </div>
 
               {activeTemplate?.footerText && (
-                <div className="text-[10px] text-slate-300 pt-1">{activeTemplate.footerText}</div>
+                <div className="text-[10px] text-slate-300 pt-1">
+                  {activeTemplate.footerText}
+                </div>
               )}
             </div>
 
             <div className="text-center text-[10px] text-slate-400 font-mono">
               Template:{" "}
               <span className="text-emerald-400 font-bold">
-                {activeTemplate ? `${activeTemplate.name} (${activeTemplate.category})` : "None"}
+                {activeTemplate
+                  ? `${activeTemplate.name} (${activeTemplate.category})`
+                  : "None"}
               </span>
             </div>
           </div>
@@ -1320,9 +1888,12 @@ function CampaignsContent() {
             <div className="w-11 h-11 rounded-full border-2 border-amber-400 text-amber-500 flex items-center justify-center mx-auto text-xl font-bold">
               !
             </div>
-            <h3 className="text-base font-bold text-gray-800">Dynamic input not allowed</h3>
+            <h3 className="text-base font-bold text-gray-800">
+              Dynamic input not allowed
+            </h3>
             <p className="text-xs text-gray-500 leading-relaxed">
-              Upload a file with valid columns and select &ldquo;Multiple Data Columns&rdquo; option.
+              Upload a file with valid columns and select &ldquo;Multiple Data
+              Columns&rdquo; option.
             </p>
             <div className="pt-1">
               <button
@@ -1342,7 +1913,9 @@ function CampaignsContent() {
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white p-6 rounded-3xl shadow-2xl max-w-lg w-full space-y-4">
             <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-sm">Select Contact Groups</h3>
+              <h3 className="font-bold text-gray-800 text-sm">
+                Select Contact Groups
+              </h3>
               <button
                 onClick={() => setShowGroupsModal(false)}
                 className="text-gray-500 font-bold px-2 py-1 hover:bg-gray-100 rounded-lg cursor-pointer"
@@ -1353,15 +1926,20 @@ function CampaignsContent() {
 
             <div className="max-h-64 overflow-y-auto space-y-2">
               {loadingGroups ? (
-                <div className="p-6 text-center text-gray-500 text-xs">Loading panel groups...</div>
+                <div className="p-6 text-center text-gray-500 text-xs">
+                  Loading panel groups...
+                </div>
               ) : groupsList.length === 0 ? (
                 <div className="p-6 text-center text-gray-400 text-xs">
                   No contact groups found in panel.
                 </div>
               ) : (
                 groupsList.map((grp: any, idx: number) => {
-                  const gKey = String(grp.id ?? grp.groupId ?? grp.name ?? idx);
-                  const gName = grp.name || grp.groupName || `Group ${idx + 1}`;
+                  const gKey = String(
+                    grp.id ?? grp.groupId ?? grp.name ?? idx
+                  );
+                  const gName =
+                    grp.name || grp.groupName || `Group ${idx + 1}`;
                   const countLabel =
                     typeof grp.contactCount === "number"
                       ? `${grp.contactCount} contacts`
@@ -1384,7 +1962,9 @@ function CampaignsContent() {
                         <span className="font-bold text-gray-800">{gName}</span>
                       </div>
                       {countLabel && (
-                        <span className="text-[11px] font-mono text-gray-500">{countLabel}</span>
+                        <span className="text-[11px] font-mono text-gray-500">
+                          {countLabel}
+                        </span>
                       )}
                     </label>
                   );
@@ -1401,7 +1981,9 @@ function CampaignsContent() {
               </button>
               <button
                 type="button"
-                disabled={addingGroupContacts || selectedGroupIds.length === 0}
+                disabled={
+                  addingGroupContacts || selectedGroupIds.length === 0
+                }
                 onClick={handleLoadSelectedGroupContacts}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs cursor-pointer disabled:opacity-50"
               >
@@ -1430,7 +2012,9 @@ function CampaignsContent() {
             </div>
 
             <div className="space-y-3">
-              <label className="block font-bold text-gray-700 text-xs">UPLOAD FORMAT</label>
+              <label className="block font-bold text-gray-700 text-xs">
+                UPLOAD FORMAT
+              </label>
               <select
                 value={uploadType}
                 onChange={(e) => {
@@ -1439,16 +2023,29 @@ function CampaignsContent() {
                 }}
                 className="w-full border rounded-xl p-2.5 bg-gray-50 text-xs focus:outline-none"
               >
-                <option value="Single Number Column">Single Number Column</option>
-                <option value="Multiple Data Columns">Multiple Data Columns</option>
+                <option value="Single Number Column">
+                  Single Number Column
+                </option>
+                <option value="Multiple Data Columns">
+                  Multiple Data Columns
+                </option>
               </select>
 
               <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3 text-[11px] text-gray-700 space-y-1">
                 <div>
-                  <span className="font-bold text-amber-800">Single Number List:</span> File must contain only one column named <span className="font-mono font-bold">number</span> with phone numbers.
+                  <span className="font-bold text-amber-800">
+                    Single Number List:
+                  </span>{" "}
+                  File must contain only one column named{" "}
+                  <span className="font-mono font-bold">number</span> with phone
+                  numbers.
                 </div>
                 <div>
-                  <span className="font-bold text-blue-800">Multiple Data Columns:</span> File can include multiple data columns and a <span className="font-mono font-bold">number</span> column.
+                  <span className="font-bold text-blue-800">
+                    Multiple Data Columns:
+                  </span>{" "}
+                  File can include multiple data columns and a{" "}
+                  <span className="font-mono font-bold">number</span> column.
                 </div>
               </div>
 
@@ -1464,18 +2061,27 @@ function CampaignsContent() {
                   }}
                   className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
                 />
-                <div className="text-emerald-700 font-bold text-xs mb-1">📁 Browse File</div>
-                <div className="text-gray-400 text-[10px]">Supports .csv, .xlsx, .xls files</div>
+                <div className="text-emerald-700 font-bold text-xs mb-1">
+                  📁 Browse File
+                </div>
+                <div className="text-gray-400 text-[10px]">
+                  Supports .csv, .xlsx, .xls files
+                </div>
               </div>
 
               {pendingFileData && (
                 <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-1.5 text-xs">
-                  <div className="font-bold text-emerald-900">{pendingFileData.fullFileName}</div>
+                  <div className="font-bold text-emerald-900">
+                    {pendingFileData.fullFileName}
+                  </div>
                   <div className="h-1.5 w-full bg-emerald-200 rounded-full overflow-hidden">
                     <div className="h-full bg-emerald-600 w-full" />
                   </div>
                   <div className="text-gray-700 font-mono text-[11px] pt-1">
-                    <span className="font-bold">Overall Totals:</span> Total Rows: {pendingFileData.totalRows} | Duplicates: {pendingFileData.duplicatesCount} | Unsubscribed: {pendingFileData.unsubscribedCount}
+                    <span className="font-bold">Overall Totals:</span> Total
+                    Rows: {pendingFileData.totalRows} | Duplicates:{" "}
+                    {pendingFileData.duplicatesCount} | Unsubscribed:{" "}
+                    {pendingFileData.unsubscribedCount}
                   </div>
                 </div>
               )}
@@ -1509,7 +2115,13 @@ function CampaignsContent() {
 
 export default function CampaignsPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-gray-500 font-semibold">Loading Campaigns...</div>}>
+    <Suspense
+      fallback={
+        <div className="p-8 text-center text-gray-500 font-semibold">
+          Loading Campaigns...
+        </div>
+      }
+    >
       <CampaignsContent />
     </Suspense>
   );

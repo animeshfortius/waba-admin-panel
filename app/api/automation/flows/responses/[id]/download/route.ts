@@ -95,7 +95,7 @@ function safeJsonStringify(value: unknown): string {
 
 export async function GET(
   _req: Request,
-  context: { params: Promise<{ id: string }> | { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
   try {
     const tenant = await getTenantContext();
@@ -109,8 +109,7 @@ export async function GET(
     const uid = String(
       (tenant as any)?.userId || (tenant as any)?.id || ""
     ).trim();
-    const resolvedParams =
-      context.params instanceof Promise ? await context.params : context.params;
+    const resolvedParams = await context.params;
     const responseId = String(resolvedParams?.id || "").trim();
 
     if (!responseId) {

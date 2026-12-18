@@ -228,6 +228,9 @@ export default function DashboardCatalogsPage() {
     "all"
   );
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [brokenImageUrls, setBrokenImageUrls] = useState<
+    Record<string, boolean>
+  >({});
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -276,6 +279,14 @@ export default function DashboardCatalogsPage() {
   const [orderItemsCount, setOrderItemsCount] = useState("1");
   const [orderAmount, setOrderAmount] = useState("");
   const [savingOrder, setSavingOrder] = useState(false);
+
+  const markImageBroken = (src?: string) => {
+    const key = String(src || "").trim();
+    if (!key) return;
+    setBrokenImageUrls((prev) =>
+      prev[key] ? prev : { ...prev, [key]: true }
+    );
+  };
 
   const loadWabas = useCallback(async (uid: string) => {
     setLoadingWabas(true);
@@ -605,13 +616,14 @@ export default function DashboardCatalogsPage() {
     setGridMode("edit");
     const mappedRows = itemsToEdit.map((prod, idx) => {
       const availStr = String(prod.availability || "in stock").toLowerCase();
-      const isOut =
-        availStr.includes("out") || availStr === "out_of_stock";
+      const isOut = availStr.includes("out") || availStr === "out_of_stock";
       const statusStr = String(
         prod.status || prod.visibility || "active"
       ).toLowerCase();
       const isHidden =
-        statusStr === "hidden" || statusStr === "hide" || statusStr === "archived";
+        statusStr === "hidden" ||
+        statusStr === "hide" ||
+        statusStr === "archived";
 
       const catVal = String(
         prod.category ||
@@ -772,6 +784,12 @@ export default function DashboardCatalogsPage() {
       }
 
       const realUrl = String(upJson.url).trim();
+      setBrokenImageUrls((prev) => {
+        if (!prev[realUrl]) return prev;
+        const copy = { ...prev };
+        delete copy[realUrl];
+        return copy;
+      });
       handleGridRowChange(tempId, "imageUrl", realUrl);
       setStatusMessage(`Image uploaded: ${realUrl}`);
     } catch (err) {
@@ -1084,7 +1102,9 @@ export default function DashboardCatalogsPage() {
   };
 
   const selectedProductsForBulkEdit = filteredProducts.filter((p, idx) => {
-    const keyId = String(p.id || p.retailerId || p.retailer_id || `prod_${idx}`);
+    const keyId = String(
+      p.id || p.retailerId || p.retailer_id || `prod_${idx}`
+    );
     return selectedProductIds.includes(keyId);
   });
 
@@ -1749,10 +1769,11 @@ export default function DashboardCatalogsPage() {
                                   <td className="p-2.5">
                                     <div className="flex items-start gap-2.5">
                                       <div className="w-10 h-10 rounded border bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
-                                        {pImg ? (
+                                        {pImg && !brokenImageUrls[pImg] ? (
                                           <img
                                             src={pImg}
                                             alt={pTitle}
+                                            onError={() => markImageBroken(pImg)}
                                             className="w-full h-full object-cover"
                                           />
                                         ) : (
@@ -2146,10 +2167,12 @@ export default function DashboardCatalogsPage() {
                         <td className="p-2.5 border-r space-y-1.5 sticky left-16 bg-white z-10 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.12)]">
                           <div className="flex items-center gap-2">
                             <div className="w-11 h-11 rounded border bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
-                              {row.imageUrl ? (
+                              {row.imageUrl &&
+                              !brokenImageUrls[row.imageUrl] ? (
                                 <img
                                   src={row.imageUrl}
                                   alt={row.title || `Item ${rowIndex + 1}`}
+                                  onError={() => markImageBroken(row.imageUrl)}
                                   className="w-full h-full object-cover"
                                 />
                               ) : (

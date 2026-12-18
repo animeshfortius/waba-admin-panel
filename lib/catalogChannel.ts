@@ -1,8 +1,13 @@
 import { prisma } from "@/lib/prisma";
 
 export async function getUserChannelsOrdered(userId: string) {
+  const cleanUserId = String(userId || "").trim();
+  if (!cleanUserId) {
+    throw new Error("Account is inactive or not found.");
+  }
+
   const user = await prisma.user.findUnique({
-    where: { id: userId },
+    where: { id: cleanUserId },
     select: {
       id: true,
       role: true,
@@ -17,7 +22,7 @@ export async function getUserChannelsOrdered(userId: string) {
   }
 
   const accounts = await prisma.wabaAccount.findMany({
-    where: { userId },
+    where: { userId: cleanUserId },
     orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
   });
 
@@ -73,34 +78,73 @@ export async function ensureCatalogForChannel(params: {
   currency?: string;
   metaCatalogId?: string;
 }) {
+  const cleanUserId = String(params.userId || "").trim();
   const resolved = await resolveChannelForUser(
-    params.userId,
+    cleanUserId,
     params.channelNumber ?? 1
   );
 
-  if (params.catalogId) {
+  const requestedCatalogId = String(params.catalogId || "").trim();
+  const requestedMetaCatalogId = String(params.metaCatalogId || "").trim();
+  const normalizedCurrency =
+    String(params.currency || "INR").trim().toUpperCase() || "INR";
+
+  if (requestedCatalogId) {
     const existingById = await prisma.catalog.findFirst({
       where: {
-        id: params.catalogId,
-        userId: params.userId,
+        userId: cleanUserId,
+        OR: [{ id: requestedCatalogId }, { metaCatalogId: requestedCatalogId }],
       },
     });
     if (!existingById) {
       throw new Error("Selected catalog does not belong to this account.");
     }
+
+    if (
+      requestedMetaCatalogId &&
+      (!existingById.metaCatalogId || !existingById.isConnected)
+    ) {
+      const updated = await prisma.catalog.update({
+        where: { id: existingById.id },
+        data: {
+          metaCatalogId: existingById.metaCatalogId || requestedMetaCatalogId,
+          isConnected: true,
+        },
+      });
+      return { ...resolved, catalog: updated };
+    }
+
     return { ...resolved, catalog: existingById };
   }
 
   const existingForChannel = await prisma.catalog.findFirst({
     where: {
-      userId: params.userId,
+      userId: cleanUserId,
       wabaId: resolved.wabaAccount.wabaId,
       channelNumber: resolved.channelNumber,
+      ...(requestedMetaCatalogId
+        ? { metaCatalogId: requestedMetaCatalogId }
+        : {}),
     },
     orderBy: { createdAt: "desc" },
   });
 
   if (existingForChannel) {
+    if (
+      requestedMetaCatalogId &&
+      (!existingForChannel.metaCatalogId || !existingForChannel.isConnected)
+    ) {
+      const updated = await prisma.catalog.update({
+        where: { id: existingForChannel.id },
+        data: {
+          metaCatalogId:
+            existingForChannel.metaCatalogId || requestedMetaCatalogId,
+          isConnected: true,
+        },
+      });
+      return { ...resolved, catalog: updated };
+    }
+
     return { ...resolved, catalog: existingForChannel };
   }
 
@@ -110,15 +154,15 @@ export async function ensureCatalogForChannel(params: {
 
   const created = await prisma.catalog.create({
     data: {
-      userId: params.userId,
+      userId: cleanUserId,
       wabaAccountId: resolved.wabaAccount.id,
       wabaId: resolved.wabaAccount.wabaId,
       phoneNumberId: resolved.wabaAccount.phoneNumberId,
       channelNumber: resolved.channelNumber,
-      metaCatalogId: params.metaCatalogId || null,
+      metaCatalogId: requestedMetaCatalogId || null,
       name: catalogName,
-      currency: params.currency || "INR",
-      isConnected: Boolean(params.metaCatalogId),
+      currency: normalizedCurrency,
+      isConnected: Boolean(requestedMetaCatalogId),
     },
   });
 

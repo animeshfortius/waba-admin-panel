@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import crypto from "crypto";
+import { getTenantContext } from "@/lib/tenant-auth";
 
 export const runtime = "nodejs";
 
@@ -14,6 +15,33 @@ const MIME_TO_EXT: Record<string, string> = {
   "image/webp": ".webp",
   "image/gif": ".gif",
 };
+
+function hasValidImageSignature(buf: Buffer, ext: string): boolean {
+  if (ext === ".jpg") {
+    return buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (ext === ".png") {
+    return (
+      buf.length >= 8 &&
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47
+    );
+  }
+  if (ext === ".gif") {
+    const header = buf.subarray(0, 6).toString("ascii");
+    return header === "GIF87a" || header === "GIF89a";
+  }
+  if (ext === ".webp") {
+    return (
+      buf.length >= 12 &&
+      buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+      buf.subarray(8, 12).toString("ascii") === "WEBP"
+    );
+  }
+  return false;
+}
 
 function resolvePublicBaseUrl(req: NextRequest): string {
   const envBase = String(
@@ -41,29 +69,10 @@ function resolvePublicBaseUrl(req: NextRequest): string {
   return String(req.nextUrl?.origin || "").replace(/\/+$/, "");
 }
 
-async function hasAuthenticatedSession(req: NextRequest): Promise<boolean> {
-  const cookieHeader = req.headers.get("cookie") || "";
-  if (!cookieHeader) return false;
-
-  try {
-    const origin = resolvePublicBaseUrl(req) || req.nextUrl.origin;
-    const meRes = await fetch(`${origin}/api/auth/me`, {
-      method: "GET",
-      headers: { cookie: cookieHeader },
-      cache: "no-store",
-    });
-    if (!meRes.ok) return false;
-    const meData = await meRes.json().catch(() => null);
-    return Boolean(meData?.user?.id);
-  } catch {
-    return false;
-  }
-}
-
 export async function POST(req: NextRequest) {
   try {
-    const isAuthed = await hasAuthenticatedSession(req);
-    if (!isAuthed) {
+    const tenant = await getTenantContext();
+    if (!tenant) {
       return NextResponse.json(
         { success: false, error: "Logged-in user session not found." },
         { status: 401 }
@@ -104,6 +113,13 @@ export async function POST(req: NextRequest) {
 
     const arrayBuffer = await rawFile.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
+
+    if (!hasValidImageSignature(buffer, ext)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid or corrupted image file content." },
+        { status: 400 }
+      );
+    }
 
     const uploadDir = path.join(process.cwd(), "public", "uploads", "catalogs");
     await mkdir(uploadDir, { recursive: true });

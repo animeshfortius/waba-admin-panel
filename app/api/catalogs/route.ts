@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
-const GRAPH_API_VERSION = process.env.META_GRAPH_API_VERSION
-  ? process.env.META_GRAPH_API_VERSION
-  : "v27.0";
+const GRAPH_API_VERSION = String(
+  process.env.META_GRAPH_API_VERSION ||
+    process.env.NEXT_PUBLIC_META_GRAPH_VERSION ||
+    "v21.0"
+).trim();
 
 interface OnboardedWaba {
   id?: string;
@@ -439,6 +441,7 @@ export async function GET(req: NextRequest) {
               isConnected: true,
               OR: [{ id: catalogId }, { metaCatalogId: catalogId }],
             },
+            orderBy: { updatedAt: "desc" },
           });
         }
       } catch (dbCatErr) {
@@ -528,13 +531,22 @@ export async function GET(req: NextRequest) {
       const effectiveMetaCatalogId = String(
         dbCatalogRow?.metaCatalogId || catalogId
       ).trim();
+      const matchedCatalogWaba = targetWabas.find(
+        (w) => w.wabaId === dbCatalogRow?.wabaId
+      );
+      const effectiveToken = String(
+        matchedCatalogWaba?.accessToken ||
+          primaryToken ||
+          process.env.META_SYSTEM_USER_TOKEN ||
+          ""
+      ).trim();
 
-      if (primaryToken) {
+      if (effectiveToken) {
         try {
           const pUrl = `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
             effectiveMetaCatalogId
           )}/products?fields=id,retailer_id,name,description,price,sale_price,currency,condition,availability,visibility,url,image_url,brand,fb_product_category,color,gender,material,pattern,size&limit=100&access_token=${encodeURIComponent(
-            primaryToken
+            effectiveToken
           )}`;
 
           const pRes = await fetch(pUrl, { cache: "no-store" });
@@ -727,6 +739,7 @@ export async function POST(req: NextRequest) {
             isConnected: true,
             OR: [{ id: targetCatalogId }, { metaCatalogId: targetCatalogId }],
           },
+          orderBy: { updatedAt: "desc" },
         });
       }
 
@@ -962,36 +975,59 @@ export async function POST(req: NextRequest) {
 
     let savedCatalog: any = null;
 
-    if (dbAny?.catalog?.upsert) {
-      savedCatalog = await dbAny.catalog.upsert({
+    if (dbAny?.catalog) {
+      const existingByMeta = await dbAny.catalog.findFirst({
         where: {
-          userId_wabaId_channelNumber_name: {
-            userId,
-            wabaId,
-            channelNumber,
-            name: resolvedName,
-          },
-        },
-        update: {
-          wabaAccountId: matchedWaba.id || null,
-          phoneNumberId: matchedWaba.phoneNumberId || null,
-          businessId: effectiveBizId,
-          metaCatalogId: catalogId,
-          isConnected: true,
-        },
-        create: {
           userId,
-          wabaAccountId: matchedWaba.id || null,
           wabaId,
-          phoneNumberId: matchedWaba.phoneNumberId || null,
-          businessId: effectiveBizId,
           channelNumber,
           metaCatalogId: catalogId,
-          name: resolvedName,
-          currency: String(body?.currency || "INR").trim() || "INR",
-          isConnected: true,
         },
+        orderBy: { updatedAt: "desc" },
       });
+
+      if (existingByMeta && typeof dbAny.catalog.update === "function") {
+        savedCatalog = await dbAny.catalog.update({
+          where: { id: existingByMeta.id },
+          data: {
+            name: name || existingByMeta.name || resolvedName,
+            wabaAccountId: matchedWaba.id || null,
+            phoneNumberId: matchedWaba.phoneNumberId || null,
+            businessId: effectiveBizId,
+            isConnected: true,
+          },
+        });
+      } else if (typeof dbAny.catalog.upsert === "function") {
+        savedCatalog = await dbAny.catalog.upsert({
+          where: {
+            userId_wabaId_channelNumber_name: {
+              userId,
+              wabaId,
+              channelNumber,
+              name: resolvedName,
+            },
+          },
+          update: {
+            wabaAccountId: matchedWaba.id || null,
+            phoneNumberId: matchedWaba.phoneNumberId || null,
+            businessId: effectiveBizId,
+            metaCatalogId: catalogId,
+            isConnected: true,
+          },
+          create: {
+            userId,
+            wabaAccountId: matchedWaba.id || null,
+            wabaId,
+            phoneNumberId: matchedWaba.phoneNumberId || null,
+            businessId: effectiveBizId,
+            channelNumber,
+            metaCatalogId: catalogId,
+            name: resolvedName,
+            currency: String(body?.currency || "INR").trim() || "INR",
+            isConnected: true,
+          },
+        });
+      }
     }
 
     return NextResponse.json({

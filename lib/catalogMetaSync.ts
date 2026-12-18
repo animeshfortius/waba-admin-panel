@@ -1,6 +1,6 @@
 const GRAPH_API_VERSION =
-  process.env.META_GRAPH_API_VERSION ||
-  process.env.META_GRAPH_VERSION ||
+  process.env.META_GRAPH_API_VERSION?.trim() ||
+  process.env.META_GRAPH_VERSION?.trim() ||
   "v27.0";
 
 export interface ParsedCatalogRow {
@@ -51,8 +51,15 @@ function splitDelimitedLine(line: string, delimiter: string): string[] {
   return result;
 }
 
+function detectDelimiter(headerLine: string): "\t" | "," {
+  const tabCount = splitDelimitedLine(headerLine, "\t").length;
+  const commaCount = splitDelimitedLine(headerLine, ",").length;
+  return tabCount > commaCount ? "\t" : ",";
+}
+
 export function parseCatalogCsvOrTsv(rawContent: string): ParsedCatalogRow[] {
-  const lines = rawContent
+  const normalizedContent = rawContent.replace(/^\uFEFF/, "");
+  const lines = normalizedContent
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
@@ -61,9 +68,9 @@ export function parseCatalogCsvOrTsv(rawContent: string): ParsedCatalogRow[] {
     return [];
   }
 
-  const delimiter = splitDelimitedLine(lines[0], "\t").length > 1 ? "\t" : ",";
+  const delimiter = detectDelimiter(lines[0]);
   const headers = splitDelimitedLine(lines[0], delimiter).map((h) =>
-    h.toLowerCase().replace(/\s+/g, "_")
+    h.replace(/^\uFEFF/, "").toLowerCase().replace(/\s+/g, "_")
   );
 
   const rows: ParsedCatalogRow[] = [];
@@ -75,7 +82,7 @@ export function parseCatalogCsvOrTsv(rawContent: string): ParsedCatalogRow[] {
       record[h] = cols[idx] ?? "";
     });
 
-    const title = record.title || record.name || "";
+    const title = (record.title || record.name || "").trim();
     if (!title) continue;
 
     const rawPrice = (record.price || "0").replace(/[^0-9.]/g, "");
@@ -85,46 +92,51 @@ export function parseCatalogCsvOrTsv(rawContent: string): ParsedCatalogRow[] {
       ""
     );
 
-    const retailerId =
+    const retailerId = (
       record.retailer_id ||
       record.id ||
       record.content_id ||
       record.sku ||
-      `SKU_${Date.now()}_${i}`;
+      `SKU_${Date.now()}_${i}`
+    ).trim();
 
-    const statusLower = (record.status || "active").toLowerCase();
-    const visibilityLower = (record.visibility || "").toLowerCase();
+    const statusLower = (record.status || "active").trim().toLowerCase();
+    const visibilityLower = (record.visibility || "").trim().toLowerCase();
     const isHidden = statusLower === "hidden" || visibilityLower === "hidden";
 
     rows.push({
       retailerId,
       title,
-      description: record.description || undefined,
-      link: record.link || record.url || undefined,
+      description: record.description?.trim() || undefined,
+      link: (record.link || record.url || "").trim() || undefined,
       imageUrl:
-        record.image_url || record.image_link || record.media || undefined,
-      price: Number.isNaN(parsedPrice) ? 0 : parsedPrice,
+        (record.image_url || record.image_link || record.media || "").trim() ||
+        undefined,
+      price: Number.isFinite(parsedPrice) ? parsedPrice : 0,
       salePrice:
-        rawSalePrice && !Number.isNaN(Number(rawSalePrice))
+        rawSalePrice && Number.isFinite(Number(rawSalePrice))
           ? Number(rawSalePrice)
           : null,
-      currency: (record.currency || "INR").toUpperCase(),
-      condition: (record.condition || "new").toLowerCase(),
-      availability: (record.availability || "in stock").toLowerCase(),
+      currency: (record.currency || "INR").trim().toUpperCase() || "INR",
+      condition: (record.condition || "new").trim().toLowerCase() || "new",
+      availability:
+        (record.availability || "in stock").trim().toLowerCase() || "in stock",
       status: isHidden ? "hidden" : statusLower,
       visibility: isHidden ? "hidden" : "published",
-      brand: record.brand || undefined,
-      contentId: record.content_id || retailerId,
+      brand: record.brand?.trim() || undefined,
+      contentId: (record.content_id || retailerId).trim(),
       category:
-        record.category ||
-        record.fb_product_category ||
-        record.google_product_category ||
-        undefined,
-      color: record.color || undefined,
-      gender: record.gender || undefined,
-      material: record.material || undefined,
-      pattern: record.pattern || undefined,
-      size: record.size || undefined,
+        (
+          record.category ||
+          record.fb_product_category ||
+          record.google_product_category ||
+          ""
+        ).trim() || undefined,
+      color: record.color?.trim() || undefined,
+      gender: record.gender?.trim() || undefined,
+      material: record.material?.trim() || undefined,
+      pattern: record.pattern?.trim() || undefined,
+      size: record.size?.trim() || undefined,
     });
   }
 
@@ -145,6 +157,7 @@ export async function fetchMetaCatalogsForWaba(params: {
       Authorization: `Bearer ${params.accessToken}`,
     },
     cache: "no-store",
+    signal: AbortSignal.timeout(15000),
   });
 
   const json = await res.json().catch(() => ({}));
@@ -164,6 +177,10 @@ export async function syncItemsToMetaCatalog(params: {
   items: ParsedCatalogRow[];
   method?: "UPDATE" | "DELETE";
 }) {
+  if (!Array.isArray(params.items) || params.items.length === 0) {
+    return { handles: [], skipped: true };
+  }
+
   const requests = params.items.map((item) => {
     const reqMethod =
       params.method === "DELETE" || item.status === "archived"
@@ -178,14 +195,23 @@ export async function syncItemsToMetaCatalog(params: {
     }
 
     const effectiveAmount =
-      item.salePrice !== null && item.salePrice !== undefined && item.salePrice > 0
+      item.salePrice !== null &&
+      item.salePrice !== undefined &&
+      item.salePrice > 0
         ? item.salePrice
         : item.price;
 
-    const currency = (item.currency || params.currency || "INR").toUpperCase();
+    const currency = (
+      item.currency ||
+      params.currency ||
+      "INR"
+    )
+      .trim()
+      .toUpperCase();
+    const availabilityLower = (item.availability || "").toLowerCase();
     const isOutOfStock =
-      (item.availability || "").toLowerCase() === "out_of_stock" ||
-      (item.availability || "").toLowerCase() === "out of stock";
+      availabilityLower === "out_of_stock" ||
+      availabilityLower === "out of stock";
     const isHidden =
       (item.status || "").toLowerCase() === "hidden" ||
       (item.visibility || "").toLowerCase() === "hidden";
@@ -211,7 +237,7 @@ export async function syncItemsToMetaCatalog(params: {
         condition: (item.condition || "new").toLowerCase(),
         availability: isOutOfStock ? "out of stock" : "in stock",
         visibility: isHidden ? "hidden" : "published",
-        price: `${Math.round(effectiveAmount * 100)} ${currency}`,
+        price: `${Math.round((Number.isFinite(effectiveAmount) ? effectiveAmount : 0) * 100)} ${currency}`,
         ...(item.brand ? { brand: item.brand } : {}),
         ...(validMetaCat
           ? {
@@ -232,25 +258,33 @@ export async function syncItemsToMetaCatalog(params: {
     params.metaCatalogId
   )}/items_batch`;
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${params.accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      item_type: "PRODUCT_ITEM",
-      allow_upsert: true,
-      requests,
-    }),
-  });
+  const batchSize = 500;
+  const responses: Array<Record<string, unknown>> = [];
 
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(
-      json?.error?.message || "Meta Catalog items_batch sync failed."
-    );
+  for (let i = 0; i < requests.length; i += batchSize) {
+    const chunk = requests.slice(i, i + batchSize);
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${params.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        item_type: "PRODUCT_ITEM",
+        allow_upsert: true,
+        requests: chunk,
+      }),
+      signal: AbortSignal.timeout(25000),
+    });
+
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(
+        json?.error?.message || "Meta Catalog items_batch sync failed."
+      );
+    }
+    responses.push(json);
   }
 
-  return json;
+  return responses.length === 1 ? responses[0] : { batches: responses };
 }

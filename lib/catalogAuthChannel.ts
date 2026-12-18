@@ -1,9 +1,8 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 
-export const GRAPH_API_VERSION = process.env.META_GRAPH_API_VERSION
-  ? process.env.META_GRAPH_API_VERSION
-  : "v27.0";
+export const GRAPH_API_VERSION =
+  process.env.META_GRAPH_API_VERSION?.trim() || "v27.0";
 
 export interface OnboardedWaba {
   id?: string;
@@ -17,30 +16,44 @@ export interface OnboardedWaba {
   isDefault?: boolean;
 }
 
-export async function getAuthenticatedUserId(req: NextRequest): Promise<string> {
-  const { searchParams } = new URL(req.url);
-  const queryUserId = String(searchParams.get("userId") || "").trim();
-  if (queryUserId) return queryUserId;
+export async function getAuthenticatedUserId(
+  req: NextRequest
+): Promise<string> {
+  const cookieHeader = req.headers.get("cookie") || "";
+  const authHeader = req.headers.get("authorization") || "";
 
-  try {
-    const cookieHeader = req.headers.get("cookie") || "";
-    const origin = req.nextUrl.origin;
-    const meRes = await fetch(`${origin}/api/auth/me`, {
-      method: "GET",
-      headers: { cookie: cookieHeader },
-      cache: "no-store",
-    });
-    if (meRes.ok) {
-      const meData = await meRes.json();
-      if (meData?.user?.id) {
-        return String(meData.user.id).trim();
-      }
-    }
-  } catch {
-    // ignore session lookup error
+  if (!cookieHeader && !authHeader) {
+    return "";
   }
 
-  return "";
+  try {
+    const origin = req.nextUrl.origin;
+    const headers: Record<string, string> = {};
+    if (cookieHeader) headers.cookie = cookieHeader;
+    if (authHeader) headers.authorization = authHeader;
+
+    const meRes = await fetch(`${origin}/api/auth/me`, {
+      method: "GET",
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (!meRes.ok) return "";
+    const meData = await meRes.json().catch(() => null);
+    const sessionUserId = String(meData?.user?.id || "").trim();
+    if (!sessionUserId) return "";
+
+    const { searchParams } = new URL(req.url);
+    const requestedUserId = String(searchParams.get("userId") || "").trim();
+    if (requestedUserId && requestedUserId !== sessionUserId) {
+      return "";
+    }
+
+    return sessionUserId;
+  } catch {
+    return "";
+  }
 }
 
 export async function getUserOnboardedWabas(
@@ -49,83 +62,61 @@ export async function getUserOnboardedWabas(
   if (!userId) return [];
 
   const dbAny = prisma as any;
-  const rawList: Array<{
-    id?: string;
-    wabaId: string;
-    phoneNumberId?: string;
-    displayPhone?: string;
-    displayName?: string;
-    accessToken?: string;
-    businessId?: string;
-    isDefault?: boolean;
-  }> = [];
+  const dedupedByWaba = new Map<
+    string,
+    Omit<OnboardedWaba, "channelNumber">
+  >();
+
+  const ingestRows = (rows: unknown) => {
+    if (!Array.isArray(rows)) return;
+    for (const r of rows as any[]) {
+      const wId = String(r?.wabaId || r?.waba_id || "").trim();
+      if (!wId) continue;
+
+      const existing = dedupedByWaba.get(wId);
+      const candidate = {
+        id: r?.id ? String(r.id) : existing?.id,
+        wabaId: wId,
+        phoneNumberId:
+          r?.phoneNumberId || r?.phone_number_id || existing?.phoneNumberId,
+        displayPhone:
+          r?.displayPhone || r?.phoneNumber || existing?.displayPhone,
+        displayName: r?.displayName || r?.name || existing?.displayName,
+        accessToken: r?.accessToken || existing?.accessToken,
+        businessId:
+          r?.businessId || r?.business_id || existing?.businessId,
+        isDefault: Boolean(r?.isDefault ?? existing?.isDefault),
+      };
+      dedupedByWaba.set(wId, candidate);
+    }
+  };
 
   try {
-    if (dbAny?.wabaAccount && typeof dbAny.wabaAccount.findMany === "function") {
+    if (typeof dbAny?.wabaAccount?.findMany === "function") {
       const rows = await dbAny.wabaAccount.findMany({
         where: { userId },
         orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
       });
-      if (Array.isArray(rows)) {
-        for (const r of rows) {
-          const wId = String(r?.wabaId || r?.waba_id || "").trim();
-          if (wId) {
-            rawList.push({
-              id: r?.id ? String(r.id) : undefined,
-              wabaId: wId,
-              phoneNumberId: r?.phoneNumberId || r?.phone_number_id || undefined,
-              displayPhone: r?.displayPhone || r?.phoneNumber || undefined,
-              displayName: r?.displayName || r?.name || undefined,
-              accessToken: r?.accessToken || undefined,
-              businessId: r?.businessId || r?.business_id || undefined,
-              isDefault: Boolean(r?.isDefault),
-            });
-          }
-        }
-      }
+      ingestRows(rows);
     }
   } catch (err) {
     console.warn("wabaAccount lookup failed:", err);
   }
 
-  if (rawList.length === 0) {
+  if (dedupedByWaba.size === 0) {
     try {
-      if (
-        dbAny?.whatsappNumber &&
-        typeof dbAny.whatsappNumber.findMany === "function"
-      ) {
+      if (typeof dbAny?.whatsappNumber?.findMany === "function") {
         const rows = await dbAny.whatsappNumber.findMany({
           where: { userId },
         });
-        if (Array.isArray(rows)) {
-          for (const r of rows) {
-            const wId = String(r?.wabaId || r?.waba_id || "").trim();
-            if (wId) {
-              rawList.push({
-                id: r?.id ? String(r.id) : undefined,
-                wabaId: wId,
-                phoneNumberId:
-                  r?.phoneNumberId || r?.phone_number_id || undefined,
-                displayPhone: r?.displayPhone || r?.phoneNumber || undefined,
-                displayName: r?.displayName || r?.name || undefined,
-                accessToken: r?.accessToken || undefined,
-                businessId: r?.businessId || r?.business_id || undefined,
-                isDefault: Boolean(r?.isDefault),
-              });
-            }
-          }
-        }
+        ingestRows(rows);
       }
     } catch (err) {
       console.warn("whatsappNumber lookup failed:", err);
     }
   }
 
-  const deduped = Array.from(
-    new Map(rawList.map((item) => [item.wabaId, item])).values()
-  );
-
-  return deduped.map((item, index) => ({
+  return Array.from(dedupedByWaba.values()).map((item, index) => ({
     ...item,
     channelNumber: index + 1,
   }));
@@ -140,8 +131,9 @@ export function resolveTargetWabas(
   invalidSelection: boolean;
   activeChannelNumber: number;
 } {
-  if (requestedWabaId) {
-    const byWaba = onboardedWabas.filter((w) => w.wabaId === requestedWabaId);
+  const cleanWabaId = String(requestedWabaId || "").trim();
+  if (cleanWabaId) {
+    const byWaba = onboardedWabas.filter((w) => w.wabaId === cleanWabaId);
     return {
       matched: byWaba,
       invalidSelection: byWaba.length === 0,
@@ -149,9 +141,10 @@ export function resolveTargetWabas(
     };
   }
 
-  const parsedChannel = Number(channelParam);
+  const cleanChannel = String(channelParam || "").trim();
+  const parsedChannel = Number(cleanChannel);
   if (
-    channelParam &&
+    cleanChannel &&
     Number.isFinite(parsedChannel) &&
     Math.floor(parsedChannel) >= 1
   ) {
@@ -186,14 +179,14 @@ export async function findOrCreateDbCatalog(params: {
     return null;
   }
 
+  const targetId = String(params.targetCatalogId || "").trim();
+  if (!targetId) return null;
+
   let dbCatalog = await dbAny.catalog.findFirst({
     where: {
       userId: params.userId,
       wabaId: params.waba.wabaId,
-      OR: [
-        { id: params.targetCatalogId },
-        { metaCatalogId: params.targetCatalogId },
-      ],
+      OR: [{ id: targetId }, { metaCatalogId: targetId }],
     },
   });
 
@@ -208,8 +201,7 @@ export async function findOrCreateDbCatalog(params: {
   }
 
   const resolvedName =
-    String(params.catalogName || "").trim() ||
-    `Catalog (${params.targetCatalogId})`;
+    String(params.catalogName || "").trim() || `Catalog (${targetId})`;
 
   return await dbAny.catalog.create({
     data: {
@@ -219,7 +211,7 @@ export async function findOrCreateDbCatalog(params: {
       phoneNumberId: params.waba.phoneNumberId || null,
       businessId: params.waba.businessId || null,
       channelNumber: params.waba.channelNumber,
-      metaCatalogId: params.targetCatalogId,
+      metaCatalogId: targetId,
       name: resolvedName,
       currency: String(params.currency || "INR").trim() || "INR",
       isConnected: Boolean(params.hasToken),
@@ -238,13 +230,16 @@ export async function pushBatchToMetaCatalog(params: {
     )}/items_batch`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${params.accessToken}`,
+      },
       body: JSON.stringify({
-        access_token: params.accessToken,
         item_type: "PRODUCT_ITEM",
         allow_upsert: true,
         requests: params.requests,
       }),
+      signal: AbortSignal.timeout(20000),
     }
   );
 

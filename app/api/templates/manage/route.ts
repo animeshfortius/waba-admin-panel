@@ -595,16 +595,22 @@ export async function POST(req: Request) {
       );
     }
 
+    const isCatalogSubType = subType === "Catalogue";
+    const isMpmSubType = subType === "Multi-Product (MPM)";
+
     // Build Components for Meta with dynamic media file handle upload
     const components: any[] = [];
-    const upperHeader = (headerType || "NONE").toUpperCase();
+    const upperHeader = isCatalogSubType
+      ? "NONE"
+      : (headerType || "NONE").toUpperCase();
+    const sanitizedHeaderText = isCatalogSubType ? "" : (headerText || "").trim();
 
     if (upperHeader && upperHeader !== "NONE" && upperHeader !== "") {
-      if (upperHeader === "TEXT" && headerText && headerText.trim() !== "") {
+      if (upperHeader === "TEXT" && sanitizedHeaderText) {
         components.push({
           type: "HEADER",
           format: "TEXT",
-          text: headerText,
+          text: sanitizedHeaderText,
         });
       } else if (
         upperHeader === "IMAGE" ||
@@ -763,7 +769,9 @@ export async function POST(req: Request) {
               value: resolvedFlowId,
             },
           ]
-        : subType === "Catalogue"
+        : isMpmSubType
+        ? [{ type: "MPM", text: "View items" }]
+        : isCatalogSubType
         ? [{ type: "CATALOG", text: "View catalog" }]
         : [];
 
@@ -799,7 +807,13 @@ export async function POST(req: Request) {
               flow_action: "NAVIGATE",
             };
           }
-          if (bType === "CATALOG" || bType === "MPM") {
+          if (bType === "MPM") {
+            return {
+              type: "MPM",
+              text: b.text || "View items",
+            };
+          }
+          if (bType === "CATALOG") {
             return {
               type: "CATALOG",
               text: b.text || "View catalog",
@@ -859,7 +873,7 @@ export async function POST(req: Request) {
           category: createData.category || category,
           status: createData.status || "PENDING",
           headerType: upperHeader,
-          headerText: headerText || null,
+          headerText: sanitizedHeaderText || null,
           bodyText,
           footerText: footerText || null,
           buttons: effectiveButtons,

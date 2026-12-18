@@ -5,10 +5,22 @@ import { GET as getCatalogs } from "@/app/api/catalogs/route";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+async function readJsonSafe(res: Response): Promise<any> {
+  const text = await res.text().catch(() => "");
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
 export async function GET(req: NextRequest) {
   try {
+    const catalogId = (req.nextUrl.searchParams.get("catalogId") || "").trim();
+
     let res: NextResponse<any> = await getCatalogItems(req);
-    let data: any = await res.json().catch(() => null);
+    let data: any = await readJsonSafe(res);
 
     if (!res.ok) {
       const fallbackUrl = new URL(req.url);
@@ -17,43 +29,60 @@ export async function GET(req: NextRequest) {
 
       const fallbackReq = new NextRequest(fallbackUrl.toString(), {
         method: "GET",
-        headers: req.headers,
+        headers: new Headers(req.headers),
       });
 
       const fallbackRes: NextResponse<any> = await getCatalogs(fallbackReq);
       res = fallbackRes;
-      data = await fallbackRes.json().catch(() => ({}));
+      data = await readJsonSafe(fallbackRes);
     }
 
-    const rawItems = Array.isArray(data?.items)
+    const rawItems: any[] = Array.isArray(data?.items)
       ? data.items
       : Array.isArray(data?.products)
       ? data.products
+      : Array.isArray(data?.data)
+      ? data.data
       : [];
 
-    const products = rawItems.map((p: any, idx: number) => ({
+    const filteredItems = catalogId
+      ? rawItems.filter((p: any) => {
+          const itemCatalogId = String(
+            p?.catalogId ?? p?.catalog_id ?? p?.metaCatalogId ?? ""
+          ).trim();
+          return !itemCatalogId || itemCatalogId === catalogId;
+        })
+      : rawItems;
+
+    const products = filteredItems.map((p: any, idx: number) => ({
       id: String(p?.id || p?._id || idx + 1),
       retailerId: String(
         p?.retailerId ||
           p?.retailer_id ||
+          p?.sku ||
           p?.contentId ||
           p?.id ||
           `SKU_${idx + 1}`
       ),
-      title: String(p?.title || p?.name || `Item #${idx + 1}`),
-      name: String(p?.title || p?.name || `Item #${idx + 1}`),
+      title: String(p?.title || p?.name || p?.productName || `Item #${idx + 1}`),
+      name: String(p?.name || p?.title || p?.productName || `Item #${idx + 1}`),
       price: p?.salePrice ?? p?.price ?? "",
-      imageUrl: p?.imageUrl || p?.image_url || "",
+      imageUrl: p?.imageUrl || p?.image_url || p?.image || "",
     }));
+
+    const status =
+      typeof res?.status === "number" && res.status >= 200 && res.status < 600
+        ? res.status
+        : 200;
 
     return NextResponse.json(
       {
         success: res.ok,
         products,
-        items: rawItems,
+        items: filteredItems,
         error: res.ok ? undefined : data?.error || "Failed to load products",
       },
-      { status: res.ok ? 200 : res.status }
+      { status }
     );
   } catch (error: any) {
     console.error("GET /api/catalogs/products error:", error);

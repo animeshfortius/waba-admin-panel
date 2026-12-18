@@ -3,6 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { resolveCategoryRate } from "@/lib/billingDeduction";
 import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
 
+const GRAPH_VERSION =
+  process.env.META_GRAPH_API_VERSION?.trim() || "v27.0";
+
 function parseScheduleDateIST(rawDate: string): Date {
   const trimmed = String(rawDate || "").trim();
   const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
@@ -28,6 +31,51 @@ function isHttpUrl(val: unknown): val is string {
   return typeof val === "string" && val.trim().startsWith("http");
 }
 
+function extractCatalogButtonInfo(dbTemplate: any): {
+  isCatalog: boolean;
+  isMpm: boolean;
+  thumbnailRetailerId?: string;
+} {
+  const rawButtons = dbTemplate?.buttons;
+  let parsedButtons: any[] = [];
+
+  if (Array.isArray(rawButtons)) {
+    parsedButtons = rawButtons;
+  } else if (typeof rawButtons === "string" && rawButtons.trim()) {
+    try {
+      const maybe = JSON.parse(rawButtons);
+      if (Array.isArray(maybe)) parsedButtons = maybe;
+    } catch {
+      parsedButtons = [];
+    }
+  }
+
+  const catalogBtn = parsedButtons.find((b) => {
+    const t = String(b?.type || b?.sub_type || "").toUpperCase();
+    return t === "CATALOG" || t === "MPM";
+  });
+
+  const subTypeText = String(
+    dbTemplate?.subType || dbTemplate?.sub_type || ""
+  ).toUpperCase();
+
+  const isMpm =
+    String(catalogBtn?.type || "").toUpperCase() === "MPM" ||
+    subTypeText.includes("MPM") ||
+    subTypeText.includes("MULTI-PRODUCT");
+
+  const isCatalog = Boolean(catalogBtn) || subTypeText.includes("CATALOG") || isMpm;
+
+  const thumbnailRetailerId =
+    String(
+      dbTemplate?.catalogueConfig?.productRetailerIds?.[0] ||
+        dbTemplate?.productRetailerId ||
+        ""
+    ).trim() || undefined;
+
+  return { isCatalog, isMpm, thumbnailRetailerId };
+}
+
 export async function POST(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -49,6 +97,7 @@ export async function POST(req: Request) {
       language,
       variables,
       headerMediaUrl,
+      catalogProductId,
       isScheduled,
       scheduleDate,
       userId,
@@ -139,8 +188,8 @@ export async function POST(req: Request) {
     const estimatedCost = ownerUser
       ? resolveCategoryRate(ownerUser, dbTemplate?.category)
       : dbTemplate?.category === "MARKETING"
-      ? 0.8046
-      : 0.155;
+        ? 0.8046
+        : 0.155;
 
     if (isScheduled && scheduleDate) {
       const scheduledAtDate = parseScheduleDateIST(scheduleDate);
@@ -158,7 +207,7 @@ export async function POST(req: Request) {
           data: {
             userId: ownerUserId,
             campaignName: campaignName || `Campaign_${templateName}`,
-            templateName: templateName,
+            templateName,
             channel: channelNumber,
             recipient: formattedNumber,
             status: "SCHEDULED",
@@ -191,10 +240,14 @@ export async function POST(req: Request) {
       : [];
 
     const headerType = (dbTemplate as any)?.headerType?.toUpperCase() || "NONE";
+    const { isCatalog, isMpm, thumbnailRetailerId } =
+      extractCatalogButtonInfo(dbTemplate);
+
     const hasMediaHeader =
-      headerType === "IMAGE" ||
-      headerType === "VIDEO" ||
-      headerType === "DOCUMENT";
+      !isCatalog &&
+      (headerType === "IMAGE" ||
+        headerType === "VIDEO" ||
+        headerType === "DOCUMENT");
 
     let mediaPayloadParam: any = null;
 
@@ -203,16 +256,17 @@ export async function POST(req: Request) {
         headerType === "VIDEO"
           ? "video"
           : headerType === "DOCUMENT"
-          ? "document"
-          : "image";
+            ? "document"
+            : "image";
 
       const rawMediaValue = isHttpUrl(headerMediaUrl)
         ? headerMediaUrl.trim()
         : isHttpUrl((dbTemplate as any)?.headerMediaUrl)
-        ? String((dbTemplate as any).headerMediaUrl).trim()
-        : typeof headerMediaUrl === "string" && /^\d+$/.test(headerMediaUrl.trim())
-        ? headerMediaUrl.trim()
-        : null;
+          ? String((dbTemplate as any).headerMediaUrl).trim()
+          : typeof headerMediaUrl === "string" &&
+              /^\d+$/.test(headerMediaUrl.trim())
+            ? headerMediaUrl.trim()
+            : null;
 
       if (rawMediaValue && /^\d+$/.test(rawMediaValue)) {
         mediaPayloadParam = {
@@ -220,19 +274,13 @@ export async function POST(req: Request) {
           [mediaKey]: { id: rawMediaValue },
         };
       } else {
-        let finalUrl = rawMediaValue;
-        if (!finalUrl) {
-          if (headerType === "VIDEO") {
-            finalUrl =
-              "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4";
-          } else if (headerType === "DOCUMENT") {
-            finalUrl =
-              "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf";
-          } else {
-            finalUrl =
-              "https://images.unsplash.com/photo-1526947425960-945c6e72858f";
-          }
-        }
+        const finalUrl =
+          rawMediaValue ||
+          (headerType === "VIDEO"
+            ? "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4"
+            : headerType === "DOCUMENT"
+              ? "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"
+              : "https://images.unsplash.com/photo-1526947425960-945c6e72858f");
 
         mediaPayloadParam = {
           type: mediaKey,
@@ -240,6 +288,10 @@ export async function POST(req: Request) {
         };
       }
     }
+
+    const resolvedThumbnailSku = String(
+      catalogProductId || thumbnailRetailerId || ""
+    ).trim();
 
     let sentCount = 0;
     let failedCount = 0;
@@ -262,6 +314,24 @@ export async function POST(req: Request) {
             type: "text",
             text: String(val).trim() || " - ",
           })),
+        });
+      }
+
+      if (isCatalog && !isMpm) {
+        templateComponents.push({
+          type: "button",
+          sub_type: "catalog",
+          index: "0",
+          parameters: resolvedThumbnailSku
+            ? [
+                {
+                  type: "action",
+                  action: {
+                    thumbnail_product_retailer_id: resolvedThumbnailSku,
+                  },
+                },
+              ]
+            : [],
         });
       }
 
@@ -288,7 +358,7 @@ export async function POST(req: Request) {
 
       try {
         const metaRes = await fetch(
-          `https://graph.facebook.com/v21.0/${cleanPhoneId}/messages`,
+          `https://graph.facebook.com/${GRAPH_VERSION}/${cleanPhoneId}/messages`,
           {
             method: "POST",
             headers: {
@@ -296,6 +366,7 @@ export async function POST(req: Request) {
               "Content-Type": "application/json",
             },
             body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(20000),
           }
         );
 
@@ -329,7 +400,7 @@ export async function POST(req: Request) {
           data: {
             userId: ownerUserId,
             campaignName: campaignName || `Campaign_${templateName}`,
-            templateName: templateName,
+            templateName,
             channel: channelNumber,
             recipient: formattedNumber,
             status: messageStatus,

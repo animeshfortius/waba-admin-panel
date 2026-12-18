@@ -40,18 +40,23 @@ function normalizeMpmSections(
 
   for (const sec of rawSections) {
     if (!sec || typeof sec !== "object") continue;
-    const title = String((sec as any).title || "").trim();
-    const rawIds = Array.isArray((sec as any).product_retailer_ids)
-      ? (sec as any).product_retailer_ids
-      : Array.isArray((sec as any).productRetailerIds)
-        ? (sec as any).productRetailerIds
+    const record = sec as {
+      title?: unknown;
+      product_retailer_ids?: unknown;
+      productRetailerIds?: unknown;
+    };
+    const title = String(record.title || "").trim();
+    const rawIds: unknown[] = Array.isArray(record.product_retailer_ids)
+      ? record.product_retailer_ids
+      : Array.isArray(record.productRetailerIds)
+        ? record.productRetailerIds
         : [];
 
-    const ids = Array.from(
-      new Set(
+    const ids: string[] = Array.from(
+      new Set<string>(
         rawIds
-          .map((id: unknown) => String(id || "").trim())
-          .filter(Boolean)
+          .map((id) => String(id ?? "").trim())
+          .filter((id): id is string => id.length > 0)
       )
     );
 
@@ -158,9 +163,13 @@ export async function POST(req: Request) {
     } = body;
 
     const identifier = String(phoneNumberId || wabaId || "").trim();
-    const normalizedNumbers = Array.isArray(numbers)
+    const normalizedNumbers: string[] = Array.isArray(numbers)
       ? Array.from(
-          new Set(numbers.map(normalizeRecipientNumber).filter(Boolean))
+          new Set<string>(
+            numbers
+              .map((n) => normalizeRecipientNumber(n))
+              .filter((n): n is string => n.length > 0)
+          )
         )
       : [];
 
@@ -203,7 +212,7 @@ export async function POST(req: Request) {
 
     const ownerUserId =
       userId &&
-      (tenant.isSuperAdmin || tenant.allowedUserIds?.includes(userId))
+      (tenant.isSuperAdmin || (tenant.allowedUserIds ?? []).includes(userId))
         ? userId
         : wabaAccount.userId || tenant.userId;
 

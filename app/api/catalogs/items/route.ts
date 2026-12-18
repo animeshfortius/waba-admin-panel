@@ -337,24 +337,14 @@ export async function POST(req: NextRequest) {
       savedRecords.push(upserted);
     }
 
-    if (token && metaErrorMessage) {
-      return NextResponse.json(
-        {
-          success: false,
-          savedCount: savedRecords.length,
-          items: savedRecords,
-          error: metaErrorMessage,
-        },
-        { status: 400 }
-      );
-    }
-
     return NextResponse.json({
       success: true,
+      savedToDb: true,
       syncedToMeta,
       count: savedRecords.length,
       channelNumber: matchedWaba.channelNumber,
       items: savedRecords,
+      metaWarning: metaErrorMessage || undefined,
     });
   } catch (error) {
     console.error("POST /api/catalogs/items error:", error);

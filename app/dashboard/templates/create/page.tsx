@@ -46,6 +46,14 @@ interface ConnectedCatalog {
   wabaId?: string;
 }
 
+interface CatalogProductItem {
+  id: string;
+  retailerId: string;
+  name: string;
+  price?: string | number;
+  imageUrl?: string;
+}
+
 interface ConnectedFlow {
   id: string;
   name: string;
@@ -171,23 +179,188 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
           {["All Items", "Best Sellers", "New Arrivals"].map((cat, idx) => (
             <span
               key={cat}
-              className={`px-2 py-0.5 rounded-full text-[9px] font-semibold whitespace-nowrap ${ idx === 0 ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600" }`} > {cat} </span> ))} </div>  <div className="grid grid-cols-2 gap-2"> <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1"> <div className="h-14 rounded overflow-hidden border"> <GroceryProduceArtwork /> </div> <div className="text-[10px] font-bold text-slate-900 truncate"> Fresh Daily Combo </div> <div className="flex items-center justify-between text-[9px]"> <span className="font-bold text-emerald-700">₹299</span> <span className="text-slate-400">In Stock</span> </div> </div>  <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1"> <div className="h-14 rounded overflow-hidden border"> <CookingFlowArtwork /> </div> <div className="text-[10px] font-bold text-slate-900 truncate"> Chef Starter Pack </div> <div className="flex items-center justify-between text-[9px]"> <span className="font-bold text-emerald-700">₹549</span> <span className="text-slate-400">In Stock</span> </div> </div> </div>  <div className="text-[10px] text-slate-400 text-right">1:48 PM</div> </div>  <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white"> View catalog </div> </div> ); }  export default function CreateWhatsAppTemplateModule() { const [step, setStep] = useState(1); const [userId, setUserId] = useState(""); const [wabaAccounts, setWabaAccounts] = useState<any[]>([]); const [loadingWabas, setLoadingWabas] = useState(true);  const [category, setCategory] = useState< "Marketing" | "Utility" | "Authentication" >("Marketing"); const [subType, setSubType] = useState("Default");  const [previewSheetOpen, setPreviewSheetOpen] = useState(true);  const [catalogueFormat, setCatalogueFormat] = useState< "catalogue_message" | "multi_product_message" >("catalogue_message"); const [catalogsList, setCatalogsList] = useState<ConnectedCatalog[]>([]); const [loadingCatalogs, setLoadingCatalogs] = useState(false); const [selectedCatalogId, setSelectedCatalogId] = useState(""); const [selectedCatalogName, setSelectedCatalogName] = useState(""); const [catalogSearchQuery, setCatalogSearchQuery] = useState(""); const [manualCatalogId, setManualCatalogId] = useState(""); const [manualCatalogName, setManualCatalogName] = useState(""); const [connectCatalogModalOpen, setConnectCatalogModalOpen] = useState(false); const [productSectionTitle, setProductSectionTitle] = useState("Featured Products"); const [productRetailerIds, setProductRetailerIds] = useState("SKU_101, SKU_102");  const [flowsList, setFlowsList] = useState<ConnectedFlow[]>([]); const [loadingFlows, setLoadingFlows] = useState(false); const [selectedFlowId, setSelectedFlowId] = useState(""); const [selectedFlowName, setSelectedFlowName] = useState(""); const [flowCtaText, setFlowCtaText] = useState("Open Flow"); const [manualFlowId, setManualFlowId] = useState("");  const [validityPeriodEnabled, setValidityPeriodEnabled] = useState(false); const [validityHours, setValidityHours] = useState(72);  const [templateName, setTemplateName] = useState(""); const [language, setLanguage] = useState("en_US"); const [wabaAccount, setWabaAccount] = useState(""); const [allowCategoryChange, setAllowCategoryChange] = useState(false);  const [mediaType, setMediaType] = useState("None"); const [headerText, setHeaderText] = useState(""); const [mediaFile, setMediaFile] = useState<File | null>(null); const [mediaPreviewUrl, setMediaPreviewUrl] = useState(""); const [bodyText, setBodyText] = useState( "Hello {{1}}, thank you for connecting with us!" ); const [footerText, setFooterText] = useState("");  const bodyTextareaRef = useRef<HTMLTextAreaElement | null>(null);  const [variableSamples, setVariableSamples] = useState<{ [key: string]: string; }>({ "1": "Customer" });  const [buttons, setButtons] = useState< { id: string; type: string; text: string; value?: string }[] >([]); const [showButtonMenu, setShowButtonMenu] = useState(false);  const [codeDeliveryOption, setCodeDeliveryOption] = useState("zero_tap"); const [apps, setApps] = useState< { packageName: string; signatureHash: string }[] >([{ packageName: "com.example.myapp", signatureHash: "12345678901" }]); const [otpExpiryMinutes, setOtpExpiryMinutes] = useState(10); const [addSecurityRecommendation, setAddSecurityRecommendation] = useState(true);  const [carouselCards, setCarouselCards] = useState([ { id: 1, mediaType: "Image", mediaUrl: "", text: "Fresh seasonal picks for quick refreshments and offers.", buttonText: "Buy now", }, { id: 2, mediaType: "Image", mediaUrl: "", text: "Handpicked bundles and daily combos available now.", buttonText: "Explore", }, ]); const [activeCarouselIndex, setActiveCarouselIndex] = useState(0); const [submitting, setSubmitting] = useState(false);  useEffect(() => { const matches = bodyText.match(/\{\{(\d+)\}\}/g); setVariableSamples((prev) => { if (!matches) { return {}; } const vars: { [key: string]: string } = {}; matches.forEach((m) => { const num = m.replace(/[{}]/g, ""); vars[num] = prev[num] ? prev[num] : `Sample ${num}`;
-      });
-      return vars;
-    });
-  }, [bodyText]);
+              className={`px-2 py-0.5 rounded-full text-[9px] font-semibold whitespace-nowrap ${
+                idx === 0
+                  ? "bg-emerald-600 text-white"
+                  : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {cat}
+            </span>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1">
+            <div className="h-14 rounded overflow-hidden border">
+              <GroceryProduceArtwork />
+            </div>
+            <div className="text-[10px] font-bold text-slate-900 truncate">
+              Fresh Daily Combo
+            </div>
+            <div className="flex items-center justify-between text-[9px]">
+              <span className="font-bold text-emerald-700">₹299</span>
+              <span className="text-slate-400">In Stock</span>
+            </div>
+          </div>
+
+          <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1">
+            <div className="h-14 rounded overflow-hidden border">
+              <CookingFlowArtwork />
+            </div>
+            <div className="text-[10px] font-bold text-slate-900 truncate">
+              Chef Starter Pack
+            </div>
+            <div className="flex items-center justify-between text-[9px]">
+              <span className="font-bold text-emerald-700">₹549</span>
+              <span className="text-slate-400">In Stock</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+      </div>
+
+      <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
+        View catalog
+      </div>
+    </div>
+  );
+}
+
+export default function CreateWhatsAppTemplateModule() {
+  const [step, setStep] = useState(1);
+  const [userId, setUserId] = useState("");
+  const [wabaAccounts, setWabaAccounts] = useState<any[]>([]);
+  const [loadingWabas, setLoadingWabas] = useState(true);
+
+  const [category, setCategory] = useState<
+    "Marketing" | "Utility" | "Authentication"
+  >("Marketing");
+  const [subType, setSubType] = useState("Default");
+
+  const [previewSheetOpen, setPreviewSheetOpen] = useState(true);
+
+  const [catalogsList, setCatalogsList] = useState<ConnectedCatalog[]>([]);
+  const [loadingCatalogs, setLoadingCatalogs] = useState(false);
+  const [selectedCatalogId, setSelectedCatalogId] = useState("");
+  const [selectedCatalogName, setSelectedCatalogName] = useState("");
+  const [catalogProducts, setCatalogProducts] = useState<CatalogProductItem[]>([]);
+  const [loadingCatalogProducts, setLoadingCatalogProducts] = useState(false);
+  const [selectedRetailerIds, setSelectedRetailerIds] = useState<string[]>([]);
+  const [catalogSearchQuery, setCatalogSearchQuery] = useState("");
+  const [manualCatalogId, setManualCatalogId] = useState("");
+  const [manualCatalogName, setManualCatalogName] = useState("");
+  const [connectCatalogModalOpen, setConnectCatalogModalOpen] = useState(false);
+
+  const [flowsList, setFlowsList] = useState<ConnectedFlow[]>([]);
+  const [loadingFlows, setLoadingFlows] = useState(false);
+  const [selectedFlowId, setSelectedFlowId] = useState("");
+  const [selectedFlowName, setSelectedFlowName] = useState("");
+  const [flowCtaText, setFlowCtaText] = useState("Open Flow");
+  const [manualFlowId, setManualFlowId] = useState("");
+
+  const [validityPeriodEnabled, setValidityPeriodEnabled] = useState(false);
+  const [validityHours, setValidityHours] = useState(72);
+
+  const [templateName, setTemplateName] = useState("");
+  const [language, setLanguage] = useState("en_US");
+  const [wabaAccount, setWabaAccount] = useState("");
+  const [allowCategoryChange, setAllowCategoryChange] = useState(false);
+
+  const [mediaType, setMediaType] = useState("None");
+  const [headerText, setHeaderText] = useState("");
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaPreviewUrl, setMediaPreviewUrl] = useState("");
+  const [bodyText, setBodyText] = useState(
+    "Hello {{1}}, thank you for connecting with us!"
+  );
+  const [footerText, setFooterText] = useState("");
+
+  const bodyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const [variableSamples, setVariableSamples] = useState<{
+    [key: string]: string;
+  }>({ "1": "Customer" });
+
+  const [buttons, setButtons] = useState<
+    { id: string; type: string; text: string; value?: string }[]
+  >([]);
+  const [showButtonMenu, setShowButtonMenu] = useState(false);
+
+  const [codeDeliveryOption, setCodeDeliveryOption] = useState("zero_tap");
+  const [apps, setApps] = useState<
+    { packageName: string; signatureHash: string }[]
+  >([{ packageName: "com.example.myapp", signatureHash: "12345678901" }]);
+  const [otpExpiryMinutes, setOtpExpiryMinutes] = useState(10);
+  const [addSecurityRecommendation, setAddSecurityRecommendation] =
+    useState(true);
+
+  const [carouselCards, setCarouselCards] = useState([
+    {
+      id: 1,
+      mediaType: "Image",
+      mediaUrl: "",
+      text: "Fresh seasonal picks for quick refreshments and offers.",
+      buttonText: "Buy now",
+    },
+    {
+      id: 2,
+      mediaType: "Image",
+      mediaUrl: "",
+      text: "Handpicked bundles and daily combos available now.",
+      buttonText: "Explore",
+    },
+  ]);
+  const [activeCarouselIndex, setActiveCarouselIndex] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    return () => {
-      if (mediaPreviewUrl) {
-        URL.revokeObjectURL(mediaPreviewUrl);
+    const matches = bodyText.match(/\{\{(\d+)\}\}/g);
+    setVariableSamples((prev) => {
+      if (!matches) {
+        return {};
       }
-    };
-  }, [mediaPreviewUrl]);
+      const vars: { [key: string]: string } = {};
+      matches.forEach((m) => {
+        const num = m.replace(/[{}]/g, "");
+        vars[num] = prev[num] ? prev[num] : `Sample ${num}`; }); return vars; }); }, [bodyText]);  useEffect(() => { return () => { if (mediaPreviewUrl) { URL.revokeObjectURL(mediaPreviewUrl); } }; }, [mediaPreviewUrl]);  const fetchWabaAccounts = async (uid: string) => { try { const url = uid ? `/api/templates?userId=${uid}` : `/api/templates`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (data.success && Array.isArray(data.wabaAccounts)) {
+        const permitted = getAgentPermittedChannels(data.wabaAccounts);
+        setWabaAccounts(permitted);
+        if (permitted.length > 0) {
+          setWabaAccount(permitted[0].wabaId);
+        } else {
+          setWabaAccount("");
+        }
+      }
+    } catch (err) {
+      console.error("Error fetching WABA accounts:", err);
+    }
+  };
 
-  const fetchWabaAccounts = async (uid: string) => {
+  const fetchCatalogProducts = async (
+    catId: string,
+    activeWabaId: string,
+    activeUserId: string
+  ) => {
+    if (!catId) {
+      setCatalogProducts([]);
+      setSelectedRetailerIds([]);
+      return;
+    }
+    setLoadingCatalogProducts(true);
     try {
-      const url = uid ? `/api/templates?userId=${uid}` : `/api/templates`; const res = await fetch(url); const data = await res.json(); if (data.success && Array.isArray(data.wabaAccounts)) { const permitted = getAgentPermittedChannels(data.wabaAccounts); setWabaAccounts(permitted); if (permitted.length > 0) { setWabaAccount(permitted[0].wabaId); } else { setWabaAccount(""); } } } catch (err) { console.error("Error fetching WABA accounts:", err); } };  const fetchConnectedCatalogs = async ( activeWabaId: string, activeUserId: string ) => { setLoadingCatalogs(true); try { const query = new URLSearchParams(); if (activeUserId) query.set("userId", activeUserId); if (activeWabaId) query.set("wabaId", activeWabaId);  const res = await fetch(`/api/catalogs?${query.toString()}`);
+      const query = new URLSearchParams();
+      query.set("catalogId", catId);
+      if (activeUserId) query.set("userId", activeUserId);
+      if (activeWabaId) query.set("wabaId", activeWabaId);
+
+      let res = await fetch(`/api/catalogs/products?${query.toString()}`); if (!res.ok && res.status === 404) { res = await fetch( `/api/catalogs/${encodeURIComponent(catId)}/products?${query.toString()}` ); } if (!res.ok) { setCatalogProducts([]); return; }  const data = await res.json(); const rawItems: any[] = Array.isArray(data?.products) ? data.products : Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];  const mapped: CatalogProductItem[] = rawItems.map((p: any, idx: number) => ({ id: String(p.id \vert{}\vert{} p._id \vert{}\vert{} idx + 1), retailerId: String( p.retailerId \vert{}\vert{} p.retailer_id \vert{}\vert{} p.sku \vert{}\vert{} p.contentId \vert{}\vert{} p.id \vert{}\vert{} `SKU_${idx + 1}`
+        ),
+        name: String(p.name || p.title || p.productName || `Item #${idx + 1}`), price: p.price ?? p.salePrice ?? undefined, imageUrl: p.imageUrl \vert{}\vert{} p.image_url \vert{}\vert{} p.image \vert{}\vert{} undefined, }));  setCatalogProducts(mapped); setSelectedRetailerIds(mapped.slice(0, 30).map((item) => item.retailerId)); } catch (err) { console.error("Error fetching catalog products:", err); setCatalogProducts([]); } finally { setLoadingCatalogProducts(false); } };  const fetchConnectedCatalogs = async ( activeWabaId: string, activeUserId: string ) => { setLoadingCatalogs(true); try { const query = new URLSearchParams(); if (activeUserId) query.set("userId", activeUserId); if (activeWabaId) query.set("wabaId", activeWabaId);  const res = await fetch(`/api/catalogs?${query.toString()}`);
       if (!res.ok) {
         setCatalogsList([]);
         return;
@@ -205,7 +378,7 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
       const normalized: ConnectedCatalog[] = rawCatalogs.map(
         (c: any, idx: number) => {
           const resolvedId =
-            c.id || c.catalogId || c.catalog_id || c.metaCatalogId || `${idx + 1}`; const resolvedName = c.name || c.title || c.catalogName || `Catalog #${idx + 1}`;
+            c.id || c.catalogId || c.catalog_id || c.metaCatalogId || `${idx + 1}`; const resolvedName = c.name \vert{}\vert{} c.title \vert{}\vert{} c.catalogName \vert{}\vert{} `Catalog #${idx + 1}`;
           const resolvedCount =
             typeof c.productCount === "number"
               ? c.productCount
@@ -225,18 +398,17 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
 
       setCatalogsList(normalized);
       if (normalized.length > 0) {
-        setSelectedCatalogId((prev) =>
-          prev && normalized.some((item) => item.id === prev)
-            ? prev
-            : normalized[0].id
-        );
-        setSelectedCatalogName((prev) => {
-          const matched = normalized.find((item) => item.id === selectedCatalogId);
-          return matched ? matched.name : prev || normalized[0].name;
-        });
+        const activeCat =
+          normalized.find((item) => item.id === selectedCatalogId) ||
+          normalized[0];
+        setSelectedCatalogId(activeCat.id);
+        setSelectedCatalogName(activeCat.name);
+        fetchCatalogProducts(activeCat.id, activeWabaId, activeUserId);
       } else {
         setSelectedCatalogId("");
         setSelectedCatalogName("");
+        setCatalogProducts([]);
+        setSelectedRetailerIds([]);
       }
     } catch (err) {
       console.error("Error fetching connected catalogs:", err);
@@ -280,7 +452,7 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
           f.flowId ||
           f.flow_id ||
           f.id ||
-          `flow_${idx + 1}`; const resolvedName = f.name || f.title || f.flowName || `Flow #${idx + 1}`;
+          `flow_${idx + 1}`; const resolvedName = f.name \vert{}\vert{} f.title \vert{}\vert{} f.flowName \vert{}\vert{} `Flow #${idx + 1}`;
         const resolvedStatus = f.status || f.flowStatus || undefined;
         const resolvedWaba = f.wabaId || f.waba_id || activeWabaId;
 
@@ -547,15 +719,17 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
       const finalName = typedName ? typedName : `Catalog (${finalId})`;
       setSelectedCatalogId(finalId);
       setSelectedCatalogName(finalName);
+      fetchCatalogProducts(finalId, wabaAccount, userId);
       setConnectCatalogModalOpen(false);
       return;
     }
 
     if (selectedCatalogId) {
       const found = catalogsList.find((c) => c.id === selectedCatalogId);
-      setSelectedCatalogName(
-        found && found.name ? found.name : `Catalog (${selectedCatalogId})`
-      );
+      const resolvedName =
+        found && found.name ? found.name : `Catalog (${selectedCatalogId})`;
+      setSelectedCatalogName(resolvedName);
+      fetchCatalogProducts(selectedCatalogId, wabaAccount, userId);
       setConnectCatalogModalOpen(false);
       return;
     }
@@ -657,14 +831,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
       formData.append(
         "catalogueConfig",
         JSON.stringify({
-          format: catalogueFormat,
           catalogId: selectedCatalogId,
           catalogName: selectedCatalogName,
-          productSectionTitle,
-          productRetailerIds: productRetailerIds
-            .split(",")
-            .map((id) => id.trim())
-            .filter(Boolean),
+          productRetailerIds: selectedRetailerIds,
         })
       );
       formData.append(
@@ -1201,11 +1370,6 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
     }
 
     if (subType === "Catalogue") {
-      const skuCount = productRetailerIds.split(",").filter(Boolean).length;
-      const sectionLabel = productSectionTitle
-        ? productSectionTitle
-        : "Selected Products";
-
       return (
         <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
           <div className="p-2.5 bg-slate-50 border-b flex items-center gap-2.5">
@@ -1219,9 +1383,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                   : `${onboardedDisplayName} Catalog`}
               </div>
               <div className="text-[10px] text-slate-500 truncate">
-                {catalogueFormat === "multi_product_message"
-                  ? `${sectionLabel} • ${skuCount} items`
-                  : "Full catalogue on WhatsApp"}
+                {selectedRetailerIds.length > 0
+                  ? `${selectedRetailerIds.length} products selected`
+                  : "Catalogue on WhatsApp"}
               </div>
             </div>
           </div>
@@ -1744,144 +1908,208 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
 
               {subType === "Catalogue" && (
                 <div className="border-2 border-emerald-200 rounded-2xl p-4 bg-emerald-50/35 space-y-4">
-                  <div className="space-y-2">
-                    <h3 className="font-bold text-gray-800 text-sm">
-                      🛍️ Catalogue format
-                    </h3>
-                    <p className="text-[11px] text-gray-600">
-                      Choose the message format that best fits your needs.
-                    </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-bold text-gray-800 text-sm">
+                        🛍️ Connected Catalogues ({catalogsList.length})
+                      </h3>
+                      <p className="text-[11px] text-gray-600">
+                        Panel mein bane catalogues yahan dikhenge — unke andar add kiye gaye products automatically load ho jayenge.
+                      </p>
+                    </div>
 
-                    <div className="space-y-2 pt-1">
-                      <label className="flex items-start space-x-3 bg-white p-3 rounded-xl border cursor-pointer">
-                        <input
-                          type="radio"
-                          name="catalogueFormat"
-                          checked={catalogueFormat === "catalogue_message"}
-                          onChange={() =>
-                            setCatalogueFormat("catalogue_message")
-                          }
-                          className="mt-0.5 accent-emerald-600"
-                        />
-                        <div>
-                          <div className="font-bold text-gray-800">
-                            Catalogue message
-                          </div>
-                          <div className="text-[11px] text-gray-500">
-                            Include your entire catalogue to give your users a
-                            comprehensive view of all of your products.
-                          </div>
-                        </div>
-                      </label>
-
-                      <label className="flex items-start space-x-3 bg-white p-3 rounded-xl border cursor-pointer">
-                        <input
-                          type="radio"
-                          name="catalogueFormat"
-                          checked={catalogueFormat === "multi_product_message"}
-                          onChange={() =>
-                            setCatalogueFormat("multi_product_message")
-                          }
-                          className="mt-0.5 accent-emerald-600"
-                        />
-                        <div>
-                          <div className="font-bold text-gray-800">
-                            Multi-product message
-                          </div>
-                          <div className="text-[11px] text-gray-500">
-                            Include up to 30 items from your catalogue. Useful
-                            for showcasing a specific collection or product
-                            category.
-                          </div>
-                        </div>
-                      </label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => fetchConnectedCatalogs(wabaAccount, userId)}
+                        className="bg-white hover:bg-gray-100 text-gray-700 border font-bold px-3 py-1.5 rounded-xl text-xs cursor-pointer"
+                      >
+                        {loadingCatalogs ? "Refreshing..." : "🔄 Refresh"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConnectCatalogModalOpen(true)}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs shadow-xs cursor-pointer"
+                      >
+                        + Link Catalogue
+                      </button>
                     </div>
                   </div>
 
-                  {catalogueFormat === "multi_product_message" && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white p-3.5 rounded-xl border">
-                      <div>
-                        <label className="block font-bold text-gray-600 mb-1">
-                          SECTION TITLE
-                        </label>
-                        <input
-                          type="text"
-                          value={productSectionTitle}
-                          onChange={(e) =>
-                            setProductSectionTitle(e.target.value)
-                          }
-                          placeholder="e.g. Featured Products"
-                          className="w-full border rounded-lg p-2 text-xs bg-gray-50 focus:bg-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block font-bold text-gray-600 mb-1">
-                          PRODUCT RETAILER / SKU IDS (UP TO 30)
-                        </label>
-                        <input
-                          type="text"
-                          value={productRetailerIds}
-                          onChange={(e) => setProductRetailerIds(e.target.value)}
-                          placeholder="SKU_101, SKU_102, SKU_103"
-                          className="w-full border rounded-lg p-2 text-xs font-mono bg-gray-50 focus:bg-white"
-                        />
-                      </div>
+                  {loadingCatalogs ? (
+                    <div className="bg-white p-3 rounded-xl border text-gray-500 text-xs">
+                      Loading connected catalogues...
                     </div>
-                  )}
-
-                  <div className="border-t pt-3 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h4 className="font-bold text-gray-800 text-xs">
-                          Catalogue setup
-                        </h4>
-                        <p className="text-[11px] text-gray-600">
-                          Connecting a catalogue will allow customers to view
-                          your message and send carts containing your products
-                          and services via WhatsApp.
-                        </p>
+                  ) : catalogsList.length > 0 ? (
+                    <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                      {catalogsList.map((cat) => {
+                        const isSelected = selectedCatalogId === cat.id;
+                        return (
+                          <label
+                            key={cat.id}
+                            className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition ${
+                              isSelected
+                                ? "bg-white border-emerald-500 ring-1 ring-emerald-500"
+                                : "bg-white/80 border-gray-200 hover:bg-white"
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <input
+                                type="radio"
+                                name="panelConnectedCatalog"
+                                checked={isSelected}
+                                onChange={() => {
+                                  setSelectedCatalogId(cat.id);
+                                  setSelectedCatalogName(cat.name);
+                                  fetchCatalogProducts(
+                                    cat.id,
+                                    wabaAccount,
+                                    userId
+                                  );
+                                }}
+                                className="accent-emerald-600"
+                              />
+                              <div className="min-w-0">
+                                <div className="font-bold text-gray-900 text-xs truncate">
+                                  {cat.name}
+                                </div>
+                                <div className="text-[10px] text-gray-500 font-mono truncate">
+                                  Catalog ID: {cat.id}
+                                  {typeof cat.productCount === "number"
+                                    ? ` • ${cat.productCount} products`
+                                    : ""}
+                                </div>
+                              </div>
+                            </div>
+                            {isSelected && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold shrink-0">
+                                Selected
+                              </span>
+                            )}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  ) : selectedCatalogId ? (
+                    <div className="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-emerald-300">
+                      <div className="min-w-0">
+                        <div className="font-bold text-emerald-900 text-xs truncate">
+                          ✅ {selectedCatalogName}
+                        </div>
+                        <div className="text-[10px] text-gray-500 font-mono truncate">
+                          Catalog ID: {selectedCatalogId}
+                        </div>
                       </div>
-
                       <button
                         type="button"
                         onClick={() => {
-                          setConnectCatalogModalOpen(true);
-                          fetchConnectedCatalogs(wabaAccount, userId);
+                          setSelectedCatalogId("");
+                          setSelectedCatalogName("");
+                          setCatalogProducts([]);
+                          setSelectedRetailerIds([]);
                         }}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-xs cursor-pointer shrink-0"
+                        className="text-rose-600 font-bold text-[11px] hover:underline cursor-pointer"
                       >
-                        + Connect catalogue
+                        Remove
                       </button>
                     </div>
+                  ) : (
+                    <div className="bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2.5 rounded-xl text-[11px]">
+                      ⚠️ Koi connected catalogue list mein nahi mila. <strong>Refresh</strong> dabayein ya <strong>+ Link Catalogue</strong> se jodein.
+                    </div>
+                  )}
 
-                    {selectedCatalogId ? (
-                      <div className="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-emerald-300">
-                        <div className="min-w-0">
-                          <div className="font-bold text-emerald-900 text-xs truncate">
-                            ✅ Connected: {selectedCatalogName}
-                          </div>
-                          <div className="text-[10px] text-gray-500 font-mono truncate">
-                            Catalog ID: {selectedCatalogId}
-                          </div>
+                  {selectedCatalogId && (
+                    <div className="bg-white p-3.5 rounded-xl border space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-gray-700 text-xs">
+                          📦 Catalogue ke Products ({selectedRetailerIds.length} selected)
+                        </span>
+                        {catalogProducts.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedRetailerIds(
+                                selectedRetailerIds.length === catalogProducts.length
+                                  ? []
+                                  : catalogProducts
+                                      .slice(0, 30)
+                                      .map((p) => p.retailerId)
+                              )
+                            }
+                            className="text-emerald-700 font-bold text-[11px] hover:underline cursor-pointer"
+                          >
+                            {selectedRetailerIds.length === catalogProducts.length
+                              ? "Unselect All"
+                              : "Select All"}
+                          </button>
+                        )}
+                      </div>
+
+                      {loadingCatalogProducts ? (
+                        <div className="text-[11px] text-gray-500 py-2">
+                          Catalogue ke products load ho rahe hain...
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedCatalogId("");
-                            setSelectedCatalogName("");
-                          }}
-                          className="text-rose-600 font-bold text-[11px] hover:underline cursor-pointer"
-                        >
-                          Disconnect
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2 rounded-xl text-[11px]">
-                        ⚠️ No catalogue connected yet. Click{" "}
-                        <strong>Connect catalogue</strong> to link your catalog.
-                      </div>
-                    )}
-                  </div>
+                      ) : catalogProducts.length > 0 ? (
+                        <div className="max-h-44 overflow-y-auto border rounded-xl divide-y bg-gray-50/50">
+                          {catalogProducts.map((item) => {
+                            const checked = selectedRetailerIds.includes(
+                              item.retailerId
+                            );
+                            return (
+                              <label
+                                key={item.id}
+                                className="flex items-center justify-between p-2.5 cursor-pointer hover:bg-white"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(e) => {
+                                      if (e.target.checked) {
+                                        if (selectedRetailerIds.length >= 30) {
+                                          alert("Maximum 30 products allowed.");
+                                          return;
+                                        }
+                                        setSelectedRetailerIds([
+                                          ...selectedRetailerIds,
+                                          item.retailerId,
+                                        ]);
+                                      } else {
+                                        setSelectedRetailerIds(
+                                          selectedRetailerIds.filter(
+                                            (id) => id !== item.retailerId
+                                          )
+                                        );
+                                      }
+                                    }}
+                                    className="accent-emerald-600"
+                                  />
+                                  <span className="font-semibold text-gray-800 truncate">
+                                    {item.name}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0 ml-2">
+                                  {item.price !== undefined && (
+                                    <span className="text-[10px] font-bold text-emerald-700">
+                                      ₹{item.price}
+                                    </span>
+                                  )}
+                                  <span className="text-[10px] font-mono text-gray-500">
+                                    {item.retailerId}
+                                  </span>
+                                </div>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-gray-500 bg-gray-50 p-2.5 rounded-lg border">
+                          Is catalogue ke products API se return nahi hue.
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 

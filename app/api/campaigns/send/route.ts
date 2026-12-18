@@ -34,6 +34,7 @@ function isHttpUrl(val: unknown): val is string {
 function extractCatalogButtonInfo(dbTemplate: any): {
   isCatalog: boolean;
   isMpm: boolean;
+  buttonIndex: string;
   thumbnailRetailerId?: string;
 } {
   const rawButtons = dbTemplate?.buttons;
@@ -50,10 +51,11 @@ function extractCatalogButtonInfo(dbTemplate: any): {
     }
   }
 
-  const catalogBtn = parsedButtons.find((b) => {
+  const catalogBtnIndex = parsedButtons.findIndex((b) => {
     const t = String(b?.type || b?.sub_type || "").toUpperCase();
     return t === "CATALOG" || t === "MPM";
   });
+  const catalogBtn = catalogBtnIndex >= 0 ? parsedButtons[catalogBtnIndex] : null;
 
   const subTypeText = String(
     dbTemplate?.subType || dbTemplate?.sub_type || ""
@@ -64,7 +66,12 @@ function extractCatalogButtonInfo(dbTemplate: any): {
     subTypeText.includes("MPM") ||
     subTypeText.includes("MULTI-PRODUCT");
 
-  const isCatalog = Boolean(catalogBtn) || subTypeText.includes("CATALOG") || isMpm;
+  const isCatalog =
+    Boolean(catalogBtn) || subTypeText.includes("CATALOG") || isMpm;
+
+  const buttonIndex = String(
+    catalogBtn?.index ?? (catalogBtnIndex >= 0 ? catalogBtnIndex : 0)
+  );
 
   const thumbnailRetailerId =
     String(
@@ -73,7 +80,7 @@ function extractCatalogButtonInfo(dbTemplate: any): {
         ""
     ).trim() || undefined;
 
-  return { isCatalog, isMpm, thumbnailRetailerId };
+  return { isCatalog, isMpm, buttonIndex, thumbnailRetailerId };
 }
 
 export async function POST(req: Request) {
@@ -240,7 +247,7 @@ export async function POST(req: Request) {
       : [];
 
     const headerType = (dbTemplate as any)?.headerType?.toUpperCase() || "NONE";
-    const { isCatalog, isMpm, thumbnailRetailerId } =
+    const { isCatalog, isMpm, buttonIndex, thumbnailRetailerId } =
       extractCatalogButtonInfo(dbTemplate);
 
     const hasMediaHeader =
@@ -289,9 +296,30 @@ export async function POST(req: Request) {
       }
     }
 
-    const resolvedThumbnailSku = String(
+    let resolvedThumbnailSku = String(
       catalogProductId || thumbnailRetailerId || ""
     ).trim();
+
+    if (isCatalog && !isMpm && !resolvedThumbnailSku) {
+      const dbAny = prisma as any;
+      try {
+        const sampleItem = await dbAny?.catalogItem?.findFirst?.({
+          where: {
+            userId: ownerUserId,
+            ...(actualWabaId
+              ? { catalog: { is: { wabaId: actualWabaId } } }
+              : {}),
+          },
+          select: { retailerId: true },
+          orderBy: { createdAt: "desc" },
+        });
+        if (sampleItem?.retailerId) {
+          resolvedThumbnailSku = String(sampleItem.retailerId).trim();
+        }
+      } catch {
+        // ignore fallback lookup error
+      }
+    }
 
     let sentCount = 0;
     let failedCount = 0;
@@ -317,21 +345,19 @@ export async function POST(req: Request) {
         });
       }
 
-      if (isCatalog && !isMpm) {
+      if (isCatalog && !isMpm && resolvedThumbnailSku) {
         templateComponents.push({
           type: "button",
           sub_type: "catalog",
-          index: "0",
-          parameters: resolvedThumbnailSku
-            ? [
-                {
-                  type: "action",
-                  action: {
-                    thumbnail_product_retailer_id: resolvedThumbnailSku,
-                  },
-                },
-              ]
-            : [],
+          index: buttonIndex,
+          parameters: [
+            {
+              type: "action",
+              action: {
+                thumbnail_product_retailer_id: resolvedThumbnailSku,
+              },
+            },
+          ],
         });
       }
 

@@ -1,4 +1,7 @@
-const GRAPH_API_VERSION = process.env.META_GRAPH_VERSION || "v22.0";
+const GRAPH_API_VERSION =
+  process.env.META_GRAPH_API_VERSION ||
+  process.env.META_GRAPH_VERSION ||
+  "v27.0";
 
 export interface ParsedCatalogRow {
   retailerId: string;
@@ -8,16 +11,44 @@ export interface ParsedCatalogRow {
   imageUrl?: string;
   price: number;
   salePrice?: number | null;
+  currency?: string;
   condition?: string;
   availability?: string;
   status?: string;
+  visibility?: string;
   brand?: string;
   contentId?: string;
+  category?: string;
   color?: string;
   gender?: string;
   material?: string;
   pattern?: string;
   size?: string;
+}
+
+function splitDelimitedLine(line: string, delimiter: string): string[] {
+  const result: string[] = [];
+  let current = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      result.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
 }
 
 export function parseCatalogCsvOrTsv(rawContent: string): ParsedCatalogRow[] {
@@ -30,15 +61,15 @@ export function parseCatalogCsvOrTsv(rawContent: string): ParsedCatalogRow[] {
     return [];
   }
 
-  const delimiter = lines[0].includes("\t") ? "\t" : ",";
-  const headers = lines[0]
-    .split(delimiter)
-    .map((h) => h.trim().toLowerCase().replace(/\s+/g, "_"));
+  const delimiter = splitDelimitedLine(lines[0], "\t").length > 1 ? "\t" : ",";
+  const headers = splitDelimitedLine(lines[0], delimiter).map((h) =>
+    h.toLowerCase().replace(/\s+/g, "_")
+  );
 
   const rows: ParsedCatalogRow[] = [];
 
   for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(delimiter).map((c) => c.trim().replace(/^"|"$/g, ""));
+    const cols = splitDelimitedLine(lines[i], delimiter);
     const record: Record<string, string> = {};
     headers.forEach((h, idx) => {
       record[h] = cols[idx] ?? "";
@@ -55,28 +86,40 @@ export function parseCatalogCsvOrTsv(rawContent: string): ParsedCatalogRow[] {
     );
 
     const retailerId =
-      record.id ||
       record.retailer_id ||
+      record.id ||
       record.content_id ||
       record.sku ||
       `SKU_${Date.now()}_${i}`;
+
+    const statusLower = (record.status || "active").toLowerCase();
+    const visibilityLower = (record.visibility || "").toLowerCase();
+    const isHidden = statusLower === "hidden" || visibilityLower === "hidden";
 
     rows.push({
       retailerId,
       title,
       description: record.description || undefined,
       link: record.link || record.url || undefined,
-      imageUrl: record.image_link || record.image_url || record.media || undefined,
+      imageUrl:
+        record.image_url || record.image_link || record.media || undefined,
       price: Number.isNaN(parsedPrice) ? 0 : parsedPrice,
       salePrice:
         rawSalePrice && !Number.isNaN(Number(rawSalePrice))
           ? Number(rawSalePrice)
           : null,
-      condition: record.condition || "new",
-      availability: record.availability || "in stock",
-      status: record.status || "active",
+      currency: (record.currency || "INR").toUpperCase(),
+      condition: (record.condition || "new").toLowerCase(),
+      availability: (record.availability || "in stock").toLowerCase(),
+      status: isHidden ? "hidden" : statusLower,
+      visibility: isHidden ? "hidden" : "published",
       brand: record.brand || undefined,
       contentId: record.content_id || retailerId,
+      category:
+        record.category ||
+        record.fb_product_category ||
+        record.google_product_category ||
+        undefined,
       color: record.color || undefined,
       gender: record.gender || undefined,
       material: record.material || undefined,
@@ -104,7 +147,7 @@ export async function fetchMetaCatalogsForWaba(params: {
     cache: "no-store",
   });
 
-  const json = await res.json();
+  const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(
       json?.error?.message || "Failed to fetch product catalogs from Meta."
@@ -130,9 +173,7 @@ export async function syncItemsToMetaCatalog(params: {
     if (reqMethod === "DELETE") {
       return {
         method: "DELETE",
-        data: {
-          id: item.retailerId,
-        },
+        retailer_id: item.retailerId,
       };
     }
 
@@ -141,18 +182,43 @@ export async function syncItemsToMetaCatalog(params: {
         ? item.salePrice
         : item.price;
 
+    const currency = (item.currency || params.currency || "INR").toUpperCase();
+    const isOutOfStock =
+      (item.availability || "").toLowerCase() === "out_of_stock" ||
+      (item.availability || "").toLowerCase() === "out of stock";
+    const isHidden =
+      (item.status || "").toLowerCase() === "hidden" ||
+      (item.visibility || "").toLowerCase() === "hidden";
+
+    const rawCat = (item.category || "").trim();
+    const validMetaCat =
+      rawCat &&
+      rawCat.toLowerCase() !== "other" &&
+      rawCat.toLowerCase() !== "none"
+        ? rawCat
+        : undefined;
+
     return {
       method: "UPDATE",
+      retailer_id: item.retailerId,
       data: {
-        id: item.retailerId,
-        title: item.title,
+        name: item.title,
         description: item.description || item.title,
-        ...(item.link ? { link: item.link } : {}),
-        ...(item.imageUrl ? { image_link: item.imageUrl } : {}),
-        condition: item.condition || "new",
-        availability: item.availability || "in stock",
-        price: `${Math.round(effectiveAmount * 100)} ${params.currency || "INR"}`,
+        ...(item.link ? { url: item.link } : {}),
+        ...(item.imageUrl && /^https?:\/\//i.test(item.imageUrl)
+          ? { image_url: item.imageUrl }
+          : {}),
+        condition: (item.condition || "new").toLowerCase(),
+        availability: isOutOfStock ? "out of stock" : "in stock",
+        visibility: isHidden ? "hidden" : "published",
+        price: `${Math.round(effectiveAmount * 100)} ${currency}`,
         ...(item.brand ? { brand: item.brand } : {}),
+        ...(validMetaCat
+          ? {
+              fb_product_category: validMetaCat,
+              google_product_category: validMetaCat,
+            }
+          : {}),
         ...(item.color ? { color: item.color } : {}),
         ...(item.gender ? { gender: item.gender } : {}),
         ...(item.material ? { material: item.material } : {}),
@@ -164,7 +230,7 @@ export async function syncItemsToMetaCatalog(params: {
 
   const url = `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
     params.metaCatalogId
-  )}/batch`;
+  )}/items_batch`;
 
   const res = await fetch(url, {
     method: "POST",
@@ -173,15 +239,16 @@ export async function syncItemsToMetaCatalog(params: {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
+      item_type: "PRODUCT_ITEM",
       allow_upsert: true,
       requests,
     }),
   });
 
-  const json = await res.json();
+  const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(
-      json?.error?.message || "Meta Catalog batch sync failed."
+      json?.error?.message || "Meta Catalog items_batch sync failed."
     );
   }
 

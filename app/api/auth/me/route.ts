@@ -3,6 +3,9 @@ import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
 import { prisma } from "@/lib/prisma";
 
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
 const JWT_SECRET =
   process.env.JWT_SECRET || "fortius-super-secret-waba-key-2026";
 
@@ -30,7 +33,9 @@ export async function GET() {
     }
 
     const decoded: any = jwt.verify(token, JWT_SECRET);
-    const targetUserId = decoded.userId || decoded.id || decoded.sub;
+    const targetUserId = String(
+      decoded?.userId || decoded?.id || decoded?.sub || ""
+    ).trim();
 
     if (!targetUserId) {
       return NextResponse.json(
@@ -137,7 +142,8 @@ export async function GET() {
       },
       { headers: NO_STORE_HEADERS }
     );
-  } catch {
+  } catch (err) {
+    console.error("GET /api/auth/me failed:", err);
     return NextResponse.json(
       { success: false, user: null, error: "Invalid token or session expired" },
       { status: 401, headers: NO_STORE_HEADERS }

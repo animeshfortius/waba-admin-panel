@@ -41,8 +41,35 @@ function resolvePublicBaseUrl(req: NextRequest): string {
   return String(req.nextUrl?.origin || "").replace(/\/+$/, "");
 }
 
+async function hasAuthenticatedSession(req: NextRequest): Promise<boolean> {
+  const cookieHeader = req.headers.get("cookie") || "";
+  if (!cookieHeader) return false;
+
+  try {
+    const origin = resolvePublicBaseUrl(req) || req.nextUrl.origin;
+    const meRes = await fetch(`${origin}/api/auth/me`, {
+      method: "GET",
+      headers: { cookie: cookieHeader },
+      cache: "no-store",
+    });
+    if (!meRes.ok) return false;
+    const meData = await meRes.json().catch(() => null);
+    return Boolean(meData?.user?.id);
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
+    const isAuthed = await hasAuthenticatedSession(req);
+    if (!isAuthed) {
+      return NextResponse.json(
+        { success: false, error: "Logged-in user session not found." },
+        { status: 401 }
+      );
+    }
+
     const formData = await req.formData();
     const rawFile = formData.get("file");
 
@@ -100,6 +127,8 @@ export async function POST(req: NextRequest) {
       fileName: uniqueName,
       size: rawFile.size,
       mimeType,
+      storageWarning:
+        "Local disk uploads on ephemeral hosting may not persist across restarts; use S3/R2/Cloudinary for production Meta sync.",
     });
   } catch (error: any) {
     console.error("POST /api/catalogs/upload error:", error);

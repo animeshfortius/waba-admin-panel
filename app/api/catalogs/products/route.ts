@@ -1,32 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
+import { GET as getCatalogItems } from "@/app/api/catalogs/items/route";
+import { GET as getCatalogs } from "@/app/api/catalogs/route";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const search = req.nextUrl.search || "";
-    const cookie = req.headers.get("cookie") || "";
-    const origin = req.nextUrl.origin;
-
-    let res = await fetch(`${origin}/api/catalogs/items${search}`, {
-      method: "GET",
-      headers: { cookie },
-      cache: "no-store",
-    });
-
+    let res = await getCatalogItems(req);
     let data = await res.json().catch(() => null);
 
     if (!res.ok) {
-      const sep = search ? "&" : "?";
-      res = await fetch(
-        `${origin}/api/catalogs${search}${sep}mode=products`,
-        {
-          method: "GET",
-          headers: { cookie },
-          cache: "no-store",
-        }
-      );
+      const fallbackUrl = new URL(req.url);
+      fallbackUrl.pathname = "/api/catalogs";
+      fallbackUrl.searchParams.set("mode", "products");
+
+      const fallbackReq = new NextRequest(fallbackUrl.toString(), {
+        method: "GET",
+        headers: req.headers,
+      });
+
+      res = await getCatalogs(fallbackReq);
       data = await res.json().catch(() => ({}));
     }
 
@@ -56,13 +50,19 @@ export async function GET(req: NextRequest) {
         success: res.ok,
         products,
         items: rawItems,
+        error: res.ok ? undefined : data?.error || "Failed to load products",
       },
       { status: res.ok ? 200 : res.status }
     );
-  } catch (error) {
-    console.error("GET /api/catalogs/products proxy error:", error);
+  } catch (error: any) {
+    console.error("GET /api/catalogs/products error:", error);
     return NextResponse.json(
-      { success: false, products: [], items: [], error: "Proxy failed" },
+      {
+        success: false,
+        products: [],
+        items: [],
+        error: error?.message || "Failed to load catalog products",
+      },
       { status: 500 }
     );
   }

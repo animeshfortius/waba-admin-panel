@@ -7,8 +7,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    let res = await getCatalogItems(req);
-    let data = await res.json().catch(() => null);
+    let res: NextResponse<any> = await getCatalogItems(req);
+    let data: any = await res.json().catch(() => null);
 
     if (!res.ok) {
       const fallbackUrl = new URL(req.url);
@@ -20,8 +20,9 @@ export async function GET(req: NextRequest) {
         headers: req.headers,
       });
 
-      res = await getCatalogs(fallbackReq);
-      data = await res.json().catch(() => ({}));
+      const fallbackRes: NextResponse<any> = await getCatalogs(fallbackReq);
+      res = fallbackRes;
+      data = await fallbackRes.json().catch(() => ({}));
     }
 
     const rawItems = Array.isArray(data?.items)

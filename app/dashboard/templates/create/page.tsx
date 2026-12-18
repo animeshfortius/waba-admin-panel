@@ -358,9 +358,9 @@ export default function CreateWhatsAppTemplateModule() {
       if (activeUserId) query.set("userId", activeUserId);
       if (activeWabaId) query.set("wabaId", activeWabaId);
 
-      let res = await fetch(`/api/catalogs/products?${query.toString()}`); if (!res.ok && res.status === 404) { res = await fetch( `/api/catalogs/${encodeURIComponent(catId)}/products?${query.toString()}` ); } if (!res.ok) { setCatalogProducts([]); return; }  const data = await res.json(); const rawItems: any[] = Array.isArray(data?.products) ? data.products : Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];  const mapped: CatalogProductItem[] = rawItems.map((p: any, idx: number) => ({ id: String(p.id \vert{}\vert{} p._id \vert{}\vert{} idx + 1), retailerId: String( p.retailerId \vert{}\vert{} p.retailer_id \vert{}\vert{} p.sku \vert{}\vert{} p.contentId \vert{}\vert{} p.id \vert{}\vert{} `SKU_${idx + 1}`
+      let res = await fetch(`/api/catalogs/products?${query.toString()}`); if (!res.ok && res.status === 404) { res = await fetch( `/api/catalogs/${encodeURIComponent(catId)}/products?${query.toString()}` ); } if (!res.ok) { setCatalogProducts([]); return; }  const data = await res.json(); const rawItems: any[] = Array.isArray(data?.products) ? data.products : Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];  const mapped: CatalogProductItem[] = rawItems.map((p: any, idx: number) => ({ id: String(p.id || p._id || idx + 1), retailerId: String( p.retailerId || p.retailer_id || p.sku || p.contentId || p.id || `SKU_${idx + 1}`
         ),
-        name: String(p.name || p.title || p.productName || `Item #${idx + 1}`), price: p.price ?? p.salePrice ?? undefined, imageUrl: p.imageUrl \vert{}\vert{} p.image_url \vert{}\vert{} p.image \vert{}\vert{} undefined, }));  setCatalogProducts(mapped); setSelectedRetailerIds(mapped.slice(0, 30).map((item) => item.retailerId)); } catch (err) { console.error("Error fetching catalog products:", err); setCatalogProducts([]); } finally { setLoadingCatalogProducts(false); } };  const fetchConnectedCatalogs = async ( activeWabaId: string, activeUserId: string ) => { setLoadingCatalogs(true); try { const query = new URLSearchParams(); if (activeUserId) query.set("userId", activeUserId); if (activeWabaId) query.set("wabaId", activeWabaId);  const res = await fetch(`/api/catalogs?${query.toString()}`);
+        name: String(p.name || p.title || p.productName || `Item #${idx + 1}`), price: p.price ?? p.salePrice ?? undefined, imageUrl: p.imageUrl || p.image_url || p.image || undefined, }));  setCatalogProducts(mapped); setSelectedRetailerIds(mapped.slice(0, 30).map((item) => item.retailerId)); } catch (err) { console.error("Error fetching catalog products:", err); setCatalogProducts([]); } finally { setLoadingCatalogProducts(false); } };  const fetchConnectedCatalogs = async ( activeWabaId: string, activeUserId: string ) => { setLoadingCatalogs(true); try { const query = new URLSearchParams(); if (activeUserId) query.set("userId", activeUserId); if (activeWabaId) query.set("wabaId", activeWabaId);  const res = await fetch(`/api/catalogs?${query.toString()}`);
       if (!res.ok) {
         setCatalogsList([]);
         return;
@@ -378,7 +378,7 @@ export default function CreateWhatsAppTemplateModule() {
       const normalized: ConnectedCatalog[] = rawCatalogs.map(
         (c: any, idx: number) => {
           const resolvedId =
-            c.id || c.catalogId || c.catalog_id || c.metaCatalogId || `${idx + 1}`; const resolvedName = c.name \vert{}\vert{} c.title \vert{}\vert{} c.catalogName \vert{}\vert{} `Catalog #${idx + 1}`;
+            c.id || c.catalogId || c.catalog_id || c.metaCatalogId || `${idx + 1}`; const resolvedName = c.name || c.title || c.catalogName || `Catalog #${idx + 1}`;
           const resolvedCount =
             typeof c.productCount === "number"
               ? c.productCount
@@ -452,7 +452,7 @@ export default function CreateWhatsAppTemplateModule() {
           f.flowId ||
           f.flow_id ||
           f.id ||
-          `flow_${idx + 1}`; const resolvedName = f.name \vert{}\vert{} f.title \vert{}\vert{} f.flowName \vert{}\vert{} `Flow #${idx + 1}`;
+          `flow_${idx + 1}`; const resolvedName = f.name || f.title || f.flowName || `Flow #${idx + 1}`;
         const resolvedStatus = f.status || f.flowStatus || undefined;
         const resolvedWaba = f.wabaId || f.waba_id || activeWabaId;
 

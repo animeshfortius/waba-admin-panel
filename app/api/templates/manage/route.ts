@@ -33,6 +33,119 @@ function safeJsonObject(raw?: string | null): Record<string, any> | null {
   }
 }
 
+function normalizeTemplateButtons(
+  rawButtons: any[],
+  options: {
+    resolvedFlowId?: string;
+    flowConfig?: Record<string, any> | null;
+    catalogueConfig?: Record<string, any> | null;
+  } = {}
+) {
+  const catalogId =
+    String(
+      options.catalogueConfig?.catalogId ||
+        options.catalogueConfig?.catalog_id ||
+        ""
+    ).trim() || undefined;
+
+  return rawButtons.map((b: any, idx: number) => {
+    const bType = String(b?.type || b?.sub_type || "QUICK_REPLY").toUpperCase();
+    const buttonIndex = typeof b?.index === "number" ? b.index : idx;
+
+    if (bType === "URL") {
+      return {
+        type: "URL",
+        index: buttonIndex,
+        text: b.text || "View",
+        url: b.value || b.url || "https://example.com",
+      };
+    }
+    if (bType === "PHONE_NUMBER") {
+      return {
+        type: "PHONE_NUMBER",
+        index: buttonIndex,
+        text: b.text || "Call",
+        phone_number: b.value || b.phone_number || "+919876543210",
+      };
+    }
+    if (bType === "COPY_CODE") {
+      return {
+        type: "COPY_CODE",
+        index: buttonIndex,
+        example: b.value || b.example || "123456",
+      };
+    }
+    if (bType === "FLOW" || bType === "COMPLETE FLOW") {
+      const targetFlowId = String(
+        b.flowId || b.flow_id || b.value || options.resolvedFlowId || ""
+      ).trim();
+      return {
+        type: "FLOW",
+        index: buttonIndex,
+        text:
+          b.text ||
+          String(options.flowConfig?.ctaText || "Open Flow").trim() ||
+          "Open Flow",
+        flow_id: targetFlowId,
+        flow_action: "NAVIGATE",
+      };
+    }
+    if (bType === "MPM") {
+      return {
+        type: "MPM",
+        index: buttonIndex,
+        text: b.text || "View items",
+        ...(catalogId ? { catalog_id: catalogId } : {}),
+      };
+    }
+    if (bType === "CATALOG" || bType === "CATALOGUE") {
+      return {
+        type: "CATALOG",
+        index: buttonIndex,
+        text: b.text || "View catalog",
+        ...(catalogId ? { catalog_id: catalogId } : {}),
+      };
+    }
+    return {
+      type: "QUICK_REPLY",
+      index: buttonIndex,
+      text: b.text || "OK",
+    };
+  });
+}
+
+function buildSyncedTemplateRecord(
+  acc: any,
+  tpl: any,
+  fallbackUserId: string
+) {
+  const components = Array.isArray(tpl?.components) ? tpl.components : [];
+  const headerComp = components.find((c: any) => c.type === "HEADER");
+  const bodyComp = components.find((c: any) => c.type === "BODY");
+  const footerComp = components.find((c: any) => c.type === "FOOTER");
+  const buttonsComp = components.find((c: any) => c.type === "BUTTONS");
+  const normalizedButtons = normalizeTemplateButtons(
+    Array.isArray(buttonsComp?.buttons) ? buttonsComp.buttons : []
+  );
+
+  return {
+    userId: acc.userId || fallbackUserId,
+    wabaId: acc.wabaId,
+    wabaNumber: acc.displayPhone,
+    metaTemplateId: String(tpl.id),
+    name: tpl.name,
+    language: tpl.language,
+    category: tpl.category,
+    status: tpl.status,
+    headerType: headerComp?.format || "NONE",
+    headerText: headerComp?.text || null,
+    bodyText: bodyComp?.text || "",
+    footerText: footerComp?.text || null,
+    buttons: normalizedButtons,
+    components,
+  };
+}
+
 export async function POST(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -213,14 +326,18 @@ export async function POST(req: Request) {
       const samplesList: string[] = Array.isArray(body?.customVariableSamples)
         ? body.customVariableSamples
         : Array.isArray(libraryTpl.variableSamples)
-        ? libraryTpl.variableSamples
-        : [];
+          ? libraryTpl.variableSamples
+          : [];
 
       const rawButtons: any[] = Array.isArray(body?.customButtons)
         ? body.customButtons
         : Array.isArray(libraryTpl.buttons)
-        ? libraryTpl.buttons
-        : [];
+          ? libraryTpl.buttons
+          : [];
+
+      const normalizedButtons = normalizeTemplateButtons(rawButtons, {
+        catalogueConfig: body?.catalogueConfig || catalogueConfig,
+      });
 
       const builtComponents: any[] = [];
       if (hType === "TEXT" && hText) {
@@ -247,32 +364,30 @@ export async function POST(req: Request) {
         });
       }
 
-      if (rawButtons.length > 0) {
+      if (normalizedButtons.length > 0) {
         builtComponents.push({
           type: "BUTTONS",
-          buttons: rawButtons.map((b: any) => {
-            const bType = String(b.type || "QUICK_REPLY").toUpperCase();
-            if (bType === "URL") {
-              return {
-                type: "URL",
-                text: b.text || "View",
-                url: b.value || "https://example.com",
-              };
+          buttons: normalizedButtons.map((b) => {
+            if (b.type === "URL") {
+              return { type: "URL", text: b.text, url: b.url };
             }
-            if (bType === "PHONE_NUMBER") {
+            if (b.type === "PHONE_NUMBER") {
               return {
                 type: "PHONE_NUMBER",
-                text: b.text || "Call",
-                phone_number: b.value || "+919876543210",
+                text: b.text,
+                phone_number: b.phone_number,
               };
             }
-            if (bType === "COPY_CODE") {
-              return {
-                type: "COPY_CODE",
-                example: b.value || "123456",
-              };
+            if (b.type === "COPY_CODE") {
+              return { type: "COPY_CODE", example: b.example };
             }
-            return { type: "QUICK_REPLY", text: b.text || "OK" };
+            if (b.type === "CATALOG") {
+              return { type: "CATALOG", text: b.text };
+            }
+            if (b.type === "MPM") {
+              return { type: "MPM", text: b.text };
+            }
+            return { type: "QUICK_REPLY", text: b.text };
           }),
         });
       }
@@ -360,7 +475,7 @@ export async function POST(req: Request) {
           headerText: hType === "TEXT" && hText ? hText : null,
           bodyText: libBodyText,
           footerText: libFooterText || null,
-          buttons: rawButtons,
+          buttons: normalizedButtons,
           components: builtComponents,
         },
       });
@@ -432,45 +547,21 @@ export async function POST(req: Request) {
 
           if (metaRes.ok && Array.isArray(metaData.data)) {
             for (const tpl of metaData.data) {
-              const headerComp = tpl.components?.find(
-                (c: any) => c.type === "HEADER"
-              );
-              const bodyComp = tpl.components?.find(
-                (c: any) => c.type === "BODY"
-              );
-              const footerComp = tpl.components?.find(
-                (c: any) => c.type === "FOOTER"
-              );
-              const buttonsComp = tpl.components?.find(
-                (c: any) => c.type === "BUTTONS"
-              );
-
               const existing = await prisma.whatsAppTemplate.findFirst({
                 where: {
                   wabaId: acc.wabaId,
                   OR: [
-                    { metaTemplateId: tpl.id },
+                    { metaTemplateId: String(tpl.id) },
                     { name: tpl.name, language: tpl.language },
                   ],
                 },
               });
 
-              const templatePayload = {
-                userId: acc.userId || tenant.userId,
-                wabaId: acc.wabaId,
-                wabaNumber: acc.displayPhone,
-                metaTemplateId: tpl.id,
-                name: tpl.name,
-                language: tpl.language,
-                category: tpl.category,
-                status: tpl.status,
-                headerType: headerComp?.format || "NONE",
-                headerText: headerComp?.text || null,
-                bodyText: bodyComp?.text || "",
-                footerText: footerComp?.text || null,
-                buttons: buttonsComp?.buttons || [],
-                components: tpl.components || [],
-              };
+              const templatePayload = buildSyncedTemplateRecord(
+                acc,
+                tpl,
+                tenant.userId
+              );
 
               if (existing) {
                 await prisma.whatsAppTemplate.update({
@@ -526,7 +617,8 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "WABA Account not configured or not assigned to your account",
+          error:
+            "WABA Account not configured or not assigned to your account",
         },
         { status: 404 }
       );
@@ -603,7 +695,9 @@ export async function POST(req: Request) {
     const upperHeader = isCatalogSubType
       ? "NONE"
       : (headerType || "NONE").toUpperCase();
-    const sanitizedHeaderText = isCatalogSubType ? "" : (headerText || "").trim();
+    const sanitizedHeaderText = isCatalogSubType
+      ? ""
+      : (headerText || "").trim();
 
     if (upperHeader && upperHeader !== "NONE" && upperHeader !== "") {
       if (upperHeader === "TEXT" && sanitizedHeaderText) {
@@ -640,7 +734,8 @@ export async function POST(req: Request) {
               if (mediaFile.name.endsWith(".pdf")) mime = "application/pdf";
               else if (mediaFile.name.match(/\.(png|jpg|jpeg)$/i))
                 mime = "image/png";
-              else if (mediaFile.name.match(/\.(mp4|mov)$/i)) mime = "video/mp4";
+              else if (mediaFile.name.match(/\.(mp4|mov)$/i))
+                mime = "video/mp4";
               else mime = "application/octet-stream";
             }
             const mediaUrl = `data:${mime};base64,${base64}`;
@@ -757,69 +852,73 @@ export async function POST(req: Request) {
       components.push({ type: "FOOTER", text: footerText });
     }
 
-    const effectiveButtons =
+    const rawEffectiveButtons =
       Array.isArray(buttons) && buttons.length > 0
         ? buttons
         : subType === "Flows" && resolvedFlowId
-        ? [
-            {
-              type: "FLOW",
-              text: String(flowConfig?.ctaText || "Open Flow").trim() || "Open Flow",
-              flowId: resolvedFlowId,
-              value: resolvedFlowId,
-            },
-          ]
-        : isMpmSubType
-        ? [{ type: "MPM", text: "View items" }]
-        : isCatalogSubType
-        ? [{ type: "CATALOG", text: "View catalog" }]
-        : [];
+          ? [
+              {
+                type: "FLOW",
+                text:
+                  String(flowConfig?.ctaText || "Open Flow").trim() ||
+                  "Open Flow",
+                flowId: resolvedFlowId,
+                value: resolvedFlowId,
+              },
+            ]
+          : isMpmSubType
+            ? [{ type: "MPM", text: "View items" }]
+            : isCatalogSubType
+              ? [{ type: "CATALOG", text: "View catalog" }]
+              : [];
+
+    const effectiveButtons = normalizeTemplateButtons(rawEffectiveButtons, {
+      resolvedFlowId,
+      flowConfig,
+      catalogueConfig,
+    });
 
     if (effectiveButtons.length > 0) {
       components.push({
         type: "BUTTONS",
-        buttons: effectiveButtons.map((b: any) => {
-          const bType = String(b.type || "QUICK_REPLY").toUpperCase();
-          if (bType === "URL") {
-            return { type: "URL", text: b.text || "View", url: b.value };
+        buttons: effectiveButtons.map((b) => {
+          if (b.type === "URL") {
+            return { type: "URL", text: b.text, url: b.url };
           }
-          if (bType === "PHONE_NUMBER") {
+          if (b.type === "PHONE_NUMBER") {
             return {
               type: "PHONE_NUMBER",
-              text: b.text || "Call",
-              phone_number: b.value,
+              text: b.text,
+              phone_number: b.phone_number,
             };
           }
-          if (bType === "COPY_CODE") {
+          if (b.type === "COPY_CODE") {
             return {
               type: "COPY_CODE",
-              example: b.value || "123456",
+              example: b.example,
             };
           }
-          if (bType === "FLOW" || bType === "COMPLETE FLOW") {
-            const targetFlowId = String(
-              b.flowId || b.flow_id || b.value || resolvedFlowId || ""
-            ).trim();
+          if (b.type === "FLOW") {
             return {
               type: "FLOW",
-              text: b.text || "Open Flow",
-              flow_id: targetFlowId,
+              text: b.text,
+              flow_id: b.flow_id,
               flow_action: "NAVIGATE",
             };
           }
-          if (bType === "MPM") {
+          if (b.type === "MPM") {
             return {
               type: "MPM",
-              text: b.text || "View items",
+              text: b.text,
             };
           }
-          if (bType === "CATALOG") {
+          if (b.type === "CATALOG") {
             return {
               type: "CATALOG",
-              text: b.text || "View catalog",
+              text: b.text,
             };
           }
-          return { type: "QUICK_REPLY", text: b.text || "OK" };
+          return { type: "QUICK_REPLY", text: b.text };
         }),
       });
     }
@@ -867,7 +966,7 @@ export async function POST(req: Request) {
           userId: wabaAccount.userId || tenant.userId,
           wabaId: wabaAccount.wabaId,
           wabaNumber: wabaAccount.displayPhone,
-          metaTemplateId: createData.id,
+          metaTemplateId: String(createData.id),
           name: formattedName,
           language: language || "en_US",
           category: createData.category || category,
@@ -961,8 +1060,8 @@ export async function DELETE(req: Request) {
         ...(templateId
           ? { id: templateId }
           : metaTemplateId
-          ? { metaTemplateId }
-          : { name: templateName }),
+            ? { metaTemplateId }
+            : { name: templateName }),
       },
     });
 
@@ -1058,8 +1157,8 @@ export async function DELETE(req: Request) {
     const message = deletedFromMeta
       ? `Template "${displayName}" deleted permanently from panel and Meta.`
       : metaWarning
-      ? `Template "${displayName}" removed from panel (Meta note: ${metaWarning}).`
-      : `Template "${displayName}" deleted from panel.`;
+        ? `Template "${displayName}" removed from panel (Meta note: ${metaWarning}).`
+        : `Template "${displayName}" deleted from panel.`;
 
     return NextResponse.json({
       success: true,

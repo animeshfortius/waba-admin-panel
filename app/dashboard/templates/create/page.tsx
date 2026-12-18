@@ -179,381 +179,98 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
           {["All Items", "Best Sellers", "New Arrivals"].map((cat, idx) => (
             <span
               key={cat}
-              className={`px-2 py-0.5 rounded-full text-[9px] font-semibold whitespace-nowrap ${
-                idx === 0
-                  ? "bg-emerald-600 text-white"
-                  : "bg-slate-100 text-slate-600"
-              }`}
-            >
-              {cat}
-            </span>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1">
-            <div className="h-14 rounded overflow-hidden border">
-              <GroceryProduceArtwork />
-            </div>
-            <div className="text-[10px] font-bold text-slate-900 truncate">
-              Fresh Daily Combo
-            </div>
-            <div className="flex items-center justify-between text-[9px]">
-              <span className="font-bold text-emerald-700">₹299</span>
-              <span className="text-slate-400">In Stock</span>
-            </div>
-          </div>
-
-          <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1">
-            <div className="h-14 rounded overflow-hidden border">
-              <CookingFlowArtwork />
-            </div>
-            <div className="text-[10px] font-bold text-slate-900 truncate">
-              Chef Starter Pack
-            </div>
-            <div className="flex items-center justify-between text-[9px]">
-              <span className="font-bold text-emerald-700">₹549</span>
-              <span className="text-slate-400">In Stock</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
-      </div>
-
-      <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
-        View catalog
-      </div>
-    </div>
-  );
-}
-
-export default function CreateWhatsAppTemplateModule() {
-  const [step, setStep] = useState(1);
-  const [userId, setUserId] = useState("");
-  const [wabaAccounts, setWabaAccounts] = useState<any[]>([]);
-  const [loadingWabas, setLoadingWabas] = useState(true);
-
-  const [category, setCategory] = useState<
-    "Marketing" | "Utility" | "Authentication"
-  >("Marketing");
-  const [subType, setSubType] = useState("Default");
-
-  const isCatalogSubType = subType === "Catalogue";
-  const isMpmSubType = subType === "Multi-Product (MPM)";
-  const usesCatalogProducts = isCatalogSubType || isMpmSubType;
-
-  const [previewSheetOpen, setPreviewSheetOpen] = useState(true);
-
-  const [catalogsList, setCatalogsList] = useState<ConnectedCatalog[]>([]);
-  const [loadingCatalogs, setLoadingCatalogs] = useState(false);
-  const [selectedCatalogId, setSelectedCatalogId] = useState("");
-  const [selectedCatalogName, setSelectedCatalogName] = useState("");
-  const [catalogProducts, setCatalogProducts] = useState<CatalogProductItem[]>(
-    []
-  );
-  const [loadingCatalogProducts, setLoadingCatalogProducts] = useState(false);
-  const [selectedRetailerIds, setSelectedRetailerIds] = useState<string[]>([]);
-  const [catalogSearchQuery, setCatalogSearchQuery] = useState("");
-  const [manualCatalogId, setManualCatalogId] = useState("");
-  const [manualCatalogName, setManualCatalogName] = useState("");
-  const [connectCatalogModalOpen, setConnectCatalogModalOpen] = useState(false);
-
-  const [flowsList, setFlowsList] = useState<ConnectedFlow[]>([]);
-  const [loadingFlows, setLoadingFlows] = useState(false);
-  const [selectedFlowId, setSelectedFlowId] = useState("");
-  const [selectedFlowName, setSelectedFlowName] = useState("");
-  const [flowCtaText, setFlowCtaText] = useState("Open Flow");
-  const [manualFlowId, setManualFlowId] = useState("");
-
-  const [validityPeriodEnabled, setValidityPeriodEnabled] = useState(false);
-  const [validityHours, setValidityHours] = useState(72);
-
-  const [templateName, setTemplateName] = useState("");
-  const [language, setLanguage] = useState("en_US");
-  const [wabaAccount, setWabaAccount] = useState("");
-  const [allowCategoryChange, setAllowCategoryChange] = useState(false);
-
-  const [mediaType, setMediaType] = useState("None");
-  const [headerText, setHeaderText] = useState("");
-  const [mediaFile, setMediaFile] = useState<File | null>(null);
-  const [mediaPreviewUrl, setMediaPreviewUrl] = useState("");
-  const [bodyText, setBodyText] = useState(
-    "Hello {{1}}, thank you for connecting with us!"
-  );
-  const [footerText, setFooterText] = useState("");
-
-  const bodyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
-
-  const [variableSamples, setVariableSamples] = useState<{
-    [key: string]: string;
-  }>({ "1": "Customer" });
-
-  const [buttons, setButtons] = useState<
-    { id: string; type: string; text: string; value?: string }[]
-  >([]);
-  const [showButtonMenu, setShowButtonMenu] = useState(false);
-
-  const [codeDeliveryOption, setCodeDeliveryOption] = useState("zero_tap");
-  const [apps, setApps] = useState<
-    { packageName: string; signatureHash: string }[]
-  >([{ packageName: "com.example.myapp", signatureHash: "12345678901" }]);
-  const [otpExpiryMinutes, setOtpExpiryMinutes] = useState(10);
-  const [addSecurityRecommendation, setAddSecurityRecommendation] =
-    useState(true);
-
-  const [carouselCards, setCarouselCards] = useState([
-    {
-      id: 1,
-      mediaType: "Image",
-      mediaUrl: "",
-      text: "Fresh seasonal picks for quick refreshments and offers.",
-      buttonText: "Buy now",
-    },
-    {
-      id: 2,
-      mediaType: "Image",
-      mediaUrl: "",
-      text: "Handpicked bundles and daily combos available now.",
-      buttonText: "Explore",
-    },
-  ]);
-  const [activeCarouselIndex, setActiveCarouselIndex] = useState(0);
-  const [submitting, setSubmitting] = useState(false);
+              className={`px-2 py-0.5 rounded-full text-[9px] font-semibold whitespace-nowrap ${ idx === 0 ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600" }`} > {cat} </span> ))} </div>  <div className="grid grid-cols-2 gap-2"> <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1"> <div className="h-14 rounded overflow-hidden border"> <GroceryProduceArtwork /> </div> <div className="text-[10px] font-bold text-slate-900 truncate"> Fresh Daily Combo </div> <div className="flex items-center justify-between text-[9px]"> <span className="font-bold text-emerald-700">₹299</span> <span className="text-slate-400">In Stock</span> </div> </div>  <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1"> <div className="h-14 rounded overflow-hidden border"> <CookingFlowArtwork /> </div> <div className="text-[10px] font-bold text-slate-900 truncate"> Chef Starter Pack </div> <div className="flex items-center justify-between text-[9px]"> <span className="font-bold text-emerald-700">₹549</span> <span className="text-slate-400">In Stock</span> </div> </div> </div>  <div className="text-[10px] text-slate-400 text-right">1:48 PM</div> </div>  <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white"> View catalog </div> </div> ); }  export default function CreateWhatsAppTemplateModule() { const [step, setStep] = useState(1); const [userId, setUserId] = useState(""); const [wabaAccounts, setWabaAccounts] = useState<any[]>([]); const [loadingWabas, setLoadingWabas] = useState(true);  const [category, setCategory] = useState< "Marketing" \vert{} "Utility" \vert{} "Authentication" >("Marketing"); const [subType, setSubType] = useState("Default");  const isCatalogSubType = subType === "Catalogue"; const isMpmSubType = subType === "Multi-Product (MPM)"; const usesCatalogProducts = isCatalogSubType \vert{}\vert{} isMpmSubType;  const [previewSheetOpen, setPreviewSheetOpen] = useState(true);  const [catalogsList, setCatalogsList] = useState<ConnectedCatalog[]>([]); const [loadingCatalogs, setLoadingCatalogs] = useState(false); const [selectedCatalogId, setSelectedCatalogId] = useState(""); const [selectedCatalogName, setSelectedCatalogName] = useState(""); const [catalogProducts, setCatalogProducts] = useState<CatalogProductItem[]>( [] ); const [loadingCatalogProducts, setLoadingCatalogProducts] = useState(false); const [selectedRetailerIds, setSelectedRetailerIds] = useState<string[]>([]); const [catalogSearchQuery, setCatalogSearchQuery] = useState(""); const [manualCatalogId, setManualCatalogId] = useState(""); const [manualCatalogName, setManualCatalogName] = useState(""); const [connectCatalogModalOpen, setConnectCatalogModalOpen] = useState(false);  // Ref to avoid stale selectedCatalogId inside async fetchConnectedCatalogs const selectedCatalogIdRef = useRef(""); selectedCatalogIdRef.current = selectedCatalogId;  const [flowsList, setFlowsList] = useState<ConnectedFlow[]>([]); const [loadingFlows, setLoadingFlows] = useState(false); const [selectedFlowId, setSelectedFlowId] = useState(""); const [selectedFlowName, setSelectedFlowName] = useState(""); const [flowCtaText, setFlowCtaText] = useState("Open Flow"); const [manualFlowId, setManualFlowId] = useState("");  const [validityPeriodEnabled, setValidityPeriodEnabled] = useState(false); const [validityHours, setValidityHours] = useState(72);  const [templateName, setTemplateName] = useState(""); const [language, setLanguage] = useState("en_US"); const [wabaAccount, setWabaAccount] = useState(""); const [allowCategoryChange, setAllowCategoryChange] = useState(false);  const [mediaType, setMediaType] = useState("None"); const [headerText, setHeaderText] = useState(""); const [mediaFile, setMediaFile] = useState<File \vert{} null>(null); const [mediaPreviewUrl, setMediaPreviewUrl] = useState(""); const [bodyText, setBodyText] = useState( "Hello {{1}}, thank you for connecting with us!" ); const [footerText, setFooterText] = useState("");  const bodyTextareaRef = useRef<HTMLTextAreaElement \vert{} null>(null);  const [variableSamples, setVariableSamples] = useState<{ [key: string]: string; }>({ "1": "Customer" });  const [buttons, setButtons] = useState< { id: string; type: string; text: string; value?: string }[] >([]); const [showButtonMenu, setShowButtonMenu] = useState(false);  const [codeDeliveryOption, setCodeDeliveryOption] = useState("zero_tap"); const [apps, setApps] = useState< { packageName: string; signatureHash: string }[] >([{ packageName: "com.example.myapp", signatureHash: "12345678901" }]); const [otpExpiryMinutes, setOtpExpiryMinutes] = useState(10); const [addSecurityRecommendation, setAddSecurityRecommendation] = useState(true);  const [carouselCards, setCarouselCards] = useState([ { id: 1, mediaType: "Image", mediaUrl: "", text: "Fresh seasonal picks for quick refreshments and offers.", buttonText: "Buy now", }, { id: 2, mediaType: "Image", mediaUrl: "", text: "Handpicked bundles and daily combos available now.", buttonText: "Explore", }, ]); const [activeCarouselIndex, setActiveCarouselIndex] = useState(0); const [submitting, setSubmitting] = useState(false);  useEffect(() => { const matches = bodyText.match(/\{\{(\d+)\}\}/g); setVariableSamples((prev) => { if (!matches) { return {}; } const vars: { [key: string]: string } = {}; matches.forEach((m) => { const num = m.replace(/[{}]/g, ""); vars[num] = prev[num] ? prev[num] : `Sample ${num}`;
+      });
+      return vars;
+    });
+  }, [bodyText]);
 
   useEffect(() => {
-    const matches = bodyText.match(/\{\{(\d+)\}\}/g);
-    setVariableSamples((prev) => {
-      if (!matches) {
-        return {};
+    return () => {
+      if (mediaPreviewUrl) {
+        URL.revokeObjectURL(mediaPreviewUrl);
       }
-      const vars: { [key: string]: string } = {};
-      matches.forEach((m) => {
-        const num = m.replace(/[{}]/g, "");
-        vars[num] = prev[num] ? prev[num] : `Sample ${num}`; }); return vars; }); }, [bodyText]);  useEffect(() => { return () => { if (mediaPreviewUrl) { URL.revokeObjectURL(mediaPreviewUrl); } }; }, [mediaPreviewUrl]);  const fetchWabaAccounts = async (uid: string) => { try { const url = uid ? `/api/templates?userId=${encodeURIComponent(uid)}`
-        : `/api/templates`;
-      const res = await fetch(url, {
-        cache: "no-store",
-        credentials: "include",
-      });
-      const data = await res.json();
-      if (data.success && Array.isArray(data.wabaAccounts)) {
-        const permitted = getAgentPermittedChannels(data.wabaAccounts);
-        setWabaAccounts(permitted);
-        if (permitted.length > 0) {
-          setWabaAccount((prev) =>
-            permitted.some((p: any) => p.wabaId === prev)
-              ? prev
-              : permitted[0].wabaId
-          );
-        } else {
-          setWabaAccount("");
-        }
-      }
-    } catch (err) {
-      console.error("Error fetching WABA accounts:", err);
-    }
-  };
-
-  const fetchCatalogProducts = async (
-    catId: string,
-    activeWabaId: string,
-    activeUserId: string
-  ) => {
-    if (!catId) {
-      setCatalogProducts([]);
-      setSelectedRetailerIds([]);
-      return;
-    }
-    setLoadingCatalogProducts(true);
-    try {
-      const query = new URLSearchParams();
-      query.set("catalogId", catId);
-      if (activeUserId) query.set("userId", activeUserId);
-      if (activeWabaId) query.set("wabaId", activeWabaId);
-
-      let res = await fetch(`/api/catalogs/products?${query.toString()}`, { cache: "no-store", credentials: "include", }); if (!res.ok && res.status === 404) { res = await fetch( `/api/catalogs/${encodeURIComponent(catId)}/products?${query.toString()}`, { cache: "no-store", credentials: "include" } ); } if (!res.ok) { setCatalogProducts([]); return; }  const data = await res.json(); const rawItems: any[] = Array.isArray(data?.products) ? data.products : Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];  const mapped: CatalogProductItem[] = rawItems.map((p: any, idx: number) => ({ id: String(p.id  ||  p._id  ||  idx + 1), retailerId: String( p.retailerId  ||  p.retailer_id  ||  p.sku  ||  p.contentId  ||  p.id  ||  `SKU_${idx + 1}`
-        ),
-        name: String(p.name || p.title || p.productName || `Item #${idx + 1}`), price: p.price ?? p.salePrice ?? undefined, imageUrl: p.imageUrl  ||  p.image_url  ||  p.image  ||  undefined, }));  setCatalogProducts(mapped); setSelectedRetailerIds(mapped.slice(0, 30).map((item) => item.retailerId)); } catch (err) { console.error("Error fetching catalog products:", err); setCatalogProducts([]); } finally { setLoadingCatalogProducts(false); } };  const fetchConnectedCatalogs = async ( activeWabaId: string, activeUserId: string ) => { setLoadingCatalogs(true); try { const query = new URLSearchParams(); if (activeUserId) query.set("userId", activeUserId); if (activeWabaId) query.set("wabaId", activeWabaId);  const res = await fetch(`/api/catalogs?${query.toString()}`, {
-        cache: "no-store",
-        credentials: "include",
-      });
-      if (!res.ok) {
-        setCatalogsList([]);
-        return;
-      }
-      const data = await res.json();
-      let rawCatalogs: any[] = [];
-      if (Array.isArray(data?.catalogs)) {
-        rawCatalogs = data.catalogs;
-      } else if (Array.isArray(data?.data)) {
-        rawCatalogs = data.data;
-      } else if (Array.isArray(data)) {
-        rawCatalogs = data;
-      }
-
-      const normalized: ConnectedCatalog[] = rawCatalogs.map(
-        (c: any, idx: number) => {
-          const resolvedId =
-            c.id ||
-            c.catalogId ||
-            c.catalog_id ||
-            c.metaCatalogId ||
-            `${idx + 1}`; const resolvedName = c.name  ||  c.title  ||  c.catalogName  ||  `Catalog #${idx + 1}`;
-          const resolvedCount =
-            typeof c.productCount === "number"
-              ? c.productCount
-              : typeof c.product_count === "number"
-              ? c.product_count
-              : undefined;
-          const resolvedWaba = c.wabaId || c.waba_id || activeWabaId;
-
-          return {
-            id: String(resolvedId),
-            name: String(resolvedName),
-            productCount: resolvedCount,
-            wabaId: resolvedWaba ? String(resolvedWaba) : undefined,
-          };
-        }
-      );
-
-      setCatalogsList(normalized);
-      if (normalized.length > 0) {
-        const activeCat =
-          normalized.find((item) => item.id === selectedCatalogId) ||
-          normalized[0];
-        setSelectedCatalogId(activeCat.id);
-        setSelectedCatalogName(activeCat.name);
-        fetchCatalogProducts(activeCat.id, activeWabaId, activeUserId);
-      } else {
-        setSelectedCatalogId("");
-        setSelectedCatalogName("");
-        setCatalogProducts([]);
-        setSelectedRetailerIds([]);
-      }
-    } catch (err) {
-      console.error("Error fetching connected catalogs:", err);
-      setCatalogsList([]);
-    } finally {
-      setLoadingCatalogs(false);
-    }
-  };
-
-  const fetchConnectedFlows = async (
-    activeWabaId: string,
-    activeUserId: string
-  ) => {
-    setLoadingFlows(true);
-    try {
-      const query = new URLSearchParams();
-      if (activeUserId) query.set("userId", activeUserId);
-      if (activeWabaId) query.set("wabaId", activeWabaId);
-
-      let res = await fetch(`/api/flows?${query.toString()}`, { cache: "no-store", credentials: "include", }); if (!res.ok && res.status === 404) { res = await fetch(`/api/whatsapp/flows?${query.toString()}`, {
-          cache: "no-store",
-          credentials: "include",
-        });
-      }
-
-      if (!res.ok) {
-        setFlowsList([]);
-        return;
-      }
-
-      const data = await res.json();
-      let rawFlows: any[] = [];
-      if (Array.isArray(data?.flows)) {
-        rawFlows = data.flows;
-      } else if (Array.isArray(data?.data)) {
-        rawFlows = data.data;
-      } else if (Array.isArray(data)) {
-        rawFlows = data;
-      }
-
-      const normalized: ConnectedFlow[] = rawFlows.map((f: any, idx: number) => {
-        const resolvedId =
-          f.metaFlowId || f.flowId || f.flow_id || f.id || `flow_${idx + 1}`; const resolvedName = f.name  ||  f.title  ||  f.flowName  ||  `Flow #${idx + 1}`;
-        const resolvedStatus = f.status || f.flowStatus || undefined;
-        const resolvedWaba = f.wabaId || f.waba_id || activeWabaId;
-
-        return {
-          id: String(resolvedId),
-          name: String(resolvedName),
-          status: resolvedStatus ? String(resolvedStatus) : undefined,
-          wabaId: resolvedWaba ? String(resolvedWaba) : undefined,
-        };
-      });
-
-      setFlowsList(normalized);
-      if (normalized.length > 0) {
-        const nextFlow =
-          normalized.find((item) => item.id === selectedFlowId) || normalized[0];
-        setSelectedFlowId(nextFlow.id);
-        setSelectedFlowName(nextFlow.name);
-      } else {
-        setSelectedFlowId("");
-        setSelectedFlowName("");
-      }
-    } catch (err) {
-      console.error("Error fetching connected flows:", err);
-      setFlowsList([]);
-    } finally {
-      setLoadingFlows(false);
-    }
-  };
-
-  useEffect(() => {
-    const initUserAndWabas = async () => {
-      setLoadingWabas(true);
-      const storedUserId = localStorage.getItem("userId");
-      let activeUserId = storedUserId ? storedUserId : "";
-
-      if (!activeUserId) {
-        try {
-          const meRes = await fetch("/api/admin/me", {
-            cache: "no-store",
-            credentials: "include",
-          });
-          const meData = await meRes.json();
-          if (meData && meData.user && meData.user.id) {
-            activeUserId = meData.user.id;
-            localStorage.setItem("userId", activeUserId);
-          }
-        } catch (err) {
-          console.error("Session fetch fallback:", err);
-        }
-      }
-
-      setUserId(activeUserId);
-      await fetchWabaAccounts(activeUserId);
-      setLoadingWabas(false);
     };
+  }, [mediaPreviewUrl]);
 
-    initUserAndWabas();
-  }, []);
+  const fetchWabaAccounts = async (uid: string) => {
+    try {
+      const url = uid
+        ? `/api/templates?userId=${encodeURIComponent(uid)}` : `/api/templates`; const res = await fetch(url, { cache: "no-store", credentials: "include", }); const data = await res.json(); if (data.success && Array.isArray(data.wabaAccounts)) { const permitted = getAgentPermittedChannels(data.wabaAccounts); setWabaAccounts(permitted); if (permitted.length > 0) { setWabaAccount((prev) => permitted.some((p: any) => p.wabaId === prev) ? prev : permitted[0].wabaId ); } else { setWabaAccount(""); } } } catch (err) { console.error("Error fetching WABA accounts:", err); } };  const fetchCatalogProducts = async ( catId: string, activeWabaId: string, activeUserId: string ) => { if (!catId) { setCatalogProducts([]); setSelectedRetailerIds([]); return; } setLoadingCatalogProducts(true); try { const query = new URLSearchParams(); query.set("catalogId", catId); if (activeUserId) query.set("userId", activeUserId); if (activeWabaId) query.set("wabaId", activeWabaId);  let res = await fetch(`/api/catalogs/products?${query.toString()}`, {
+        cache: "no-store",
+        credentials: "include",
+      });
+      if (!res.ok && res.status === 404) {
+        res = await fetch(
+          `/api/catalogs/${encodeURIComponent(catId)}/products?${query.toString()}`,
+          { cache: "no-store", credentials: "include" }
+        );
+      }
+      if (!res.ok) {
+        setCatalogProducts([]);
+        return;
+      }
 
-  useEffect(() => {
-    if (usesCatalogProducts) {
-      fetchConnectedCatalogs(wabaAccount, userId);
+      const data = await res.json();
+      const rawItems: any[] = Array.isArray(data?.products)
+        ? data.products
+        : Array.isArray(data?.items)
+          ? data.items
+          : Array.isArray(data?.data)
+            ? data.data
+            : Array.isArray(data)
+              ? data
+              : [];
+
+      const mapped: CatalogProductItem[] = rawItems.map((p: any, idx: number) => ({
+        id: String(p.id || p._id || idx + 1),
+        retailerId: String(
+          p.retailerId ||
+            p.retailer_id ||
+            p.sku ||
+            p.contentId ||
+            p.id ||
+            `SKU_${idx + 1}` ), name: String(p.name \vert{}\vert{} p.title \vert{}\vert{} p.productName \vert{}\vert{} `Item #${idx + 1}`),
+        price: p.price ?? p.salePrice ?? undefined,
+        imageUrl: p.imageUrl || p.image_url || p.image || undefined,
+      }));
+
+      setCatalogProducts(mapped);
+      setSelectedRetailerIds(mapped.slice(0, 30).map((item) => item.retailerId));
+    } catch (err) {
+      console.error("Error fetching catalog products:", err);
+      setCatalogProducts([]);
+    } finally {
+      setLoadingCatalogProducts(false);
     }
-    if (
-      subType === "Flows" ||
-      buttons.some((b) => b.type === "Complete flow")
-    ) {
-      fetchConnectedFlows(wabaAccount, userId);
-    }
-  }, [category, subType, wabaAccount, userId, usesCatalogProducts, buttons]);
-
-  const addVariableToHeader = () => {
-    const matches = headerText.match(/\{\{\d+\}\}/g);
-    const nextVar = matches ? matches.length + 1 : 1;
-    setHeaderText((prev) => prev + ` {{${nextVar}}}`); };  const addVariableToBody = () => { const matches = bodyText.match(/\{\{(\d+)\}\}/g); const nextVar = matches ? matches.length + 1 : 1; setBodyText((prev) => prev + ` {{${nextVar}}}`);
   };
 
-  const applyFormatting = (wrapper: string) => {
-    const textarea = bodyTextareaRef.current;
-    if (!textarea) {
-      setBodyText((prev) => prev + `${wrapper}text${wrapper}`);
+  const fetchConnectedCatalogs = async (
+    activeWabaId: string,
+    activeUserId: string
+  ) => {
+    setLoadingCatalogs(true);
+    try {
+      const query = new URLSearchParams();
+      if (activeUserId) query.set("userId", activeUserId);
+      if (activeWabaId) query.set("wabaId", activeWabaId);
+
+      const res = await fetch(`/api/catalogs?${query.toString()}`, { cache: "no-store", credentials: "include", }); if (!res.ok) { setCatalogsList([]); return; } const data = await res.json(); let rawCatalogs: any[] = []; if (Array.isArray(data?.catalogs)) { rawCatalogs = data.catalogs; } else if (Array.isArray(data?.data)) { rawCatalogs = data.data; } else if (Array.isArray(data)) { rawCatalogs = data; }  const normalized: ConnectedCatalog[] = rawCatalogs.map( (c: any, idx: number) => { const resolvedId = c.id \vert{}\vert{} c.catalogId \vert{}\vert{} c.catalog_id \vert{}\vert{} c.metaCatalogId \vert{}\vert{} `${idx + 1}`;
+          const resolvedName =
+            c.name || c.title || c.catalogName || `Catalog #${idx + 1}`; const resolvedCount = typeof c.productCount === "number" ? c.productCount : typeof c.product_count === "number" ? c.product_count : undefined; const resolvedWaba = c.wabaId \vert{}\vert{} c.waba_id \vert{}\vert{} activeWabaId;  return { id: String(resolvedId), name: String(resolvedName), productCount: resolvedCount, wabaId: resolvedWaba ? String(resolvedWaba) : undefined, }; } );  setCatalogsList(normalized); if (normalized.length > 0) { const currentSelectedId = selectedCatalogIdRef.current; const activeCat = normalized.find((item) => item.id === currentSelectedId) \vert{}\vert{} normalized[0]; setSelectedCatalogId(activeCat.id); setSelectedCatalogName(activeCat.name); fetchCatalogProducts(activeCat.id, activeWabaId, activeUserId); } else { setSelectedCatalogId(""); setSelectedCatalogName(""); setCatalogProducts([]); setSelectedRetailerIds([]); } } catch (err) { console.error("Error fetching connected catalogs:", err); setCatalogsList([]); } finally { setLoadingCatalogs(false); } };  const fetchConnectedFlows = async ( activeWabaId: string, activeUserId: string ) => { setLoadingFlows(true); try { const query = new URLSearchParams(); if (activeUserId) query.set("userId", activeUserId); if (activeWabaId) query.set("wabaId", activeWabaId);  let res = await fetch(`/api/flows?${query.toString()}`, {
+        cache: "no-store",
+        credentials: "include",
+      });
+      if (!res.ok && res.status === 404) {
+        res = await fetch(`/api/whatsapp/flows?${query.toString()}`, { cache: "no-store", credentials: "include", }); }  if (!res.ok) { setFlowsList([]); return; }  const data = await res.json(); let rawFlows: any[] = []; if (Array.isArray(data?.flows)) { rawFlows = data.flows; } else if (Array.isArray(data?.data)) { rawFlows = data.data; } else if (Array.isArray(data)) { rawFlows = data; }  const normalized: ConnectedFlow[] = rawFlows.map((f: any, idx: number) => { const resolvedId = f.metaFlowId \vert{}\vert{} f.flowId \vert{}\vert{} f.flow_id \vert{}\vert{} f.id \vert{}\vert{} `flow_${idx + 1}`;
+        const resolvedName =
+          f.name || f.title || f.flowName || `Flow #${idx + 1}`; const resolvedStatus = f.status \vert{}\vert{} f.flowStatus \vert{}\vert{} undefined; const resolvedWaba = f.wabaId \vert{}\vert{} f.waba_id \vert{}\vert{} activeWabaId;  return { id: String(resolvedId), name: String(resolvedName), status: resolvedStatus ? String(resolvedStatus) : undefined, wabaId: resolvedWaba ? String(resolvedWaba) : undefined, }; });  setFlowsList(normalized); if (normalized.length > 0) { const nextFlow = normalized.find((item) => item.id === selectedFlowId) \vert{}\vert{} normalized[0]; setSelectedFlowId(nextFlow.id); setSelectedFlowName(nextFlow.name); } else { setSelectedFlowId(""); setSelectedFlowName(""); } } catch (err) { console.error("Error fetching connected flows:", err); setFlowsList([]); } finally { setLoadingFlows(false); } };  useEffect(() => { const initUserAndWabas = async () => { setLoadingWabas(true); const storedUserId = localStorage.getItem("userId"); let activeUserId = storedUserId ? storedUserId : "";  if (!activeUserId) { try { const meRes = await fetch("/api/admin/me", { cache: "no-store", credentials: "include", }); const meData = await meRes.json(); if (meData && meData.user && meData.user.id) { activeUserId = meData.user.id; localStorage.setItem("userId", activeUserId); } } catch (err) { console.error("Session fetch fallback:", err); } }  setUserId(activeUserId); await fetchWabaAccounts(activeUserId); setLoadingWabas(false); };  initUserAndWabas(); }, []);  useEffect(() => { if (usesCatalogProducts) { fetchConnectedCatalogs(wabaAccount, userId); } if ( subType === "Flows" \vert{}\vert{} buttons.some((b) => b.type === "Complete flow") ) { fetchConnectedFlows(wabaAccount, userId); } }, [category, subType, wabaAccount, userId, usesCatalogProducts, buttons]);  const addVariableToHeader = () => { const matches = headerText.match(/\{\{\d+\}\}/g); const nextVar = matches ? matches.length + 1 : 1; setHeaderText((prev) => prev + ` {{${nextVar}}}`);
+  };
+
+  const addVariableToBody = () => {
+    const matches = bodyText.match(/\{\{(\d+)\}\}/g);
+    const nextVar = matches ? matches.length + 1 : 1;
+    setBodyText((prev) => prev + ` {{${nextVar}}}`); };  const applyFormatting = (wrapper: string) => { const textarea = bodyTextareaRef.current; if (!textarea) { setBodyText((prev) => `${prev}${wrapper}text${wrapper}`);
       return;
     }
 
@@ -773,6 +490,10 @@ export default function CreateWhatsAppTemplateModule() {
     }
     if (usesCatalogProducts && !selectedCatalogId) {
       alert("Please connect or select a catalogue before submitting to Meta.");
+      return;
+    }
+    if (isMpmSubType && !headerText.trim()) {
+      alert("Please enter a Header Text for Multi-Product (MPM) template.");
       return;
     }
     if (isMpmSubType && selectedRetailerIds.length === 0) {
@@ -2607,8 +2328,8 @@ export default function CreateWhatsAppTemplateModule() {
                                   mediaType === "Image"
                                     ? ".jpg,.jpeg,.png,image/jpeg,image/png"
                                     : mediaType === "Video"
-                                    ? ".mp4,.3gp,video/mp4,video/3gpp"
-                                    : ".pdf,application/pdf"
+                                      ? ".mp4,.3gp,video/mp4,video/3gpp"
+                                      : ".pdf,application/pdf"
                                 }
                                 onChange={handleMediaFileChange}
                               />
@@ -2865,7 +2586,7 @@ export default function CreateWhatsAppTemplateModule() {
                       {buttons.map((btn, idx) => {
                         let placeholderVal = "OFFER20";
                         if (btn.type === "Visit website") {
-                          placeholderVal = "https://example.com";
+                          placeholderVal = "[https://example.com](https://example.com)";
                         } else if (btn.type === "Call Phone Number") {
                           placeholderVal = "+919876543210";
                         } else if (btn.type === "Complete flow") {

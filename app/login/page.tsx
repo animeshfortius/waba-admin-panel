@@ -41,6 +41,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [branding, setBranding] = useState<LoginBranding>(DEFAULT_BRANDING);
+  const [logoFailed, setLogoFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -71,6 +72,7 @@ export default function LoginPage() {
           const data = await res.json();
           const cfg = data?.branding || data?.whiteLabelConfig || data;
           if (active && cfg && (cfg.brandName || cfg.logoUrl)) {
+            setLogoFailed(false);
             setBranding({
               brandName: String(cfg.brandName || DEFAULT_BRANDING.brandName),
               tagline: String(cfg.tagline || DEFAULT_BRANDING.tagline),
@@ -92,6 +94,7 @@ export default function LoginPage() {
           const meData = await meRes.json();
           const wl = meData?.user?.whiteLabelConfig;
           if (active && wl && (wl.brandName || wl.logoUrl)) {
+            setLogoFailed(false);
             setBranding((prev) => ({
               ...prev,
               brandName: String(wl.brandName || prev.brandName),
@@ -192,10 +195,11 @@ export default function LoginPage() {
         <div className="w-full max-w-md bg-white/95 rounded-3xl shadow-2xl border border-white/60 p-7 sm:p-9 space-y-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              {branding.logoUrl ? (
+              {branding.logoUrl && !logoFailed ? (
                 <img
                   src={branding.logoUrl}
                   alt={branding.brandName}
+                  onError={() => setLogoFailed(true)}
                   className="h-11 w-11 rounded-2xl object-contain border border-slate-200 bg-slate-50 p-1.5 shrink-0"
                 />
               ) : (

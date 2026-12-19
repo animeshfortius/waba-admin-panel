@@ -1,25 +1,15 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import CaptchaBox from "@/components/CaptchaBox";
 import ThemeSelector from "@/components/ThemeSelector";
 import { usePanelTheme } from "@/components/PanelThemeProvider";
 
-interface LoginBranding {
-  brandName: string;
-  tagline: string;
-  description: string;
-  logoUrl?: string | null;
-  accentHex?: string;
-}
-
-const DEFAULT_BRANDING: LoginBranding = {
+const PORTAL_BRANDING = {
   brandName: "Partner Portal",
   tagline: "Official WhatsApp Business API Cloud",
   description:
     "Send instant campaigns, automate smart chat flows, and delight customers with real-time messaging.",
-  logoUrl: null,
-  accentHex: "#10b981",
 };
 
 const LAYOUT_OPTIONS = [
@@ -40,79 +30,6 @@ export default function LoginPage() {
   const [refreshCaptchaKey, setRefreshCaptchaKey] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [branding, setBranding] = useState<LoginBranding>(DEFAULT_BRANDING);
-  const [logoFailed, setLogoFailed] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-
-    async function loadDomainBranding() {
-      try {
-        const host =
-          typeof window !== "undefined" ? window.location.hostname : "";
-        const params = new URLSearchParams(
-          typeof window !== "undefined" ? window.location.search : ""
-        );
-        const brandParam = params.get("brand")?.trim();
-
-        const endpoint = `/api/branding${
-          host || brandParam
-            ? `?host=${encodeURIComponent(host)}${
-                brandParam ? `&brand=${encodeURIComponent(brandParam)}` : ""
-              }`
-            : ""
-        }`;
-
-        const res = await fetch(endpoint, {
-          cache: "no-store",
-          credentials: "include",
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          const cfg = data?.branding || data?.whiteLabelConfig || data;
-          if (active && cfg && (cfg.brandName || cfg.logoUrl)) {
-            setLogoFailed(false);
-            setBranding({
-              brandName: String(cfg.brandName || DEFAULT_BRANDING.brandName),
-              tagline: String(cfg.tagline || DEFAULT_BRANDING.tagline),
-              description: String(
-                cfg.description || DEFAULT_BRANDING.description
-              ),
-              logoUrl: cfg.logoUrl || null,
-              accentHex: cfg.primaryColor || DEFAULT_BRANDING.accentHex,
-            });
-            return;
-          }
-        }
-
-        const meRes = await fetch("/api/auth/me", {
-          cache: "no-store",
-          credentials: "include",
-        });
-        if (meRes.ok) {
-          const meData = await meRes.json();
-          const wl = meData?.user?.whiteLabelConfig;
-          if (active && wl && (wl.brandName || wl.logoUrl)) {
-            setLogoFailed(false);
-            setBranding((prev) => ({
-              ...prev,
-              brandName: String(wl.brandName || prev.brandName),
-              logoUrl: wl.logoUrl || prev.logoUrl,
-              accentHex: wl.primaryColor || prev.accentHex,
-            }));
-          }
-        }
-      } catch {
-        // Keep default branding on fallback
-      }
-    }
-
-    loadDomainBranding();
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -195,27 +112,18 @@ export default function LoginPage() {
         <div className="w-full max-w-md bg-white/95 rounded-3xl shadow-2xl border border-white/60 p-7 sm:p-9 space-y-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              {branding.logoUrl && !logoFailed ? (
-                <img
-                  src={branding.logoUrl}
-                  alt={branding.brandName}
-                  onError={() => setLogoFailed(true)}
-                  className="h-11 w-11 rounded-2xl object-contain border border-slate-200 bg-slate-50 p-1.5 shrink-0"
-                />
-              ) : (
-                <div
-                  className="h-11 w-11 rounded-2xl text-white flex items-center justify-center font-black text-lg shrink-0 shadow-md transition-colors duration-300"
-                  style={{ backgroundColor: theme.swatchHex }}
-                >
-                  {branding.brandName.slice(0, 2).toUpperCase()}
-                </div>
-              )}
+              <div
+                className="h-11 w-11 rounded-2xl text-white flex items-center justify-center font-black text-lg shrink-0 shadow-md transition-colors duration-300"
+                style={{ backgroundColor: theme.swatchHex }}
+              >
+                PP
+              </div>
               <div className="min-w-0">
                 <div
                   className="text-xs font-extrabold uppercase tracking-wider truncate transition-colors duration-300"
                   style={{ color: theme.swatchHex }}
                 >
-                  {branding.brandName}
+                  {PORTAL_BRANDING.brandName}
                 </div>
                 <div className="text-[11px] font-semibold text-slate-500 truncate">
                   WhatsApp Business Suite ✨
@@ -502,13 +410,13 @@ export default function LoginPage() {
           <div className="text-center space-y-2.5 px-2">
             <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-400/15 border border-emerald-300/30 text-emerald-200 text-xs font-extrabold uppercase tracking-wider">
               <span>💚</span>
-              <span>{branding.tagline}</span>
+              <span>{PORTAL_BRANDING.tagline}</span>
             </div>
             <h2 className="text-3xl xl:text-4xl font-black tracking-tight text-white">
               Engage Customers Where They Chat Most! 💬
             </h2>
             <p className="text-emerald-100/90 text-sm max-w-lg mx-auto leading-relaxed font-medium">
-              {branding.description}
+              {PORTAL_BRANDING.description}
             </p>
           </div>
 

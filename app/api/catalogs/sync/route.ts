@@ -25,6 +25,11 @@ function parsePriceAmount(rawPrice: unknown): {
   };
 }
 
+function isSuperAdmin(tenant: any): boolean {
+  const role = String(tenant?.role || "").toUpperCase();
+  return role === "SUPER_ADMIN" || role === "ADMIN";
+}
+
 export async function GET(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -38,12 +43,20 @@ export async function GET(req: Request) {
     const ownerWhere = getOwnerWhere(tenant);
     const { searchParams } = new URL(req.url);
     const wabaId = String(searchParams.get("wabaId") || "").trim();
+    const requestedUserId = String(searchParams.get("userId") || "").trim();
+
+    const scopedUserId = isSuperAdmin(tenant)
+      ? requestedUserId || String(tenant.userId || "")
+      : String(tenant.userId || "");
+
+    const accountWhere: Record<string, any> = {
+      ...ownerWhere,
+      ...(scopedUserId ? { userId: scopedUserId } : {}),
+      ...(wabaId ? { wabaId } : {}),
+    };
 
     const wabaAccounts = await prisma.wabaAccount.findMany({
-      where: {
-        ...ownerWhere,
-        ...(wabaId ? { wabaId } : {}),
-      },
+      where: accountWhere,
       select: {
         id: true,
         wabaId: true,
@@ -52,14 +65,15 @@ export async function GET(req: Request) {
       },
     });
 
+    const allowedWabaIds = wabaAccounts.map((a) => a.wabaId);
     const dbAny = prisma as any;
     let catalogs: any[] = [];
 
-    if (dbAny?.catalog?.findMany) {
+    if (dbAny?.catalog?.findMany && allowedWabaIds.length > 0) {
       catalogs = await dbAny.catalog.findMany({
         where: {
-          ...ownerWhere,
-          ...(wabaId ? { wabaId } : {}),
+          ...(scopedUserId ? { userId: scopedUserId } : ownerWhere),
+          wabaId: { in: allowedWabaIds },
         },
         include: {
           items: {
@@ -96,7 +110,7 @@ export async function POST(req: Request) {
 
     const ownerWhere = getOwnerWhere(tenant);
     const body = await req.json();
-    const { action = "SYNC", wabaId } = body;
+    const { action = "SYNC", wabaId, userId: requestedUserId } = body;
 
     const cleanWabaId = String(wabaId || "").trim();
     if (!cleanWabaId) {
@@ -106,9 +120,14 @@ export async function POST(req: Request) {
       );
     }
 
+    const scopedUserId = isSuperAdmin(tenant)
+      ? String(requestedUserId || tenant.userId || "").trim()
+      : String(tenant.userId || "").trim();
+
     const wabaAccount = await prisma.wabaAccount.findFirst({
       where: {
         ...ownerWhere,
+        ...(scopedUserId ? { userId: scopedUserId } : {}),
         OR: [{ wabaId: cleanWabaId }, { id: cleanWabaId }],
       },
     });
@@ -139,7 +158,7 @@ export async function POST(req: Request) {
         imageUrl,
         productUrl,
         availability = "in stock",
-        brand = "Fortius",
+        brand = "Partner Portal",
       } = body;
 
       const cleanMetaCatalogId = String(metaCatalogId || "").trim();
@@ -166,6 +185,9 @@ export async function POST(req: Request) {
         );
       }
 
+      const fallbackUrl =
+        process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://example.com";
+
       const batchPayload = {
         item_type: "PRODUCT_ITEM",
         requests: [
@@ -180,11 +202,9 @@ export async function POST(req: Request) {
                 availability === "out of stock" ? "out of stock" : "in stock",
               condition: "new",
               price: `${numericPrice.toFixed(2)} ${String(currency || "INR").toUpperCase()}`,
-              url:
-                String(productUrl || "").trim() ||
-                "https://fortius.in.net",
+              url: String(productUrl || "").trim() || fallbackUrl,
               image_url: cleanImageUrl,
-              brand: String(brand || "Fortius").trim(),
+              brand: String(brand || "Partner Portal").trim(),
             },
           },
         ],

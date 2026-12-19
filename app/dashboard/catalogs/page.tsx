@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import {
   RefreshCw,
   Plus,
@@ -9,6 +9,8 @@ import {
   ShoppingBag,
   Package,
   AlertCircle,
+  Layers,
+  CheckCircle2,
 } from "lucide-react";
 
 interface WabaOption {
@@ -44,6 +46,7 @@ export default function CatalogsDashboardPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [syncing, setSyncing] = useState<boolean>(false);
   const [copiedSku, setCopiedSku] = useState<string>("");
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [banner, setBanner] = useState<{
     type: "success" | "error";
     text: string;
@@ -93,7 +96,6 @@ export default function CatalogsDashboardPage() {
           ? data.wabaAccounts
           : [];
 
-        // Keep only accounts belonging to the active scoped user when userId is present on records
         const accounts = scopedUserId
           ? rawAccounts.filter(
               (acc) => !acc.userId || String(acc.userId) === String(scopedUserId)
@@ -171,6 +173,7 @@ export default function CatalogsDashboardPage() {
 
       if (data.success) {
         setBanner({ type: "success", text: data.message });
+        setBrokenImages({});
         await loadCatalogData(selectedWabaId);
       } else {
         setBanner({
@@ -254,17 +257,34 @@ export default function CatalogsDashboardPage() {
     setTimeout(() => setCopiedSku(""), 2000);
   };
 
-  const filteredCatalogs = selectedWabaId
-    ? catalogs.filter((c) => c.wabaId === selectedWabaId)
-    : catalogs;
+  const filteredCatalogs = useMemo(
+    () =>
+      selectedWabaId
+        ? catalogs.filter((c) => c.wabaId === selectedWabaId)
+        : catalogs,
+    [catalogs, selectedWabaId]
+  );
+
+  const stats = useMemo(() => {
+    const allItems = filteredCatalogs.flatMap((c) => c.items || []);
+    const inStock = allItems.filter(
+      (i) => (i.availability || "in stock").toLowerCase() !== "out of stock"
+    ).length;
+    return {
+      catalogCount: filteredCatalogs.length,
+      totalSkus: allItems.length,
+      inStock,
+    };
+  }, [filteredCatalogs]);
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900 flex items-center gap-2">
-            <ShoppingBag className="w-5 h-5 text-emerald-600" />
-            WhatsApp Commerce Catalog
+    <div className="w-full px-6 py-6 space-y-6">
+      {/* Header & Single-Line Action Bar */}
+      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold text-slate-900 flex items-center gap-2.5">
+            <ShoppingBag className="w-5 h-5 text-emerald-600 shrink-0" />
+            <span>WhatsApp Commerce Catalog</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             Sync connected Meta Catalogs and manage product SKUs (retailer_id)
@@ -272,7 +292,7 @@ export default function CatalogsDashboardPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap xl:flex-nowrap items-center gap-2.5 shrink-0">
           <select
             value={selectedWabaId}
             onChange={(e) => {
@@ -283,7 +303,7 @@ export default function CatalogsDashboardPage() {
               }
               loadCatalogData(nextWaba);
             }}
-            className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="max-w-[270px] truncate px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           >
             {wabaAccounts.length === 0 && (
               <option value="">No WABA Connected</option>
@@ -299,21 +319,66 @@ export default function CatalogsDashboardPage() {
             type="button"
             onClick={handleSyncMeta}
             disabled={syncing || !selectedWabaId}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
-            {syncing ? "Syncing..." : "Sync from Meta"}
+            <span>{syncing ? "Syncing..." : "Sync from Meta"}</span>
           </button>
 
           <button
             type="button"
             onClick={() => openAddItemModal()}
             disabled={!selectedWabaId}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            Add Product
+            <span>Add Product</span>
           </button>
+        </div>
+      </div>
+
+      {/* Summary KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
+          <div>
+            <div className="text-xs font-medium uppercase tracking-wider text-slate-500">
+              Connected Catalogs
+            </div>
+            <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
+              {stats.catalogCount}
+            </div>
+          </div>
+          <div className="h-10 w-10 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center">
+            <Layers className="w-5 h-5" />
+          </div>
+        </div>
+
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
+          <div>
+            <div className="text-xs font-medium uppercase tracking-wider text-slate-500">
+              Total Product SKUs
+            </div>
+            <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
+              {stats.totalSkus}
+            </div>
+          </div>
+          <div className="h-10 w-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <Package className="w-5 h-5" />
+          </div>
+        </div>
+
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
+          <div>
+            <div className="text-xs font-medium uppercase tracking-wider text-slate-500">
+              In Stock Items
+            </div>
+            <div className="text-2xl font-bold text-emerald-600 tabular-nums mt-1">
+              {stats.inStock}
+            </div>
+          </div>
+          <div className="h-10 w-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <CheckCircle2 className="w-5 h-5" />
+          </div>
         </div>
       </div>
 
@@ -331,11 +396,11 @@ export default function CatalogsDashboardPage() {
       )}
 
       {loading ? (
-        <div className="bg-white p-10 rounded-xl border border-slate-200 text-center text-sm text-slate-500">
+        <div className="bg-white p-12 rounded-xl border border-slate-200 text-center text-sm text-slate-500">
           Loading catalogs and products...
         </div>
       ) : filteredCatalogs.length === 0 ? (
-        <div className="bg-white p-10 rounded-xl border border-dashed border-slate-300 text-center space-y-3">
+        <div className="bg-white p-12 rounded-xl border border-dashed border-slate-300 text-center space-y-3">
           <Package className="w-10 h-10 text-slate-400 mx-auto" />
           <h3 className="text-base font-semibold text-slate-800">
             No Synced Meta Catalog Found
@@ -349,24 +414,24 @@ export default function CatalogsDashboardPage() {
         filteredCatalogs.map((cat) => (
           <div
             key={cat.id}
-            className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden"
+            className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden"
           >
             <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
                   {cat.name}
                 </h2>
-                <p className="text-xs text-slate-500 font-mono">
+                <p className="text-xs text-slate-500 font-mono mt-0.5">
                   Meta Catalog ID: {cat.metaCatalogId} • WABA: {cat.wabaId}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => openAddItemModal(cat.metaCatalogId)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Add Item to This Catalog
+                <span>Add Item to This Catalog</span>
               </button>
             </div>
 
@@ -378,72 +443,82 @@ export default function CatalogsDashboardPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-200 text-xs uppercase text-slate-500 bg-slate-50/70">
-                      <th className="py-3 px-4">Product</th>
-                      <th className="py-3 px-4">Retailer ID (SKU)</th>
-                      <th className="py-3 px-4">Price</th>
-                      <th className="py-3 px-4">Availability</th>
+                    <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500 bg-slate-50/70">
+                      <th className="py-3.5 px-4">Product</th>
+                      <th className="py-3.5 px-4">Retailer ID (SKU)</th>
+                      <th className="py-3.5 px-4">Price</th>
+                      <th className="py-3.5 px-4">Availability</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
-                    {cat.items.map((item) => (
-                      <tr key={item.id} className="hover:bg-slate-50">
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-3">
-                            {item.imageUrl ? (
-                              <img
-                                src={item.imageUrl}
-                                alt={item.title}
-                                className="w-10 h-10 rounded-lg object-cover border border-slate-200"
-                              />
-                            ) : (
-                              <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400">
-                                <Package className="w-4 h-4" />
-                              </div>
-                            )}
-                            <div>
-                              <div className="font-medium text-slate-900">
-                                {item.title}
-                              </div>
-                              {item.description && (
-                                <div className="text-xs text-slate-500 line-clamp-1">
-                                  {item.description}
+                    {cat.items.map((item) => {
+                      const showImg =
+                        Boolean(item.imageUrl) && !brokenImages[item.id];
+                      return (
+                        <tr key={item.id} className="hover:bg-slate-50/80">
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center gap-3">
+                              {showImg ? (
+                                <img
+                                  src={item.imageUrl!}
+                                  alt=""
+                                  onError={() =>
+                                    setBrokenImages((prev) => ({
+                                      ...prev,
+                                      [item.id]: true,
+                                    }))
+                                  }
+                                  className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                                />
+                              ) : (
+                                <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-500 shrink-0">
+                                  <Package className="w-4 h-4" />
                                 </div>
                               )}
+                              <div className="min-w-0">
+                                <div className="font-medium text-slate-900">
+                                  {item.title}
+                                </div>
+                                {item.description && (
+                                  <div className="text-xs text-slate-500 line-clamp-1 mt-0.5">
+                                    {item.description}
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4">
-                          <button
-                            type="button"
-                            onClick={() => handleCopySku(item.retailerId)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 font-mono text-xs text-slate-800 cursor-pointer"
-                            title="Copy Retailer ID (SKU)"
-                          >
-                            <span>{item.retailerId}</span>
-                            {copiedSku === item.retailerId ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5 text-slate-500" />
-                            )}
-                          </button>
-                        </td>
-                        <td className="py-3 px-4 font-medium text-slate-800 tabular-nums">
-                          {item.currency} {Number(item.price || 0).toFixed(2)}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span
-                            className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                              item.availability === "out of stock"
-                                ? "bg-red-50 text-red-700"
-                                : "bg-emerald-50 text-emerald-700"
-                            }`}
-                          >
-                            {item.availability || "in stock"}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <button
+                              type="button"
+                              onClick={() => handleCopySku(item.retailerId)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 font-mono text-xs text-slate-800 whitespace-nowrap cursor-pointer"
+                              title="Copy Retailer ID (SKU)"
+                            >
+                              <span>{item.retailerId}</span>
+                              {copiedSku === item.retailerId ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5 text-slate-500" />
+                              )}
+                            </button>
+                          </td>
+                          <td className="py-3.5 px-4 font-semibold text-slate-800 tabular-nums whitespace-nowrap">
+                            {item.currency} {Number(item.price || 0).toFixed(2)}
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span
+                              className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                                item.availability === "out of stock"
+                                  ? "bg-red-50 text-red-700 border border-red-200/70"
+                                  : "bg-emerald-50 text-emerald-700 border border-emerald-200/70"
+                              }`}
+                            >
+                              {item.availability || "in stock"}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

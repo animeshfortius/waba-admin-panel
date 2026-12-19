@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--panel-font, var(--font-sans));
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--panel-font, var(--font-sans));
+  --font-sans: var(--panel-font, var(--font-inter), system-ui, sans-serif);
+  --font-mono: var(--font-geist-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  --font-heading: var(--panel-font, var(--font-jakarta), var(--font-inter), sans-serif);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -49,87 +49,89 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
   --primary: #059669;
   --primary-foreground: #ffffff;
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #475569;
   --accent: #ecfdf5;
   --accent-foreground: #047857;
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
+  --destructive: #dc2626;
+  --border: #e2e8f0;
+  --input: #cbd5e1;
   --ring: #059669;
   --chart-1: #059669;
   --chart-2: #10b981;
   --chart-3: #0284c7;
   --chart-4: #4f46e5;
-  --chart-5: #f59e0b;
+  --chart-5: #d97706;
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0f172a;
   --sidebar-primary: #059669;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ecfdf5;
-  --sidebar-accent-foreground: #047857;
-  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-accent: #f1f5f9;
+  --sidebar-accent-foreground: #0f172a;
+  --sidebar-border: #e2e8f0;
   --sidebar-ring: #059669;
 
+  --surface-canvas: #f8fafc;
+  --surface-ambient: radial-gradient(at 0% 0%, rgba(15, 23, 42, 0.03) 0px, transparent 52%),
+    radial-gradient(at 100% 0%, rgba(5, 150, 105, 0.04) 0px, transparent 48%);
   --panel-primary: #059669;
   --panel-primary-hover: #047857;
   --panel-soft-bg: #ecfdf5;
   --panel-border: #a7f3d0;
   --panel-text: #047857;
   --panel-font: var(--font-jakarta), var(--font-inter), sans-serif;
-  --panel-card-radius: 14px;
-  --panel-btn-radius: 10px;
-  --panel-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 6px 18px rgba(15, 23, 42, 0.03);
+  --panel-card-radius: 12px;
+  --panel-btn-radius: 8px;
+  --panel-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.02);
 }
 
 .dark {
-  --background: #090d16;
-  --foreground: #f8fafc;
-  --card: #0f172a;
-  --card-foreground: #f8fafc;
-  --popover: #0f172a;
-  --popover-foreground: #f8fafc;
+  --background: #0b1120;
+  --foreground: #f1f5f9;
+  --card: #111827;
+  --card-foreground: #f1f5f9;
+  --popover: #111827;
+  --popover-foreground: #f1f5f9;
   --primary: #10b981;
   --primary-foreground: #022c22;
   --secondary: #1e293b;
-  --secondary-foreground: #f8fafc;
+  --secondary-foreground: #f1f5f9;
   --muted: #1e293b;
   --muted-foreground: #94a3b8;
-  --accent: rgba(16, 185, 129, 0.16);
+  --accent: rgba(16, 185, 129, 0.14);
   --accent-foreground: #6ee7b7;
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: rgba(255, 255, 255, 0.12);
-  --input: rgba(255, 255, 255, 0.15);
+  --destructive: #ef4444;
+  --border: rgba(148, 163, 184, 0.16);
+  --input: rgba(148, 163, 184, 0.22);
   --ring: #10b981;
-  --chart-1: #10b981;
-  --chart-2: #34d399;
-  --chart-3: #38bdf8;
-  --chart-4: #818cf8;
-  --chart-5: #fbbf24;
-  --sidebar: #0b1120;
-  --sidebar-foreground: #f8fafc;
+  --sidebar: #090e1a;
+  --sidebar-foreground: #f1f5f9;
   --sidebar-primary: #10b981;
   --sidebar-primary-foreground: #022c22;
-  --sidebar-accent: rgba(16, 185, 129, 0.16);
-  --sidebar-accent-foreground: #6ee7b7;
-  --sidebar-border: rgba(255, 255, 255, 0.12);
+  --sidebar-accent: rgba(148, 163, 184, 0.1);
+  --sidebar-accent-foreground: #f1f5f9;
+  --sidebar-border: rgba(148, 163, 184, 0.14);
   --sidebar-ring: #10b981;
+  --surface-canvas: #0b1120;
+  --surface-ambient: radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.06) 0px, transparent 50%);
 }
 
 /* 1. Emerald Mint (Light) */
 html[data-panel-theme="emerald"] {
   --background: #f8fafc;
+  --surface-canvas: #f8fafc;
+  --surface-ambient: radial-gradient(at 0% 0%, rgba(5, 150, 105, 0.04) 0px, transparent 50%);
   --foreground: #0f172a;
   --card: #ffffff;
   --card-foreground: #0f172a;
@@ -153,33 +155,37 @@ html[data-panel-theme="emerald"] {
 
 /* 2. Midnight Emerald (Dark Pro) */
 html[data-panel-theme="midnight"] {
-  --background: #020617;
-  --foreground: #f8fafc;
-  --card: #0f172a;
-  --card-foreground: #f8fafc;
+  --background: #090e1a;
+  --surface-canvas: #090e1a;
+  --surface-ambient: radial-gradient(at 15% 0%, rgba(16, 185, 129, 0.07) 0px, transparent 52%);
+  --foreground: #f1f5f9;
+  --card: #111827;
+  --card-foreground: #f1f5f9;
   --primary: #10b981;
   --primary-foreground: #022c22;
-  --accent: rgba(16, 185, 129, 0.16);
+  --accent: rgba(16, 185, 129, 0.14);
   --accent-foreground: #34d399;
-  --border: rgba(255, 255, 255, 0.12);
+  --border: rgba(148, 163, 184, 0.16);
   --ring: #10b981;
-  --sidebar: #090e1a;
-  --sidebar-foreground: #f8fafc;
+  --sidebar: #070b14;
+  --sidebar-foreground: #f1f5f9;
   --sidebar-primary: #10b981;
   --sidebar-primary-foreground: #022c22;
-  --sidebar-accent: rgba(16, 185, 129, 0.16);
+  --sidebar-accent: rgba(16, 185, 129, 0.14);
   --sidebar-accent-foreground: #34d399;
-  --sidebar-border: rgba(255, 255, 255, 0.12);
+  --sidebar-border: rgba(148, 163, 184, 0.14);
   --panel-primary: #10b981;
-  --panel-primary-hover: #34d399;
-  --panel-soft-bg: rgba(16, 185, 129, 0.16);
-  --panel-border: rgba(52, 211, 153, 0.35);
-  --panel-text: #34d399;
+  --panel-primary-hover: #059669;
+  --panel-soft-bg: rgba(16, 185, 129, 0.14);
+  --panel-border: rgba(52, 211, 153, 0.28);
+  --panel-text: #6ee7b7;
 }
 
 /* 3. Royal Indigo */
 html[data-panel-theme="indigo"] {
-  --background: #f5f7ff;
+  --background: #f6f7fb;
+  --surface-canvas: #f6f7fb;
+  --surface-ambient: radial-gradient(at 0% 0%, rgba(79, 70, 229, 0.04) 0px, transparent 50%);
   --foreground: #0f172a;
   --card: #ffffff;
   --card-foreground: #0f172a;
@@ -203,7 +209,9 @@ html[data-panel-theme="indigo"] {
 
 /* 4. Ocean Teal */
 html[data-panel-theme="ocean"] {
-  --background: #f0f9ff;
+  --background: #f3f7fa;
+  --surface-canvas: #f3f7fa;
+  --surface-ambient: radial-gradient(at 0% 0%, rgba(2, 132, 199, 0.04) 0px, transparent 50%);
   --foreground: #0f172a;
   --card: #ffffff;
   --card-foreground: #0f172a;
@@ -227,50 +235,52 @@ html[data-panel-theme="ocean"] {
 
 /* 5. Amber Gold (Executive Dark) */
 html[data-panel-theme="amber"] {
-  --background: #0c0a09;
-  --foreground: #fafaf9;
-  --card: #1c1917;
-  --card-foreground: #fafaf9;
-  --primary: #f59e0b;
-  --primary-foreground: #1c1917;
-  --accent: rgba(245, 158, 11, 0.16);
+  --background: #11100e;
+  --surface-canvas: #11100e;
+  --surface-ambient: radial-gradient(at 15% 0%, rgba(217, 119, 6, 0.07) 0px, transparent 52%);
+  --foreground: #f5f5f4;
+  --card: #1a1815;
+  --card-foreground: #f5f5f4;
+  --primary: #d97706;
+  --primary-foreground: #ffffff;
+  --accent: rgba(217, 119, 6, 0.16);
   --accent-foreground: #fbbf24;
-  --border: rgba(251, 191, 36, 0.16);
-  --ring: #f59e0b;
-  --sidebar: #14110f;
-  --sidebar-foreground: #fafaf9;
-  --sidebar-primary: #f59e0b;
-  --sidebar-primary-foreground: #1c1917;
-  --sidebar-accent: rgba(245, 158, 11, 0.16);
+  --border: rgba(245, 158, 11, 0.16);
+  --ring: #d97706;
+  --sidebar: #0d0c0a;
+  --sidebar-foreground: #f5f5f4;
+  --sidebar-primary: #d97706;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(217, 119, 6, 0.14);
   --sidebar-accent-foreground: #fbbf24;
-  --sidebar-border: rgba(251, 191, 36, 0.16);
-  --panel-primary: #f59e0b;
-  --panel-primary-hover: #fbbf24;
-  --panel-soft-bg: rgba(245, 158, 11, 0.16);
-  --panel-border: rgba(251, 191, 36, 0.35);
-  --panel-text: #fbbf24;
+  --sidebar-border: rgba(245, 158, 11, 0.14);
+  --panel-primary: #d97706;
+  --panel-primary-hover: #b45309;
+  --panel-soft-bg: rgba(217, 119, 6, 0.15);
+  --panel-border: rgba(251, 191, 36, 0.28);
+  --panel-text: #fcd34d;
 }
 
 /* Design System & Font Sync Across Login & All Inner Menus */
 html[data-panel-design="saas"] {
   --panel-font: var(--font-jakarta), var(--font-inter), sans-serif;
-  --panel-card-radius: 14px;
-  --panel-btn-radius: 10px;
-  --panel-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 6px 18px rgba(15, 23, 42, 0.03);
+  --panel-card-radius: 12px;
+  --panel-btn-radius: 8px;
+  --panel-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.02);
 }
 
 html[data-panel-design="corporate"] {
   --panel-font: var(--font-inter), var(--font-jakarta), sans-serif;
   --panel-card-radius: 8px;
   --panel-btn-radius: 6px;
-  --panel-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --panel-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
 html[data-panel-design="midnight-pro"] {
   --panel-font: var(--font-jakarta), var(--font-inter), sans-serif;
-  --panel-card-radius: 12px;
-  --panel-btn-radius: 9px;
-  --panel-card-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --panel-card-radius: 10px;
+  --panel-btn-radius: 8px;
+  --panel-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
 }
 
 html[data-panel-design],
@@ -297,7 +307,22 @@ html[data-panel-design] .shadow-md {
   box-shadow: var(--panel-card-shadow);
 }
 
-/* Universal Theme Enforcement Across ALL Menus, Buttons & Pages */
+/* Professional Type Scale & Weight Calibration */
+html[data-panel-theme] h1,
+html[data-panel-theme] h2,
+html[data-panel-theme] h3 {
+  letter-spacing: -0.02em;
+}
+
+html[data-panel-theme] .font-black {
+  font-weight: 600;
+}
+
+html[data-panel-theme] .font-extrabold {
+  font-weight: 500;
+}
+
+/* Theme Color-Scheme & Subtle Workspace Surface */
 html[data-panel-theme] {
   color-scheme: light;
 }
@@ -307,52 +332,28 @@ html[data-panel-theme="amber"] {
   color-scheme: dark;
 }
 
+html[data-panel-theme] body,
+html[data-panel-theme] main,
+html[data-panel-theme] .panel-surface {
+  background-color: var(--surface-canvas);
+  background-image: var(--surface-ambient);
+}
+
 html[data-panel-theme] .btn-primary,
 html[data-panel-theme] .nav-active,
 html[data-panel-theme] .menu-item-active,
 html[data-panel-theme] [data-active="true"],
-html[data-panel-theme] [aria-current="page"],
-html[data-panel-theme] .bg-emerald-600,
-html[data-panel-theme] .bg-emerald-500,
-html[data-panel-theme] .bg-blue-600,
-html[data-panel-theme] .bg-indigo-600,
-html[data-panel-theme] .bg-teal-600 {
-  background-color: var(--panel-primary) !important;
-  border-color: var(--panel-primary) !important;
-  color: var(--primary-foreground) !important;
-}
-
-html[data-panel-theme] .bg-emerald-600:hover,
-html[data-panel-theme] .bg-emerald-500:hover,
-html[data-panel-theme] .bg-blue-600:hover,
-html[data-panel-theme] .bg-indigo-600:hover,
-html[data-panel-theme] .bg-teal-600:hover {
-  background-color: var(--panel-primary-hover) !important;
-  border-color: var(--panel-primary-hover) !important;
-}
-
-html[data-panel-theme] .bg-emerald-50,
-html[data-panel-theme] .bg-emerald-100,
-html[data-panel-theme] .bg-blue-50,
-html[data-panel-theme] .bg-indigo-50 {
-  background-color: var(--panel-soft-bg) !important;
-  border-color: var(--panel-border) !important;
-  color: var(--panel-text) !important;
-}
-
-html[data-panel-theme] .text-emerald-600,
-html[data-panel-theme] .text-emerald-700,
-html[data-panel-theme] .text-emerald-400,
-html[data-panel-theme] .text-blue-600,
-html[data-panel-theme] .text-indigo-600 {
-  color: var(--panel-text) !important;
+html[data-panel-theme] [aria-current="page"] {
+  background-color: var(--panel-primary);
+  border-color: var(--panel-primary);
+  color: var(--primary-foreground);
 }
 
 html[data-panel-theme] input:focus,
 html[data-panel-theme] select:focus,
 html[data-panel-theme] textarea:focus {
-  border-color: var(--panel-primary) !important;
-  box-shadow: 0 0 0 2px var(--panel-soft-bg) !important;
+  border-color: var(--panel-primary);
+  box-shadow: 0 0 0 2px var(--panel-soft-bg);
 }
 
 .panel-accent-btn {
@@ -375,7 +376,7 @@ html[data-panel-theme] textarea:focus {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
   }
   html {
     @apply font-sans;

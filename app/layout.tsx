@@ -23,10 +23,10 @@ export default function RootLayout({
         />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
         />
       </head>
-      <body className="font-sans bg-background text-foreground antialiased">
+      <body className="min-h-screen font-sans bg-background text-foreground antialiased overflow-x-hidden">
         <PanelThemeProvider>{children}</PanelThemeProvider>
       </body>
     </html>

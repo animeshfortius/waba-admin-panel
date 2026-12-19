@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import {
   RefreshCw,
   Plus,
@@ -23,6 +23,7 @@ import {
   FileSpreadsheet,
   Globe,
   X,
+  Loader2,
 } from "lucide-react";
 import { MetaCategorySelect } from "@/components/MetaCategorySelect";
 
@@ -96,6 +97,108 @@ function makeEmptyDraft(origin = ""): DraftRow {
   };
 }
 
+function isVideoUrl(url?: string | null): boolean {
+  const clean = String(url || "").split("?")[0].toLowerCase();
+  return (
+    clean.endsWith(".mp4") ||
+    clean.endsWith(".mov") ||
+    clean.endsWith(".webm")
+  );
+}
+
+interface MediaUploadInputProps {
+  value: string;
+  onChange: (nextUrl: string) => void;
+  uploading: boolean;
+  onUploadFile: (file?: File) => void;
+  required?: boolean;
+  compact?: boolean;
+  placeholder?: string;
+}
+
+function MediaUploadInput({
+  value,
+  onChange,
+  uploading,
+  onUploadFile,
+  required = false,
+  compact = false,
+  placeholder = "Upload image/video or paste URL...",
+}: MediaUploadInputProps) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const video = isVideoUrl(value);
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-1.5">
+        {value ? (
+          video ? (
+            <video
+              src={value}
+              muted
+              playsInline
+              className={`${
+                compact ? "w-8 h-8" : "w-10 h-10"
+              } rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-900`}
+            />
+          ) : (
+            <img
+              src={value}
+              alt="Preview"
+              className={`${
+                compact ? "w-8 h-8" : "w-10 h-10"
+              } rounded-lg object-cover border border-slate-200 shrink-0`}
+            />
+          )
+        ) : null}
+
+        <input
+          type="text"
+          required={required}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className={`w-full border border-slate-300 rounded-lg bg-white ${
+            compact ? "px-2 py-1 text-xs" : "px-3 py-2 text-sm"
+          }`}
+        />
+
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
+          className="hidden"
+          onChange={(e) => {
+            onUploadFile(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={uploading}
+          className={`inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium shrink-0 cursor-pointer disabled:opacity-50 ${
+            compact ? "px-2 py-1 text-[11px]" : "px-3 py-2 text-xs"
+          }`}
+        >
+          {uploading ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <Upload className="w-3.5 h-3.5" />
+          )}
+          <span>{uploading ? "..." : "Upload"}</span>
+        </button>
+      </div>
+      {video && (
+        <p className="text-[11px] text-amber-700">
+          Video selected. Meta Catalog sync requires an image URL (JPG/PNG/WEBP/GIF).
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function CatalogsDashboardPage() {
   const [wabaAccounts, setWabaAccounts] = useState<WabaOption[]>([]);
   const [selectedWabaId, setSelectedWabaId] = useState<string>("");
@@ -106,6 +209,7 @@ export default function CatalogsDashboardPage() {
   const [copiedSku, setCopiedSku] = useState<string>("");
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [uploadingMediaKey, setUploadingMediaKey] = useState<string>("");
   const [banner, setBanner] = useState<{
     type: "success" | "error";
     text: string;
@@ -165,6 +269,48 @@ export default function CatalogsDashboardPage() {
       localStorage.getItem("userId") ||
       ""
     );
+  };
+
+  const handleUploadMedia = async (
+    file: File | undefined,
+    key: string,
+    onSuccess: (uploadedUrl: string) => void
+  ) => {
+    if (!file) return;
+    setUploadingMediaKey(key);
+    setBanner(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/catalogs/upload", {
+        method: "POST",
+        credentials: "include",
+        body: fd,
+      });
+      const data = await res.json();
+      if (res.ok && data.success && (data.absoluteUrl || data.url)) {
+        const finalUrl = data.absoluteUrl || data.url;
+        onSuccess(finalUrl);
+        if (data.mediaType === "video") {
+          setBanner({
+            type: "success",
+            text: "Video uploaded successfully. Note: Meta Catalog sync requires an image URL (JPG, PNG, WEBP, GIF).",
+          });
+        }
+      } else {
+        setBanner({
+          type: "error",
+          text: data.error || "Failed to upload media.",
+        });
+      }
+    } catch (err: any) {
+      setBanner({
+        type: "error",
+        text: err?.message || "Network error uploading file.",
+      });
+    } finally {
+      setUploadingMediaKey("");
+    }
   };
 
   const loadCatalogData = useCallback(async (wabaFilter?: string) => {
@@ -466,15 +612,21 @@ export default function CatalogsDashboardPage() {
           }),
         });
         const data = await res.json();
-        if (data.success) successCount++;
+        if (data.success) {
+          successCount++;
+        } else if (data.error) {
+          setBanner({ type: "error", text: data.error });
+        }
       }
 
-      setShowBulkGridModal(false);
-      setBanner({
-        type: "success",
-        text: `Uploaded ${successCount} product(s) to ${activeCatalog.name}.`,
-      });
-      await loadCatalogData(selectedWabaId);
+      if (successCount > 0) {
+        setShowBulkGridModal(false);
+        setBanner({
+          type: "success",
+          text: `Uploaded ${successCount} product(s) to ${activeCatalog.name}.`,
+        });
+        await loadCatalogData(selectedWabaId);
+      }
     } catch (err: any) {
       setBanner({
         type: "error",
@@ -786,25 +938,34 @@ export default function CatalogsDashboardPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
                   {visibleItems.map((item) => {
-                    const showImg =
+                    const showMedia =
                       Boolean(item.imageUrl) && !brokenImages[item.id];
                     const isHidden = item.visibility === "staging";
                     return (
                       <tr key={item.id} className="hover:bg-slate-50/80">
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
-                            {showImg ? (
-                              <img
-                                src={item.imageUrl!}
-                                alt=""
-                                onError={() =>
-                                  setBrokenImages((prev) => ({
-                                    ...prev,
-                                    [item.id]: true,
-                                  }))
-                                }
-                                className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
-                              />
+                            {showMedia ? (
+                              isVideoUrl(item.imageUrl) ? (
+                                <video
+                                  src={item.imageUrl!}
+                                  muted
+                                  playsInline
+                                  className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-900"
+                                />
+                              ) : (
+                                <img
+                                  src={item.imageUrl!}
+                                  alt=""
+                                  onError={() =>
+                                    setBrokenImages((prev) => ({
+                                      ...prev,
+                                      [item.id]: true,
+                                    }))
+                                  }
+                                  className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                                />
+                              )
                             ) : (
                               <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-500 shrink-0">
                                 <Package className="w-4 h-4" />
@@ -1150,8 +1311,8 @@ export default function CatalogsDashboardPage() {
                   Add products — Grid Editor
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Includes Meta category picker, pricing, stock, status, and
-                  SKU.
+                  Upload product image/video or paste URL, plus Meta category,
+                  pricing, stock, status, and SKU.
                 </p>
               </div>
               <button
@@ -1167,7 +1328,7 @@ export default function CatalogsDashboardPage() {
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="bg-slate-50 border-b sticky top-0 z-10">
                   <tr>
-                    <th className="p-2 min-w-[150px]">Image URL</th>
+                    <th className="p-2 min-w-[230px]">Image / Video</th>
                     <th className="p-2 min-w-[150px]">Title *</th>
                     <th className="p-2 min-w-[160px]">Description</th>
                     <th className="p-2 min-w-[250px]">Category</th>
@@ -1181,181 +1342,193 @@ export default function CatalogsDashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {draftRows.map((row, idx) => (
-                    <tr key={row.tempId}>
-                      <td className="p-1.5 align-top">
-                        <input
-                          value={row.imageUrl}
-                          onChange={(e) =>
-                            setDraftRows((r) =>
-                              r.map((x, i) =>
-                                i === idx ? { ...x, imageUrl: e.target.value } : x
+                  {draftRows.map((row, idx) => {
+                    const rowKey = `bulk_${row.tempId}`;
+                    return (
+                      <tr key={row.tempId}>
+                        <td className="p-1.5 align-top">
+                          <MediaUploadInput
+                            compact
+                            value={row.imageUrl}
+                            uploading={uploadingMediaKey === rowKey}
+                            onChange={(url) =>
+                              setDraftRows((r) =>
+                                r.map((x, i) =>
+                                  i === idx ? { ...x, imageUrl: url } : x
+                                )
                               )
-                            )
-                          }
-                          placeholder="https://..."
-                          className="w-full px-2 py-1.5 border rounded"
-                        />
-                      </td>
-                      <td className="p-1.5 align-top">
-                        <input
-                          value={row.title}
-                          onChange={(e) =>
-                            setDraftRows((r) =>
-                              r.map((x, i) =>
-                                i === idx ? { ...x, title: e.target.value } : x
+                            }
+                            onUploadFile={(file) =>
+                              handleUploadMedia(file, rowKey, (url) =>
+                                setDraftRows((r) =>
+                                  r.map((x, i) =>
+                                    i === idx ? { ...x, imageUrl: url } : x
+                                  )
+                                )
                               )
-                            )
-                          }
-                          placeholder="Product title"
-                          className="w-full px-2 py-1.5 border rounded"
-                        />
-                      </td>
-                      <td className="p-1.5 align-top">
-                        <input
-                          value={row.description}
-                          onChange={(e) =>
-                            setDraftRows((r) =>
-                              r.map((x, i) =>
-                                i === idx
-                                  ? { ...x, description: e.target.value }
-                                  : x
+                            }
+                          />
+                        </td>
+                        <td className="p-1.5 align-top">
+                          <input
+                            value={row.title}
+                            onChange={(e) =>
+                              setDraftRows((r) =>
+                                r.map((x, i) =>
+                                  i === idx ? { ...x, title: e.target.value } : x
+                                )
                               )
-                            )
-                          }
-                          placeholder="Short description"
-                          className="w-full px-2 py-1.5 border rounded"
-                        />
-                      </td>
-                      <td className="p-1.5 align-top">
-                        <MetaCategorySelect
-                          value={row.category}
-                          onChange={(val) =>
-                            setDraftRows((r) =>
-                              r.map((x, i) =>
-                                i === idx ? { ...x, category: val } : x
+                            }
+                            placeholder="Product title"
+                            className="w-full px-2 py-1.5 border rounded"
+                          />
+                        </td>
+                        <td className="p-1.5 align-top">
+                          <input
+                            value={row.description}
+                            onChange={(e) =>
+                              setDraftRows((r) =>
+                                r.map((x, i) =>
+                                  i === idx
+                                    ? { ...x, description: e.target.value }
+                                    : x
+                                )
                               )
-                            )
-                          }
-                        />
-                      </td>
-                      <td className="p-1.5 align-top">
-                        <input
-                          type="number"
-                          value={row.price}
-                          onChange={(e) =>
-                            setDraftRows((r) =>
-                              r.map((x, i) =>
-                                i === idx ? { ...x, price: e.target.value } : x
+                            }
+                            placeholder="Short description"
+                            className="w-full px-2 py-1.5 border rounded"
+                          />
+                        </td>
+                        <td className="p-1.5 align-top">
+                          <MetaCategorySelect
+                            value={row.category}
+                            onChange={(val) =>
+                              setDraftRows((r) =>
+                                r.map((x, i) =>
+                                  i === idx ? { ...x, category: val } : x
+                                )
                               )
-                            )
-                          }
-                          placeholder="1500"
-                          className="w-full px-2 py-1.5 border rounded"
-                        />
-                      </td>
-                      <td className="p-1.5 align-top">
-                        <input
-                          type="number"
-                          value={row.salePrice}
-                          onChange={(e) =>
-                            setDraftRows((r) =>
-                              r.map((x, i) =>
-                                i === idx
-                                  ? { ...x, salePrice: e.target.value }
-                                  : x
+                            }
+                          />
+                        </td>
+                        <td className="p-1.5 align-top">
+                          <input
+                            type="number"
+                            value={row.price}
+                            onChange={(e) =>
+                              setDraftRows((r) =>
+                                r.map((x, i) =>
+                                  i === idx ? { ...x, price: e.target.value } : x
+                                )
                               )
-                            )
-                          }
-                          placeholder="1200"
-                          className="w-full px-2 py-1.5 border rounded"
-                        />
-                      </td>
-                      <td className="p-1.5 align-top">
-                        <select
-                          value={row.condition}
-                          onChange={(e) =>
-                            setDraftRows((r) =>
-                              r.map((x, i) =>
-                                i === idx
-                                  ? { ...x, condition: e.target.value }
-                                  : x
+                            }
+                            placeholder="1500"
+                            className="w-full px-2 py-1.5 border rounded"
+                          />
+                        </td>
+                        <td className="p-1.5 align-top">
+                          <input
+                            type="number"
+                            value={row.salePrice}
+                            onChange={(e) =>
+                              setDraftRows((r) =>
+                                r.map((x, i) =>
+                                  i === idx
+                                    ? { ...x, salePrice: e.target.value }
+                                    : x
+                                )
                               )
-                            )
-                          }
-                          className="w-full px-2 py-1.5 border rounded bg-white"
-                        >
-                          <option>New</option>
-                          <option>Refurbished</option>
-                          <option>Used</option>
-                        </select>
-                      </td>
-                      <td className="p-1.5 align-top">
-                        <select
-                          value={row.availability}
-                          onChange={(e) =>
-                            setDraftRows((r) =>
-                              r.map((x, i) =>
-                                i === idx
-                                  ? { ...x, availability: e.target.value }
-                                  : x
+                            }
+                            placeholder="1200"
+                            className="w-full px-2 py-1.5 border rounded"
+                          />
+                        </td>
+                        <td className="p-1.5 align-top">
+                          <select
+                            value={row.condition}
+                            onChange={(e) =>
+                              setDraftRows((r) =>
+                                r.map((x, i) =>
+                                  i === idx
+                                    ? { ...x, condition: e.target.value }
+                                    : x
+                                )
                               )
-                            )
-                          }
-                          className="w-full px-2 py-1.5 border rounded bg-white"
-                        >
-                          <option>In stock</option>
-                          <option>Out of stock</option>
-                        </select>
-                      </td>
-                      <td className="p-1.5 align-top">
-                        <select
-                          value={row.status}
-                          onChange={(e) =>
-                            setDraftRows((r) =>
-                              r.map((x, i) =>
-                                i === idx
-                                  ? { ...x, status: e.target.value as any }
-                                  : x
+                            }
+                            className="w-full px-2 py-1.5 border rounded bg-white"
+                          >
+                            <option>New</option>
+                            <option>Refurbished</option>
+                            <option>Used</option>
+                          </select>
+                        </td>
+                        <td className="p-1.5 align-top">
+                          <select
+                            value={row.availability}
+                            onChange={(e) =>
+                              setDraftRows((r) =>
+                                r.map((x, i) =>
+                                  i === idx
+                                    ? { ...x, availability: e.target.value }
+                                    : x
+                                )
                               )
-                            )
-                          }
-                          className="w-full px-2 py-1.5 border rounded bg-white"
-                        >
-                          <option>Show</option>
-                          <option>Hide</option>
-                        </select>
-                      </td>
-                      <td className="p-1.5 align-top">
-                        <input
-                          value={row.brand}
-                          onChange={(e) =>
-                            setDraftRows((r) =>
-                              r.map((x, i) =>
-                                i === idx ? { ...x, brand: e.target.value } : x
+                            }
+                            className="w-full px-2 py-1.5 border rounded bg-white"
+                          >
+                            <option>In stock</option>
+                            <option>Out of stock</option>
+                          </select>
+                        </td>
+                        <td className="p-1.5 align-top">
+                          <select
+                            value={row.status}
+                            onChange={(e) =>
+                              setDraftRows((r) =>
+                                r.map((x, i) =>
+                                  i === idx
+                                    ? { ...x, status: e.target.value as any }
+                                    : x
+                                )
                               )
-                            )
-                          }
-                          className="w-full px-2 py-1.5 border rounded"
-                        />
-                      </td>
-                      <td className="p-1.5 align-top">
-                        <input
-                          value={row.retailerId}
-                          onChange={(e) =>
-                            setDraftRows((r) =>
-                              r.map((x, i) =>
-                                i === idx
-                                  ? { ...x, retailerId: e.target.value }
-                                  : x
+                            }
+                            className="w-full px-2 py-1.5 border rounded bg-white"
+                          >
+                            <option>Show</option>
+                            <option>Hide</option>
+                          </select>
+                        </td>
+                        <td className="p-1.5 align-top">
+                          <input
+                            value={row.brand}
+                            onChange={(e) =>
+                              setDraftRows((r) =>
+                                r.map((x, i) =>
+                                  i === idx ? { ...x, brand: e.target.value } : x
+                                )
                               )
-                            )
-                          }
-                          className="w-full px-2 py-1.5 border rounded font-mono"
-                        />
-                      </td>
-                    </tr>
-                  ))}
+                            }
+                            className="w-full px-2 py-1.5 border rounded"
+                          />
+                        </td>
+                        <td className="p-1.5 align-top">
+                          <input
+                            value={row.retailerId}
+                            onChange={(e) =>
+                              setDraftRows((r) =>
+                                r.map((x, i) =>
+                                  i === idx
+                                    ? { ...x, retailerId: e.target.value }
+                                    : x
+                                )
+                              )
+                            }
+                            className="w-full px-2 py-1.5 border rounded font-mono"
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1595,16 +1768,20 @@ export default function CatalogsDashboardPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Image URL *
+                    Image / Video Upload or URL *
                   </label>
-                  <input
-                    type="url"
+                  <MediaUploadInput
                     required
                     value={formState.imageUrl}
-                    onChange={(e) =>
-                      setFormState({ ...formState, imageUrl: e.target.value })
+                    uploading={uploadingMediaKey === "add_modal"}
+                    onChange={(url) =>
+                      setFormState({ ...formState, imageUrl: url })
                     }
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                    onUploadFile={(file) =>
+                      handleUploadMedia(file, "add_modal", (url) =>
+                        setFormState((prev) => ({ ...prev, imageUrl: url }))
+                      )
+                    }
                   />
                 </div>
                 <div>
@@ -1896,17 +2073,29 @@ export default function CatalogsDashboardPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">
-                  Image URL
+                  Image / Video Upload or URL
                 </label>
-                <input
+                <MediaUploadInput
                   value={editingItem.item.imageUrl || ""}
-                  onChange={(e) =>
+                  uploading={uploadingMediaKey === "edit_modal"}
+                  onChange={(url) =>
                     setEditingItem({
                       ...editingItem,
-                      item: { ...editingItem.item, imageUrl: e.target.value },
+                      item: { ...editingItem.item, imageUrl: url },
                     })
                   }
-                  className="w-full px-3 py-2 text-sm border rounded-lg"
+                  onUploadFile={(file) =>
+                    handleUploadMedia(file, "edit_modal", (url) =>
+                      setEditingItem((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              item: { ...prev.item, imageUrl: url },
+                            }
+                          : null
+                      )
+                    )
+                  }
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">

@@ -6,14 +6,21 @@ import { getTenantContext } from "@/lib/tenant-auth";
 
 export const runtime = "nodejs";
 
-const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2 MB
+const MAX_IMAGE_SIZE = 2 * 1024 * 1024; // 2 MB
+const MAX_VIDEO_SIZE = 16 * 1024 * 1024; // 16 MB
 
-const MIME_TO_EXT: Record<string, string> = {
+const IMAGE_MIME_TO_EXT: Record<string, string> = {
   "image/jpeg": ".jpg",
   "image/jpg": ".jpg",
   "image/png": ".png",
   "image/webp": ".webp",
   "image/gif": ".gif",
+};
+
+const VIDEO_MIME_TO_EXT: Record<string, string> = {
+  "video/mp4": ".mp4",
+  "video/quicktime": ".mov",
+  "video/webm": ".webm",
 };
 
 function hasValidImageSignature(buf: Buffer, ext: string): boolean {
@@ -38,6 +45,22 @@ function hasValidImageSignature(buf: Buffer, ext: string): boolean {
       buf.length >= 12 &&
       buf.subarray(0, 4).toString("ascii") === "RIFF" &&
       buf.subarray(8, 12).toString("ascii") === "WEBP"
+    );
+  }
+  return false;
+}
+
+function hasValidVideoSignature(buf: Buffer, ext: string): boolean {
+  if (ext === ".mp4" || ext === ".mov") {
+    return buf.length >= 12 && buf.subarray(4, 8).toString("ascii") === "ftyp";
+  }
+  if (ext === ".webm") {
+    return (
+      buf.length >= 4 &&
+      buf[0] === 0x1a &&
+      buf[1] === 0x45 &&
+      buf[2] === 0xdf &&
+      buf[3] === 0xa3
     );
   }
   return false;
@@ -84,29 +107,41 @@ export async function POST(req: NextRequest) {
 
     if (!rawFile || !(rawFile instanceof File)) {
       return NextResponse.json(
-        { success: false, error: "Please select an image file to upload." },
-        { status: 400 }
-      );
-    }
-
-    const mimeType = String(rawFile.type || "")
-      .toLowerCase()
-      .trim();
-    const ext = MIME_TO_EXT[mimeType];
-
-    if (!ext) {
-      return NextResponse.json(
         {
           success: false,
-          error: "Unsupported image format. Allowed: JPG, PNG, WEBP, GIF.",
+          error: "Please select an image or video file to upload.",
         },
         { status: 400 }
       );
     }
 
-    if (rawFile.size <= 0 || rawFile.size > MAX_FILE_SIZE) {
+    const mimeType = String(rawFile.type || "").toLowerCase().trim();
+    const imageExt = IMAGE_MIME_TO_EXT[mimeType];
+    const videoExt = VIDEO_MIME_TO_EXT[mimeType];
+    const ext = imageExt || videoExt;
+    const mediaType = imageExt ? "image" : videoExt ? "video" : null;
+
+    if (!ext || !mediaType) {
       return NextResponse.json(
-        { success: false, error: "Image size must be under 2 MB." },
+        {
+          success: false,
+          error:
+            "Unsupported format. Images: JPG, PNG, WEBP, GIF. Videos: MP4, MOV, WEBM.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const maxSize = mediaType === "video" ? MAX_VIDEO_SIZE : MAX_IMAGE_SIZE;
+    if (rawFile.size <= 0 || rawFile.size > maxSize) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            mediaType === "video"
+              ? `Video size must be under ${MAX_VIDEO_SIZE / (1024 * 1024)} MB.`
+              : `Image size must be under ${MAX_IMAGE_SIZE / (1024 * 1024)} MB.`,
+        },
         { status: 400 }
       );
     }
@@ -114,9 +149,17 @@ export async function POST(req: NextRequest) {
     const arrayBuffer = await rawFile.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    if (!hasValidImageSignature(buffer, ext)) {
+    const isValid =
+      mediaType === "video"
+        ? hasValidVideoSignature(buffer, ext)
+        : hasValidImageSignature(buffer, ext);
+
+    if (!isValid) {
       return NextResponse.json(
-        { success: false, error: "Invalid or corrupted image file content." },
+        {
+          success: false,
+          error: `Invalid or corrupted ${mediaType} file content.`,
+        },
         { status: 400 }
       );
     }
@@ -124,7 +167,8 @@ export async function POST(req: NextRequest) {
     const uploadDir = path.join(process.cwd(), "public", "uploads", "catalogs");
     await mkdir(uploadDir, { recursive: true });
 
-    const uniqueName = `prod_${Date.now()}_${crypto
+    const prefix = mediaType === "video" ? "vid" : "prod";
+    const uniqueName = `${prefix}_${Date.now()}_${crypto
       .randomBytes(4)
       .toString("hex")}${ext}`;
     const fullPath = path.join(uploadDir, uniqueName);
@@ -137,6 +181,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      mediaType,
       url: publicPath,
       publicUrl: publicPath,
       absoluteUrl,
@@ -151,7 +196,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error?.message || "Failed to upload product image.",
+        error: error?.message || "Failed to upload media file.",
       },
       { status: 500 }
     );

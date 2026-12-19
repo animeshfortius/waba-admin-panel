@@ -30,6 +30,15 @@ function isSuperAdmin(tenant: any): boolean {
   return role === "SUPER_ADMIN" || role === "ADMIN";
 }
 
+function isVideoMediaUrl(url: string): boolean {
+  const clean = url.split("?")[0].toLowerCase();
+  return (
+    clean.endsWith(".mp4") ||
+    clean.endsWith(".mov") ||
+    clean.endsWith(".webm")
+  );
+}
+
 async function upsertCatalogItemSafe(
   dbAny: any,
   params: {
@@ -314,6 +323,17 @@ export async function POST(req: Request) {
         );
       }
 
+      if (isVideoMediaUrl(cleanImageUrl)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "Meta Catalog requires an image URL (JPG, PNG, WEBP, GIF) for image_url. Please upload an image thumbnail for catalog sync.",
+          },
+          { status: 400 }
+        );
+      }
+
       const fallbackUrl =
         process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://example.com";
       const cleanCurrency = String(currency || "INR").toUpperCase();
@@ -532,7 +552,9 @@ export async function POST(req: Request) {
           if (!sku) continue;
 
           const parsedPrice = parsePriceAmount(p.price);
-          const parsedSale = p.sale_price ? parsePriceAmount(p.sale_price).amount : null;
+          const parsedSale = p.sale_price
+            ? parsePriceAmount(p.sale_price).amount
+            : null;
           const baseItemPayload = {
             title: String(p.name || sku).trim(),
             description: p.description ? String(p.description).trim() : null,

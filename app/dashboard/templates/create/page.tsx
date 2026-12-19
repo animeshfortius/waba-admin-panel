@@ -46,21 +46,6 @@ interface ConnectedCatalog {
   wabaId?: string;
 }
 
-interface CatalogProductItem {
-  id: string;
-  retailerId: string;
-  name: string;
-  price?: string | number;
-  imageUrl?: string;
-}
-
-interface ConnectedFlow {
-  id: string;
-  name: string;
-  status?: string;
-  wabaId?: string;
-}
-
 function GroceryProduceArtwork() {
   return (
     <svg
@@ -71,13 +56,29 @@ function GroceryProduceArtwork() {
     >
       <rect width="360" height="170" fill="#f6f3ec" />
       <ellipse cx="180" cy="146" rx="145" ry="14" fill="#e5dec9" />
-      <path d="M35 128 C22 86, 56 44, 96 62 C112 70, 114 105, 96 130 Z" fill="#2e7d32" />
-      <path d="M68 130 C64 78, 102 42, 138 64 C156 76, 148 112, 124 132 Z" fill="#43a047" />
+      <path
+        d="M35 128 C22 86, 56 44, 96 62 C112 70, 114 105, 96 130 Z"
+        fill="#2e7d32"
+      />
+      <path
+        d="M68 130 C64 78, 102 42, 138 64 C156 76, 148 112, 124 132 Z"
+        fill="#43a047"
+      />
       <circle cx="115" cy="124" r="22" fill="#e53935" />
-      <path d="M115 102 L112 96 M115 102 L119 97" stroke="#2e7d32" strokeWidth="2.5" />
+      <path
+        d="M115 102 L112 96 M115 102 L119 97"
+        stroke="#2e7d32"
+        strokeWidth="2.5"
+      />
       <circle cx="152" cy="130" r="19" fill="#d32f2f" />
-      <path d="M185 134 C178 104, 196 84, 214 94 C228 102, 224 126, 212 136 Z" fill="#fb8c00" />
-      <path d="M225 135 C224 102, 246 82, 268 96 C282 106, 276 128, 258 136 Z" fill="#fdd835" />
+      <path
+        d="M185 134 C178 104, 196 84, 214 94 C228 102, 224 126, 212 136 Z"
+        fill="#fb8c00"
+      />
+      <path
+        d="M225 135 C224 102, 246 82, 268 96 C282 106, 276 128, 258 136 Z"
+        fill="#fdd835"
+      />
       <circle cx="294" cy="112" r="10" fill="#6a1b9a" />
       <circle cx="310" cy="116" r="10" fill="#7b1fa2" />
       <circle cx="302" cy="128" r="10" fill="#4a148c" />
@@ -101,8 +102,24 @@ function CookingFlowArtwork() {
       <circle cx="118" cy="70" r="5" fill="#66bb6a" />
       <circle cx="110" cy="84" r="5" fill="#ef5350" />
       <rect x="166" y="44" width="136" height="10" rx="5" fill="#a7f3d0" />
-      <rect x="166" y="64" width="112" height="8" rx="4" fill="#d1fae5" opacity="0.7" />
-      <rect x="166" y="80" width="126" height="8" rx="4" fill="#d1fae5" opacity="0.5" />
+      <rect
+        x="166"
+        y="64"
+        width="112"
+        height="8"
+        rx="4"
+        fill="#d1fae5"
+        opacity="0.7"
+      />
+      <rect
+        x="166"
+        y="80"
+        width="126"
+        height="8"
+        rx="4"
+        fill="#d1fae5"
+        opacity="0.5"
+      />
       <rect x="166" y="98" width="76" height="18" rx="9" fill="#10b981" />
     </svg>
   );
@@ -147,82 +164,251 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
           {["All Items", "Best Sellers", "New Arrivals"].map((cat, idx) => (
             <span
               key={cat}
-              className={`px-2 py-0.5 rounded-full text-[9px] font-semibold whitespace-nowrap ${ idx === 0 ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600" }`} > {cat} </span> ))} </div>  <div className="grid grid-cols-2 gap-2"> <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1"> <div className="h-14 rounded overflow-hidden border"> <GroceryProduceArtwork /> </div> <div className="text-[10px] font-bold text-slate-900 truncate">Fresh Daily Combo</div> <div className="flex items-center justify-between text-[9px]"> <span className="font-bold text-emerald-700">₹299</span> <span className="text-slate-400">In Stock</span> </div> </div>  <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1"> <div className="h-14 rounded overflow-hidden border"> <CookingFlowArtwork /> </div> <div className="text-[10px] font-bold text-slate-900 truncate">Chef Starter Pack</div> <div className="flex items-center justify-between text-[9px]"> <span className="font-bold text-emerald-700">₹549</span> <span className="text-slate-400">In Stock</span> </div> </div> </div>  <div className="text-[10px] text-slate-400 text-right">1:48 PM</div> </div>  <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white"> View catalog </div> </div> ); }  export default function CreateWhatsAppTemplateModule() { const [step, setStep] = useState(1); const [userId, setUserId] = useState(""); const [wabaAccounts, setWabaAccounts] = useState<any[]>([]); const [loadingWabas, setLoadingWabas] = useState(true);  const [category, setCategory] = useState<"Marketing" \vert{} "Utility" \vert{} "Authentication">("Marketing"); const [subType, setSubType] = useState("Default");  const isCatalogSubType = subType === "Catalogue"; const isMpmSubType = subType === "Multi-Product (MPM)"; const usesCatalogProducts = isCatalogSubType \vert{}\vert{} isMpmSubType;  const [previewSheetOpen, setPreviewSheetOpen] = useState(true);  const [catalogsList, setCatalogsList] = useState<ConnectedCatalog[]>([]); const [loadingCatalogs, setLoadingCatalogs] = useState(false); const [selectedCatalogId, setSelectedCatalogId] = useState(""); const [selectedCatalogName, setSelectedCatalogName] = useState(""); const [catalogProducts, setCatalogProducts] = useState<CatalogProductItem[]>([]); const [loadingCatalogProducts, setLoadingCatalogProducts] = useState(false); const [selectedRetailerIds, setSelectedRetailerIds] = useState<string[]>([]); const [catalogSearchQuery, setCatalogSearchQuery] = useState(""); const [manualCatalogId, setManualCatalogId] = useState(""); const [manualCatalogName, setManualCatalogName] = useState(""); const [connectCatalogModalOpen, setConnectCatalogModalOpen] = useState(false);  const selectedCatalogIdRef = useRef(""); selectedCatalogIdRef.current = selectedCatalogId;  const [flowsList, setFlowsList] = useState<ConnectedFlow[]>([]); const [loadingFlows, setLoadingFlows] = useState(false); const [selectedFlowId, setSelectedFlowId] = useState(""); const [selectedFlowName, setSelectedFlowName] = useState(""); const [flowCtaText, setFlowCtaText] = useState("Open Flow"); const [manualFlowId, setManualFlowId] = useState("");  const selectedFlowIdRef = useRef(""); selectedFlowIdRef.current = selectedFlowId;  const [validityPeriodEnabled, setValidityPeriodEnabled] = useState(false); const [validityHours, setValidityHours] = useState(72);  const [templateName, setTemplateName] = useState(""); const [language, setLanguage] = useState("en_US"); const [wabaAccount, setWabaAccount] = useState(""); const [allowCategoryChange, setAllowCategoryChange] = useState(false);  const [mediaType, setMediaType] = useState("None"); const [headerText, setHeaderText] = useState(""); const [mediaFile, setMediaFile] = useState<File \vert{} null>(null); const [mediaPreviewUrl, setMediaPreviewUrl] = useState(""); const [bodyText, setBodyText] = useState("Hello {{1}}, thank you for connecting with us!"); const [footerText, setFooterText] = useState("");  const bodyTextareaRef = useRef<HTMLTextAreaElement \vert{} null>(null);  const [variableSamples, setVariableSamples] = useState<{ [key: string]: string }>({ "1": "Customer", });  const [buttons, setButtons] = useState< { id: string; type: string; text: string; value?: string }[] >([]); const [showButtonMenu, setShowButtonMenu] = useState(false);  const [codeDeliveryOption, setCodeDeliveryOption] = useState("zero_tap"); const [apps, setApps] = useState<{ packageName: string; signatureHash: string }[]>([ { packageName: "com.example.myapp", signatureHash: "12345678901" }, ]); const [otpExpiryMinutes, setOtpExpiryMinutes] = useState(10); const [addSecurityRecommendation, setAddSecurityRecommendation] = useState(true);  const [carouselCards, setCarouselCards] = useState([ { id: 1, mediaType: "Image", mediaUrl: "", text: "Fresh seasonal picks for quick refreshments and offers.", buttonText: "Buy now", }, { id: 2, mediaType: "Image", mediaUrl: "", text: "Handpicked bundles and daily combos available now.", buttonText: "Explore", }, ]); const [activeCarouselIndex, setActiveCarouselIndex] = useState(0); const [submitting, setSubmitting] = useState(false);  useEffect(() => { const matches = bodyText.match(/\{\{(\d+)\}\}/g); setVariableSamples((prev) => { if (!matches) return {}; const vars: { [key: string]: string } = {}; matches.forEach((m) => { const num = m.replace(/[{}]/g, ""); vars[num] = prev[num] ? prev[num] : `Sample ${num}`;
-      });
-      return vars;
-    });
-  }, [bodyText]);
+              className={`px-2 py-0.5 rounded-full text-[9px] font-semibold whitespace-nowrap ${
+                idx === 0
+                  ? "bg-emerald-600 text-white"
+                  : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {cat}
+            </span>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1">
+            <div className="h-14 rounded overflow-hidden border">
+              <GroceryProduceArtwork />
+            </div>
+            <div className="text-[10px] font-bold text-slate-900 truncate">
+              Fresh Daily Combo
+            </div>
+            <div className="flex items-center justify-between text-[9px]">
+              <span className="font-bold text-emerald-700">₹299</span>
+              <span className="text-slate-400">In Stock</span>
+            </div>
+          </div>
+
+          <div className="border rounded-lg p-1.5 bg-slate-50/70 space-y-1">
+            <div className="h-14 rounded overflow-hidden border">
+              <CookingFlowArtwork />
+            </div>
+            <div className="text-[10px] font-bold text-slate-900 truncate">
+              Chef Starter Pack
+            </div>
+            <div className="flex items-center justify-between text-[9px]">
+              <span className="font-bold text-emerald-700">₹549</span>
+              <span className="text-slate-400">In Stock</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+      </div>
+
+      <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
+        View catalog
+      </div>
+    </div>
+  );
+}
+
+export default function CreateWhatsAppTemplateModule() {
+  const [step, setStep] = useState(1);
+  const [userId, setUserId] = useState("");
+  const [wabaAccounts, setWabaAccounts] = useState<any[]>([]);
+  const [loadingWabas, setLoadingWabas] = useState(true);
+
+  const [category, setCategory] = useState<
+    "Marketing" | "Utility" | "Authentication"
+  >("Marketing");
+  const [subType, setSubType] = useState("Default");
+
+  const [previewSheetOpen, setPreviewSheetOpen] = useState(true);
+
+  const [catalogueFormat, setCatalogueFormat] = useState<
+    "catalogue_message" | "multi_product_message"
+  >("catalogue_message");
+  const [catalogsList, setCatalogsList] = useState<ConnectedCatalog[]>([]);
+  const [loadingCatalogs, setLoadingCatalogs] = useState(false);
+  const [selectedCatalogId, setSelectedCatalogId] = useState("");
+  const [selectedCatalogName, setSelectedCatalogName] = useState("");
+  const [catalogSearchQuery, setCatalogSearchQuery] = useState("");
+  const [manualCatalogId, setManualCatalogId] = useState("");
+  const [manualCatalogName, setManualCatalogName] = useState("");
+  const [connectCatalogModalOpen, setConnectCatalogModalOpen] = useState(false);
+  const [productSectionTitle, setProductSectionTitle] =
+    useState("Featured Products");
+  const [productRetailerIds, setProductRetailerIds] =
+    useState("SKU_101, SKU_102");
+
+  const [validityPeriodEnabled, setValidityPeriodEnabled] = useState(false);
+  const [validityHours, setValidityHours] = useState(72);
+
+  const [templateName, setTemplateName] = useState("");
+  const [language, setLanguage] = useState("en_US");
+  const [wabaAccount, setWabaAccount] = useState("");
+  const [allowCategoryChange, setAllowCategoryChange] = useState(false);
+
+  const [mediaType, setMediaType] = useState("None");
+  const [headerText, setHeaderText] = useState("");
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaPreviewUrl, setMediaPreviewUrl] = useState("");
+  const [bodyText, setBodyText] = useState(
+    "Hello {{1}}, thank you for connecting with us!"
+  );
+  const [footerText, setFooterText] = useState("");
+
+  const bodyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const [variableSamples, setVariableSamples] = useState<{
+    [key: string]: string;
+  }>({ "1": "Customer" });
+
+  const [buttons, setButtons] = useState<
+    { id: string; type: string; text: string; value?: string }[]
+  >([]);
+  const [showButtonMenu, setShowButtonMenu] = useState(false);
+
+  const [codeDeliveryOption, setCodeDeliveryOption] = useState("zero_tap");
+  const [apps, setApps] = useState<
+    { packageName: string; signatureHash: string }[]
+  >([{ packageName: "com.example.myapp", signatureHash: "12345678901" }]);
+  const [otpExpiryMinutes, setOtpExpiryMinutes] = useState(10);
+  const [addSecurityRecommendation, setAddSecurityRecommendation] =
+    useState(true);
+
+  const [carouselCards, setCarouselCards] = useState([
+    {
+      id: 1,
+      mediaType: "Image",
+      mediaUrl: "",
+      text: "Fresh seasonal picks for quick refreshments and offers.",
+      buttonText: "Buy now",
+    },
+    {
+      id: 2,
+      mediaType: "Image",
+      mediaUrl: "",
+      text: "Handpicked bundles and daily combos available now.",
+      buttonText: "Explore",
+    },
+  ]);
+  const [activeCarouselIndex, setActiveCarouselIndex] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    return () => {
-      if (mediaPreviewUrl) {
-        URL.revokeObjectURL(mediaPreviewUrl);
-      }
-    };
-  }, [mediaPreviewUrl]);
-
-  const fetchWabaAccounts = async (uid: string) => {
-    try {
-      const url = uid
-        ? `/api/templates?userId=${encodeURIComponent(uid)}` : `/api/templates`; const res = await fetch(url, { cache: "no-store", credentials: "include" }); const data = await res.json(); if (data.success && Array.isArray(data.wabaAccounts)) { const permitted = getAgentPermittedChannels(data.wabaAccounts); setWabaAccounts(permitted); if (permitted.length > 0) { setWabaAccount((prev) => permitted.some((p: any) => p.wabaId === prev) ? prev : permitted[0].wabaId ); } else { setWabaAccount(""); } } } catch (err) { console.error("Error fetching WABA accounts:", err); } };  const fetchCatalogProducts = async (catId: string, activeWabaId: string, activeUserId: string) => { if (!catId) { setCatalogProducts([]); setSelectedRetailerIds([]); return; } setLoadingCatalogProducts(true); try { const query = new URLSearchParams(); query.set("catalogId", catId); if (activeUserId) query.set("userId", activeUserId); if (activeWabaId) query.set("wabaId", activeWabaId);  let res = await fetch(`/api/catalogs/products?${query.toString()}`, {
-        cache: "no-store",
-        credentials: "include",
-      });
-      if (!res.ok && res.status === 404) {
-        res = await fetch(`/api/catalogs/${encodeURIComponent(catId)}/products?${query.toString()}`, {
-          cache: "no-store",
-          credentials: "include",
-        });
-      }
-      if (!res.ok) {
-        setCatalogProducts([]);
-        return;
-      }
-
+    const matches = bodyText.match(/\{\{(\d+)\}\}/g);
+    if (matches) {
+      setVariableSamples((prev) => {
+        const vars: { [key: string]: string } = {};
+        matches.forEach((m) => {
+          const num = m.replace(/[{}]/g, "");
+          vars[num] = prev[num] ? prev[num] : `Sample ${num}`; }); return vars; }); } else { setVariableSamples({}); } }, [bodyText]);  useEffect(() => { return () => { if (mediaPreviewUrl) { URL.revokeObjectURL(mediaPreviewUrl); } }; }, [mediaPreviewUrl]);  const fetchWabaAccounts = async (uid: string) => { try { const url = uid ? `/api/templates?userId=${uid}` : `/api/templates`;
+      const res = await fetch(url);
       const data = await res.json();
-      const rawItems: any[] = Array.isArray(data?.products)
-        ? data.products
-        : Array.isArray(data?.items)
-          ? data.items
-          : Array.isArray(data?.data)
-            ? data.data
-            : Array.isArray(data)
-              ? data
-              : [];
-
-      const mapped: CatalogProductItem[] = rawItems.map((p: any, idx: number) => ({
-        id: String(p.id || p._id || idx + 1),
-        retailerId: String(
-          p.retailerId || p.retailer_id || p.sku || p.contentId || p.id || `SKU_${idx + 1}` ), name: String(p.name \vert{}\vert{} p.title \vert{}\vert{} p.productName \vert{}\vert{} `Item #${idx + 1}`),
-        price: p.price ?? p.salePrice ?? undefined,
-        imageUrl: p.imageUrl || p.image_url || p.image || undefined,
-      }));
-
-      setCatalogProducts(mapped);
-      setSelectedRetailerIds(mapped.slice(0, 30).map((item) => item.retailerId));
+      if (data.success && Array.isArray(data.wabaAccounts)) {
+        const permitted = getAgentPermittedChannels(data.wabaAccounts);
+        setWabaAccounts(permitted);
+        if (permitted.length > 0) {
+          setWabaAccount(permitted[0].wabaId);
+        } else {
+          setWabaAccount("");
+        }
+      }
     } catch (err) {
-      console.error("Error fetching catalog products:", err);
-      setCatalogProducts([]);
-    } finally {
-      setLoadingCatalogProducts(false);
+      console.error("Error fetching WABA accounts:", err);
     }
   };
 
-  const fetchConnectedCatalogs = async (activeWabaId: string, activeUserId: string) => {
+  const fetchConnectedCatalogs = async (activeWabaId: string) => {
     setLoadingCatalogs(true);
     try {
       const query = new URLSearchParams();
-      if (activeUserId) query.set("userId", activeUserId);
+      if (userId) query.set("userId", userId);
       if (activeWabaId) query.set("wabaId", activeWabaId);
 
-      const res = await fetch(`/api/catalogs?${query.toString()}`, { cache: "no-store", credentials: "include", }); if (!res.ok) { setCatalogsList([]); return; } const data = await res.json(); const rawCatalogs: any[] = Array.isArray(data?.catalogs) ? data.catalogs : Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];  const normalized: ConnectedCatalog[] = rawCatalogs.map((c: any, idx: number) => { const resolvedId = c.id \vert{}\vert{} c.catalogId \vert{}\vert{} c.catalog_id \vert{}\vert{} c.metaCatalogId \vert{}\vert{} `${idx + 1}`;
-        const resolvedName = c.name || c.title || c.catalogName || `Catalog #${idx + 1}`; const resolvedCount = typeof c.productCount === "number" ? c.productCount : typeof c.product_count === "number" ? c.product_count : undefined; const resolvedWaba = c.wabaId \vert{}\vert{} c.waba_id \vert{}\vert{} activeWabaId;  return { id: String(resolvedId), name: String(resolvedName), productCount: resolvedCount, wabaId: resolvedWaba ? String(resolvedWaba) : undefined, }; });  setCatalogsList(normalized); if (normalized.length > 0) { const currentSelectedId = selectedCatalogIdRef.current; const activeCat = normalized.find((item) => item.id === currentSelectedId) \vert{}\vert{} normalized[0]; setSelectedCatalogId(activeCat.id); setSelectedCatalogName(activeCat.name); fetchCatalogProducts(activeCat.id, activeWabaId, activeUserId); } else { setSelectedCatalogId(""); setSelectedCatalogName(""); setCatalogProducts([]); setSelectedRetailerIds([]); } } catch (err) { console.error("Error fetching connected catalogs:", err); setCatalogsList([]); } finally { setLoadingCatalogs(false); } };  const fetchConnectedFlows = async (activeWabaId: string, activeUserId: string) => { setLoadingFlows(true); try { const query = new URLSearchParams(); if (activeUserId) query.set("userId", activeUserId); if (activeWabaId) query.set("wabaId", activeWabaId);  let res = await fetch(`/api/flows?${query.toString()}`, {
-        cache: "no-store",
-        credentials: "include",
-      });
-      if (!res.ok && res.status === 404) {
-        res = await fetch(`/api/whatsapp/flows?${query.toString()}`, { cache: "no-store", credentials: "include", }); } if (!res.ok) { setFlowsList([]); return; }  const data = await res.json(); const rawFlows: any[] = Array.isArray(data?.flows) ? data.flows : Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];  const normalized: ConnectedFlow[] = rawFlows.map((f: any, idx: number) => { const resolvedId = f.metaFlowId \vert{}\vert{} f.flowId \vert{}\vert{} f.flow_id \vert{}\vert{} f.id \vert{}\vert{} `flow_${idx + 1}`;
-        const resolvedName = f.name || f.title || f.flowName || `Flow #${idx + 1}`; const resolvedStatus = f.status \vert{}\vert{} f.flowStatus \vert{}\vert{} undefined; const resolvedWaba = f.wabaId \vert{}\vert{} f.waba_id \vert{}\vert{} activeWabaId;  return { id: String(resolvedId), name: String(resolvedName), status: resolvedStatus ? String(resolvedStatus) : undefined, wabaId: resolvedWaba ? String(resolvedWaba) : undefined, }; });  setFlowsList(normalized); if (normalized.length > 0) { const nextFlow = normalized.find((item) => item.id === selectedFlowIdRef.current) \vert{}\vert{} normalized[0]; setSelectedFlowId(nextFlow.id); setSelectedFlowName(nextFlow.name); } else { setSelectedFlowId(""); setSelectedFlowName(""); } } catch (err) { console.error("Error fetching connected flows:", err); setFlowsList([]); } finally { setLoadingFlows(false); } };  useEffect(() => { const initUserAndWabas = async () => { setLoadingWabas(true); const storedUserId = localStorage.getItem("userId"); let activeUserId = storedUserId \vert{}\vert{} "";  if (!activeUserId) { try { const meRes = await fetch("/api/admin/me", { cache: "no-store", credentials: "include" }); const meData = await meRes.json(); if (meData?.user?.id) { activeUserId = meData.user.id; localStorage.setItem("userId", activeUserId); } } catch (err) { console.error("Session fetch fallback:", err); } }  setUserId(activeUserId); await fetchWabaAccounts(activeUserId); setLoadingWabas(false); };  initUserAndWabas(); }, []);  const hasFlowButton = buttons.some((b) => b.type === "Complete flow");  useEffect(() => { if (usesCatalogProducts) { fetchConnectedCatalogs(wabaAccount, userId); } if (subType === "Flows" \vert{}\vert{} hasFlowButton) { fetchConnectedFlows(wabaAccount, userId); } }, [category, subType, wabaAccount, userId, usesCatalogProducts, hasFlowButton]);  const addVariableToHeader = () => { const matches = headerText.match(/\{\{\d+\}\}/g); const nextVar = matches ? matches.length + 1 : 1; setHeaderText((prev) => `${prev} {{${nextVar}}}`); };  const addVariableToBody = () => { const matches = bodyText.match(/\{\{(\d+)\}\}/g); const nextVar = matches ? matches.length + 1 : 1; setBodyText((prev) => `${prev} {{${nextVar}}}`); };  const applyFormatting = (wrapper: string) => { const textarea = bodyTextareaRef.current; if (!textarea) { setBodyText((prev) => `${prev}${wrapper}text${wrapper}`);
+      const res = await fetch(`/api/catalogs?${query.toString()}`); if (!res.ok) { setCatalogsList([]); return; } const data = await res.json(); let rawCatalogs: any[] = []; if (data && Array.isArray(data.catalogs)) { rawCatalogs = data.catalogs; } else if (data && Array.isArray(data.data)) { rawCatalogs = data.data; }  const normalized: ConnectedCatalog[] = rawCatalogs.map( (c: any, idx: number) => { let resolvedId: any = idx + 1; if (c.id) resolvedId = c.id; else if (c.catalogId) resolvedId = c.catalogId; else if (c.catalog_id) resolvedId = c.catalog_id;  let resolvedName: any = `Catalog #${idx + 1}`;
+          if (c.name) resolvedName = c.name;
+          else if (c.title) resolvedName = c.title;
+          else if (c.catalogName) resolvedName = c.catalogName;
+
+          let resolvedCount: number | undefined = undefined;
+          if (typeof c.productCount === "number") {
+            resolvedCount = c.productCount;
+          } else if (typeof c.product_count === "number") {
+            resolvedCount = c.product_count;
+          }
+
+          let resolvedWaba = activeWabaId;
+          if (c.wabaId) resolvedWaba = c.wabaId;
+          else if (c.waba_id) resolvedWaba = c.waba_id;
+
+          return {
+            id: String(resolvedId),
+            name: String(resolvedName),
+            productCount: resolvedCount,
+            wabaId: resolvedWaba,
+          };
+        }
+      );
+
+      setCatalogsList(normalized);
+      if (normalized.length > 0 && !selectedCatalogId) {
+        setSelectedCatalogId(normalized[0].id);
+        setSelectedCatalogName(normalized[0].name);
+      }
+    } catch (err) {
+      console.error("Error fetching connected catalogs:", err);
+      setCatalogsList([]);
+    } finally {
+      setLoadingCatalogs(false);
+    }
+  };
+
+  useEffect(() => {
+    const initUserAndWabas = async () => {
+      setLoadingWabas(true);
+      const storedUserId = localStorage.getItem("userId");
+      let activeUserId = storedUserId ? storedUserId : "";
+
+      if (!activeUserId) {
+        try {
+          const meRes = await fetch("/api/admin/me");
+          const meData = await meRes.json();
+          if (meData && meData.user && meData.user.id) {
+            activeUserId = meData.user.id;
+            localStorage.setItem("userId", activeUserId);
+          }
+        } catch (err) {
+          console.error("Session fetch fallback:", err);
+        }
+      }
+
+      setUserId(activeUserId);
+      await fetchWabaAccounts(activeUserId);
+      setLoadingWabas(false);
+    };
+
+    initUserAndWabas();
+  }, []);
+
+  useEffect(() => {
+    if (category === "Marketing" && subType === "Catalogue") {
+      fetchConnectedCatalogs(wabaAccount);
+    }
+  }, [category, subType, wabaAccount]);
+
+  const addVariableToHeader = () => {
+    const matches = headerText.match(/\{\{\d+\}\}/g);
+    const nextVar = matches ? matches.length + 1 : 1;
+    setHeaderText((prev) => prev + ` {{${nextVar}}}`); };  const addVariableToBody = () => { const matches = bodyText.match(/\{\{(\d+)\}\}/g); const nextVar = matches ? matches.length + 1 : 1; setBodyText((prev) => prev + ` {{${nextVar}}}`);
+  };
+
+  const applyFormatting = (wrapper: string) => {
+    const textarea = bodyTextareaRef.current;
+    if (!textarea) {
+      setBodyText((prev) => prev + `${wrapper}text${wrapper}`);
       return;
     }
 
@@ -232,19 +418,33 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
 
     if (selectedText.length > 0) {
       const updatedText =
-        bodyText.substring(0, start) + wrapper + selectedText + wrapper + bodyText.substring(end);
+        bodyText.substring(0, start) +
+        wrapper +
+        selectedText +
+        wrapper +
+        bodyText.substring(end);
       setBodyText(updatedText);
       setTimeout(() => {
         textarea.focus();
-        textarea.setSelectionRange(start + wrapper.length, end + wrapper.length);
+        textarea.setSelectionRange(
+          start + wrapper.length,
+          end + wrapper.length
+        );
       }, 0);
     } else {
       const updatedText =
-        bodyText.substring(0, start) + wrapper + "text" + wrapper + bodyText.substring(end);
+        bodyText.substring(0, start) +
+        wrapper +
+        "text" +
+        wrapper +
+        bodyText.substring(end);
       setBodyText(updatedText);
       setTimeout(() => {
         textarea.focus();
-        textarea.setSelectionRange(start + wrapper.length, start + wrapper.length + 4);
+        textarea.setSelectionRange(
+          start + wrapper.length,
+          start + wrapper.length + 4
+        );
       }, 0);
     }
   };
@@ -316,19 +516,15 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
     let btnLabel = type;
     if (type === "Custom") btnLabel = "Quick Reply";
     else if (type === "Visit website") btnLabel = "Visit Website";
-    else if (type === "Complete flow") btnLabel = flowCtaText || "Open Flow";
 
     const newBtn = {
       id: Date.now().toString(),
       type,
       text: btnLabel,
-      value: type === "Complete flow" ? selectedFlowId || "" : "",
+      value: "",
     };
     setButtons([...buttons, newBtn]);
     setShowButtonMenu(false);
-    if (type === "Complete flow") {
-      fetchConnectedFlows(wabaAccount, userId);
-    }
   };
 
   const removeButton = (id: string) => {
@@ -344,10 +540,8 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
   };
 
   const handleAddCarouselCard = () => {
-    if (carouselCards.length >= 10) {
-      alert("Maximum 10 Carousel cards allowed");
-      return;
-    }
+    if (carouselCards.length >= 10)
+      return alert("Maximum 10 Carousel cards allowed");
     const newCard = {
       id: Date.now(),
       mediaType: "Image",
@@ -359,22 +553,22 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
   };
 
   const handleMediaFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0] || null;
+    const file = e.target.files && e.target.files[0] ? e.target.files[0] : null;
     if (!file) return;
 
     const sizeMB = file.size / (1024 * 1024);
     if (mediaType === "Image" && sizeMB > 5) {
-      alert("Image size exceeds 5MB limit!");
+      alert("❌ Image size exceeds 5MB limit!");
       e.target.value = "";
       return;
     }
     if (mediaType === "Video" && sizeMB > 16) {
-      alert("Video size exceeds 16MB limit!");
+      alert("❌ Video size exceeds 16MB limit!");
       e.target.value = "";
       return;
     }
     if (mediaType === "Document" && sizeMB > 100) {
-      alert("Document size exceeds 100MB limit!");
+      alert("❌ Document size exceeds 100MB limit!");
       e.target.value = "";
       return;
     }
@@ -388,28 +582,27 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
     const typedName = manualCatalogName.trim();
 
     if (typedId || typedName) {
-      const finalId = typedId || typedName.toLowerCase().replace(/\s+/g, "_");
-      const finalName = typedName || `Catalog (${finalId})`;
+      const finalId = typedId
+        ? typedId
+        : typedName.toLowerCase().replace(/\s+/g, "_");
+      const finalName = typedName ? typedName : `Catalog (${finalId})`;
       setSelectedCatalogId(finalId);
       setSelectedCatalogName(finalName);
-      fetchCatalogProducts(finalId, wabaAccount, userId);
       setConnectCatalogModalOpen(false);
       return;
     }
 
     if (selectedCatalogId) {
       const found = catalogsList.find((c) => c.id === selectedCatalogId);
-      const resolvedName = found?.name || `Catalog (${selectedCatalogId})`;
-      setSelectedCatalogName(resolvedName);
-      fetchCatalogProducts(selectedCatalogId, wabaAccount, userId);
+      setSelectedCatalogName(
+        found && found.name ? found.name : `Catalog (${selectedCatalogId})`
+      );
       setConnectCatalogModalOpen(false);
       return;
     }
 
     alert("Please select an available catalog or enter a Catalog ID / Name.");
   };
-
-  const resolvedActiveFlowId = (manualFlowId.trim() || selectedFlowId || "").trim();
 
   const handleSubmitForReview = async () => {
     if (!templateName.trim()) {
@@ -420,112 +613,94 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
       alert("Please select an onboarded WABA account");
       return;
     }
-    if (usesCatalogProducts && !selectedCatalogId) {
-      alert("Please connect or select a catalogue before submitting to Meta.");
-      return;
-    }
-    if (isMpmSubType && !headerText.trim()) {
-      alert("Please enter a Header Text for Multi-Product (MPM) template.");
-      return;
-    }
-    if (isMpmSubType && selectedRetailerIds.length === 0) {
-      alert("Please select at least 1 product (up to 30) for Multi-Product Message (MPM).");
-      return;
-    }
-    if (subType === "Flows" && !resolvedActiveFlowId) {
-      alert("Please select a panel flow or enter a Flow ID before submitting to Meta.");
-      return;
-    }
 
     if (
-      !isCatalogSubType &&
       mediaType !== "None" &&
       mediaType !== "Location" &&
       mediaType !== "" &&
-      !mediaFile &&
-      (mediaType === "Image" || mediaType === "Video" || mediaType === "Document")
+      !mediaFile
     ) {
-      alert(`Please upload a sample ${mediaType} file for Meta template approval!`);
-      return;
+      if (
+        mediaType === "Image" ||
+        mediaType === "Video" ||
+        mediaType === "Document"
+      ) {
+        alert(
+          `❌ Please upload a sample ${mediaType} file for Meta template approval!`
+        );
+        return;
+      }
     }
 
-    const selectedAccountObj = wabaAccounts.find((acc) => acc.wabaId === wabaAccount);
-    const resolvedUserId = userId || selectedAccountObj?.userId || "default_user";
+    const selectedAccountObj = wabaAccounts.find(
+      (acc) => acc.wabaId === wabaAccount
+    );
+
+    let resolvedUserId = "default_user";
+    if (userId) resolvedUserId = userId;
+    else if (selectedAccountObj && selectedAccountObj.userId) {
+      resolvedUserId = selectedAccountObj.userId;
+    }
+
     const resolvedWabaNumber =
-      selectedAccountObj?.displayPhone ||
-      selectedAccountObj?.phoneNumber ||
-      selectedAccountObj?.phone ||
-      "";
+      selectedAccountObj && selectedAccountObj.displayPhone
+        ? selectedAccountObj.displayPhone
+        : "";
 
     setSubmitting(true);
     const formData = new FormData();
     formData.append("userId", resolvedUserId);
     formData.append("wabaId", wabaAccount);
     formData.append("wabaNumber", resolvedWabaNumber);
-    formData.append("name", templateName.toLowerCase().trim().replace(/[^a-z0-9_]/g, "_"));
+    formData.append(
+      "name",
+      templateName.toLowerCase().trim().replace(/[^a-z0-9_]/g, "_")
+    );
     formData.append("language", language);
     formData.append("category", category.toUpperCase());
     formData.append("subType", subType);
     formData.append("allowCategoryChange", String(allowCategoryChange));
 
     let finalHeaderType = "NONE";
-    if (isCatalogSubType) {
-      finalHeaderType = "NONE";
-    } else if (mediaType === "Image" || mediaType === "Video" || mediaType === "Document") {
+    if (
+      mediaType === "Image" ||
+      mediaType === "Video" ||
+      mediaType === "Document"
+    ) {
       finalHeaderType = mediaType.toUpperCase();
-    } else if (headerText.trim() !== "") {
+    } else if (headerText && headerText.trim() !== "") {
       finalHeaderType = "TEXT";
+    } else {
+      finalHeaderType = "NONE";
     }
 
-    const finalHeaderText = finalHeaderType === "TEXT" ? headerText.trim() : "";
-
     formData.append("headerType", finalHeaderType);
-    formData.append("headerText", finalHeaderText);
-    formData.append("bodyText", bodyText);
-    formData.append("footerText", footerText || "");
-    formData.append("variableSamples", JSON.stringify(Object.values(variableSamples)));
+    formData.append("headerText", finalHeaderType === "TEXT" ? headerText : "");
 
-    if (isCatalogSubType) {
+    formData.append("bodyText", bodyText);
+    formData.append("footerText", footerText ? footerText : "");
+    formData.append(
+      "variableSamples",
+      JSON.stringify(Object.values(variableSamples))
+    );
+
+    if (category === "Marketing" && subType === "Catalogue") {
       formData.append(
         "catalogueConfig",
         JSON.stringify({
+          format: catalogueFormat,
           catalogId: selectedCatalogId,
           catalogName: selectedCatalogName,
-          productRetailerIds: selectedRetailerIds,
+          productSectionTitle,
+          productRetailerIds: productRetailerIds
+            .split(",")
+            .map((id) => id.trim())
+            .filter(Boolean),
         })
       );
-      formData.append("buttons", JSON.stringify([{ type: "CATALOG", text: "View catalog", value: "" }]));
-    } else if (isMpmSubType) {
-      formData.append(
-        "catalogueConfig",
-        JSON.stringify({
-          catalogId: selectedCatalogId,
-          catalogName: selectedCatalogName,
-          productRetailerIds: selectedRetailerIds,
-        })
-      );
-      formData.append("buttons", JSON.stringify([{ type: "MPM", text: "View items", value: "" }]));
-    } else if (subType === "Flows") {
-      const ctaLabel = (flowCtaText || "Open Flow").trim();
-      formData.append(
-        "flowConfig",
-        JSON.stringify({
-          flowId: resolvedActiveFlowId,
-          flowName: selectedFlowName || resolvedActiveFlowId,
-          ctaText: ctaLabel,
-        })
-      );
-      formData.append("flowId", resolvedActiveFlowId);
       formData.append(
         "buttons",
-        JSON.stringify([
-          {
-            type: "FLOW",
-            text: ctaLabel,
-            value: resolvedActiveFlowId,
-            flowId: resolvedActiveFlowId,
-          },
-        ])
+        JSON.stringify([{ type: "CATALOG", text: "View catalog", value: "" }])
       );
     } else {
       formData.append(
@@ -536,13 +711,11 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
             if (b.type === "Visit website") mappedType = "URL";
             else if (b.type === "Call Phone Number") mappedType = "PHONE_NUMBER";
             else if (b.type === "Copy offer code") mappedType = "COPY_CODE";
-            else if (b.type === "Complete flow") mappedType = "FLOW";
 
             return {
               type: mappedType,
               text: b.text,
-              value: mappedType === "FLOW" ? b.value || resolvedActiveFlowId : b.value || "",
-              flowId: mappedType === "FLOW" ? b.value || resolvedActiveFlowId : undefined,
+              value: b.value ? b.value : "",
             };
           })
         )
@@ -550,7 +723,10 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
     }
 
     if (validityPeriodEnabled) {
-      formData.append("validityPeriod", JSON.stringify({ enabled: true, hours: validityHours }));
+      formData.append(
+        "validityPeriod",
+        JSON.stringify({ enabled: true, hours: validityHours })
+      );
     }
 
     if (category === "Authentication") {
@@ -570,9 +746,10 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
     }
 
     if (
-      !isCatalogSubType &&
       mediaFile &&
-      (mediaType === "Image" || mediaType === "Video" || mediaType === "Document")
+      (mediaType === "Image" ||
+        mediaType === "Video" ||
+        mediaType === "Document")
     ) {
       formData.append("mediaFile", mediaFile);
     }
@@ -580,17 +757,19 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
     try {
       const res = await fetch("/api/templates/manage", {
         method: "POST",
-        credentials: "include",
         body: formData,
       });
 
       const data = await res.json();
 
       if (res.ok && data.success) {
-        alert("WhatsApp Template submitted successfully to Meta! Status: PENDING");
+        alert(
+          "✅ WhatsApp Template submitted successfully to Meta! Status: PENDING ⏳"
+        );
         window.location.href = "/dashboard/templates";
       } else {
-        alert("Meta API Error: " + (data?.error || "Failed to submit template"));
+        const errMsg = data && data.error ? data.error : "Failed to submit template";
+        alert("❌ Meta API Error: " + errMsg);
       }
     } catch (err) {
       console.error("Error submitting template:", err);
@@ -600,17 +779,23 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
     }
   };
 
-  const selectedAccount = wabaAccounts.find((acc) => acc.wabaId === wabaAccount);
-  const onboardedDisplayName =
-    selectedAccount?.displayName ||
-    selectedAccount?.businessName ||
-    selectedAccount?.name ||
-    "WhatsApp Business";
-  const onboardedPhoneNumber =
-    selectedAccount?.displayPhone ||
-    selectedAccount?.phoneNumber ||
-    selectedAccount?.phone ||
-    "";
+  const selectedAccount = wabaAccounts.find(
+    (acc) => acc.wabaId === wabaAccount
+  );
+
+  let onboardedDisplayName = "WhatsApp Business";
+  if (selectedAccount) {
+    if (selectedAccount.displayName) onboardedDisplayName = selectedAccount.displayName;
+    else if (selectedAccount.businessName) onboardedDisplayName = selectedAccount.businessName;
+    else if (selectedAccount.name) onboardedDisplayName = selectedAccount.name;
+  }
+
+  let onboardedPhoneNumber = "";
+  if (selectedAccount) {
+    if (selectedAccount.displayPhone) onboardedPhoneNumber = selectedAccount.displayPhone;
+    else if (selectedAccount.phoneNumber) onboardedPhoneNumber = selectedAccount.phoneNumber;
+    else if (selectedAccount.phone) onboardedPhoneNumber = selectedAccount.phone;
+  }
 
   const renderButtonIcon = (btnType: string) => {
     if (btnType === "Visit website") return "↗";
@@ -710,8 +895,8 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
         <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
           <div className="p-3 space-y-1.5">
             <div className="text-xs leading-relaxed">
-              <strong className="font-bold text-slate-900">123456</strong> is your verification
-              code.
+              <strong className="font-bold text-slate-900">123456</strong> is
+              your verification code.
               {addSecurityRecommendation && (
                 <div className="text-[11px] text-slate-700 mt-1">
                   For your security, do not share this code.
@@ -732,7 +917,7 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
     }
 
     if (category === "Marketing") {
-      if (usesCatalogProducts) {
+      if (subType === "Catalogue") {
         return (
           <CatalogStorefrontMockup
             storeName={onboardedDisplayName}
@@ -743,21 +928,55 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
 
       if (subType === "Flows") {
         return (
-          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
-            <div className="border-b">
-              <CookingFlowArtwork />
-            </div>
-            <div className="p-3 space-y-1">
-              <div className="text-xs text-slate-800 leading-relaxed">
-                {selectedFlowName
-                  ? `Start "${selectedFlowName}" with ${onboardedDisplayName}.`
-                  : `Join our upcoming session with ${onboardedDisplayName}! Sign up today to reserve your spot.`}
+          <div className="space-y-2">
+            <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
+              <div className="border-b">
+                <CookingFlowArtwork />
               </div>
-              <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+              <div className="p-3 space-y-1">
+                <div className="text-xs text-slate-800 leading-relaxed">
+                  Join our upcoming session with {onboardedDisplayName}! Sign up
+                  today to reserve your spot.
+                </div>
+                <div className="text-[10px] text-slate-400 text-right">
+                  1:48 PM
+                </div>
+              </div>
+              <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
+                Sign up
+              </div>
             </div>
-            <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
-              {flowCtaText || "Open Flow"}
-            </div>
+
+            {previewSheetOpen && (
+              <div className="bg-white rounded-xl border border-emerald-200 shadow-md p-3 space-y-2 text-slate-800">
+                <div className="flex items-center justify-between border-b pb-1.5">
+                  <span className="text-[11px] font-bold text-slate-900">
+                    Sign up
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewSheetOpen(false)}
+                    className="text-[10px] text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="text-[10px] text-slate-500 border rounded-lg px-2.5 py-1.5 bg-slate-50">
+                    First Name
+                  </div>
+                  <div className="text-[10px] text-slate-500 border rounded-lg px-2.5 py-1.5 bg-slate-50">
+                    Last Name
+                  </div>
+                  <div className="text-[10px] text-slate-500 border rounded-lg px-2.5 py-1.5 bg-slate-50">
+                    Email Address
+                  </div>
+                </div>
+                <div className="w-full py-1.5 rounded-lg bg-[#008069] text-white text-[11px] font-semibold text-center">
+                  Done
+                </div>
+              </div>
+            )}
           </div>
         );
       }
@@ -770,7 +989,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                 <div className="text-xs font-bold text-slate-900">
                   Can {onboardedDisplayName} call you?
                 </div>
-                <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+                <div className="text-[10px] text-slate-400 text-right">
+                  1:48 PM
+                </div>
               </div>
               <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
                 Choose preference ⌄
@@ -816,7 +1037,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                 %
               </span>
               <div className="leading-tight">
-                <div className="font-bold text-slate-900">Limited Time Offer</div>
+                <div className="font-bold text-slate-900">
+                  Limited Time Offer
+                </div>
                 <div>Offer ends in XXX • Code: SAVE10</div>
               </div>
             </div>
@@ -824,7 +1047,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
               <div className="text-xs text-slate-800 leading-relaxed">
                 Hey there! Grab your special discount before the offer expires.
               </div>
-              <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+              <div className="text-[10px] text-slate-400 text-right">
+                1:48 PM
+              </div>
             </div>
             <div className="border-t divide-y text-center text-xs font-semibold text-[#008069] bg-white">
               <div className="py-2 flex items-center justify-center gap-1.5">
@@ -847,7 +1072,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
               <div className="leading-relaxed">
                 Hey there! Fresh picks from {onboardedDisplayName} are ready:
               </div>
-              <div className="text-[10px] text-slate-400 text-right mt-0.5">1:48 PM</div>
+              <div className="text-[10px] text-slate-400 text-right mt-0.5">
+                1:48 PM
+              </div>
             </div>
             <div className="flex gap-2.5 overflow-x-auto pb-1">
               {carouselCards.map((card, i) => (
@@ -858,7 +1085,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                   <div className="border-b">
                     <CarouselSlideArtwork slideIndex={i} />
                   </div>
-                  <div className="p-2.5 text-[11px] text-slate-800 line-clamp-2">{card.text}</div>
+                  <div className="p-2.5 text-[11px] text-slate-800 line-clamp-2">
+                    {card.text}
+                  </div>
                   <div className="border-t py-2 text-center text-xs font-semibold text-[#008069]">
                     {card.buttonText}
                   </div>
@@ -876,11 +1105,12 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
           </div>
           <div className="p-3 space-y-1.5">
             <div className="text-xs text-slate-800 leading-relaxed">
-              Hey there! Check out our latest updates and fresh offers available now.
+              Hey there! Check out our latest updates and fresh offers available
+              now.
             </div>
             <div className="text-xs text-slate-800 leading-relaxed">
-              Use code <strong className="text-slate-900">SAVE10</strong> to claim your special
-              benefit.
+              Use code <strong className="text-slate-900">SAVE10</strong> to
+              claim your special benefit.
             </div>
             <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
           </div>
@@ -902,11 +1132,13 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
       return (
         <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
           <div className="p-3 space-y-1.5">
-            <div className="text-xs font-bold text-slate-900">Status: Order Processing</div>
+            <div className="text-xs font-bold text-slate-900">
+              Status: Order Processing
+            </div>
             <div className="text-xs text-slate-700 leading-relaxed">
               We&apos;ve received your update for order{" "}
-              <strong className="text-slate-900">#ORD-2048</strong>. You&apos;ll receive a
-              notification on the next step.
+              <strong className="text-slate-900">#ORD-2048</strong>. You&apos;ll
+              receive a notification on the next step.
             </div>
             <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
           </div>
@@ -951,18 +1183,50 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
 
     if (subType === "Flows") {
       return (
-        <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
-          <div className="p-3 space-y-1.5">
-            <div className="text-xs text-slate-800 leading-relaxed">
-              {selectedFlowName
-                ? `Complete "${selectedFlowName}" to share your details.`
-                : "Your feedback helps us improve. Please share your thoughts on your recent interaction."}
+        <div className="space-y-2">
+          <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
+            <div className="p-3 space-y-1.5">
+              <div className="text-xs text-slate-800 leading-relaxed">
+                Your feedback helps us improve. Please share your thoughts on
+                your recent interaction.
+              </div>
+              <div className="text-[10px] text-slate-400 text-right">
+                1:48 PM
+              </div>
             </div>
-            <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+            <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
+              Share feedback
+            </div>
           </div>
-          <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
-            {flowCtaText || "Open Flow"}
-          </div>
+
+          {previewSheetOpen && (
+            <div className="bg-white rounded-xl border border-emerald-200 shadow-md p-3 space-y-2 text-slate-800">
+              <div className="flex items-center justify-between border-b pb-1.5">
+                <span className="text-[11px] font-bold text-slate-900">
+                  Share feedback
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewSheetOpen(false)}
+                  className="text-[10px] text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="text-[11px] font-semibold text-slate-800">
+                Would you recommend us to a friend?
+              </div>
+              <div className="space-y-1 text-[11px] text-slate-700">
+                <div className="p-1.5 rounded-lg bg-slate-50 border">
+                  ○ Yes
+                </div>
+                <div className="p-1.5 rounded-lg bg-slate-50 border">○ No</div>
+              </div>
+              <div className="text-[10px] text-slate-400 border rounded-lg px-2 py-1.5 bg-slate-50">
+                Leave a comment (Optional)
+              </div>
+            </div>
+          )}
         </div>
       );
     }
@@ -971,7 +1235,8 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
       <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
         <div className="p-3 space-y-1.5">
           <div className="text-xs text-slate-800 leading-relaxed">
-            Hello! Here is a timely utility update regarding your account or request.
+            Hello! Here is a timely utility update regarding your account or
+            request.
           </div>
           <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
         </div>
@@ -983,9 +1248,16 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
   };
 
   const renderRealisticWhatsAppContent = () => {
-    if (step === 1) return renderStep1CategoryPreview();
+    if (step === 1) {
+      return renderStep1CategoryPreview();
+    }
 
-    if (usesCatalogProducts) {
+    if (category === "Marketing" && subType === "Catalogue") {
+      const skuCount = productRetailerIds.split(",").filter(Boolean).length;
+      const sectionLabel = productSectionTitle
+        ? productSectionTitle
+        : "Selected Products";
+
       return (
         <div className="bg-white rounded-xl shadow-xs border border-black/5 overflow-hidden text-slate-800">
           <div className="p-2.5 bg-slate-50 border-b flex items-center gap-2.5">
@@ -994,36 +1266,44 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
             </div>
             <div className="min-w-0">
               <div className="text-xs font-bold text-slate-900 truncate">
-                {selectedCatalogName || `${onboardedDisplayName} Catalog`}
+                {selectedCatalogName
+                  ? selectedCatalogName
+                  : `${onboardedDisplayName} Catalog`}
               </div>
               <div className="text-[10px] text-slate-500 truncate">
-                {selectedRetailerIds.length > 0
-                  ? `${selectedRetailerIds.length} products selected`
-                  : "Catalogue on WhatsApp"}
+                {catalogueFormat === "multi_product_message"
+                  ? `${sectionLabel} • ${skuCount} items`
+                  : "Full catalogue on WhatsApp"}
               </div>
             </div>
           </div>
 
           <div className="p-3 space-y-1.5">
-            {isMpmSubType && headerText && (
-              <div className="font-bold text-slate-900 text-xs">{headerText}</div>
+            {headerText && (
+              <div className="font-bold text-slate-900 text-xs">
+                {headerText}
+              </div>
             )}
             <div className="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap">
               {renderFormattedPreview(bodyText)}
             </div>
             <div className="flex items-end justify-between gap-2 pt-0.5">
               {footerText ? (
-                <span className="text-[10px] text-slate-400 leading-tight">{footerText}</span>
+                <span className="text-[10px] text-slate-400 leading-tight">
+                  {footerText}
+                </span>
               ) : (
                 <span />
               )}
-              <span className="text-[10px] text-slate-400 shrink-0">1:48 PM</span>
+              <span className="text-[10px] text-slate-400 shrink-0">
+                1:48 PM
+              </span>
             </div>
           </div>
 
           <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white flex items-center justify-center gap-1.5">
             <span>🛍️</span>
-            <span>{isMpmSubType ? "View items" : "View catalog"}</span>
+            <span>View catalog</span>
           </div>
         </div>
       );
@@ -1046,7 +1326,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                     <div className="border-b">
                       <CarouselSlideArtwork slideIndex={i} />
                     </div>
-                    <div className="p-2 text-xs text-slate-800 truncate">{card.text}</div>
+                    <div className="p-2 text-xs text-slate-800 truncate">
+                      {card.text}
+                    </div>
                     <div className="border-t py-1.5 text-center text-[11px] font-semibold text-[#008069] bg-white">
                       {card.buttonText}
                     </div>
@@ -1061,14 +1343,19 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                 renderMediaHeaderPreview()}
 
               <div className="p-3 space-y-1.5">
-                {mediaType === "None" && headerText && category !== "Authentication" && (
-                  <div className="font-bold text-slate-900 text-xs">{headerText}</div>
-                )}
+                {mediaType === "None" &&
+                  headerText &&
+                  category !== "Authentication" && (
+                    <div className="font-bold text-slate-900 text-xs">
+                      {headerText}
+                    </div>
+                  )}
 
                 {category === "Authentication" ? (
                   <div className="text-xs text-slate-800 space-y-1">
                     <div>
-                      <strong className="text-slate-900">123456</strong> is your verification code.
+                      <strong className="text-slate-900">123456</strong> is your
+                      verification code.
                     </div>
                     {addSecurityRecommendation && (
                       <div className="text-[11px] text-slate-600">
@@ -1087,21 +1374,18 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
 
                 <div className="flex items-end justify-between gap-2 pt-0.5">
                   {footerText ? (
-                    <span className="text-[10px] text-slate-400 leading-tight">{footerText}</span>
+                    <span className="text-[10px] text-slate-400 leading-tight">
+                      {footerText}
+                    </span>
                   ) : (
                     <span />
                   )}
-                  <span className="text-[10px] text-slate-400 shrink-0">1:48 PM</span>
+                  <span className="text-[10px] text-slate-400 shrink-0">
+                    1:48 PM
+                  </span>
                 </div>
               </div>
             </>
-          )}
-
-          {subType === "Flows" && (
-            <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] flex items-center justify-center gap-1.5 bg-white">
-              <span className="text-[11px]">📋</span>
-              <span className="truncate">{flowCtaText || "Open Flow"}</span>
-            </div>
           )}
 
           {buttons.length > 0 && (
@@ -1112,7 +1396,7 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                   className="py-2 px-3 text-center text-xs font-semibold text-[#008069] flex items-center justify-center gap-1.5"
                 >
                   <span className="text-[11px]">{renderButtonIcon(b.type)}</span>
-                  <span className="truncate">{b.text || "Button"}</span>
+                  <span className="truncate">{b.text ? b.text : "Button"}</span>
                 </div>
               ))}
             </div>
@@ -1125,15 +1409,25 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
   const filteredCatalogs = catalogsList.filter((item) => {
     const q = catalogSearchQuery.trim().toLowerCase();
     if (!q) return true;
-    return item.name.toLowerCase().includes(q) || item.id.toLowerCase().includes(q);
+    return (
+      item.name.toLowerCase().includes(q) || item.id.toLowerCase().includes(q)
+    );
   });
+
+  let defaultSubType = "Default";
+  if (category === "Utility") defaultSubType = "None";
+  else if (category === "Authentication") defaultSubType = "Zero-tap OTP";
 
   return (
     <div className="w-full bg-gray-50/50 p-4 lg:p-6 text-xs font-sans space-y-6 min-h-screen">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-4 rounded-2xl border shadow-xs gap-3">
         <div>
-          <div className="text-gray-400 font-medium">WhatsApp Manager › Templates › Create</div>
-          <h1 className="text-xl font-bold text-gray-800">Create & Edit Message Template</h1>
+          <div className="text-gray-400 font-medium">
+            WhatsApp Manager › Templates › Create
+          </div>
+          <h1 className="text-xl font-bold text-gray-800">
+            Create & Edit Message Template
+          </h1>
         </div>
         <Link
           href="/dashboard/templates"
@@ -1189,33 +1483,35 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
               </div>
 
               <div className="grid grid-cols-3 gap-3">
-                {(["Marketing", "Utility", "Authentication"] as const).map((cat) => {
-                  let nextSub = "Default";
-                  if (cat === "Utility") nextSub = "None";
-                  else if (cat === "Authentication") nextSub = "Zero-tap OTP";
+                {(["Marketing", "Utility", "Authentication"] as const).map(
+                  (cat) => {
+                    let nextSub = "Default";
+                    if (cat === "Utility") nextSub = "None";
+                    else if (cat === "Authentication") nextSub = "Zero-tap OTP";
 
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => {
-                        setCategory(cat);
-                        setPreviewSheetOpen(true);
-                        setSubType(nextSub);
-                      }}
-                      className={`py-3 px-4 rounded-xl text-xs font-bold border transition text-center cursor-pointer ${
-                        category === cat
-                          ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
-                          : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
-                      }`}
-                    >
-                      {cat === "Marketing" && "📣 "}
-                      {cat === "Utility" && "🛠️ "}
-                      {cat === "Authentication" && "🔐 "}
-                      {cat}
-                    </button>
-                  );
-                })}
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          setCategory(cat);
+                          setPreviewSheetOpen(true);
+                          setSubType(nextSub);
+                        }}
+                        className={`py-3 px-4 rounded-xl text-xs font-bold border transition text-center cursor-pointer ${
+                          category === cat
+                            ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                            : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
+                        }`}
+                      >
+                        {cat === "Marketing" && "📣 "}
+                        {cat === "Utility" && "🛠️ "}
+                        {cat === "Authentication" && "🔐 "}
+                        {cat}
+                      </button>
+                    );
+                  }
+                )}
               </div>
 
               <div className="border rounded-2xl p-4 bg-gray-50/50 space-y-3">
@@ -1234,12 +1530,7 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                       {
                         id: "Catalogue",
                         label: "Catalogue",
-                        desc: "Send full storefront catalogue CTA (View catalog). Header is not allowed by Meta.",
-                      },
-                      {
-                        id: "Multi-Product (MPM)",
-                        label: "Multi-Product (MPM)",
-                        desc: "Highlight selected catalogue products (View items) with a text header.",
+                        desc: "Send messages with product catalog by connecting your products catalogue.",
                       },
                       {
                         id: "Flows",
@@ -1276,19 +1567,17 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                           checked={subType === item.id}
                           onChange={() => {
                             setSubType(item.id);
-                            if (item.id === "Catalogue") {
-                              setHeaderText("");
-                              setMediaType("None");
-                              setMediaFile(null);
-                              setMediaPreviewUrl("");
-                            }
                             setPreviewSheetOpen(true);
                           }}
                           className="mt-0.5 accent-emerald-600"
                         />
                         <div>
-                          <div className="font-bold text-gray-800">{item.label}</div>
-                          <div className="text-[11px] text-gray-500">{item.desc}</div>
+                          <div className="font-bold text-gray-800">
+                            {item.label}
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            {item.desc}
+                          </div>
                         </div>
                       </label>
                     ))}
@@ -1338,8 +1627,12 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                           className="mt-0.5 accent-emerald-600"
                         />
                         <div>
-                          <div className="font-bold text-gray-800">{item.label}</div>
-                          <div className="text-[11px] text-gray-500">{item.desc}</div>
+                          <div className="font-bold text-gray-800">
+                            {item.label}
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            {item.desc}
+                          </div>
                         </div>
                       </label>
                     ))}
@@ -1384,8 +1677,12 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                           className="mt-0.5 accent-emerald-600"
                         />
                         <div>
-                          <div className="font-bold text-gray-800">{item.label}</div>
-                          <div className="text-[11px] text-gray-500">{item.desc}</div>
+                          <div className="font-bold text-gray-800">
+                            {item.label}
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            {item.desc}
+                          </div>
                         </div>
                       </label>
                     ))}
@@ -1434,13 +1731,17 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">TEMPLATE NAME *</label>
+                  <label className="block font-bold text-gray-600 mb-1">
+                    TEMPLATE NAME *
+                  </label>
                   <input
                     type="text"
                     placeholder="e.g. catalog_promo_v1"
                     value={templateName}
                     onChange={(e) =>
-                      setTemplateName(e.target.value.toLowerCase().replace(/\s+/g, "_"))
+                      setTemplateName(
+                        e.target.value.toLowerCase().replace(/\s+/g, "_")
+                      )
                     }
                     className="w-full border rounded-xl p-2.5 bg-gray-50 focus:bg-white focus:outline-none focus:border-emerald-500 font-mono"
                     required
@@ -1448,7 +1749,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">SELECT LANGUAGE *</label>
+                  <label className="block font-bold text-gray-600 mb-1">
+                    SELECT LANGUAGE *
+                  </label>
                   <select
                     value={language}
                     onChange={(e) => setLanguage(e.target.value)}
@@ -1478,7 +1781,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                     ) : (
                       wabaAccounts.map((acc) => (
                         <option key={acc.id} value={acc.wabaId}>
-                          {acc.displayPhone} — {acc.displayName || "Account"} (ID: {acc.wabaId})
+                          {acc.displayPhone} —{" "}
+                          {acc.displayName ? acc.displayName : "Account"} (ID:{" "}
+                          {acc.wabaId})
                         </option>
                       ))
                     )}
@@ -1486,302 +1791,154 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                 </div>
               </div>
 
-              {usesCatalogProducts && (
+              {category === "Marketing" && subType === "Catalogue" && (
                 <div className="border-2 border-emerald-200 rounded-2xl p-4 bg-emerald-50/35 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="font-bold text-gray-800 text-sm">
-                        🛍️ Connected Catalogues ({catalogsList.length})
-                      </h3>
-                      <p className="text-[11px] text-gray-600">
-                        Panel mein bane catalogues yahan dikhenge — unke andar add kiye gaye
-                        products automatically load ho jayenge.
-                      </p>
-                    </div>
+                  <div className="space-y-2">
+                    <h3 className="font-bold text-gray-800 text-sm">
+                      🛍️ Catalogue format
+                    </h3>
+                    <p className="text-[11px] text-gray-600">
+                      Choose the message format that best fits your needs.
+                    </p>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => fetchConnectedCatalogs(wabaAccount, userId)}
-                        className="bg-white hover:bg-gray-100 text-gray-700 border font-bold px-3 py-1.5 rounded-xl text-xs cursor-pointer"
-                      >
-                        {loadingCatalogs ? "Refreshing..." : "🔄 Refresh"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConnectCatalogModalOpen(true)}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs shadow-xs cursor-pointer"
-                      >
-                        + Link Catalogue
-                      </button>
+                    <div className="space-y-2 pt-1">
+                      <label className="flex items-start space-x-3 bg-white p-3 rounded-xl border cursor-pointer">
+                        <input
+                          type="radio"
+                          name="catalogueFormat"
+                          checked={catalogueFormat === "catalogue_message"}
+                          onChange={() =>
+                            setCatalogueFormat("catalogue_message")
+                          }
+                          className="mt-0.5 accent-emerald-600"
+                        />
+                        <div>
+                          <div className="font-bold text-gray-800">
+                            Catalogue message
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            Include your entire catalogue to give your users a
+                            comprehensive view of all of your products.
+                          </div>
+                        </div>
+                      </label>
+
+                      <label className="flex items-start space-x-3 bg-white p-3 rounded-xl border cursor-pointer">
+                        <input
+                          type="radio"
+                          name="catalogueFormat"
+                          checked={catalogueFormat === "multi_product_message"}
+                          onChange={() =>
+                            setCatalogueFormat("multi_product_message")
+                          }
+                          className="mt-0.5 accent-emerald-600"
+                        />
+                        <div>
+                          <div className="font-bold text-gray-800">
+                            Multi-product message
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            Include up to 30 items from your catalogue. Useful
+                            for showcasing a specific collection or product
+                            category.
+                          </div>
+                        </div>
+                      </label>
                     </div>
                   </div>
 
-                  {loadingCatalogs ? (
-                    <div className="bg-white p-3 rounded-xl border text-gray-500 text-xs">
-                      Loading connected catalogues...
-                    </div>
-                  ) : catalogsList.length > 0 ? (
-                    <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
-                      {catalogsList.map((cat) => {
-                        const isSelected = selectedCatalogId === cat.id;
-                        return (
-                          <label
-                            key={cat.id}
-                            className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition ${
-                              isSelected
-                                ? "bg-white border-emerald-500 ring-1 ring-emerald-500"
-                                : "bg-white/80 border-gray-200 hover:bg-white"
-                            }`}
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <input
-                                type="radio"
-                                name="panelConnectedCatalog"
-                                checked={isSelected}
-                                onChange={() => {
-                                  setSelectedCatalogId(cat.id);
-                                  setSelectedCatalogName(cat.name);
-                                  fetchCatalogProducts(cat.id, wabaAccount, userId);
-                                }}
-                                className="accent-emerald-600"
-                              />
-                              <div className="min-w-0">
-                                <div className="font-bold text-gray-900 text-xs truncate">
-                                  {cat.name}
-                                </div>
-                                <div className="text-[10px] text-gray-500 font-mono truncate">
-                                  Catalog ID: {cat.id}
-                                  {typeof cat.productCount === "number"
-                                    ? ` • ${cat.productCount} products`
-                                    : ""}
-                                </div>
-                              </div>
-                            </div>
-                            {isSelected && (
-                              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold shrink-0">
-                                Selected
-                              </span>
-                            )}
-                          </label>
-                        );
-                      })}
-                    </div>
-                  ) : selectedCatalogId ? (
-                    <div className="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-emerald-300">
-                      <div className="min-w-0">
-                        <div className="font-bold text-emerald-900 text-xs truncate">
-                          ✅ {selectedCatalogName}
-                        </div>
-                        <div className="text-[10px] text-gray-500 font-mono truncate">
-                          Catalog ID: {selectedCatalogId}
-                        </div>
+                  {catalogueFormat === "multi_product_message" && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white p-3.5 rounded-xl border">
+                      <div>
+                        <label className="block font-bold text-gray-600 mb-1">
+                          SECTION TITLE
+                        </label>
+                        <input
+                          type="text"
+                          value={productSectionTitle}
+                          onChange={(e) =>
+                            setProductSectionTitle(e.target.value)
+                          }
+                          placeholder="e.g. Featured Products"
+                          className="w-full border rounded-lg p-2 text-xs bg-gray-50 focus:bg-white"
+                        />
                       </div>
+                      <div>
+                        <label className="block font-bold text-gray-600 mb-1">
+                          PRODUCT RETAILER / SKU IDS (UP TO 30)
+                        </label>
+                        <input
+                          type="text"
+                          value={productRetailerIds}
+                          onChange={(e) => setProductRetailerIds(e.target.value)}
+                          placeholder="SKU_101, SKU_102, SKU_103"
+                          className="w-full border rounded-lg p-2 text-xs font-mono bg-gray-50 focus:bg-white"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="border-t pt-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="font-bold text-gray-800 text-xs">
+                          Catalogue setup
+                        </h4>
+                        <p className="text-[11px] text-gray-600">
+                          Connecting a catalogue will allow customers to view
+                          your message and send carts containing your products
+                          and services via WhatsApp.
+                        </p>
+                      </div>
+
                       <button
                         type="button"
                         onClick={() => {
-                          setSelectedCatalogId("");
-                          setSelectedCatalogName("");
-                          setCatalogProducts([]);
-                          setSelectedRetailerIds([]);
+                          setConnectCatalogModalOpen(true);
+                          fetchConnectedCatalogs(wabaAccount);
                         }}
-                        className="text-rose-600 font-bold text-[11px] hover:underline cursor-pointer"
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-xs cursor-pointer shrink-0"
                       >
-                        Remove
+                        + Connect catalogue
                       </button>
                     </div>
-                  ) : (
-                    <div className="bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2.5 rounded-xl text-[11px]">
-                      Koi connected catalogue list mein nahi mila. <strong>Refresh</strong> dabayein
-                      ya <strong>+ Link Catalogue</strong> se jodein.
-                    </div>
-                  )}
 
-                  {selectedCatalogId && (
-                    <div className="bg-white p-3.5 rounded-xl border space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-gray-700 text-xs">
-                          📦 Catalogue ke Products ({selectedRetailerIds.length} selected)
-                        </span>
-                        {catalogProducts.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setSelectedRetailerIds(
-                                selectedRetailerIds.length === catalogProducts.length
-                                  ? []
-                                  : catalogProducts.slice(0, 30).map((p) => p.retailerId)
-                              )
-                            }
-                            className="text-emerald-700 font-bold text-[11px] hover:underline cursor-pointer"
-                          >
-                            {selectedRetailerIds.length === catalogProducts.length
-                              ? "Unselect All"
-                              : "Select All"}
-                          </button>
-                        )}
+                    {selectedCatalogId ? (
+                      <div className="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-emerald-300">
+                        <div className="min-w-0">
+                          <div className="font-bold text-emerald-900 text-xs truncate">
+                            ✅ Connected: {selectedCatalogName}
+                          </div>
+                          <div className="text-[10px] text-gray-500 font-mono truncate">
+                            Catalog ID: {selectedCatalogId}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCatalogId("");
+                            setSelectedCatalogName("");
+                          }}
+                          className="text-rose-600 font-bold text-[11px] hover:underline cursor-pointer"
+                        >
+                          Disconnect
+                        </button>
                       </div>
-
-                      {loadingCatalogProducts ? (
-                        <div className="text-[11px] text-gray-500 py-2">
-                          Catalogue ke products load ho rahe hain...
-                        </div>
-                      ) : catalogProducts.length > 0 ? (
-                        <div className="max-h-44 overflow-y-auto border rounded-xl divide-y bg-gray-50/50">
-                          {catalogProducts.map((item) => {
-                            const checked = selectedRetailerIds.includes(item.retailerId);
-                            return (
-                              <label
-                                key={item.id}
-                                className="flex items-center justify-between p-2.5 cursor-pointer hover:bg-white"
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <input
-                                    type="checkbox"
-                                    checked={checked}
-                                    onChange={(e) => {
-                                      if (e.target.checked) {
-                                        if (selectedRetailerIds.length >= 30) {
-                                          alert("Maximum 30 products allowed.");
-                                          return;
-                                        }
-                                        setSelectedRetailerIds([
-                                          ...selectedRetailerIds,
-                                          item.retailerId,
-                                        ]);
-                                      } else {
-                                        setSelectedRetailerIds(
-                                          selectedRetailerIds.filter((id) => id !== item.retailerId)
-                                        );
-                                      }
-                                    }}
-                                    className="accent-emerald-600"
-                                  />
-                                  <span className="font-semibold text-gray-800 truncate">
-                                    {item.name}
-                                  </span>
-                                </div>
-                                <div className="flex items-center gap-2 shrink-0 ml-2">
-                                  {item.price !== undefined && (
-                                    <span className="text-[10px] font-bold text-emerald-700">
-                                      ₹{item.price}
-                                    </span>
-                                  )}
-                                  <span className="text-[10px] font-mono text-gray-500">
-                                    {item.retailerId}
-                                  </span>
-                                </div>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <div className="text-[11px] text-gray-500 bg-gray-50 p-2.5 rounded-lg border">
-                          Is catalogue ke products API se return nahi hue.
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {subType === "Flows" && (
-                <div className="border-2 border-teal-200 rounded-2xl p-4 bg-teal-50/35 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="font-bold text-gray-800 text-sm">
-                        📋 Select Panel Flow for Meta Template
-                      </h3>
-                      <p className="text-[11px] text-gray-600">
-                        Panel mein bane flows yahan fetch hokar aayenge. Flow select karein aur
-                        button CTA set karein.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => fetchConnectedFlows(wabaAccount, userId)}
-                      className="bg-teal-600 hover:bg-teal-700 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs cursor-pointer"
-                    >
-                      {loadingFlows ? "Refreshing..." : "🔄 Refresh Flows"}
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white p-3.5 rounded-xl border">
-                    <div>
-                      <label className="block font-bold text-gray-600 mb-1">PANEL FLOW *</label>
-                      <select
-                        value={selectedFlowId}
-                        onChange={(e) => {
-                          const fId = e.target.value;
-                          setSelectedFlowId(fId);
-                          const found = flowsList.find((item) => item.id === fId);
-                          setSelectedFlowName(found ? found.name : "");
-                        }}
-                        className="w-full border rounded-lg p-2 text-xs bg-gray-50 focus:bg-white font-semibold"
-                      >
-                        {loadingFlows ? (
-                          <option value="">Loading flows from panel...</option>
-                        ) : flowsList.length === 0 ? (
-                          <option value="">No flows found in panel (enter Flow ID on right)</option>
-                        ) : (
-                          flowsList.map((fl) => (
-                            <option key={fl.id} value={fl.id}>
-                              {fl.name} ({fl.id})
-                              {fl.status ? ` • ${fl.status}` : ""}
-                            </option>
-                          ))
-                        )}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block font-bold text-gray-600 mb-1">
-                        FLOW CTA BUTTON TEXT *
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={25}
-                        value={flowCtaText}
-                        onChange={(e) => setFlowCtaText(e.target.value)}
-                        placeholder="e.g. Open Flow / Book Now"
-                        className="w-full border rounded-lg p-2 text-xs bg-gray-50 focus:bg-white"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white p-3.5 rounded-xl border">
-                    <div>
-                      <label className="block font-bold text-gray-600 mb-1">
-                        MANUAL META FLOW ID (OPTIONAL OVERRIDE)
-                      </label>
-                      <input
-                        type="text"
-                        value={manualFlowId}
-                        onChange={(e) => setManualFlowId(e.target.value)}
-                        placeholder="e.g. 123456789012345"
-                        className="w-full border rounded-lg p-2 text-xs font-mono bg-gray-50 focus:bg-white"
-                      />
-                    </div>
-
-                    <div className="flex flex-col justify-center text-[11px] text-gray-700">
-                      {resolvedActiveFlowId ? (
-                        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg px-3 py-2">
-                          ✅ Active Flow: <strong>{selectedFlowName || "Custom Flow"}</strong>{" "}
-                          <span className="font-mono text-[10px]">({resolvedActiveFlowId})</span>
-                        </div>
-                      ) : (
-                        <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2">
-                          Koi flow select nahi hua. Panel se flow choose karein ya Flow ID dalein.
-                        </div>
-                      )}
-                    </div>
+                    ) : (
+                      <div className="bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2 rounded-xl text-[11px]">
+                        ⚠️ No catalogue connected yet. Click{" "}
+                        <strong>Connect catalogue</strong> to link your catalog.
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
 
               {category === "Authentication" && (
                 <div className="border-2 border-emerald-200 rounded-2xl p-4 bg-emerald-50/30 space-y-4">
-                  <h3 className="font-bold text-gray-800 text-sm">🔐 Code Delivery Setup</h3>
+                  <h3 className="font-bold text-gray-800 text-sm">
+                    🔐 Code Delivery Setup
+                  </h3>
 
                   <div className="space-y-2">
                     {[
@@ -1813,8 +1970,12 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                           className="accent-emerald-600"
                         />
                         <div>
-                          <span className="font-bold text-gray-800">{opt.label}</span>
-                          <span className="text-[11px] text-gray-500 ml-2">({opt.desc})</span>
+                          <span className="font-bold text-gray-800">
+                            {opt.label}
+                          </span>
+                          <span className="text-[11px] text-gray-500 ml-2">
+                            ({opt.desc})
+                          </span>
                         </div>
                       </label>
                     ))}
@@ -1883,11 +2044,15 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
 
                   <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-3 rounded-xl border">
                     <div className="flex items-center space-x-3">
-                      <label className="font-bold text-gray-700">OTP Code Expiry (Minutes):</label>
+                      <label className="font-bold text-gray-700">
+                        OTP Code Expiry (Minutes):
+                      </label>
                       <input
                         type="number"
                         value={otpExpiryMinutes}
-                        onChange={(e) => setOtpExpiryMinutes(Number(e.target.value))}
+                        onChange={(e) =>
+                          setOtpExpiryMinutes(Number(e.target.value))
+                        }
                         className="border rounded-lg p-1.5 w-20 text-center font-bold"
                       />
                     </div>
@@ -1895,7 +2060,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                       <input
                         type="checkbox"
                         checked={addSecurityRecommendation}
-                        onChange={(e) => setAddSecurityRecommendation(e.target.checked)}
+                        onChange={(e) =>
+                          setAddSecurityRecommendation(e.target.checked)
+                        }
                         className="accent-emerald-600"
                       />
                       <span>Add security recommendation</span>
@@ -1940,12 +2107,15 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                     <div className="bg-white p-4 rounded-xl border space-y-3">
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="block font-bold text-gray-600">CARD MEDIA</label>
+                          <label className="block font-bold text-gray-600">
+                            CARD MEDIA
+                          </label>
                           <select
                             value={carouselCards[activeCarouselIndex].mediaType}
                             onChange={(e) => {
                               const updated = [...carouselCards];
-                              updated[activeCarouselIndex].mediaType = e.target.value;
+                              updated[activeCarouselIndex].mediaType =
+                                e.target.value;
                               setCarouselCards(updated);
                             }}
                             className="w-full border rounded-lg p-2 mt-1"
@@ -1955,13 +2125,16 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                           </select>
                         </div>
                         <div>
-                          <label className="block font-bold text-gray-600">BUTTON TEXT</label>
+                          <label className="block font-bold text-gray-600">
+                            BUTTON TEXT
+                          </label>
                           <input
                             type="text"
                             value={carouselCards[activeCarouselIndex].buttonText}
                             onChange={(e) => {
                               const updated = [...carouselCards];
-                              updated[activeCarouselIndex].buttonText = e.target.value;
+                              updated[activeCarouselIndex].buttonText =
+                                e.target.value;
                               setCarouselCards(updated);
                             }}
                             className="w-full border rounded-lg p-2 mt-1"
@@ -1970,7 +2143,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                       </div>
 
                       <div>
-                        <label className="block font-bold text-gray-600">CARD BODY TEXT</label>
+                        <label className="block font-bold text-gray-600">
+                          CARD BODY TEXT
+                        </label>
                         <input
                           type="text"
                           value={carouselCards[activeCarouselIndex].text}
@@ -1987,134 +2162,137 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                 </div>
               )}
 
-              {category !== "Authentication" && subType !== "Carousel" && !usesCatalogProducts && (
-                <div className="space-y-2 border-t pt-4">
-                  <label className="block font-bold text-gray-600">MEDIA HEADER • OPTIONAL</label>
-                  <div className="grid grid-cols-5 gap-2">
-                    {["None", "Image", "Video", "Document", "Location"].map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => {
-                          setMediaType(m);
-                          setMediaFile(null);
-                          setMediaPreviewUrl("");
-                          if (m !== "None") setHeaderText("");
-                        }}
-                        className={`py-2 rounded-xl font-bold text-xs border transition cursor-pointer ${
-                          mediaType === m
-                            ? "bg-emerald-600 text-white border-emerald-600"
-                            : "bg-gray-50 text-gray-700"
-                        }`}
-                      >
-                        {m}
-                      </button>
-                    ))}
-                  </div>
-
-                  {mediaType === "None" && (
-                    <div className="space-y-1 pt-2">
-                      <div className="flex justify-between text-xs text-gray-500">
-                        <span className="font-bold text-gray-600">HEADER TEXT • OPTIONAL</span>
-                        <span>{headerText.length}/60</span>
-                      </div>
-                      <input
-                        type="text"
-                        maxLength={60}
-                        placeholder="Add an optional header text line..."
-                        value={headerText}
-                        onChange={(e) => setHeaderText(e.target.value)}
-                        className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none"
-                      />
-                      <div className="flex justify-end pt-1">
-                        <button
-                          type="button"
-                          onClick={addVariableToHeader}
-                          className="text-blue-600 font-bold hover:underline cursor-pointer"
-                        >
-                          + Add Variable
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {(mediaType === "Image" ||
-                    mediaType === "Video" ||
-                    mediaType === "Document") && (
-                    <div className="border-2 border-dashed border-emerald-300 rounded-2xl p-4 bg-emerald-50/40 space-y-2.5 mt-3">
-                      {!mediaFile ? (
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div>
-                            <div className="font-bold text-gray-800 text-xs">
-                              Upload Sample {mediaType} for Meta Template Approval *
-                            </div>
-                            <div className="text-[11px] text-gray-600 mt-0.5">
-                              {mediaType === "Image" &&
-                                "Allowed Types: JPG, JPEG, PNG • Maximum Size: 5 MB"}
-                              {mediaType === "Video" &&
-                                "Allowed Types: MP4, 3GP • Maximum Size: 16 MB"}
-                              {mediaType === "Document" &&
-                                "Allowed Types: PDF • Maximum Size: 100 MB"}
-                            </div>
-                          </div>
-
-                          <label className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer shadow-xs text-center inline-block">
-                            <span>📤 Choose {mediaType}</span>
-                            <input
-                              type="file"
-                              className="hidden"
-                              accept={
-                                mediaType === "Image"
-                                  ? ".jpg,.jpeg,.png,image/jpeg,image/png"
-                                  : mediaType === "Video"
-                                    ? ".mp4,.3gp,video/mp4,video/3gpp"
-                                    : ".pdf,application/pdf"
-                              }
-                              onChange={handleMediaFileChange}
-                            />
-                          </label>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-emerald-200 text-[11px]">
-                          <span className="font-semibold text-emerald-800 truncate">
-                            ✅ {mediaType} Header Uploaded: {mediaFile.name} (
-                            {(mediaFile.size / (1024 * 1024)).toFixed(2)} MB)
-                          </span>
+              {category !== "Authentication" &&
+                subType !== "Carousel" &&
+                subType !== "Catalogue" && (
+                  <div className="space-y-2 border-t pt-4">
+                    <label className="block font-bold text-gray-600">
+                      MEDIA HEADER • OPTIONAL
+                    </label>
+                    <div className="grid grid-cols-5 gap-2">
+                      {["None", "Image", "Video", "Document", "Location"].map(
+                        (m) => (
                           <button
+                            key={m}
                             type="button"
                             onClick={() => {
+                              setMediaType(m);
                               setMediaFile(null);
                               setMediaPreviewUrl("");
+                              if (m !== "None") {
+                                setHeaderText("");
+                              }
                             }}
-                            className="text-rose-600 font-bold hover:underline ml-2 cursor-pointer"
+                            className={`py-2 rounded-xl font-bold text-xs border transition cursor-pointer ${
+                              mediaType === m
+                                ? "bg-emerald-600 text-white border-emerald-600"
+                                : "bg-gray-50 text-gray-700"
+                            }`}
                           >
-                            Remove
+                            {m}
                           </button>
-                        </div>
+                        )
                       )}
                     </div>
-                  )}
-                </div>
-              )}
 
-              {isCatalogSubType && (
-                <div className="border rounded-xl p-3 bg-amber-50/70 border-amber-200 text-[11px] text-amber-900">
-                  <strong>Header not supported:</strong> Meta{" "}
-                  <span className="font-mono">CATALOG</span> (<code>View catalog</code>) templates do
-                  not allow a text or media header. Header is automatically omitted on submit.
-                </div>
-              )}
+                    {mediaType === "None" && (
+                      <div className="space-y-1 pt-2">
+                        <div className="flex justify-between text-xs text-gray-500">
+                          <span className="font-bold text-gray-600">
+                            HEADER TEXT • OPTIONAL
+                          </span>
+                          <span>{headerText.length}/60</span>
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Add an optional header text line..."
+                          value={headerText}
+                          onChange={(e) => setHeaderText(e.target.value)}
+                          className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none"
+                        />
+                        <div className="flex justify-end pt-1">
+                          <button
+                            type="button"
+                            onClick={addVariableToHeader}
+                            className="text-blue-600 font-bold hover:underline cursor-pointer"
+                          >
+                            + Add Variable
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
-              {isMpmSubType && (
+                    {(mediaType === "Image" ||
+                      mediaType === "Video" ||
+                      mediaType === "Document") && (
+                      <div className="border-2 border-dashed border-emerald-300 rounded-2xl p-4 bg-emerald-50/40 space-y-2.5 mt-3">
+                        {!mediaFile ? (
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                              <div className="font-bold text-gray-800 text-xs">
+                                Upload Sample {mediaType} for Meta Template
+                                Approval *
+                              </div>
+                              <div className="text-[11px] text-gray-600 mt-0.5">
+                                {mediaType === "Image" &&
+                                  "Allowed Types: JPG, JPEG, PNG • Maximum Size: 5 MB"}
+                                {mediaType === "Video" &&
+                                  "Allowed Types: MP4, 3GP • Maximum Size: 16 MB"}
+                                {mediaType === "Document" &&
+                                  "Allowed Types: PDF • Maximum Size: 100 MB"}
+                              </div>
+                            </div>
+
+                            <label className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer shadow-xs text-center inline-block">
+                              <span>📤 Choose {mediaType}</span>
+                              <input
+                                type="file"
+                                className="hidden"
+                                accept={
+                                  mediaType === "Image"
+                                    ? ".jpg,.jpeg,.png,image/jpeg,image/png"
+                                    : mediaType === "Video"
+                                    ? ".mp4,.3gp,video/mp4,video/3gpp"
+                                    : ".pdf,application/pdf"
+                                }
+                                onChange={handleMediaFileChange}
+                              />
+                            </label>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-emerald-200 text-[11px]">
+                            <span className="font-semibold text-emerald-800 truncate">
+                              ✅ {mediaType} Header Uploaded: {mediaFile.name} (
+                              {(mediaFile.size / (1024 * 1024)).toFixed(2)} MB)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMediaFile(null);
+                                setMediaPreviewUrl("");
+                              }}
+                              className="text-rose-600 font-bold hover:underline ml-2 cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+              {category === "Marketing" && subType === "Catalogue" && (
                 <div className="space-y-1 border-t pt-4">
                   <div className="flex justify-between text-xs text-gray-500">
-                    <span className="font-bold text-gray-600">HEADER TEXT • REQUIRED FOR MPM</span>
+                    <span className="font-bold text-gray-600">
+                      HEADER • OPTIONAL
+                    </span>
                     <span>{headerText.length}/60</span>
                   </div>
                   <input
                     type="text"
-                    maxLength={60}
-                    placeholder="e.g. Enterprise SMS & Voice Plans"
+                    placeholder="Add a short line of text to the header of your message"
                     value={headerText}
                     onChange={(e) => setHeaderText(e.target.value)}
                     className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none"
@@ -2124,7 +2302,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
 
               <div className="space-y-2 border-t pt-4">
                 <div className="flex justify-between items-center">
-                  <label className="block font-bold text-gray-600">MESSAGE BODY *</label>
+                  <label className="block font-bold text-gray-600">
+                    MESSAGE BODY *
+                  </label>
                   <span className="text-gray-400">{bodyText.length}/1024</span>
                 </div>
 
@@ -2226,12 +2406,13 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
 
               <div className="space-y-1 border-t pt-4">
                 <div className="flex justify-between text-xs text-gray-500">
-                  <span className="font-bold text-gray-600">FOOTER TEXT • OPTIONAL</span>
+                  <span className="font-bold text-gray-600">
+                    FOOTER TEXT • OPTIONAL
+                  </span>
                   <span>{footerText.length}/60</span>
                 </div>
                 <input
                   type="text"
-                  maxLength={60}
                   placeholder="e.g. Reply STOP to unsubscribe"
                   value={footerText}
                   onChange={(e) => setFooterText(e.target.value)}
@@ -2239,36 +2420,24 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                 />
               </div>
 
-              {usesCatalogProducts ? (
+              {category === "Marketing" && subType === "Catalogue" ? (
                 <div className="space-y-2 border-t pt-4">
                   <label className="block font-bold text-gray-600">
-                    BUTTON • {isMpmSubType ? "MPM CTA" : "CATALOGUE CTA"}
+                    BUTTON • CATALOGUE CTA
                   </label>
                   <div className="bg-gray-50 border rounded-xl p-3 space-y-2">
                     <div className="text-[11px] text-gray-600">
-                      Only one button is supported for this type of template and the button text is
-                      not editable.
+                      Only one button is supported for this type of template and
+                      the button text is not editable.
                     </div>
                     <div className="flex items-center justify-between bg-white border rounded-lg px-3 py-2">
                       <span className="font-semibold text-gray-800">
-                        {isMpmSubType ? "View items" : "View catalog"}
+                        View catalog
                       </span>
                       <span className="text-[10px] text-gray-400 font-mono">
-                        {isMpmSubType ? "10/25" : "12/25"}
+                        12/25
                       </span>
                     </div>
-                  </div>
-                </div>
-              ) : subType === "Flows" ? (
-                <div className="space-y-2 border-t pt-4">
-                  <label className="block font-bold text-gray-600">BUTTON • FLOW CTA</label>
-                  <div className="bg-gray-50 border rounded-xl p-3 flex items-center justify-between">
-                    <span className="font-semibold text-gray-800">
-                      {flowCtaText || "Open Flow"}
-                    </span>
-                    <span className="text-[10px] font-mono text-gray-500">
-                      Flow ID: {resolvedActiveFlowId || "Not selected"}
-                    </span>
                   </div>
                 </div>
               ) : (
@@ -2291,7 +2460,10 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                         {[
                           { type: "Custom", label: "Custom (Quick Reply)" },
                           { type: "Visit website", label: "Visit Website" },
-                          { type: "Call Phone Number", label: "Call Phone Number" },
+                          {
+                            type: "Call Phone Number",
+                            label: "Call Phone Number",
+                          },
                           { type: "Complete flow", label: "Complete Flow" },
                           { type: "Copy offer code", label: "Copy Offer Code" },
                         ].map((item) => (
@@ -2316,8 +2488,6 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                           placeholderVal = "[https://example.com](https://example.com)";
                         } else if (btn.type === "Call Phone Number") {
                           placeholderVal = "+919876543210";
-                        } else if (btn.type === "Complete flow") {
-                          placeholderVal = "Flow ID (e.g. 1234567890)";
                         }
 
                         return (
@@ -2325,7 +2495,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                             key={btn.id}
                             className="flex flex-wrap items-center gap-2 bg-gray-50 p-2.5 rounded-xl border"
                           >
-                            <span className="font-bold text-gray-500 w-28">{btn.type}:</span>
+                            <span className="font-bold text-gray-500 w-28">
+                              {btn.type}:
+                            </span>
                             <input
                               type="text"
                               placeholder="Button Text"
@@ -2337,40 +2509,20 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                               }}
                               className="border rounded-lg p-1.5 flex-1 bg-white font-medium"
                             />
-                            {btn.type === "Complete flow" && flowsList.length > 0 ? (
-                              <select
-                                value={btn.value || selectedFlowId}
+                            {(btn.type === "Visit website" ||
+                              btn.type === "Call Phone Number" ||
+                              btn.type === "Copy offer code") && (
+                              <input
+                                type="text"
+                                placeholder={placeholderVal}
+                                value={btn.value ? btn.value : ""}
                                 onChange={(e) => {
                                   const updated = [...buttons];
                                   updated[idx].value = e.target.value;
                                   setButtons(updated);
                                 }}
-                                className="border rounded-lg p-1.5 flex-1 bg-white font-mono text-xs"
-                              >
-                                <option value="">Select Panel Flow</option>
-                                {flowsList.map((fl) => (
-                                  <option key={fl.id} value={fl.id}>
-                                    {fl.name} ({fl.id})
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              (btn.type === "Visit website" ||
-                                btn.type === "Call Phone Number" ||
-                                btn.type === "Copy offer code" ||
-                                btn.type === "Complete flow") && (
-                                <input
-                                  type="text"
-                                  placeholder={placeholderVal}
-                                  value={btn.value || ""}
-                                  onChange={(e) => {
-                                    const updated = [...buttons];
-                                    updated[idx].value = e.target.value;
-                                    setButtons(updated);
-                                  }}
-                                  className="border rounded-lg p-1.5 flex-1 bg-white font-mono"
-                                />
-                              )
+                                className="border rounded-lg p-1.5 flex-1 bg-white font-mono"
+                              />
                             )}
                             <button
                               type="button"
@@ -2394,7 +2546,8 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                       Message validity period • Optional
                     </div>
                     <div className="text-[11px] text-gray-500">
-                      Set custom validity period for marketing messages before they expire.
+                      Set custom validity period for marketing messages before
+                      they expire.
                     </div>
                   </div>
                   <input
@@ -2407,7 +2560,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
 
                 {validityPeriodEnabled && (
                   <div className="flex items-center gap-3 bg-gray-50 p-3 rounded-xl border">
-                    <label className="font-bold text-gray-700">Validity Duration (Hours):</label>
+                    <label className="font-bold text-gray-700">
+                      Validity Duration (Hours):
+                    </label>
                     <input
                       type="number"
                       min={1}
@@ -2435,7 +2590,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                   disabled={submitting}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-7 py-2.5 rounded-xl shadow-md cursor-pointer transition disabled:opacity-50"
                 >
-                  {submitting ? "Submitting to Meta..." : "Submit for Review to Meta 🚀"}
+                  {submitting
+                    ? "Submitting to Meta..."
+                    : "Submit for Review to Meta 🚀"}
                 </button>
               </div>
             </div>
@@ -2454,7 +2611,12 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="text-sm font-bold">←</span>
                 <div className="w-9 h-9 rounded-full bg-white text-[#25D366] flex items-center justify-center shrink-0 shadow-2xs">
-                  <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    className="w-5 h-5"
+                    aria-hidden="true"
+                  >
                     <path d="M20.52 3.48A11.82 11.82 0 0 0 12.04 0C5.45 0 .09 5.36.09 11.95c0 2.1.55 4.16 1.6 5.97L0 24l6.25-1.64a11.92 11.92 0 0 0 5.79 1.48h.01c6.59 0 11.95-5.36 11.95-11.95 0-3.19-1.24-6.19-3.27-8.41zm-8.47 18.35h-.01a9.9 9.9 0 0 1-5.05-1.38l-.36-.21-3.71.97.99-3.62-.24-.37a9.87 9.87 0 0 1-1.52-5.31c0-5.47 4.45-9.92 9.93-9.92 2.65 0 5.14 1.03 7.01 2.91a9.86 9.86 0 0 1 2.9 7.02c0 5.47-4.45 9.91-9.91 9.91zm5.44-7.43c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.11 3.22 5.11 4.52.71.31 1.27.49 1.7.63.72.23 1.37.2 1.89.12.58-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.42-.07-.12-.27-.2-.57-.35z" />
                   </svg>
                 </div>
@@ -2463,7 +2625,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                     {onboardedDisplayName}
                   </div>
                   <div className="text-[11px] text-emerald-100 truncate">
-                    {onboardedPhoneNumber || `${category} • ${subType}`}
+                    {onboardedPhoneNumber
+                      ? onboardedPhoneNumber
+                      : `${category} • ${subType}`}
                   </div>
                 </div>
               </div>
@@ -2486,7 +2650,8 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
               className="min-h-[420px] max-h-[530px] overflow-y-auto p-3.5 space-y-2"
               style={{
                 backgroundColor: "#efeae2",
-                backgroundImage: "radial-gradient(rgba(0,0,0,0.045) 1px, transparent 0)",
+                backgroundImage:
+                  "radial-gradient(rgba(0,0,0,0.045) 1px, transparent 0)",
                 backgroundSize: "14px 14px",
               }}
             >
@@ -2517,7 +2682,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
           <div className="bg-white rounded-2xl border shadow-2xl w-full max-w-md p-5 space-y-4 text-xs">
             <div className="flex items-center justify-between border-b pb-2.5">
               <div>
-                <h3 className="text-sm font-bold text-gray-900">Connect a catalogue</h3>
+                <h3 className="text-sm font-bold text-gray-900">
+                  Connect a catalogue
+                </h3>
                 <p className="text-[11px] text-gray-500">
                   Select a linked catalogue or enter your Meta Catalogue ID.
                 </p>
@@ -2532,7 +2699,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
             </div>
 
             <div className="space-y-2">
-              <label className="block font-bold text-gray-700">SEARCH CONNECTED CATALOGUES</label>
+              <label className="block font-bold text-gray-700">
+                SEARCH CONNECTED CATALOGUES
+              </label>
               <input
                 type="text"
                 value={catalogSearchQuery}
@@ -2543,7 +2712,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
 
               <div className="max-h-36 overflow-y-auto border rounded-xl divide-y bg-gray-50/50">
                 {loadingCatalogs ? (
-                  <div className="p-3 text-center text-gray-500">Loading catalogues...</div>
+                  <div className="p-3 text-center text-gray-500">
+                    Loading catalogues...
+                  </div>
                 ) : filteredCatalogs.length === 0 ? (
                   <div className="p-3 text-center text-gray-500">
                     No catalogues returned from API. Enter Catalog ID below.
@@ -2594,7 +2765,9 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
                 />
               </div>
               <div>
-                <label className="block font-bold text-gray-600 mb-1">CATALOGUE LABEL</label>
+                <label className="block font-bold text-gray-600 mb-1">
+                  CATALOGUE LABEL
+                </label>
                 <input
                   type="text"
                   value={manualCatalogName}

@@ -126,28 +126,39 @@ function MediaUploadInput({
   placeholder = "Upload image/video or paste URL...",
 }: MediaUploadInputProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const [imgFailed, setImgFailed] = useState(false);
   const video = isVideoUrl(value);
 
+  useEffect(() => {
+    setImgFailed(false);
+  }, [value]);
+
+  const sizeClass = compact ? "w-9 h-9" : "w-12 h-12";
+
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center gap-1.5">
+    <div className="space-y-1.5 min-w-0">
+      <div className="flex items-center gap-2 min-w-0">
         {value ? (
           video ? (
             <video
               src={value}
               muted
               playsInline
-              className={`${
-                compact ? "w-8 h-8" : "w-10 h-10"
-              } rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-900`}
+              className={`${sizeClass} rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-900`}
             />
+          ) : imgFailed ? (
+            <div
+              className={`${sizeClass} rounded-lg border border-red-200 bg-red-50 text-red-600 flex items-center justify-center shrink-0 text-[10px] font-semibold`}
+              title="Preview failed to load"
+            >
+              404
+            </div>
           ) : (
             <img
               src={value}
               alt="Preview"
-              className={`${
-                compact ? "w-8 h-8" : "w-10 h-10"
-              } rounded-lg object-cover border border-slate-200 shrink-0`}
+              onError={() => setImgFailed(true)}
+              className={`${sizeClass} rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100`}
             />
           )
         ) : null}
@@ -158,7 +169,7 @@ function MediaUploadInput({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className={`w-full border border-slate-300 rounded-lg bg-white ${
+          className={`flex-1 min-w-0 border border-slate-300 rounded-lg bg-white ${
             compact ? "px-2 py-1 text-xs" : "px-3 py-2 text-sm"
           }`}
         />
@@ -190,9 +201,15 @@ function MediaUploadInput({
           <span>{uploading ? "..." : "Upload"}</span>
         </button>
       </div>
+
       {video && (
         <p className="text-[11px] text-amber-700">
           Video selected. Meta Catalog sync requires an image URL (JPG/PNG/WEBP/GIF).
+        </p>
+      )}
+      {imgFailed && !video && (
+        <p className="text-[11px] text-red-600">
+          Image load nahi ho rahi. Server par /uploads/catalogs/ route ya file existence check karo.
         </p>
       )}
     </div>

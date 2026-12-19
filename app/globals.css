@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--panel-font, var(--font-inter), system-ui, sans-serif);
-  --font-mono: var(--font-geist-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  --font-heading: var(--panel-font, var(--font-jakarta), var(--font-inter), sans-serif);
+  --font-sans: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-heading: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -49,7 +49,7 @@
 }
 
 :root {
-  --background: #f8fafc;
+  --background: #eef2f6;
   --foreground: #0f172a;
   --card: #ffffff;
   --card-foreground: #0f172a;
@@ -59,13 +59,13 @@
   --primary-foreground: #ffffff;
   --secondary: #f1f5f9;
   --secondary-foreground: #0f172a;
-  --muted: #f1f5f9;
-  --muted-foreground: #475569;
+  --muted: #e2e8f0;
+  --muted-foreground: #334155;
   --accent: #ecfdf5;
   --accent-foreground: #047857;
   --destructive: #dc2626;
-  --border: #e2e8f0;
-  --input: #cbd5e1;
+  --border: #cbd5e1;
+  --input: #94a3b8;
   --ring: #059669;
   --chart-1: #059669;
   --chart-2: #10b981;
@@ -73,302 +73,182 @@
   --chart-4: #4f46e5;
   --chart-5: #d97706;
   --radius: 0.625rem;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #0f172a;
-  --sidebar-primary: #059669;
+  --sidebar: #0f172a;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-primary: #10b981;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f1f5f9;
-  --sidebar-accent-foreground: #0f172a;
-  --sidebar-border: #e2e8f0;
-  --sidebar-ring: #059669;
+  --sidebar-accent: rgba(255, 255, 255, 0.08);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(148, 163, 184, 0.16);
+  --sidebar-ring: #10b981;
 
-  --surface-canvas: #f8fafc;
-  --surface-ambient: radial-gradient(at 0% 0%, rgba(15, 23, 42, 0.03) 0px, transparent 52%),
-    radial-gradient(at 100% 0%, rgba(5, 150, 105, 0.04) 0px, transparent 48%);
+  --surface-canvas: #eef2f6;
   --panel-primary: #059669;
   --panel-primary-hover: #047857;
   --panel-soft-bg: #ecfdf5;
-  --panel-border: #a7f3d0;
+  --panel-border: #6ee7b7;
   --panel-text: #047857;
-  --panel-font: var(--font-jakarta), var(--font-inter), sans-serif;
+  --panel-font: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --panel-card-radius: 12px;
   --panel-btn-radius: 8px;
-  --panel-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.02);
+  --panel-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
 .dark {
-  --background: #0b1120;
-  --foreground: #f1f5f9;
+  --background: #090e1a;
+  --foreground: #f8fafc;
   --card: #111827;
-  --card-foreground: #f1f5f9;
+  --card-foreground: #f8fafc;
   --popover: #111827;
-  --popover-foreground: #f1f5f9;
+  --popover-foreground: #f8fafc;
   --primary: #10b981;
   --primary-foreground: #022c22;
   --secondary: #1e293b;
-  --secondary-foreground: #f1f5f9;
+  --secondary-foreground: #f8fafc;
   --muted: #1e293b;
-  --muted-foreground: #94a3b8;
-  --accent: rgba(16, 185, 129, 0.14);
+  --muted-foreground: #cbd5e1;
+  --accent: rgba(16, 185, 129, 0.16);
   --accent-foreground: #6ee7b7;
   --destructive: #ef4444;
-  --border: rgba(148, 163, 184, 0.16);
-  --input: rgba(148, 163, 184, 0.22);
+  --border: rgba(148, 163, 184, 0.22);
+  --input: rgba(148, 163, 184, 0.28);
   --ring: #10b981;
-  --sidebar: #090e1a;
-  --sidebar-foreground: #f1f5f9;
+  --sidebar: #060913;
+  --sidebar-foreground: #f8fafc;
   --sidebar-primary: #10b981;
   --sidebar-primary-foreground: #022c22;
-  --sidebar-accent: rgba(148, 163, 184, 0.1);
-  --sidebar-accent-foreground: #f1f5f9;
-  --sidebar-border: rgba(148, 163, 184, 0.14);
+  --sidebar-accent: rgba(16, 185, 129, 0.16);
+  --sidebar-accent-foreground: #6ee7b7;
+  --sidebar-border: rgba(148, 163, 184, 0.16);
   --sidebar-ring: #10b981;
-  --surface-canvas: #0b1120;
-  --surface-ambient: radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.06) 0px, transparent 50%);
+  --surface-canvas: #090e1a;
 }
 
-/* 1. Emerald Mint (Light) */
+/* Themes */
 html[data-panel-theme="emerald"] {
-  --background: #f8fafc;
-  --surface-canvas: #f8fafc;
-  --surface-ambient: radial-gradient(at 0% 0%, rgba(5, 150, 105, 0.04) 0px, transparent 50%);
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
+  --background: #eef2f6;
+  --surface-canvas: #eef2f6;
   --primary: #059669;
-  --primary-foreground: #ffffff;
-  --accent: #ecfdf5;
-  --accent-foreground: #047857;
-  --ring: #059669;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #0f172a;
-  --sidebar-primary: #059669;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ecfdf5;
-  --sidebar-accent-foreground: #047857;
   --panel-primary: #059669;
   --panel-primary-hover: #047857;
   --panel-soft-bg: #ecfdf5;
-  --panel-border: #a7f3d0;
+  --panel-border: #6ee7b7;
   --panel-text: #047857;
 }
 
-/* 2. Midnight Emerald (Dark Pro) */
 html[data-panel-theme="midnight"] {
   --background: #090e1a;
   --surface-canvas: #090e1a;
-  --surface-ambient: radial-gradient(at 15% 0%, rgba(16, 185, 129, 0.07) 0px, transparent 52%);
-  --foreground: #f1f5f9;
+  --foreground: #f8fafc;
   --card: #111827;
-  --card-foreground: #f1f5f9;
+  --card-foreground: #f8fafc;
   --primary: #10b981;
-  --primary-foreground: #022c22;
-  --accent: rgba(16, 185, 129, 0.14);
-  --accent-foreground: #34d399;
-  --border: rgba(148, 163, 184, 0.16);
-  --ring: #10b981;
-  --sidebar: #070b14;
-  --sidebar-foreground: #f1f5f9;
-  --sidebar-primary: #10b981;
-  --sidebar-primary-foreground: #022c22;
-  --sidebar-accent: rgba(16, 185, 129, 0.14);
-  --sidebar-accent-foreground: #34d399;
-  --sidebar-border: rgba(148, 163, 184, 0.14);
   --panel-primary: #10b981;
   --panel-primary-hover: #059669;
-  --panel-soft-bg: rgba(16, 185, 129, 0.14);
-  --panel-border: rgba(52, 211, 153, 0.28);
+  --panel-soft-bg: rgba(16, 185, 129, 0.16);
+  --panel-border: rgba(52, 211, 153, 0.35);
   --panel-text: #6ee7b7;
 }
 
-/* 3. Royal Indigo */
 html[data-panel-theme="indigo"] {
-  --background: #f6f7fb;
-  --surface-canvas: #f6f7fb;
-  --surface-ambient: radial-gradient(at 0% 0%, rgba(79, 70, 229, 0.04) 0px, transparent 50%);
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
+  --background: #eef1f8;
+  --surface-canvas: #eef1f8;
   --primary: #4f46e5;
-  --primary-foreground: #ffffff;
-  --accent: #eef2ff;
-  --accent-foreground: #4338ca;
-  --ring: #4f46e5;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #0f172a;
-  --sidebar-primary: #4f46e5;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #eef2ff;
-  --sidebar-accent-foreground: #4338ca;
   --panel-primary: #4f46e5;
   --panel-primary-hover: #4338ca;
   --panel-soft-bg: #eef2ff;
-  --panel-border: #c7d2fe;
-  --panel-text: #4338ca;
+  --panel-border: #a5b4fc;
+  --panel-text: #3730a3;
 }
 
-/* 4. Ocean Teal */
 html[data-panel-theme="ocean"] {
-  --background: #f3f7fa;
-  --surface-canvas: #f3f7fa;
-  --surface-ambient: radial-gradient(at 0% 0%, rgba(2, 132, 199, 0.04) 0px, transparent 50%);
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
+  --background: #eaf2f7;
+  --surface-canvas: #eaf2f7;
   --primary: #0284c7;
-  --primary-foreground: #ffffff;
-  --accent: #e0f2fe;
-  --accent-foreground: #0369a1;
-  --ring: #0284c7;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #0f172a;
-  --sidebar-primary: #0284c7;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e0f2fe;
-  --sidebar-accent-foreground: #0369a1;
   --panel-primary: #0284c7;
   --panel-primary-hover: #0369a1;
   --panel-soft-bg: #e0f2fe;
-  --panel-border: #bae6fd;
-  --panel-text: #0369a1;
+  --panel-border: #7dd3fc;
+  --panel-text: #075985;
 }
 
-/* 5. Amber Gold (Executive Dark) */
 html[data-panel-theme="amber"] {
   --background: #11100e;
   --surface-canvas: #11100e;
-  --surface-ambient: radial-gradient(at 15% 0%, rgba(217, 119, 6, 0.07) 0px, transparent 52%);
-  --foreground: #f5f5f4;
-  --card: #1a1815;
-  --card-foreground: #f5f5f4;
+  --foreground: #fafaf9;
+  --card: #1c1917;
+  --card-foreground: #fafaf9;
   --primary: #d97706;
-  --primary-foreground: #ffffff;
-  --accent: rgba(217, 119, 6, 0.16);
-  --accent-foreground: #fbbf24;
-  --border: rgba(245, 158, 11, 0.16);
-  --ring: #d97706;
-  --sidebar: #0d0c0a;
-  --sidebar-foreground: #f5f5f4;
-  --sidebar-primary: #d97706;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: rgba(217, 119, 6, 0.14);
-  --sidebar-accent-foreground: #fbbf24;
-  --sidebar-border: rgba(245, 158, 11, 0.14);
   --panel-primary: #d97706;
   --panel-primary-hover: #b45309;
-  --panel-soft-bg: rgba(217, 119, 6, 0.15);
-  --panel-border: rgba(251, 191, 36, 0.28);
+  --panel-soft-bg: rgba(217, 119, 6, 0.18);
+  --panel-border: rgba(251, 191, 36, 0.35);
   --panel-text: #fcd34d;
 }
 
-/* Design System & Font Sync Across Login & All Inner Menus */
+/* Layouts */
 html[data-panel-design="saas"] {
-  --panel-font: var(--font-jakarta), var(--font-inter), sans-serif;
   --panel-card-radius: 12px;
   --panel-btn-radius: 8px;
-  --panel-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.02);
+  --panel-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
 html[data-panel-design="corporate"] {
-  --panel-font: var(--font-inter), var(--font-jakarta), sans-serif;
   --panel-card-radius: 8px;
   --panel-btn-radius: 6px;
-  --panel-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --panel-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.09);
 }
 
 html[data-panel-design="midnight-pro"] {
-  --panel-font: var(--font-jakarta), var(--font-inter), sans-serif;
   --panel-card-radius: 10px;
   --panel-btn-radius: 8px;
-  --panel-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  --panel-card-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
 }
 
-html[data-panel-design],
-html[data-panel-design] body,
-html[data-panel-design] button,
-html[data-panel-design] input,
-html[data-panel-design] select,
-html[data-panel-design] textarea {
-  font-family: var(--panel-font);
+/* Crisp Global Font & Highlighted Hierarchy */
+html,
+body,
+button,
+input,
+select,
+textarea {
+  font-family: var(--panel-font) !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-html[data-panel-design] .rounded-xl:not([class*="rounded-full"]),
-html[data-panel-design] .rounded-2xl:not([class*="rounded-full"]) {
-  border-radius: var(--panel-card-radius);
+body,
+main {
+  background-color: var(--surface-canvas) !important;
+  background-image: none !important;
+  color: var(--foreground);
 }
 
-html[data-panel-design] .btn-primary,
-html[data-panel-design] button[type="submit"] {
-  border-radius: var(--panel-btn-radius);
+h1, h2, h3 {
+  font-family: var(--panel-font) !important;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--foreground);
 }
 
-html[data-panel-design] .shadow-sm,
-html[data-panel-design] .shadow-md {
-  box-shadow: var(--panel-card-shadow);
+.tabular-nums,
+[class*="kpi"],
+[data-kpi="true"] {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
 }
 
-/* Professional Type Scale & Weight Calibration */
-html[data-panel-theme] h1,
-html[data-panel-theme] h2,
-html[data-panel-theme] h3 {
-  letter-spacing: -0.02em;
-}
-
-html[data-panel-theme] .font-black {
-  font-weight: 600;
-}
-
-html[data-panel-theme] .font-extrabold {
-  font-weight: 500;
-}
-
-/* Theme Color-Scheme & Subtle Workspace Surface */
-html[data-panel-theme] {
-  color-scheme: light;
-}
-
-html[data-panel-theme="midnight"],
-html[data-panel-theme="amber"] {
-  color-scheme: dark;
-}
-
-html[data-panel-theme] body,
-html[data-panel-theme] main,
-html[data-panel-theme] .panel-surface {
-  background-color: var(--surface-canvas);
-  background-image: var(--surface-ambient);
-}
-
-html[data-panel-theme] .btn-primary,
-html[data-panel-theme] .nav-active,
-html[data-panel-theme] .menu-item-active,
-html[data-panel-theme] [data-active="true"],
-html[data-panel-theme] [aria-current="page"] {
-  background-color: var(--panel-primary);
-  border-color: var(--panel-primary);
-  color: var(--primary-foreground);
+code,
+pre,
+.font-mono {
+  font-family: var(--font-mono) !important;
 }
 
 html[data-panel-theme] input:focus,
 html[data-panel-theme] select:focus,
 html[data-panel-theme] textarea:focus {
-  border-color: var(--panel-primary);
-  box-shadow: 0 0 0 2px var(--panel-soft-bg);
-}
-
-.panel-accent-btn {
-  background-color: var(--panel-primary);
-  color: var(--primary-foreground);
-}
-
-.panel-accent-btn:hover {
-  background-color: var(--panel-primary-hover);
-}
-
-.panel-accent-soft {
-  background-color: var(--panel-soft-bg);
-  border-color: var(--panel-border);
-  color: var(--panel-text);
+  border-color: var(--panel-primary) !important;
+  box-shadow: 0 0 0 3px var(--panel-soft-bg) !important;
 }
 
 @layer base {
@@ -376,9 +256,6 @@ html[data-panel-theme] textarea:focus {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground antialiased;
-  }
-  html {
-    @apply font-sans;
+    @apply bg-background text-foreground;
   }
 }

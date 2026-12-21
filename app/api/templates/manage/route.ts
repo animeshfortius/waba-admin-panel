@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
@@ -213,7 +214,7 @@ function buildSyncedTemplateRecord(
     headerText: headerComp?.text || null,
     bodyText: bodyComp?.text || "",
     footerText: footerComp?.text || null,
-    buttons: normalizedButtons,
+    buttons: normalizedButtons as unknown as Prisma.InputJsonValue,
     components,
   };
 }
@@ -539,7 +540,7 @@ export async function POST(req: Request) {
           headerText: hType === "TEXT" && hText ? hText : null,
           bodyText: libBodyText,
           footerText: libFooterText || null,
-          buttons: normalizedButtons,
+          buttons: normalizedButtons as unknown as Prisma.InputJsonValue,
           components: builtComponents,
         },
       });
@@ -1001,7 +1002,7 @@ export async function POST(req: Request) {
           headerText: sanitizedHeaderText || null,
           bodyText,
           footerText: footerText || null,
-          buttons: effectiveButtons,
+          buttons: effectiveButtons as unknown as Prisma.InputJsonValue,
           components,
         },
       });

@@ -54,9 +54,12 @@ function safeDecodeFileName(rawName: string): string {
 
 async function readFromAllowedDirs(safeName: string): Promise<Buffer | null> {
   const baseDirs = [
+    path.resolve(process.cwd(), "public", "uploads", "catalogs"),
     path.resolve(process.cwd(), "public", "uploads", "live-chat"),
     path.resolve(process.cwd(), "public", "uploads"),
+    path.resolve(process.cwd(), "uploads", "catalogs"),
     path.resolve(process.cwd(), "uploads"),
+    path.resolve("/tmp", "uploads", "catalogs"),
     path.resolve("/tmp", "uploads", "live-chat"),
     path.resolve("/tmp", "uploads"),
   ];
@@ -103,48 +106,22 @@ async function handleFileRequest(
 
     const ext = path.extname(safeName).toLowerCase();
     const isPublicImage = PUBLIC_IMAGE_EXTS.has(ext);
+    const isCatalogMedia =
+      safeName.startsWith("prod_") || safeName.startsWith("vid_");
 
     const nameAndUrlFilters = [
       { mediaName: safeName },
       ...(rawName && rawName !== safeName ? [{ mediaName: rawName }] : []),
+      { url: { endsWith: `/uploads/catalogs/${safeName}` } },
+      { url: { endsWith: `/api/uploads/catalogs/${safeName}` } },
       { url: { endsWith: `/uploads/${safeName}` } },
       { url: { endsWith: `/api/uploads/${safeName}` } },
       { url: { endsWith: `/live-chat/${safeName}` } },
       { url: { endsWith: `/${safeName}` } },
     ];
 
-    if (isPublicImage) {
-      const mediaRecord = await prisma.mediaLibrary.findFirst({
-        where: { OR: nameAndUrlFilters },
-        select: { id: true },
-      });
-
-      const chatRecord = !mediaRecord
-        ? await prisma.chatMessage.findFirst({
-            where: {
-              OR: [
-                { fileName: safeName },
-                ...(rawName && rawName !== safeName
-                  ? [{ fileName: rawName }]
-                  : []),
-                { mediaUrl: { endsWith: `/uploads/live-chat/${safeName}` } },
-                { mediaUrl: { endsWith: `/uploads/${safeName}` } },
-                { mediaUrl: { endsWith: `/api/uploads/${safeName}` } },
-                { mediaUrl: { endsWith: `/${safeName}` } },
-              ],
-            },
-            select: { id: true },
-          })
-        : null;
-
+    if (isPublicImage || isCatalogMedia) {
       const fileBuffer = await readFromAllowedDirs(safeName);
-      if (!fileBuffer && !mediaRecord && !chatRecord) {
-        return NextResponse.json(
-          { success: false, error: "Image not found" },
-          { status: 404 }
-        );
-      }
-
       if (!fileBuffer) {
         return NextResponse.json(
           { success: false, error: "File not found on server" },

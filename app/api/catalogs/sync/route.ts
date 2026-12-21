@@ -39,6 +39,54 @@ function isVideoMediaUrl(url: string): boolean {
   );
 }
 
+function isPublicHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "0.0.0.0" ||
+      host.endsWith(".local")
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function formatMetaError(metaData: any, fallback: string): string {
+  const err = metaData?.error;
+  if (!err) return fallback;
+  const parts = [err.message || fallback];
+  if (err.code !== undefined) parts.push(`code=${err.code}`);
+  if (err.error_subcode !== undefined) {
+    parts.push(`subcode=${err.error_subcode}`);
+  }
+  return parts.join(" | ");
+}
+
+function extractBatchValidationError(metaData: any): string | null {
+  const results = Array.isArray(metaData?.validation_status)
+    ? metaData.validation_status
+    : [];
+  for (const entry of results) {
+    const errs = Array.isArray(entry?.errors) ? entry.errors : [];
+    if (errs.length > 0) {
+      const msg = errs
+        .map((e: any) => e?.message || e?.title || JSON.stringify(e))
+        .join("; ");
+      return `Meta item validation failed: ${msg}`;
+    }
+  }
+  return null;
+}
+
 async function upsertCatalogItemSafe(
   dbAny: any,
   params: {
@@ -228,9 +276,11 @@ export async function POST(req: Request) {
         return NextResponse.json(
           {
             success: false,
-            error:
-              metaCheckData?.error?.message ||
-              "Unable to verify Meta Catalog ID with this WABA access token.",
+            error: formatMetaError(
+              metaCheckData,
+              "Unable to verify Meta Catalog ID with this WABA access token."
+            ),
+            details: metaCheckData,
           },
           { status: 400 }
         );
@@ -334,10 +384,26 @@ export async function POST(req: Request) {
         );
       }
 
+      if (!isPublicHttpUrl(cleanImageUrl)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "Meta Catalog requires a publicly reachable http(s) image_url (relative paths like /uploads/... or localhost are not accepted by Meta).",
+          },
+          { status: 400 }
+        );
+      }
+
       const fallbackUrl =
         process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://example.com";
       const cleanCurrency = String(currency || "INR").toUpperCase();
-      const cleanProductUrl = String(productUrl || "").trim() || fallbackUrl;
+      const rawProductUrl = String(productUrl || "").trim();
+      const cleanProductUrl = isPublicHttpUrl(rawProductUrl)
+        ? rawProductUrl
+        : isPublicHttpUrl(fallbackUrl)
+        ? fallbackUrl
+        : "https://example.com";
       const cleanBrand = String(brand || "Partner Portal").trim();
       const cleanCategory = String(category || "").trim();
       const cleanGtin = String(gtin || "").trim();
@@ -398,9 +464,22 @@ export async function POST(req: Request) {
         return NextResponse.json(
           {
             success: false,
-            error:
-              metaData?.error?.message ||
-              "Meta items_batch rejected the product.",
+            error: formatMetaError(
+              metaData,
+              "Meta items_batch rejected the product."
+            ),
+            details: metaData,
+          },
+          { status: 400 }
+        );
+      }
+
+      const batchValidationError = extractBatchValidationError(metaData);
+      if (batchValidationError) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: batchValidationError,
             details: metaData,
           },
           { status: 400 }
@@ -477,9 +556,11 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          error:
-            catData?.error?.message ||
-            "Failed to fetch connected catalogs from Meta.",
+          error: formatMetaError(
+            catData,
+            "Failed to fetch connected catalogs from Meta."
+          ),
+          details: catData,
         },
         { status: 400 }
       );

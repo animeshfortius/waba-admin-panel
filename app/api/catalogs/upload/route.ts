@@ -176,13 +176,14 @@ export async function POST(req: NextRequest) {
     await writeFile(fullPath, buffer);
 
     const publicPath = `/uploads/catalogs/${uniqueName}`;
+    const servePath = `/api/uploads/catalogs/${uniqueName}`;
     const baseUrl = resolvePublicBaseUrl(req);
-    const absoluteUrl = baseUrl ? `${baseUrl}${publicPath}` : publicPath;
+    const absoluteUrl = baseUrl ? `${baseUrl}${servePath}` : servePath;
 
     return NextResponse.json({
       success: true,
       mediaType,
-      url: publicPath,
+      url: servePath,
       publicUrl: publicPath,
       absoluteUrl,
       fileName: uniqueName,

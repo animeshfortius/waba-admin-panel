@@ -22,6 +22,14 @@ interface CatalogRecordOption {
   items: CatalogItemOption[];
 }
 
+interface FlowOption {
+  id: string;
+  flowId?: string;
+  metaFlowId?: string;
+  name: string;
+  status?: string;
+}
+
 interface MpmSectionDraft {
   title: string;
   productRetailerIds: string[];
@@ -46,10 +54,11 @@ function normalizePhone(rawVal: any): string {
 function detectTemplateCommerceKind(
   tpl: any,
   uiTemplateType: string
-): "CATALOG" | "MPM" | "STANDARD" {
+): "FLOW" | "CATALOG" | "MPM" | "STANDARD" {
   const uiNorm = String(uiTemplateType || "").toUpperCase();
   if (uiNorm === "MPM" || uiNorm === "MULTI_PRODUCT") return "MPM";
   if (uiNorm === "CATALOGUE" || uiNorm === "CATALOG") return "CATALOG";
+  if (uiNorm === "FLOW" || uiNorm === "FLOWS") return "FLOW";
 
   const rawBlob = JSON.stringify({
     type: tpl?.templateType || tpl?.type || "",
@@ -71,6 +80,9 @@ function detectTemplateCommerceKind(
     rawBlob.includes("SINGLE_PRODUCT")
   ) {
     return "CATALOG";
+  }
+  if (rawBlob.includes('"TYPE":"FLOW"') || rawBlob.includes("FLOW_ID")) {
+    return "FLOW";
   }
   return "STANDARD";
 }
@@ -193,6 +205,13 @@ function CampaignsContent() {
     { title: "Featured Plans", productRetailerIds: [] },
   ]);
 
+  // WhatsApp Flows State
+  const [publishedFlows, setPublishedFlows] = useState<FlowOption[]>([]);
+  const [loadingFlows, setLoadingFlows] = useState(false);
+  const [selectedFlowId, setSelectedFlowId] = useState("");
+  const [flowToken, setFlowToken] = useState("");
+  const [flowScreenId, setFlowScreenId] = useState("");
+
   // User Pricing Rates State
   const [userRates, setUserRates] = useState({
     marketing: 0.135,
@@ -303,7 +322,10 @@ function CampaignsContent() {
         setCatalogs(data.catalogs);
         if (data.catalogs.length > 0) {
           setSelectedMetaCatalogId((prev) =>
-            prev && data.catalogs.some((c: CatalogRecordOption) => c.metaCatalogId === prev)
+            prev &&
+            data.catalogs.some(
+              (c: CatalogRecordOption) => c.metaCatalogId === prev
+            )
               ? prev
               : data.catalogs[0].metaCatalogId
           );
@@ -318,11 +340,53 @@ function CampaignsContent() {
     }
   }, []);
 
+  const loadPublishedFlows = useCallback(async (wabaIdToFetch: string) => {
+    if (!wabaIdToFetch) {
+      setPublishedFlows([]);
+      return;
+    }
+    setLoadingFlows(true);
+    try {
+      const res = await fetch(
+        `/api/flows?wabaId=${encodeURIComponent(wabaIdToFetch)}&publishedOnly=true`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) {
+        setPublishedFlows([]);
+        return;
+      }
+      const data = await res.json();
+      const rawFlows = Array.isArray(data?.flows)
+        ? data.flows
+        : Array.isArray(data?.data)
+          ? data.data
+          : [];
+      const onlyPublished = rawFlows.filter(
+        (f: any) => String(f?.status || "").toUpperCase() === "PUBLISHED"
+      );
+      setPublishedFlows(onlyPublished);
+      if (onlyPublished.length > 0) {
+        const firstId = String(
+          onlyPublished[0].metaFlowId ||
+            onlyPublished[0].flowId ||
+            onlyPublished[0].id ||
+            ""
+        ).trim();
+        setSelectedFlowId((prev) => prev || firstId);
+      }
+    } catch {
+      setPublishedFlows([]);
+    } finally {
+      setLoadingFlows(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (resolvedWabaIdForCatalog) {
       loadCatalogOptions(resolvedWabaIdForCatalog);
+      loadPublishedFlows(resolvedWabaIdForCatalog);
     }
-  }, [resolvedWabaIdForCatalog, loadCatalogOptions]);
+  }, [resolvedWabaIdForCatalog, loadCatalogOptions, loadPublishedFlows]);
 
   const activeCatalog = useMemo(() => {
     return (
@@ -354,6 +418,27 @@ function CampaignsContent() {
       );
     }
   }, [commerceKind, availableCatalogItems]);
+
+  useEffect(() => {
+    if (!activeTemplate) return;
+    const buttons = Array.isArray(activeTemplate.buttons)
+      ? activeTemplate.buttons
+      : [];
+    const flowBtn = buttons.find((b: any) =>
+      ["FLOW", "COMPLETE FLOW"].includes(
+        String(b?.type || b?.sub_type || "").toUpperCase()
+      )
+    );
+    const tplFlowId = String(
+      flowBtn?.flow_id || flowBtn?.flowId || activeTemplate?.flowId || ""
+    ).trim();
+    if (tplFlowId) {
+      setSelectedFlowId((prev) => prev || tplFlowId);
+    }
+    if (flowBtn?.navigate_screen) {
+      setFlowScreenId((prev) => prev || String(flowBtn.navigate_screen));
+    }
+  }, [activeTemplate]);
 
   const filteredApprovedTemplates = useMemo(() => {
     return allTemplates.filter((tpl) => {
@@ -911,6 +996,11 @@ function CampaignsContent() {
       return;
     }
 
+    if (commerceKind === "FLOW" && !selectedFlowId.trim()) {
+      alert("Please select a PUBLISHED WhatsApp Flow for this template.");
+      return;
+    }
+
     if (commerceKind === "CATALOG") {
       if (!selectedMetaCatalogId.trim()) {
         alert("Please select or enter a synced Meta Catalog ID.");
@@ -982,10 +1072,23 @@ function CampaignsContent() {
           templateName: activeTemplate?.name,
           language: activeTemplate?.language || "en_US",
           templateType: commerceKind,
+          flowId: commerceKind === "FLOW" ? selectedFlowId : undefined,
+          flowToken:
+            commerceKind === "FLOW" && flowToken.trim()
+              ? flowToken.trim()
+              : undefined,
+          flowScreenId:
+            commerceKind === "FLOW" && flowScreenId.trim()
+              ? flowScreenId.trim()
+              : undefined,
           metaCatalogId:
-            commerceKind === "STANDARD" ? undefined : selectedMetaCatalogId,
+            commerceKind === "CATALOG" || commerceKind === "MPM"
+              ? selectedMetaCatalogId
+              : undefined,
           catalogId:
-            commerceKind === "STANDARD" ? undefined : selectedMetaCatalogId,
+            commerceKind === "CATALOG" || commerceKind === "MPM"
+              ? selectedMetaCatalogId
+              : undefined,
           catalogProductId:
             commerceKind === "CATALOG" ? selectedRetailerId : undefined,
           retailerId:
@@ -1135,6 +1238,7 @@ function CampaignsContent() {
                       setSelectedChannel(e.target.value);
                       setSelectedTemplateId("");
                       setSelectedRetailerId("");
+                      setSelectedFlowId("");
                     }}
                     className="w-full border rounded-xl p-2.5 bg-gray-50 font-mono text-gray-700 focus:outline-none focus:border-emerald-500"
                   >
@@ -1367,168 +1471,258 @@ function CampaignsContent() {
                 </div>
               </div>
 
-              {/* Catalog / MPM Synced SKU Configuration */}
-              {activeTemplate && commerceKind !== "STANDARD" && (
-                <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200 pb-2">
+              {/* WhatsApp Flow Binding */}
+              {activeTemplate && commerceKind === "FLOW" && (
+                <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 pb-2">
                     <div>
-                      <span className="font-bold text-emerald-950 text-xs">
-                        {commerceKind === "MPM"
-                          ? "Multi-Product Message (MPM) Sections"
-                          : "Catalog Product Binding (retailer_id / SKU)"}
+                      <span className="font-bold text-indigo-950 text-xs">
+                        Published WhatsApp Flow Binding
                       </span>
-                      <p className="text-[11px] text-emerald-800">
-                        Only synced Meta Catalog SKUs are allowed to prevent
-                        #131000 / #131009 errors.
+                      <p className="text-[11px] text-indigo-800">
+                        Only PUBLISHED Meta Flows for this WABA are eligible for
+                        template campaigns.
                       </p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => loadCatalogOptions(resolvedWabaIdForCatalog)}
-                      className="text-[11px] font-bold px-3 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                      onClick={() => loadPublishedFlows(resolvedWabaIdForCatalog)}
+                      className="text-[11px] font-bold px-3 py-1 rounded-lg bg-white border border-indigo-300 text-indigo-800 hover:bg-indigo-100 cursor-pointer"
                     >
-                      {loadingCatalogs ? "Refreshing..." : "↻ Refresh Catalogs"}
+                      {loadingFlows ? "Refreshing..." : "↻ Refresh Flows"}
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div>
                       <label className="block font-bold text-gray-700 text-[11px] mb-1">
-                        Meta Catalog ID *
+                        Published Flow *
                       </label>
-                      {catalogs.length > 0 ? (
+                      {publishedFlows.length > 0 ? (
                         <select
-                          value={selectedMetaCatalogId}
-                          onChange={(e) => {
-                            setSelectedMetaCatalogId(e.target.value);
-                            setSelectedRetailerId("");
-                          }}
+                          value={selectedFlowId}
+                          onChange={(e) => setSelectedFlowId(e.target.value)}
                           className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
                         >
-                          {catalogs.map((cat) => (
-                            <option key={cat.id} value={cat.metaCatalogId}>
-                              {cat.name} ({cat.metaCatalogId})
-                            </option>
-                          ))}
+                          <option value="">Select PUBLISHED flow</option>
+                          {publishedFlows.map((fl) => {
+                            const fId = String(
+                              fl.metaFlowId || fl.flowId || fl.id
+                            );
+                            return (
+                              <option key={fId} value={fId}>
+                                {fl.name} ({fId})
+                              </option>
+                            );
+                          })}
                         </select>
                       ) : (
                         <input
                           type="text"
-                          value={selectedMetaCatalogId}
-                          onChange={(e) =>
-                            setSelectedMetaCatalogId(e.target.value)
-                          }
-                          placeholder="Enter synced Meta Catalog ID"
+                          value={selectedFlowId}
+                          onChange={(e) => setSelectedFlowId(e.target.value)}
+                          placeholder="Enter PUBLISHED Flow ID"
                           className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
                         />
                       )}
                     </div>
 
-                    {commerceKind === "CATALOG" && (
+                    <div>
+                      <label className="block font-bold text-gray-700 text-[11px] mb-1">
+                        Flow Token (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={flowToken}
+                        onChange={(e) => setFlowToken(e.target.value)}
+                        placeholder="Auto-generated per recipient if blank"
+                        className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-gray-700 text-[11px] mb-1">
+                        Navigate Screen ID (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={flowScreenId}
+                        onChange={(e) => setFlowScreenId(e.target.value)}
+                        placeholder="e.g. WELCOME_SCREEN"
+                        className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Catalog / MPM Synced SKU Configuration */}
+              {activeTemplate &&
+                (commerceKind === "CATALOG" || commerceKind === "MPM") && (
+                  <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200 pb-2">
+                      <div>
+                        <span className="font-bold text-emerald-950 text-xs">
+                          {commerceKind === "MPM"
+                            ? "Multi-Product Message (MPM) Sections"
+                            : "Catalog Product Binding (retailer_id / SKU)"}
+                        </span>
+                        <p className="text-[11px] text-emerald-800">
+                          Only synced Meta Catalog SKUs are allowed to prevent
+                          #131000 / #131009 errors.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          loadCatalogOptions(resolvedWabaIdForCatalog)
+                        }
+                        className="text-[11px] font-bold px-3 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                      >
+                        {loadingCatalogs
+                          ? "Refreshing..."
+                          : "↻ Refresh Catalogs"}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div>
                         <label className="block font-bold text-gray-700 text-[11px] mb-1">
-                          Product SKU (retailer_id) *
+                          Meta Catalog ID *
                         </label>
-                        {availableCatalogItems.length > 0 ? (
+                        {catalogs.length > 0 ? (
                           <select
-                            value={selectedRetailerId}
-                            onChange={(e) =>
-                              setSelectedRetailerId(e.target.value)
-                            }
+                            value={selectedMetaCatalogId}
+                            onChange={(e) => {
+                              setSelectedMetaCatalogId(e.target.value);
+                              setSelectedRetailerId("");
+                            }}
                             className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
                           >
-                            <option value="">Select synced SKU</option>
-                            {availableCatalogItems.map((item) => (
-                              <option key={item.id} value={item.retailerId}>
-                                {item.retailerId} — {item.title}
+                            {catalogs.map((cat) => (
+                              <option key={cat.id} value={cat.metaCatalogId}>
+                                {cat.name} ({cat.metaCatalogId})
                               </option>
                             ))}
                           </select>
                         ) : (
                           <input
                             type="text"
-                            value={selectedRetailerId}
+                            value={selectedMetaCatalogId}
                             onChange={(e) =>
-                              setSelectedRetailerId(e.target.value)
+                              setSelectedMetaCatalogId(e.target.value)
                             }
-                            placeholder="Sync Catalog first or enter exact SKU"
+                            placeholder="Enter synced Meta Catalog ID"
                             className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
                           />
                         )}
                       </div>
-                    )}
-                  </div>
 
-                  {commerceKind === "MPM" && (
-                    <div className="space-y-3">
-                      {mpmSections.map((sec, secIdx) => (
-                        <div
-                          key={secIdx}
-                          className="bg-white border border-emerald-200 rounded-xl p-3 space-y-2.5"
-                        >
-                          <div className="flex items-center gap-2">
+                      {commerceKind === "CATALOG" && (
+                        <div>
+                          <label className="block font-bold text-gray-700 text-[11px] mb-1">
+                            Product SKU (retailer_id) *
+                          </label>
+                          {availableCatalogItems.length > 0 ? (
+                            <select
+                              value={selectedRetailerId}
+                              onChange={(e) =>
+                                setSelectedRetailerId(e.target.value)
+                              }
+                              className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
+                            >
+                              <option value="">Select synced SKU</option>
+                              {availableCatalogItems.map((item) => (
+                                <option key={item.id} value={item.retailerId}>
+                                  {item.retailerId} — {item.title}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
                             <input
                               type="text"
-                              value={sec.title}
+                              value={selectedRetailerId}
                               onChange={(e) =>
-                                updateMpmSectionTitle(secIdx, e.target.value)
+                                setSelectedRetailerId(e.target.value)
                               }
-                              placeholder="Section title (e.g. Starter Packs)"
-                              className="flex-1 border rounded-lg px-3 py-1.5 text-xs font-semibold"
+                              placeholder="Sync Catalog first or enter exact SKU"
+                              className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
                             />
-                            <span className="text-[11px] font-mono text-emerald-700">
-                              {sec.productRetailerIds.length} SKU(s)
-                            </span>
-                          </div>
-
-                          {availableCatalogItems.length > 0 ? (
-                            <div className="flex flex-wrap gap-2">
-                              {availableCatalogItems.map((item) => {
-                                const checked = sec.productRetailerIds.includes(
-                                  item.retailerId
-                                );
-                                return (
-                                  <button
-                                    key={item.id}
-                                    type="button"
-                                    onClick={() =>
-                                      toggleMpmProductInSection(
-                                        secIdx,
-                                        item.retailerId
-                                      )
-                                    }
-                                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono cursor-pointer ${
-                                      checked
-                                        ? "bg-emerald-600 text-white border-emerald-600"
-                                        : "bg-gray-50 text-gray-700 border-gray-300"
-                                    }`}
-                                  >
-                                    {checked ? "✓ " : "+ "}
-                                    {item.retailerId}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          ) : (
-                            <div className="text-[11px] text-amber-700">
-                              No synced products found for this catalog. Sync
-                              from Dashboard → Catalogs first.
-                            </div>
                           )}
                         </div>
-                      ))}
-
-                      <button
-                        type="button"
-                        onClick={addMpmSection}
-                        className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
-                      >
-                        + Add Another Section
-                      </button>
+                      )}
                     </div>
-                  )}
-                </div>
-              )}
+
+                    {commerceKind === "MPM" && (
+                      <div className="space-y-3">
+                        {mpmSections.map((sec, secIdx) => (
+                          <div
+                            key={secIdx}
+                            className="bg-white border border-emerald-200 rounded-xl p-3 space-y-2.5"
+                          >
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={sec.title}
+                                onChange={(e) =>
+                                  updateMpmSectionTitle(secIdx, e.target.value)
+                                }
+                                placeholder="Section title (e.g. Starter Packs)"
+                                className="flex-1 border rounded-lg px-3 py-1.5 text-xs font-semibold"
+                              />
+                              <span className="text-[11px] font-mono text-emerald-700">
+                                {sec.productRetailerIds.length} SKU(s)
+                              </span>
+                            </div>
+
+                            {availableCatalogItems.length > 0 ? (
+                              <div className="flex flex-wrap gap-2">
+                                {availableCatalogItems.map((item) => {
+                                  const checked = sec.productRetailerIds.includes(
+                                    item.retailerId
+                                  );
+                                  return (
+                                    <button
+                                      key={item.id}
+                                      type="button"
+                                      onClick={() =>
+                                        toggleMpmProductInSection(
+                                          secIdx,
+                                          item.retailerId
+                                        )
+                                      }
+                                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono cursor-pointer ${
+                                        checked
+                                          ? "bg-emerald-600 text-white border-emerald-600"
+                                          : "bg-gray-50 text-gray-700 border-gray-300"
+                                      }`}
+                                    >
+                                      {checked ? "✓ " : "+ "}
+                                      {item.retailerId}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <div className="text-[11px] text-amber-700">
+                                No synced products found for this catalog. Sync
+                                from Dashboard → Catalogs first.
+                              </div>
+                            )}
+                          </div>
+                        ))}
+
+                        <button
+                          type="button"
+                          onClick={addMpmSection}
+                          className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
+                        >
+                          + Add Another Section
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
               {activeTemplate &&
                 activeTemplate.headerType &&
@@ -1777,7 +1971,20 @@ function CampaignsContent() {
                 </div>
               </div>
 
-              {commerceKind !== "STANDARD" && (
+              {commerceKind === "FLOW" && (
+                <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 font-mono text-[11px] text-indigo-900">
+                  Mode: <strong>FLOW</strong> • Flow ID:{" "}
+                  <strong>{selectedFlowId || "N/A"}</strong>
+                  {flowScreenId && (
+                    <>
+                      {" "}
+                      • Screen: <strong>{flowScreenId}</strong>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {(commerceKind === "CATALOG" || commerceKind === "MPM") && (
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 font-mono text-[11px] text-slate-700">
                   Mode: <strong>{commerceKind}</strong> • Catalog:{" "}
                   <strong>{selectedMetaCatalogId || "N/A"}</strong>

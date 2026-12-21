@@ -68,6 +68,20 @@ function normalizeMpmSections(
   return normalized;
 }
 
+function parseTemplateButtons(dbTemplate: any): any[] {
+  const rawButtons = dbTemplate?.buttons;
+  if (Array.isArray(rawButtons)) return rawButtons;
+  if (typeof rawButtons === "string" && rawButtons.trim()) {
+    try {
+      const maybe = JSON.parse(rawButtons);
+      if (Array.isArray(maybe)) return maybe;
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 function extractCatalogButtonInfo(dbTemplate: any): {
   isCatalog: boolean;
   isMpm: boolean;
@@ -75,19 +89,7 @@ function extractCatalogButtonInfo(dbTemplate: any): {
   thumbnailRetailerId?: string;
   catalogId?: string;
 } {
-  const rawButtons = dbTemplate?.buttons;
-  let parsedButtons: any[] = [];
-
-  if (Array.isArray(rawButtons)) {
-    parsedButtons = rawButtons;
-  } else if (typeof rawButtons === "string" && rawButtons.trim()) {
-    try {
-      const maybe = JSON.parse(rawButtons);
-      if (Array.isArray(maybe)) parsedButtons = maybe;
-    } catch {
-      parsedButtons = [];
-    }
-  }
+  const parsedButtons = parseTemplateButtons(dbTemplate);
 
   const catalogBtnIndex = parsedButtons.findIndex((b) => {
     const t = String(b?.type || b?.sub_type || "").toUpperCase();
@@ -130,6 +132,45 @@ function extractCatalogButtonInfo(dbTemplate: any): {
   return { isCatalog, isMpm, buttonIndex, thumbnailRetailerId, catalogId };
 }
 
+function extractFlowButtonInfo(dbTemplate: any): {
+  isFlow: boolean;
+  buttonIndex: string;
+  flowId?: string;
+  navigateScreen?: string;
+} {
+  const parsedButtons = parseTemplateButtons(dbTemplate);
+  const flowBtnIndex = parsedButtons.findIndex((b) => {
+    const t = String(b?.type || b?.sub_type || "").toUpperCase();
+    return t === "FLOW" || t === "COMPLETE FLOW";
+  });
+  const flowBtn = flowBtnIndex >= 0 ? parsedButtons[flowBtnIndex] : null;
+
+  const components = Array.isArray(dbTemplate?.components)
+    ? dbTemplate.components
+    : [];
+  const compBlob = JSON.stringify(components).toUpperCase();
+  const subTypeText = String(
+    dbTemplate?.subType || dbTemplate?.sub_type || ""
+  ).toUpperCase();
+
+  const isFlow =
+    Boolean(flowBtn) ||
+    subTypeText.includes("FLOW") ||
+    compBlob.includes('"TYPE":"FLOW"');
+
+  const buttonIndex = String(
+    flowBtn?.index ?? (flowBtnIndex >= 0 ? flowBtnIndex : 0)
+  );
+
+  const flowId =
+    String(flowBtn?.flow_id || flowBtn?.flowId || "").trim() || undefined;
+
+  const navigateScreen =
+    String(flowBtn?.navigate_screen || "").trim() || undefined;
+
+  return { isFlow, buttonIndex, flowId, navigateScreen };
+}
+
 export async function POST(req: Request) {
   try {
     const tenant = await getTenantContext();
@@ -157,6 +198,10 @@ export async function POST(req: Request) {
       metaCatalogId,
       catalogId,
       mpmSections,
+      flowToken,
+      flowActionPayload,
+      flowScreenId,
+      flowButtonIndex,
       isScheduled,
       scheduleDate,
       userId,
@@ -256,13 +301,24 @@ export async function POST(req: Request) {
 
     const requestedKind = String(templateType || "").toUpperCase();
     const buttonInfo = extractCatalogButtonInfo(dbTemplate);
+    const flowInfo = extractFlowButtonInfo(dbTemplate);
+
     const isMpm = requestedKind === "MPM" || buttonInfo.isMpm;
     const isCatalog =
       requestedKind === "CATALOG" ||
       requestedKind === "CATALOGUE" ||
       buttonInfo.isCatalog ||
       isMpm;
+    const isFlow =
+      !isCatalog &&
+      (requestedKind === "FLOW" ||
+        requestedKind === "FLOWS" ||
+        flowInfo.isFlow);
+
     const buttonIndex = buttonInfo.buttonIndex;
+    const resolvedFlowButtonIndex = String(
+      flowButtonIndex ?? flowInfo.buttonIndex ?? 0
+    );
 
     const resolvedCatalogId = String(
       metaCatalogId || catalogId || buttonInfo.catalogId || ""
@@ -273,6 +329,20 @@ export async function POST(req: Request) {
     ).trim();
 
     const normalizedSections = normalizeMpmSections(mpmSections);
+
+    const resolvedFlowScreen = String(
+      flowScreenId ||
+        flowActionPayload?.screen ||
+        flowInfo.navigateScreen ||
+        ""
+    ).trim();
+
+    const resolvedFlowActionPayload =
+      flowActionPayload && typeof flowActionPayload === "object"
+        ? flowActionPayload
+        : resolvedFlowScreen
+          ? { screen: resolvedFlowScreen, data: {} }
+          : undefined;
 
     if (isCatalog && !isMpm && !resolvedThumbnailSku) {
       return NextResponse.json(
@@ -441,6 +511,27 @@ export async function POST(req: Request) {
               type: "action",
               action: {
                 thumbnail_product_retailer_id: resolvedThumbnailSku,
+              },
+            },
+          ],
+        });
+      } else if (isFlow) {
+        const perRecipientFlowToken =
+          String(flowToken || "").trim() ||
+          `flow_${formattedNumber}_${Date.now()}`;
+
+        templateComponents.push({
+          type: "button",
+          sub_type: "flow",
+          index: resolvedFlowButtonIndex,
+          parameters: [
+            {
+              type: "action",
+              action: {
+                flow_token: perRecipientFlowToken,
+                ...(resolvedFlowActionPayload
+                  ? { flow_action_payload: resolvedFlowActionPayload }
+                  : {}),
               },
             },
           ],

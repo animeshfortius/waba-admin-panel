@@ -2,6 +2,40 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
 
+function extractFlowAndCatalogFromTemplate(tpl: any) {
+  const buttons = Array.isArray(tpl?.buttons) ? tpl.buttons : [];
+  const components = Array.isArray(tpl?.components) ? tpl.components : [];
+
+  const flowBtn = buttons.find((b: any) =>
+    ["FLOW", "COMPLETE FLOW"].includes(String(b?.type || b?.sub_type || "").toUpperCase())
+  );
+  const catalogBtn = buttons.find((b: any) =>
+    ["CATALOG", "CATALOGUE", "MPM", "MULTI_PRODUCT"].includes(
+      String(b?.type || b?.sub_type || "").toUpperCase()
+    )
+  );
+
+  const flowId =
+    String(flowBtn?.flow_id || flowBtn?.flowId || "").trim() || null;
+  const catalogId =
+    String(
+      catalogBtn?.catalog_id ||
+        catalogBtn?.catalogId ||
+        tpl?.catalogueConfig?.catalogId ||
+        ""
+    ).trim() || null;
+
+  const hasFlowButton =
+    Boolean(flowId) ||
+    JSON.stringify(components).toUpperCase().includes('"TYPE":"FLOW"');
+  const hasCatalogButton =
+    Boolean(catalogId) ||
+    Boolean(catalogBtn) ||
+    JSON.stringify(components).toUpperCase().includes('"CATALOG"');
+
+  return { hasFlowButton, flowId, hasCatalogButton, catalogId };
+}
+
 export async function GET() {
   try {
     const tenant = await getTenantContext();
@@ -67,6 +101,44 @@ export async function POST(request: Request) {
         ? body.userId
         : tenant.userId;
 
+    const ownerWhere = getOwnerWhere(tenant);
+    const matchedTemplate = await prisma.whatsAppTemplate.findFirst({
+      where: {
+        ...ownerWhere,
+        name: templateName,
+        ...(body?.wabaId ? { wabaId: String(body.wabaId).trim() } : {}),
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    const tplMeta = extractFlowAndCatalogFromTemplate(matchedTemplate);
+    const resolvedFlowId = String(
+      body?.flowConfig?.flowId ||
+        body?.flowId ||
+        tplMeta.flowId ||
+        ""
+    ).trim();
+    const resolvedCatalogId = String(
+      body?.catalogueConfig?.catalogId ||
+        body?.catalogId ||
+        tplMeta.catalogId ||
+        ""
+    ).trim();
+
+    if (tplMeta.hasFlowButton && !resolvedFlowId) {
+      return NextResponse.json(
+        { error: "Selected FLOW template requires a valid flowId" },
+        { status: 400 }
+      );
+    }
+
+    if (tplMeta.hasCatalogButton && !resolvedCatalogId) {
+      return NextResponse.json(
+        { error: "Selected CATALOG template requires a valid catalogId" },
+        { status: 400 }
+      );
+    }
+
     const newCampaign = await (prisma as any).campaign.create({
       data: {
         userId: targetUserId,
@@ -79,7 +151,29 @@ export async function POST(request: Request) {
       },
     });
 
-    return NextResponse.json(newCampaign, { status: 201 });
+    return NextResponse.json(
+      {
+        ...newCampaign,
+        flowConfig: resolvedFlowId
+          ? {
+              flowId: resolvedFlowId,
+              ctaText: String(body?.flowConfig?.ctaText || "Open Flow").trim(),
+              screenId: body?.flowConfig?.screenId || null,
+            }
+          : null,
+        catalogueConfig: resolvedCatalogId
+          ? {
+              catalogId: resolvedCatalogId,
+              productRetailerIds: Array.isArray(
+                body?.catalogueConfig?.productRetailerIds
+              )
+                ? body.catalogueConfig.productRetailerIds
+                : [],
+            }
+          : null,
+      },
+      { status: 201 }
+    );
   } catch (error: any) {
     console.error("POST /api/campaigns error:", error);
     return NextResponse.json(

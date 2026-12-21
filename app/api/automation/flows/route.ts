@@ -7,7 +7,12 @@ import {
 } from "@/lib/metaAutomation";
 import { getTenantContext } from "@/lib/tenant-auth";
 
-const GRAPH_API_VERSION = process.env.META_GRAPH_VERSION || "v21.0";
+export const dynamic = "force-dynamic";
+
+const GRAPH_API_VERSION =
+  process.env.META_GRAPH_API_VERSION?.trim() ||
+  process.env.META_GRAPH_VERSION?.trim() ||
+  "v27.0";
 
 type MetaFlowScreenDef = {
   id: string;
@@ -635,8 +640,13 @@ async function hydrateFlowForClient(
     resolvedFlowJson = basePayload.flow_json;
   }
 
+  const normalizedStatus = String(record.status || "DRAFT").toUpperCase();
+  const resolvedFlowId = String(record.metaFlowId || record.id || "").trim();
+
   return {
     ...record,
+    flowId: resolvedFlowId,
+    status: normalizedStatus,
     category: categoryStr,
     categories: [categoryStr],
     screens,
@@ -961,6 +971,7 @@ export async function GET(req: Request) {
     }
 
     const sync = searchParams.get("sync") === "true";
+    const publishedOnly = searchParams.get("publishedOnly") === "true";
     const filterWabaId = String(searchParams.get("wabaId") || "").trim();
     const accounts = await getCurrentUserWabaAccounts(tenant);
     const wabaAccounts = mapWabaAccountsForClient(accounts);
@@ -1016,13 +1027,20 @@ export async function GET(req: Request) {
       }
     }
 
-    const flows = await Promise.all(
+    let flows = await Promise.all(
       (rawFlows || []).map((r) => hydrateFlowForClient(r, undefined, req))
     );
+
+    if (publishedOnly) {
+      flows = flows.filter(
+        (f: any) => String(f?.status || "").toUpperCase() === "PUBLISHED"
+      );
+    }
 
     return NextResponse.json({
       success: true,
       flows,
+      data: flows,
       wabaAccounts,
       syncedCount,
       syncErrors,

@@ -2,8 +2,31 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
 
-const META_GRAPH_VERSION = "v21.0";
+const META_GRAPH_VERSION =
+  process.env.META_GRAPH_API_VERSION?.trim() ||
+  process.env.META_GRAPH_VERSION?.trim() ||
+  "v21.0";
 const DEFAULT_META_APP_ID = "1920311502273206";
+
+interface NormalizedTemplateButton {
+  type:
+    | "URL"
+    | "PHONE_NUMBER"
+    | "COPY_CODE"
+    | "FLOW"
+    | "MPM"
+    | "CATALOG"
+    | "QUICK_REPLY";
+  index: number;
+  text?: string;
+  url?: string;
+  phone_number?: string;
+  example?: string;
+  flow_id?: string;
+  flow_action?: "NAVIGATE";
+  navigate_screen?: string;
+  catalog_id?: string;
+}
 
 function normalizeWabaId(val?: string | null): string {
   return String(val || "")
@@ -40,7 +63,7 @@ function normalizeTemplateButtons(
     flowConfig?: Record<string, any> | null;
     catalogueConfig?: Record<string, any> | null;
   } = {}
-) {
+): NormalizedTemplateButton[] {
   const catalogId =
     String(
       options.catalogueConfig?.catalogId ||
@@ -48,7 +71,7 @@ function normalizeTemplateButtons(
         ""
     ).trim() || undefined;
 
-  return rawButtons.map((b: any, idx: number) => {
+  return rawButtons.map((b: any, idx: number): NormalizedTemplateButton => {
     const bType = String(b?.type || b?.sub_type || "QUICK_REPLY").toUpperCase();
     const buttonIndex = typeof b?.index === "number" ? b.index : idx;
 
@@ -79,6 +102,12 @@ function normalizeTemplateButtons(
       const targetFlowId = String(
         b.flowId || b.flow_id || b.value || options.resolvedFlowId || ""
       ).trim();
+      const targetScreenId = String(
+        b.navigate_screen ||
+          b.flow_action_payload?.screen ||
+          options.flowConfig?.screenId ||
+          ""
+      ).trim();
       return {
         type: "FLOW",
         index: buttonIndex,
@@ -88,6 +117,7 @@ function normalizeTemplateButtons(
           "Open Flow",
         flow_id: targetFlowId,
         flow_action: "NAVIGATE",
+        ...(targetScreenId ? { navigate_screen: targetScreenId } : {}),
       };
     }
     if (bType === "MPM") {
@@ -111,6 +141,48 @@ function normalizeTemplateButtons(
       index: buttonIndex,
       text: b.text || "OK",
     };
+  });
+}
+
+function serializeMetaButtons(normalizedButtons: NormalizedTemplateButton[]) {
+  return normalizedButtons.map((b) => {
+    if (b.type === "URL") {
+      return { type: "URL", text: b.text, url: b.url };
+    }
+    if (b.type === "PHONE_NUMBER") {
+      return {
+        type: "PHONE_NUMBER",
+        text: b.text,
+        phone_number: b.phone_number,
+      };
+    }
+    if (b.type === "COPY_CODE") {
+      return { type: "COPY_CODE", example: b.example };
+    }
+    if (b.type === "FLOW") {
+      return {
+        type: "FLOW",
+        text: b.text,
+        flow_id: b.flow_id,
+        flow_action: "NAVIGATE",
+        ...(b.navigate_screen ? { navigate_screen: b.navigate_screen } : {}),
+      };
+    }
+    if (b.type === "CATALOG") {
+      return {
+        type: "CATALOG",
+        text: b.text,
+        ...(b.catalog_id ? { catalog_id: b.catalog_id } : {}),
+      };
+    }
+    if (b.type === "MPM") {
+      return {
+        type: "MPM",
+        text: b.text,
+        ...(b.catalog_id ? { catalog_id: b.catalog_id } : {}),
+      };
+    }
+    return { type: "QUICK_REPLY", text: b.text };
   });
 }
 
@@ -335,8 +407,21 @@ export async function POST(req: Request) {
           ? libraryTpl.buttons
           : [];
 
+      const effectiveFlowConfig = body?.flowConfig || flowConfig || null;
+      const effectiveCatalogueConfig =
+        body?.catalogueConfig || catalogueConfig || null;
+      const effectiveFlowId = String(
+        body?.flowId ||
+          flowId ||
+          effectiveFlowConfig?.flowId ||
+          effectiveFlowConfig?.flow_id ||
+          ""
+      ).trim();
+
       const normalizedButtons = normalizeTemplateButtons(rawButtons, {
-        catalogueConfig: body?.catalogueConfig || catalogueConfig,
+        resolvedFlowId: effectiveFlowId,
+        flowConfig: effectiveFlowConfig,
+        catalogueConfig: effectiveCatalogueConfig,
       });
 
       const builtComponents: any[] = [];
@@ -367,28 +452,7 @@ export async function POST(req: Request) {
       if (normalizedButtons.length > 0) {
         builtComponents.push({
           type: "BUTTONS",
-          buttons: normalizedButtons.map((b) => {
-            if (b.type === "URL") {
-              return { type: "URL", text: b.text, url: b.url };
-            }
-            if (b.type === "PHONE_NUMBER") {
-              return {
-                type: "PHONE_NUMBER",
-                text: b.text,
-                phone_number: b.phone_number,
-              };
-            }
-            if (b.type === "COPY_CODE") {
-              return { type: "COPY_CODE", example: b.example };
-            }
-            if (b.type === "CATALOG") {
-              return { type: "CATALOG", text: b.text };
-            }
-            if (b.type === "MPM") {
-              return { type: "MPM", text: b.text };
-            }
-            return { type: "QUICK_REPLY", text: b.text };
-          }),
+          buttons: serializeMetaButtons(normalizedButtons),
         });
       }
 
@@ -881,45 +945,7 @@ export async function POST(req: Request) {
     if (effectiveButtons.length > 0) {
       components.push({
         type: "BUTTONS",
-        buttons: effectiveButtons.map((b) => {
-          if (b.type === "URL") {
-            return { type: "URL", text: b.text, url: b.url };
-          }
-          if (b.type === "PHONE_NUMBER") {
-            return {
-              type: "PHONE_NUMBER",
-              text: b.text,
-              phone_number: b.phone_number,
-            };
-          }
-          if (b.type === "COPY_CODE") {
-            return {
-              type: "COPY_CODE",
-              example: b.example,
-            };
-          }
-          if (b.type === "FLOW") {
-            return {
-              type: "FLOW",
-              text: b.text,
-              flow_id: b.flow_id,
-              flow_action: "NAVIGATE",
-            };
-          }
-          if (b.type === "MPM") {
-            return {
-              type: "MPM",
-              text: b.text,
-            };
-          }
-          if (b.type === "CATALOG") {
-            return {
-              type: "CATALOG",
-              text: b.text,
-            };
-          }
-          return { type: "QUICK_REPLY", text: b.text };
-        }),
+        buttons: serializeMetaButtons(effectiveButtons),
       });
     }
 

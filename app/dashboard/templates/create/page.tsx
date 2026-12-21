@@ -280,14 +280,14 @@ export default function CreateWhatsAppTemplateModule() {
   const [submitting, setSubmitting] = useState(false);
 
   const publishedFlows = useMemo(
-    () => flowsList.filter((f) => String(f.status || "").toUpperCase() === "PUBLISHED"),
+    () => flowsList.filter((f) => String(f.status ||"").toUpperCase() === "PUBLISHED"),
     [flowsList]
   );
 
   const hasFlowButton = useMemo(() => buttons.some((b) => b.type === "Complete flow"), [buttons]);
 
   const needsFlowSelection =
-    (category === "Marketing" || category === "Utility") && (subType === "Flows" || hasFlowButton);
+    (category === "Marketing" ||category === "Utility") && (subType === "Flows" ||hasFlowButton);
 
   useEffect(() => {
     const matches = bodyText.match(/\{\{(\d+)\}\}/g);
@@ -335,24 +335,19 @@ export default function CreateWhatsAppTemplateModule() {
 
         const normalized: ConnectedCatalog[] = rawCatalogs.map((c: any, idx: number) => {
           const metaCatId = String(
-            c.metaCatalogId ||
-              c.meta_catalog_id ||
-              c.catalogId ||
-              c.catalog_id ||
-              c.id ||
-              idx + 1
+            c.metaCatalogId ||c.meta_catalog_id ||c.catalogId ||c.catalog_id ||c.id ||idx + 1
           ).trim();
           const resolvedName = String(
-            c.name || c.title || c.catalogName || `Catalog #${idx + 1}` ).trim(); const resolvedCount = typeof c.productCount === "number" ? c.productCount : typeof c.product_count === "number" ? c.product_count : Array.isArray(c.items) ? c.items.length : undefined;  return { id: String(c.id \vert{}\vert{} metaCatId), metaCatalogId: metaCatId, name: resolvedName, productCount: resolvedCount, wabaId: String(c.wabaId \vert{}\vert{} c.waba_id \vert{}\vert{} activeWabaId \vert{}\vert{} ""), }; });  setCatalogsList(normalized); if (normalized.length > 0) { const currentSelected = selectedCatalogIdRef.current; const stillExists = normalized.some((item) => item.metaCatalogId === currentSelected); if (!currentSelected \vert{}\vert{} !stillExists) { setSelectedCatalogId(normalized[0].metaCatalogId); setSelectedCatalogName(normalized[0].name); } } } catch (err) { console.error("Error fetching connected catalogs:", err); setCatalogsList([]); } finally { setLoadingCatalogs(false); } }, [userId] );  const fetchPublishedFlows = useCallback( async (activeWabaId: string) => { if (!activeWabaId) { setFlowsList([]); setSelectedFlowId(""); setSelectedFlowName(""); return; }  setLoadingFlows(true); try { const query = new URLSearchParams({ wabaId: activeWabaId, publishedOnly: "true", }); if (userId) query.set("userId", userId);  let res = await fetch(`/api/flows?${query.toString()}`, {
+            c.name ||c.title ||c.catalogName ||`Catalog #${idx + 1}` ).trim(); const resolvedCount = typeof c.productCount === "number" ? c.productCount : typeof c.product_count === "number" ? c.product_count : Array.isArray(c.items) ? c.items.length : undefined;  return { id: String(c.id ||metaCatId), metaCatalogId: metaCatId, name: resolvedName, productCount: resolvedCount, wabaId: String(c.wabaId ||c.waba_id ||activeWabaId ||""), }; });  setCatalogsList(normalized); if (normalized.length > 0) { const currentSelected = selectedCatalogIdRef.current; const stillExists = normalized.some((item) => item.metaCatalogId === currentSelected); if (!currentSelected ||!stillExists) { setSelectedCatalogId(normalized[0].metaCatalogId); setSelectedCatalogName(normalized[0].name); } } } catch (err) { console.error("Error fetching connected catalogs:", err); setCatalogsList([]); } finally { setLoadingCatalogs(false); } }, [userId] );  const fetchPublishedFlows = useCallback( async (activeWabaId: string) => { if (!activeWabaId) { setFlowsList([]); setSelectedFlowId(""); setSelectedFlowName(""); return; }  setLoadingFlows(true); try { const query = new URLSearchParams({ wabaId: activeWabaId, publishedOnly: "true", }); if (userId) query.set("userId", userId);  let res = await fetch(`/api/flows?${query.toString()}`, {
           cache: "no-store",
           credentials: "include",
         });
 
         if (res.status === 404) {
-          res = await fetch(`/api/automation/flows?${query.toString()}`, { cache: "no-store", credentials: "include", }); }  if (!res.ok) { setFlowsList([]); return; }  const data = await res.json(); const rawFlows: any[] = Array.isArray(data?.flows) ? data.flows : Array.isArray(data?.data) ? data.data : [];  const normalized: WhatsAppFlowItem[] = rawFlows.map((f: any, idx: number) => ({ id: String(f.id \vert{}\vert{} f.flowId \vert{}\vert{} f.flow_id \vert{}\vert{} idx + 1), flowId: String(f.flowId \vert{}\vert{} f.flow_id \vert{}\vert{} f.metaFlowId \vert{}\vert{} f.id \vert{}\vert{} "").trim(), name: String(f.name \vert{}\vert{} f.title \vert{}\vert{} `Flow #${idx + 1}`).trim(),
-          status: String(f.status || "").toUpperCase(),
+          res = await fetch(`/api/automation/flows?${query.toString()}`, { cache: "no-store", credentials: "include", }); }  if (!res.ok) { setFlowsList([]); return; }  const data = await res.json(); const rawFlows: any[] = Array.isArray(data?.flows) ? data.flows : Array.isArray(data?.data) ? data.data : [];  const normalized: WhatsAppFlowItem[] = rawFlows.map((f: any, idx: number) => ({ id: String(f.id ||f.flowId ||f.flow_id ||idx + 1), flowId: String(f.flowId ||f.flow_id ||f.metaFlowId ||f.id ||"").trim(), name: String(f.name ||f.title ||`Flow #${idx + 1}`).trim(),
+          status: String(f.status ||"").toUpperCase(),
           categories: Array.isArray(f.categories) ? f.categories : [],
-          wabaId: String(f.wabaId || f.waba_id || activeWabaId),
+          wabaId: String(f.wabaId ||f.waba_id ||activeWabaId),
         }));
 
         setFlowsList(normalized);
@@ -361,7 +356,7 @@ export default function CreateWhatsAppTemplateModule() {
         if (publishedOnly.length > 0) {
           const currentFlowId = selectedFlowIdRef.current;
           const currentValid = publishedOnly.some((f) => f.flowId === currentFlowId);
-          if (!currentFlowId || !currentValid) {
+          if (!currentFlowId ||!currentValid) {
             setSelectedFlowId(publishedOnly[0].flowId);
             setSelectedFlowName(publishedOnly[0].name);
             setButtons((prev) =>
@@ -530,7 +525,7 @@ export default function CreateWhatsAppTemplateModule() {
     let btnLabel = type;
     if (type === "Custom") btnLabel = "Quick Reply";
     else if (type === "Visit website") btnLabel = "Visit Website";
-    else if (type === "Complete flow") btnLabel = flowCtaText || "Open Flow";
+    else if (type === "Complete flow") btnLabel = flowCtaText ||"Open Flow";
 
     const newBtn = {
       id: Date.now().toString(),
@@ -599,7 +594,7 @@ export default function CreateWhatsAppTemplateModule() {
     const typedId = manualCatalogId.trim();
     const typedName = manualCatalogName.trim();
 
-    if (typedId || typedName) {
+    if (typedId ||typedName) {
       const finalId = typedId ? typedId : typedName.toLowerCase().replace(/\s+/g, "_");
       const finalName = typedName ? typedName : `Catalog (${finalId})`;
       setSelectedCatalogId(finalId);
@@ -610,9 +605,9 @@ export default function CreateWhatsAppTemplateModule() {
 
     if (selectedCatalogId) {
       const found = catalogsList.find(
-        (c) => c.metaCatalogId === selectedCatalogId || c.id === selectedCatalogId
+        (c) => c.metaCatalogId === selectedCatalogId ||c.id === selectedCatalogId
       );
-      setSelectedCatalogId(found?.metaCatalogId || selectedCatalogId);
+      setSelectedCatalogId(found?.metaCatalogId ||selectedCatalogId);
       setSelectedCatalogName(
         found && found.name ? found.name : `Catalog (${selectedCatalogId})`
       );
@@ -640,7 +635,7 @@ export default function CreateWhatsAppTemplateModule() {
 
     if (needsFlowSelection) {
       const isValidPublished = publishedFlows.some((f) => f.flowId === selectedFlowId);
-      if (!selectedFlowId || !isValidPublished) {
+      if (!selectedFlowId ||!isValidPublished) {
         alert("Please select a PUBLISHED WhatsApp Flow for this template.");
         return;
       }
@@ -652,7 +647,7 @@ export default function CreateWhatsAppTemplateModule() {
       mediaType !== "" &&
       !mediaFile
     ) {
-      if (mediaType === "Image" || mediaType === "Video" || mediaType === "Document") {
+      if (mediaType === "Image" ||mediaType === "Video" ||mediaType === "Document") {
         alert(`❌ Please upload a sample ${mediaType} file for Meta template approval!`);
         return;
       }
@@ -687,9 +682,7 @@ export default function CreateWhatsAppTemplateModule() {
 
     let finalHeaderType = "NONE";
     if (
-      mediaType === "Image" ||
-      mediaType === "Video" ||
-      mediaType === "Document"
+      mediaType === "Image" ||mediaType === "Video" ||mediaType === "Document"
     ) {
       finalHeaderType = mediaType.toUpperCase();
     } else if (headerText && headerText.trim() !== "") {
@@ -723,14 +716,14 @@ export default function CreateWhatsAppTemplateModule() {
         "buttons",
         JSON.stringify([{ type: "CATALOG", text: "View catalog", value: "" }])
       );
-    } else if ((category === "Marketing" || category === "Utility") && subType === "Flows") {
+    } else if ((category === "Marketing" ||category === "Utility") && subType === "Flows") {
       formData.append(
         "flowConfig",
         JSON.stringify({
           flowId: selectedFlowId,
           flowName: selectedFlowName,
-          screenId: flowScreenId.trim() || undefined,
-          ctaText: flowCtaText.trim() || "Sign up",
+          screenId: flowScreenId.trim() ||undefined,
+          ctaText: flowCtaText.trim() ||"Sign up",
         })
       );
       formData.append(
@@ -738,7 +731,7 @@ export default function CreateWhatsAppTemplateModule() {
         JSON.stringify([
           {
             type: "FLOW",
-            text: flowCtaText.trim() || "Sign up",
+            text: flowCtaText.trim() ||"Sign up",
             value: selectedFlowId,
             flowId: selectedFlowId,
           },
@@ -758,7 +751,7 @@ export default function CreateWhatsAppTemplateModule() {
             return {
               type: mappedType,
               text: b.text,
-              value: mappedType === "FLOW" ? selectedFlowId : b.value || "",
+              value: mappedType === "FLOW" ? selectedFlowId : b.value ||"",
               flowId: mappedType === "FLOW" ? selectedFlowId : undefined,
             };
           })
@@ -791,7 +784,7 @@ export default function CreateWhatsAppTemplateModule() {
 
     if (
       mediaFile &&
-      (mediaType === "Image" || mediaType === "Video" || mediaType === "Document")
+      (mediaType === "Image" ||mediaType === "Video" ||mediaType === "Document")
     ) {
       formData.append("mediaFile", mediaFile);
     }
@@ -977,7 +970,7 @@ export default function CreateWhatsAppTemplateModule() {
                 <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
               </div>
               <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
-                {flowCtaText || "Sign up"}
+                {flowCtaText ||"Sign up"}
               </div>
             </div>
 
@@ -985,7 +978,7 @@ export default function CreateWhatsAppTemplateModule() {
               <div className="bg-white rounded-xl border border-emerald-200 shadow-md p-3 space-y-2 text-slate-800">
                 <div className="flex items-center justify-between border-b pb-1.5">
                   <span className="text-[11px] font-bold text-slate-900">
-                    {selectedFlowName || flowCtaText || "Sign up"}
+                    {selectedFlowName ||flowCtaText ||"Sign up"}
                   </span>
                   <button
                     type="button"
@@ -1212,7 +1205,7 @@ export default function CreateWhatsAppTemplateModule() {
               <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
             </div>
             <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
-              {flowCtaText || "Share feedback"}
+              {flowCtaText ||"Share feedback"}
             </div>
           </div>
 
@@ -1220,7 +1213,7 @@ export default function CreateWhatsAppTemplateModule() {
             <div className="bg-white rounded-xl border border-emerald-200 shadow-md p-3 space-y-2 text-slate-800">
               <div className="flex items-center justify-between border-b pb-1.5">
                 <span className="text-[11px] font-bold text-slate-900">
-                  {selectedFlowName || flowCtaText || "Share feedback"}
+                  {selectedFlowName ||flowCtaText ||"Share feedback"}
                 </span>
                 <button
                   type="button"
@@ -1384,10 +1377,10 @@ export default function CreateWhatsAppTemplateModule() {
             </>
           )}
 
-          {(category === "Marketing" || category === "Utility") && subType === "Flows" ? (
+          {(category === "Marketing" ||category === "Utility") && subType === "Flows" ? (
             <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white flex items-center justify-center gap-1.5">
               <span>📋</span>
-              <span>{flowCtaText || "Sign up"}</span>
+              <span>{flowCtaText ||"Sign up"}</span>
             </div>
           ) : (
             buttons.length > 0 && (
@@ -1413,9 +1406,7 @@ export default function CreateWhatsAppTemplateModule() {
     const q = catalogSearchQuery.trim().toLowerCase();
     if (!q) return true;
     return (
-      item.name.toLowerCase().includes(q) ||
-      item.metaCatalogId.toLowerCase().includes(q) ||
-      item.id.toLowerCase().includes(q)
+      item.name.toLowerCase().includes(q) ||item.metaCatalogId.toLowerCase().includes(q) ||item.id.toLowerCase().includes(q)
     );
   });
 
@@ -1930,7 +1921,7 @@ export default function CreateWhatsAppTemplateModule() {
                           const flowId = e.target.value;
                           const chosen = publishedFlows.find((f) => f.flowId === flowId);
                           setSelectedFlowId(flowId);
-                          setSelectedFlowName(chosen?.name || "");
+                          setSelectedFlowName(chosen?.name ||"");
                           setButtons((prev) =>
                             prev.map((b) =>
                               b.type === "Complete flow" ? { ...b, value: flowId, flowId } : b
@@ -2255,9 +2246,7 @@ export default function CreateWhatsAppTemplateModule() {
                       </div>
                     )}
 
-                    {(mediaType === "Image" ||
-                      mediaType === "Video" ||
-                      mediaType === "Document") && (
+                    {(mediaType === "Image" ||mediaType === "Video" ||mediaType === "Document") && (
                       <div className="border-2 border-dashed border-emerald-300 rounded-2xl p-4 bg-emerald-50/40 space-y-2.5 mt-3">
                         {!mediaFile ? (
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -2526,12 +2515,12 @@ export default function CreateWhatsAppTemplateModule() {
                             />
                             {btn.type === "Complete flow" ? (
                               <select
-                                value={btn.flowId || selectedFlowId}
+                                value={btn.flowId ||selectedFlowId}
                                 onChange={(e) => {
                                   const fid = e.target.value;
                                   const chosen = publishedFlows.find((f) => f.flowId === fid);
                                   setSelectedFlowId(fid);
-                                  setSelectedFlowName(chosen?.name || "");
+                                  setSelectedFlowName(chosen?.name ||"");
                                   const updated = [...buttons];
                                   updated[idx].flowId = fid;
                                   updated[idx].value = fid;
@@ -2547,9 +2536,7 @@ export default function CreateWhatsAppTemplateModule() {
                                 ))}
                               </select>
                             ) : (
-                              (btn.type === "Visit website" ||
-                                btn.type === "Call Phone Number" ||
-                                btn.type === "Copy offer code") && (
+                              (btn.type === "Visit website" ||btn.type === "Call Phone Number" ||btn.type === "Copy offer code") && (
                                 <input
                                   type="text"
                                   placeholder={placeholderVal}

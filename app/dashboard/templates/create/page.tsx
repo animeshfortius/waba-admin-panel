@@ -225,7 +225,7 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
         const query = new URLSearchParams({ wabaId: activeWabaId });
         if (userId) query.set("userId", userId);
 
-        const res = await fetch(`/api/flows?${query.toString()}`, { cache: "no-store", credentials: "include", });  if (!res.ok) { setFlowsList([]); return; }  const data = await res.json(); const rawFlows: any[] = Array.isArray(data?.flows) ? data.flows : Array.isArray(data?.data) ? data.data : [];  const normalized: WhatsAppFlowItem[] = rawFlows.map((f: any, idx: number) => ({ id: String(f.id \vert{}\vert{} f.flowId \vert{}\vert{} f.flow_id \vert{}\vert{} idx + 1), flowId: String(f.flowId \vert{}\vert{} f.flow_id \vert{}\vert{} f.id \vert{}\vert{} "").trim(), name: String(f.name \vert{}\vert{} f.title \vert{}\vert{} `Flow #${idx + 1}`).trim(),
+        const res = await fetch(`/api/flows?${query.toString()}`, { cache: "no-store", credentials: "include", }); if (!res.ok) { setFlowsList([]); return; } const data = await res.json(); const rawFlows: any[] = Array.isArray(data?.flows) ? data.flows : Array.isArray(data?.data) ? data.data : []; const normalized: WhatsAppFlowItem[] = rawFlows.map((f: any, idx: number) => ({ id: String(f.id \vert{}\vert{} f.flowId \vert{}\vert{} f.flow_id \vert{}\vert{} idx + 1), flowId: String(f.flowId \vert{}\vert{} f.flow_id \vert{}\vert{} f.id \vert{}\vert{} "").trim(), name: String(f.name \vert{}\vert{} f.title \vert{}\vert{} `Flow #${idx + 1}`).trim(),
           status: String(f.status || "").toUpperCase(),
           categories: Array.isArray(f.categories) ? f.categories : [],
           wabaId: String(f.wabaId || f.waba_id || activeWabaId),

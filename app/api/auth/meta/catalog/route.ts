@@ -38,10 +38,8 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const configId =
-    process.env.META_CATALOG_CONFIG_ID?.trim() ||
-    process.env.NEXT_PUBLIC_META_CONFIG_ID?.trim() ||
-    "";
+  // Only use a dedicated catalog config ID (never fall back to WhatsApp Embedded Signup config)
+  const configId = process.env.META_CATALOG_CONFIG_ID?.trim() || "";
 
   const { origin, isHttps } = getPublicOrigin(req);
   const redirectUri =
@@ -70,12 +68,11 @@ export async function GET(req: NextRequest) {
   authUrl.searchParams.set("state", statePayload);
   authUrl.searchParams.set("response_type", "code");
   authUrl.searchParams.set("display", "popup");
+  authUrl.searchParams.set("scope", scopes);
 
   if (configId) {
     authUrl.searchParams.set("config_id", configId);
     authUrl.searchParams.set("override_default_response_type", "true");
-  } else {
-    authUrl.searchParams.set("scope", scopes);
   }
 
   const res = NextResponse.redirect(authUrl.toString());

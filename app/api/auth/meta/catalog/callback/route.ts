@@ -168,7 +168,38 @@ export async function GET(req: NextRequest) {
     }
 
     const userAccessToken = String(tokenData.access_token);
+    const businessesMap = new Map<string, DiscoveredBusiness>();
+    const catalogsMap = new Map<string, DiscoveredCatalog>();
 
+    const addBusinessAndCatalogs = (biz: any) => {
+      if (!biz?.id) return;
+      const businessId = String(biz.id);
+      const businessName = String(biz.name || `Business ${biz.id}`);
+      businessesMap.set(businessId, { id: businessId, name: businessName });
+
+      const combined = [
+        ...(Array.isArray(biz?.owned_product_catalogs?.data)
+          ? biz.owned_product_catalogs.data
+          : []),
+        ...(Array.isArray(biz?.client_product_catalogs?.data)
+          ? biz.client_product_catalogs.data
+          : []),
+      ];
+
+      for (const cat of combined) {
+        if (!cat?.id) continue;
+        const catId = String(cat.id);
+        catalogsMap.set(catId, {
+          id: catId,
+          name: String(cat.name || `Catalog ${cat.id}`),
+          vertical: cat.vertical ? String(cat.vertical) : undefined,
+          businessId,
+          businessName,
+        });
+      }
+    };
+
+    // 1) Primary: me/businesses
     const bizUrl = new URL("https://graph.facebook.com/v21.0/me/businesses");
     bizUrl.searchParams.set(
       "fields",
@@ -179,39 +210,78 @@ export async function GET(req: NextRequest) {
     const bizRes = await fetch(bizUrl.toString(), { cache: "no-store" });
     const bizData = await bizRes.json();
 
-    const businesses: DiscoveredBusiness[] = [];
-    const catalogs: DiscoveredCatalog[] = [];
-    const seenCatalogIds = new Set<string>();
-
     if (Array.isArray(bizData?.data)) {
       for (const biz of bizData.data) {
-        const businessId = String(biz.id);
-        const businessName = String(biz.name || `Business ${biz.id}`);
-        businesses.push({ id: businessId, name: businessName });
-
-        const combined = [
-          ...(Array.isArray(biz?.owned_product_catalogs?.data)
-            ? biz.owned_product_catalogs.data
-            : []),
-          ...(Array.isArray(biz?.client_product_catalogs?.data)
-            ? biz.client_product_catalogs.data
-            : []),
-        ];
-
-        for (const cat of combined) {
-          const catId = String(cat.id);
-          if (seenCatalogIds.has(catId)) continue;
-          seenCatalogIds.add(catId);
-
-          catalogs.push({
-            id: catId,
-            name: String(cat.name || `Catalog ${cat.id}`),
-            vertical: cat.vertical ? String(cat.vertical) : undefined,
-            businessId,
-            businessName,
-          });
-        }
+        addBusinessAndCatalogs(biz);
       }
+    }
+
+    // 2) Fallback: granular_scopes via debug_token
+    const appAccessToken = `${appId}|${appSecret}`;
+    const debugUrl = new URL("https://graph.facebook.com/v21.0/debug_token");
+    debugUrl.searchParams.set("input_token", userAccessToken);
+    debugUrl.searchParams.set("access_token", appAccessToken);
+
+    const debugRes = await fetch(debugUrl.toString(), { cache: "no-store" });
+    const debugData = await debugRes.json();
+    const granularScopes: any[] = Array.isArray(debugData?.data?.granular_scopes)
+      ? debugData.data.granular_scopes
+      : [];
+
+    const grantedBizIds = new Set<string>();
+    const grantedCatIds = new Set<string>();
+
+    for (const gs of granularScopes) {
+      const targets: string[] = Array.isArray(gs?.target_ids) ? gs.target_ids : [];
+      if (gs?.scope === "business_management") {
+        targets.forEach((id) => grantedBizIds.add(String(id)));
+      }
+      if (gs?.scope === "catalog_management") {
+        targets.forEach((id) => grantedCatIds.add(String(id)));
+      }
+    }
+
+    for (const bizId of grantedBizIds) {
+      if (businessesMap.has(bizId)) continue;
+      const singleBizUrl = new URL(`https://graph.facebook.com/v21.0/${bizId}`);
+      singleBizUrl.searchParams.set(
+        "fields",
+        "id,name,owned_product_catalogs{id,name,vertical},client_product_catalogs{id,name,vertical}"
+      );
+      singleBizUrl.searchParams.set("access_token", userAccessToken);
+      const r = await fetch(singleBizUrl.toString(), { cache: "no-store" });
+      const d = await r.json();
+      if (r.ok && d?.id) addBusinessAndCatalogs(d);
+    }
+
+    for (const catId of grantedCatIds) {
+      if (catalogsMap.has(catId)) continue;
+      const singleCatUrl = new URL(`https://graph.facebook.com/v21.0/${catId}`);
+      singleCatUrl.searchParams.set("fields", "id,name,vertical,business{id,name}");
+      singleCatUrl.searchParams.set("access_token", userAccessToken);
+      const r = await fetch(singleCatUrl.toString(), { cache: "no-store" });
+      const d = await r.json();
+      if (r.ok && d?.id) {
+        const bId = String(d?.business?.id || "direct_catalog");
+        const bName = String(d?.business?.name || "Connected Catalogs");
+        if (!businessesMap.has(bId)) {
+          businessesMap.set(bId, { id: bId, name: bName });
+        }
+        catalogsMap.set(String(d.id), {
+          id: String(d.id),
+          name: String(d.name || `Catalog ${d.id}`),
+          vertical: d.vertical ? String(d.vertical) : undefined,
+          businessId: bId,
+          businessName: bName,
+        });
+      }
+    }
+
+    const businesses = Array.from(businessesMap.values());
+    const catalogs = Array.from(catalogsMap.values());
+
+    if (businesses.length === 0 && bizData?.error?.message) {
+      return finish("error", `Meta API: ${bizData.error.message}`);
     }
 
     const discoveredPayload = Buffer.from(

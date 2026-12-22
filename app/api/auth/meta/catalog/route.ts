@@ -38,6 +38,11 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const configId =
+    process.env.META_CATALOG_CONFIG_ID?.trim() ||
+    process.env.NEXT_PUBLIC_META_CONFIG_ID?.trim() ||
+    "";
+
   const { origin, isHttps } = getPublicOrigin(req);
   const redirectUri =
     process.env.META_CATALOG_OAUTH_REDIRECT_URI?.trim() ||
@@ -65,7 +70,13 @@ export async function GET(req: NextRequest) {
   authUrl.searchParams.set("state", statePayload);
   authUrl.searchParams.set("response_type", "code");
   authUrl.searchParams.set("display", "popup");
-  authUrl.searchParams.set("scope", scopes);
+
+  if (configId) {
+    authUrl.searchParams.set("config_id", configId);
+    authUrl.searchParams.set("override_default_response_type", "true");
+  } else {
+    authUrl.searchParams.set("scope", scopes);
+  }
 
   const res = NextResponse.redirect(authUrl.toString());
   res.cookies.set("meta_catalog_oauth_state", statePayload, {

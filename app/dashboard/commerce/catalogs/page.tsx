@@ -12,11 +12,9 @@ import {
   AlertTriangle,
   ExternalLink,
   FolderOpen,
-  Link2,
   CheckCircle2,
   Pencil,
   Trash2,
-  X,
 } from "lucide-react";
 
 interface WabaOption {
@@ -72,13 +70,6 @@ export default function CommerceCatalogsPage() {
   const [syncing, setSyncing] = useState(false);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
 
-  // Connect existing Meta Catalog ID modal (fallback alongside Facebook OAuth)
-  const [connectOpen, setConnectOpen] = useState(false);
-  const [metaCatalogId, setMetaCatalogId] = useState("");
-  const [catalogName, setCatalogName] = useState("");
-  const [connecting, setConnecting] = useState(false);
-
-  // Filter bar for Products tab
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -125,6 +116,29 @@ export default function CommerceCatalogsPage() {
     loadData();
   }, [loadData]);
 
+  // Listen for Facebook OAuth popup completion
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type === "META_CATALOG_OAUTH_DONE") {
+        if (event.data.status === "connected") {
+          setBanner({
+            type: "ok",
+            msg: `Facebook account connected (${event.data.catalogCount || 0} catalog(s) found).`,
+          });
+          loadData(selectedWabaId);
+        } else {
+          setBanner({
+            type: "err",
+            msg: event.data.message || "Facebook connection failed.",
+          });
+        }
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [loadData, selectedWabaId]);
+
   const scopedCatalogs = useMemo(
     () => (selectedWabaId ? catalogs.filter((c) => c.wabaId === selectedWabaId) : catalogs),
     [catalogs, selectedWabaId]
@@ -159,11 +173,28 @@ export default function CommerceCatalogsPage() {
 
   const handleFacebookConnect = () => {
     const params = new URLSearchParams({
-      scope: "catalog_management,business_management",
+      popup: "1",
       returnTo: "/dashboard/commerce/catalogs",
       ...(selectedWabaId ? { wabaId: selectedWabaId } : {}),
     });
-    window.location.href = `/api/auth/meta/catalog?${params.toString()}`;
+
+    const width = 620;
+    const height = 720;
+    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
+    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+
+    const popup = window.open(
+      `/api/auth/meta/catalog?${params.toString()}`,
+      "FacebookCatalogLogin",
+      `width=${width},height=${height},left=${left},top=${top},scrollbars=yes,resizable=yes`
+    );
+
+    if (!popup) {
+      // Fallback if browser blocks popups
+      window.location.href = `/api/auth/meta/catalog?returnTo=${encodeURIComponent(
+        "/dashboard/commerce/catalogs"
+      )}`;
+    }
   };
 
   const handleSync = async () => {
@@ -185,38 +216,6 @@ export default function CommerceCatalogsPage() {
       if (data.success) await loadData(selectedWabaId);
     } finally {
       setSyncing(false);
-    }
-  };
-
-  const handleConnectCatalog = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedWabaId || !metaCatalogId.trim()) return;
-    setConnecting(true);
-    setBanner(null);
-    try {
-      const res = await fetch("/api/catalogs/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          action: "CONNECT_CATALOG",
-          wabaId: selectedWabaId,
-          metaCatalogId: metaCatalogId.trim(),
-          name: catalogName.trim() || undefined,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setConnectOpen(false);
-        setMetaCatalogId("");
-        setCatalogName("");
-        setBanner({ type: "ok", msg: data.message || "Catalog connected." });
-        await loadData(selectedWabaId);
-      } else {
-        setBanner({ type: "err", msg: data.error || "Failed to connect catalog." });
-      }
-    } finally {
-      setConnecting(false);
     }
   };
 
@@ -311,7 +310,7 @@ export default function CommerceCatalogsPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div>
                 <button
                   type="button"
                   onClick={handleFacebookConnect}
@@ -319,14 +318,6 @@ export default function CommerceCatalogsPage() {
                 >
                   <span className="font-bold">f</span>
                   <span>Connect with Facebook</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConnectOpen(true)}
-                  className="inline-flex items-center gap-1.5 border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium px-3.5 py-2.5 rounded-lg cursor-pointer"
-                >
-                  <Link2 className="w-3.5 h-3.5" />
-                  <span>Map Catalog ID</span>
                 </button>
               </div>
 
@@ -370,7 +361,7 @@ export default function CommerceCatalogsPage() {
         </div>
       )}
 
-      {/* Sub-Tabs + Right Actions (Catalog Activity & + Add New Items) */}
+      {/* Sub-Tabs + Right Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex items-center gap-1.5">
           {(
@@ -638,64 +629,6 @@ export default function CommerceCatalogsPage() {
               </tbody>
             </table>
           </div>
-        </div>
-      )}
-
-      {/* Map Catalog Modal */}
-      {connectOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleConnectCatalog}
-            className="bg-white rounded-xl max-w-md w-full p-5 border border-slate-200 space-y-3"
-          >
-            <div className="flex items-center justify-between border-b pb-2.5">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Map Meta Catalog to WABA
-              </h3>
-              <button
-                type="button"
-                onClick={() => setConnectOpen(false)}
-                className="cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Meta Catalog ID *</label>
-              <input
-                required
-                value={metaCatalogId}
-                onChange={(e) => setMetaCatalogId(e.target.value)}
-                placeholder="e.g. 1629743938903161"
-                className="w-full border rounded-lg px-3 py-2 text-xs font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Catalog Name</label>
-              <input
-                value={catalogName}
-                onChange={(e) => setCatalogName(e.target.value)}
-                placeholder="Main Store Catalog"
-                className="w-full border rounded-lg px-3 py-2 text-xs"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setConnectOpen(false)}
-                className="px-3.5 py-2 text-xs border rounded-lg cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={connecting}
-                className="px-4 py-2 text-xs font-semibold bg-[#10b981] text-white rounded-lg cursor-pointer"
-              >
-                {connecting ? "Connecting..." : "Connect"}
-              </button>
-            </div>
-          </form>
         </div>
       )}
     </div>

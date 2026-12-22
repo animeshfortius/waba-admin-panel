@@ -20,13 +20,17 @@ export async function GET(req: NextRequest) {
     process.env.META_CATALOG_OAUTH_REDIRECT_URI ||
     `${origin}/api/auth/meta/catalog/callback`;
 
-  const rawReturnTo = req.nextUrl.searchParams.get("returnTo") || "/dashboard/commerce/catalogs";
-  const returnTo = rawReturnTo.startsWith("/") ? rawReturnTo : "/dashboard/commerce/catalogs";
+  const rawReturnTo =
+    req.nextUrl.searchParams.get("returnTo") || "/dashboard/commerce/catalogs";
+  const returnTo = rawReturnTo.startsWith("/")
+    ? rawReturnTo
+    : "/dashboard/commerce/catalogs";
   const wabaId = (req.nextUrl.searchParams.get("wabaId") || "").trim();
+  const isPopup = req.nextUrl.searchParams.get("popup") === "1";
 
   const nonce = crypto.randomBytes(16).toString("hex");
   const statePayload = Buffer.from(
-    JSON.stringify({ nonce, returnTo, wabaId }),
+    JSON.stringify({ nonce, returnTo, wabaId, isPopup }),
     "utf8"
   ).toString("base64url");
 
@@ -41,6 +45,8 @@ export async function GET(req: NextRequest) {
   authUrl.searchParams.set("redirect_uri", redirectUri);
   authUrl.searchParams.set("state", statePayload);
   authUrl.searchParams.set("response_type", "code");
+  authUrl.searchParams.set("display", "popup");
+  authUrl.searchParams.set("auth_type", "reauthenticate");
   authUrl.searchParams.set("scope", scopes);
 
   const res = NextResponse.redirect(authUrl.toString());

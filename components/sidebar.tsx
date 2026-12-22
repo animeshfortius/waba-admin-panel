@@ -232,7 +232,7 @@ export default function Sidebar({
           className="flex items-center gap-3 flex-1 text-left"
         >
           <span className="text-base leading-none">🛍️</span>
-          <span>Commerce</span>
+          <span>Catalogs</span>
         </Link>
         <span className="text-xs opacity-80">{commerceOpen ? "▾" : "▸"}</span>
       </div>
@@ -425,7 +425,7 @@ export default function Sidebar({
                   )}
                 >
                   <span className="text-base leading-none">🛍️</span>
-                  <span>Commerce</span>
+                  <span>Catalogs</span>
                 </Link>
               )}
 

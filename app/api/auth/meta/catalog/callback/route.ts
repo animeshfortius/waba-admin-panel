@@ -4,6 +4,7 @@ interface OAuthState {
   nonce?: string;
   returnTo?: string;
   wabaId?: string;
+  isPopup?: boolean;
 }
 
 function parseState(raw: string | null): OAuthState {
@@ -26,7 +27,45 @@ export async function GET(req: NextRequest) {
       ? state.returnTo
       : "/dashboard/commerce/catalogs";
 
-  const redirectWithStatus = (status: "connected" | "error", message?: string) => {
+  const finish = (
+    status: "connected" | "error",
+    message?: string,
+    catalogCount = 0,
+    extraCookie?: string
+  ) => {
+    if (state.isPopup) {
+      const payload = JSON.stringify({
+        type: "META_CATALOG_OAUTH_DONE",
+        status,
+        message: message || "",
+        catalogCount,
+      });
+      const html = `<!doctype html><html><body><script>
+        try {
+          if (window.opener && !window.opener.closed) {
+            window.opener.postMessage(${payload}, window.location.origin);
+          }
+        } catch (e) {}
+        window.close();
+      </script><p>Completing Facebook connection...</p></body></html>`;
+
+      const res = new NextResponse(html, {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      });
+      res.cookies.delete("meta_catalog_oauth_state");
+      if (extraCookie) {
+        res.cookies.set("meta_discovered_catalogs", extraCookie, {
+          httpOnly: true,
+          sameSite: "lax",
+          secure: url.protocol === "https:",
+          path: "/",
+          maxAge: 60 * 10,
+        });
+      }
+      return res;
+    }
+
     const target = new URL(fallbackPath, url.origin);
     target.searchParams.set("fb_catalog", status);
     if (message) target.searchParams.set("fb_msg", message.slice(0, 180));
@@ -35,18 +74,19 @@ export async function GET(req: NextRequest) {
     return res;
   };
 
-  const oauthError = url.searchParams.get("error_description") || url.searchParams.get("error");
+  const oauthError =
+    url.searchParams.get("error_description") || url.searchParams.get("error");
   if (oauthError) {
-    return redirectWithStatus("error", oauthError);
+    return finish("error", oauthError);
   }
 
   if (!cookieState || !queryState || cookieState !== queryState) {
-    return redirectWithStatus("error", "Invalid OAuth state.");
+    return finish("error", "Invalid OAuth state.");
   }
 
   const code = url.searchParams.get("code");
   if (!code) {
-    return redirectWithStatus("error", "Missing OAuth authorization code.");
+    return finish("error", "Missing OAuth authorization code.");
   }
 
   const appId =
@@ -58,7 +98,7 @@ export async function GET(req: NextRequest) {
     process.env.META_APP_SECRET || process.env.FACEBOOK_APP_SECRET || "";
 
   if (!appId || !appSecret) {
-    return redirectWithStatus("error", "Meta app credentials missing on server.");
+    return finish("error", "Meta app credentials missing on server.");
   }
 
   const redirectUri =
@@ -76,7 +116,7 @@ export async function GET(req: NextRequest) {
     const tokenData = await tokenRes.json();
 
     if (!tokenRes.ok || !tokenData?.access_token) {
-      return redirectWithStatus(
+      return finish(
         "error",
         tokenData?.error?.message || "Failed to exchange OAuth code."
       );
@@ -84,7 +124,6 @@ export async function GET(req: NextRequest) {
 
     const userAccessToken = String(tokenData.access_token);
 
-    // Fetch businesses & owned product catalogs from Meta Graph API
     const bizRes = await fetch(
       `https://graph.facebook.com/v21.0/me/businesses?fields=id,name,owned_product_catalogs{id,name,vertical}&access_token=${encodeURIComponent(
         userAccessToken
@@ -116,32 +155,12 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Optional: apni DB/session helper se WABA token/catalog link karna ho to yahan
-    // prisma.wabaAccount / catalog record upsert karein (encrypted token store karein).
-    // discoveredCatalogs aur state.wabaId yahan available hain.
+    const encodedCatalogs = Buffer.from(
+      JSON.stringify(discoveredCatalogs.slice(0, 25))
+    ).toString("base64url");
 
-    const target = new URL(fallbackPath, url.origin);
-    target.searchParams.set("fb_catalog", "connected");
-    target.searchParams.set("catalog_count", String(discoveredCatalogs.length));
-
-    const res = NextResponse.redirect(target.toString());
-    res.cookies.delete("meta_catalog_oauth_state");
-
-    // Short-lived httpOnly cookie for UI catalog picker if needed
-    res.cookies.set(
-      "meta_discovered_catalogs",
-      Buffer.from(JSON.stringify(discoveredCatalogs.slice(0, 25))).toString("base64url"),
-      {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: url.protocol === "https:",
-        path: "/",
-        maxAge: 60 * 10,
-      }
-    );
-
-    return res;
+    return finish("connected", undefined, discoveredCatalogs.length, encodedCatalogs);
   } catch (err: any) {
-    return redirectWithStatus("error", err?.message || "OAuth callback failed.");
+    return finish("error", err?.message || "OAuth callback failed.");
   }
 }

@@ -12,7 +12,8 @@ function getPublicOrigin(req: NextRequest): { origin: string; isHttps: boolean }
     ?.split(",")[0]
     ?.trim();
 
-  const host = forwardedHost || req.headers.get("host")?.trim() || req.nextUrl.host;
+  const host =
+    forwardedHost || req.headers.get("host")?.trim() || req.nextUrl.host;
   const proto =
     forwardedProto ||
     (req.nextUrl.protocol ? req.nextUrl.protocol.replace(":", "") : "https");
@@ -56,11 +57,7 @@ export async function GET(req: NextRequest) {
     "utf8"
   ).toString("base64url");
 
-  const scopes = [
-    "catalog_management",
-    "business_management",
-    "whatsapp_business_management",
-  ].join(",");
+  const scopes = ["catalog_management", "business_management"].join(",");
 
   const authUrl = new URL("https://www.facebook.com/v21.0/dialog/oauth");
   authUrl.searchParams.set("client_id", appId);
@@ -68,7 +65,6 @@ export async function GET(req: NextRequest) {
   authUrl.searchParams.set("state", statePayload);
   authUrl.searchParams.set("response_type", "code");
   authUrl.searchParams.set("display", "popup");
-  authUrl.searchParams.set("auth_type", "reauthenticate");
   authUrl.searchParams.set("scope", scopes);
 
   const res = NextResponse.redirect(authUrl.toString());

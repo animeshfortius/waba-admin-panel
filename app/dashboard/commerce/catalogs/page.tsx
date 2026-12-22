@@ -15,6 +15,9 @@ import {
   CheckCircle2,
   Pencil,
   Trash2,
+  X,
+  Building2,
+  ShoppingBag,
 } from "lucide-react";
 
 interface WabaOption {
@@ -57,6 +60,19 @@ interface CatalogRecord {
   dataFeeds?: CatalogFeedRecord[];
 }
 
+interface DiscoveredBusiness {
+  id: string;
+  name: string;
+}
+
+interface DiscoveredCatalog {
+  id: string;
+  name: string;
+  vertical?: string;
+  businessId: string;
+  businessName: string;
+}
+
 export default function CommerceCatalogsPage() {
   const router = useRouter();
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -72,6 +88,15 @@ export default function CommerceCatalogsPage() {
 
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+
+  // BM -> Catalog Picker Modal State
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerLoading, setPickerLoading] = useState(false);
+  const [linkingCatalog, setLinkingCatalog] = useState(false);
+  const [discoveredBusinesses, setDiscoveredBusinesses] = useState<DiscoveredBusiness[]>([]);
+  const [discoveredCatalogs, setDiscoveredCatalogs] = useState<DiscoveredCatalog[]>([]);
+  const [selectedBusinessId, setSelectedBusinessId] = useState("");
+  const [selectedCatalogId, setSelectedCatalogId] = useState("");
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -112,9 +137,44 @@ export default function CommerceCatalogsPage() {
     }
   }, []);
 
+  const openDiscoveredPicker = useCallback(async () => {
+    setPickerOpen(true);
+    setPickerLoading(true);
+    try {
+      const res = await fetch("/api/catalogs/discovered", {
+        cache: "no-store",
+        credentials: "include",
+      });
+      const data = await res.json();
+      const bizList: DiscoveredBusiness[] = data.businesses || [];
+      const catList: DiscoveredCatalog[] = data.catalogs || [];
+
+      setDiscoveredBusinesses(bizList);
+      setDiscoveredCatalogs(catList);
+
+      const initialBiz = bizList[0]?.id || catList[0]?.businessId || "";
+      setSelectedBusinessId(initialBiz);
+
+      const catsForBiz = catList.filter((c) => c.businessId === initialBiz);
+      setSelectedCatalogId(catsForBiz[0]?.id || catList[0]?.id || "");
+    } catch {
+      setBanner({ type: "err", msg: "Failed to load Business Managers & Catalogs." });
+    } finally {
+      setPickerLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get("fb_catalog") === "connected" && qs.get("pick_catalog") === "1") {
+      openDiscoveredPicker();
+    }
+  }, [openDiscoveredPicker]);
 
   // Listen for Facebook OAuth popup completion
   useEffect(() => {
@@ -124,9 +184,11 @@ export default function CommerceCatalogsPage() {
         if (event.data.status === "connected") {
           setBanner({
             type: "ok",
-            msg: `Facebook account connected (${event.data.catalogCount || 0} catalog(s) found).`,
+            msg: `Facebook connected (${event.data.businessCount || 0} BM, ${
+              event.data.catalogCount || 0
+            } catalog(s)). Select BM and Catalog to connect.`,
           });
-          loadData(selectedWabaId);
+          openDiscoveredPicker();
         } else {
           setBanner({
             type: "err",
@@ -137,7 +199,59 @@ export default function CommerceCatalogsPage() {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [loadData, selectedWabaId]);
+  }, [openDiscoveredPicker]);
+
+  const catalogsInSelectedBiz = useMemo(
+    () =>
+      selectedBusinessId
+        ? discoveredCatalogs.filter((c) => c.businessId === selectedBusinessId)
+        : discoveredCatalogs,
+    [discoveredCatalogs, selectedBusinessId]
+  );
+
+  const handleConfirmCatalogLink = async () => {
+    if (!selectedWabaId || !selectedCatalogId) {
+      setBanner({ type: "err", msg: "Please select both WABA and Catalog." });
+      return;
+    }
+
+    const pickedCatalog = discoveredCatalogs.find((c) => c.id === selectedCatalogId);
+    setLinkingCatalog(true);
+    setBanner(null);
+
+    try {
+      const res = await fetch("/api/catalogs/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          action: "CONNECT",
+          wabaId: selectedWabaId,
+          businessId: selectedBusinessId,
+          catalogId: selectedCatalogId,
+          catalogName: pickedCatalog?.name || `Catalog ${selectedCatalogId}`,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setPickerOpen(false);
+        setBanner({
+          type: "ok",
+          msg: data.message || `Catalog ${selectedCatalogId} connected.`,
+        });
+        await loadData(selectedWabaId);
+      } else {
+        setBanner({
+          type: "err",
+          msg: data.error || "Failed to connect selected catalog.",
+        });
+      }
+    } catch {
+      setBanner({ type: "err", msg: "Failed to connect catalog." });
+    } finally {
+      setLinkingCatalog(false);
+    }
+  };
 
   const scopedCatalogs = useMemo(
     () => (selectedWabaId ? catalogs.filter((c) => c.wabaId === selectedWabaId) : catalogs),
@@ -190,7 +304,6 @@ export default function CommerceCatalogsPage() {
     );
 
     if (!popup) {
-      // Fallback if browser blocks popups
       window.location.href = `/api/auth/meta/catalog?returnTo=${encodeURIComponent(
         "/dashboard/commerce/catalogs"
       )}`;
@@ -278,11 +391,10 @@ export default function CommerceCatalogsPage() {
             </div>
             <div className="space-y-3 flex-1">
               <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Facebook Catalog
-                </h2>
+                <h2 className="text-base font-semibold text-slate-900">Facebook Catalog</h2>
                 <p className="text-xs text-slate-500">
-                  Sync products seamlessly and share items with customers directly within WhatsApp chats.
+                  Sync products seamlessly and share items with customers directly within WhatsApp
+                  chats.
                 </p>
               </div>
 
@@ -310,7 +422,7 @@ export default function CommerceCatalogsPage() {
                 </div>
               </div>
 
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleFacebookConnect}
@@ -318,6 +430,15 @@ export default function CommerceCatalogsPage() {
                 >
                   <span className="font-bold">f</span>
                   <span>Connect with Facebook</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={openDiscoveredPicker}
+                  className="inline-flex items-center gap-1.5 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium px-3.5 py-2.5 rounded-lg cursor-pointer"
+                >
+                  <Building2 className="w-3.5 h-3.5" />
+                  <span>Select BM & Catalog</span>
                 </button>
               </div>
 
@@ -455,9 +576,7 @@ export default function CommerceCatalogsPage() {
         !hasConnectedCatalog ? (
           <div className="bg-white border border-slate-200 rounded-xl py-16 px-6 text-center space-y-2">
             <FolderOpen className="w-10 h-10 text-slate-800 mx-auto" />
-            <div className="text-sm font-semibold text-slate-900">
-              No Catalogues Available
-            </div>
+            <div className="text-sm font-semibold text-slate-900">No Catalogues Available</div>
             <div className="text-xs text-slate-400">
               Currently there are no catalogs linked to your WABA numbers.
             </div>
@@ -547,9 +666,7 @@ export default function CommerceCatalogsPage() {
                       </td>
                       <td className="py-3 px-4">{p.availability || "in stock"}</td>
                       <td className="py-3 px-4">{p.visibility || "published"}</td>
-                      <td className="py-3 px-4 font-mono text-slate-500">
-                        {p.metaCatalogId}
-                      </td>
+                      <td className="py-3 px-4 font-mono text-slate-500">{p.metaCatalogId}</td>
                       <td className="py-3 px-4 text-slate-500">
                         {p.updatedAt ? new Date(p.updatedAt).toLocaleDateString() : "—"}
                       </td>
@@ -628,6 +745,108 @@ export default function CommerceCatalogsPage() {
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Business Manager -> Catalog Selection Modal */}
+      {pickerOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg shadow-xl overflow-hidden">
+            <div className="px-5 py-4 border-b flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Select Business Manager & Catalog
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Step 1: Choose BM • Step 2: Choose Catalog to link with WABA
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPickerOpen(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              {pickerLoading ? (
+                <div className="py-8 text-center text-slate-500">
+                  Loading Business Managers & Catalogs...
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-1.5">
+                    <label className="font-semibold text-slate-700 flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5 text-slate-500" />
+                      <span>1. Business Manager</span>
+                    </label>
+                    <select
+                      value={selectedBusinessId}
+                      onChange={(e) => {
+                        const bizId = e.target.value;
+                        setSelectedBusinessId(bizId);
+                        const nextCats = discoveredCatalogs.filter((c) => c.businessId === bizId);
+                        setSelectedCatalogId(nextCats[0]?.id || "");
+                      }}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2.5 bg-white text-slate-800"
+                    >
+                      {discoveredBusinesses.length === 0 ? (
+                        <option value="">No Business Managers discovered</option>
+                      ) : (
+                        discoveredBusinesses.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name} ({b.id})
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="font-semibold text-slate-700 flex items-center gap-1.5">
+                      <ShoppingBag className="w-3.5 h-3.5 text-slate-500" />
+                      <span>2. Catalog inside Business Manager</span>
+                    </label>
+                    <select
+                      value={selectedCatalogId}
+                      onChange={(e) => setSelectedCatalogId(e.target.value)}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2.5 bg-white text-slate-800"
+                    >
+                      {catalogsInSelectedBiz.length === 0 ? (
+                        <option value="">No catalogs found for this BM</option>
+                      ) : (
+                        catalogsInSelectedBiz.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.id}){c.vertical ? ` • ${c.vertical}` : ""}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="px-5 py-3.5 bg-slate-50 border-t flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPickerOpen(false)}
+                className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={linkingCatalog || !selectedCatalogId || !selectedWabaId}
+                onClick={handleConfirmCatalogLink}
+                className="px-4 py-2 rounded-lg bg-[#10b981] hover:bg-[#059669] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+              >
+                {linkingCatalog ? "Connecting..." : "Connect Catalog"}
+              </button>
+            </div>
           </div>
         </div>
       )}

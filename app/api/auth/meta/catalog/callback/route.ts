@@ -7,6 +7,19 @@ interface OAuthState {
   isPopup?: boolean;
 }
 
+interface DiscoveredBusiness {
+  id: string;
+  name: string;
+}
+
+interface DiscoveredCatalog {
+  id: string;
+  name: string;
+  vertical?: string;
+  businessId: string;
+  businessName: string;
+}
+
 function parseState(raw: string | null): OAuthState {
   if (!raw) return {};
   try {
@@ -16,8 +29,19 @@ function parseState(raw: string | null): OAuthState {
   }
 }
 
+function isHttpsRequest(req: NextRequest): boolean {
+  const xfProto = req.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    ?.toLowerCase();
+  if (xfProto) return xfProto === "https";
+  return req.nextUrl.protocol === "https:";
+}
+
 export async function GET(req: NextRequest) {
   const url = req.nextUrl;
+  const secureCookie = isHttpsRequest(req);
   const cookieState = req.cookies.get("meta_catalog_oauth_state")?.value || null;
   const queryState = url.searchParams.get("state");
   const state = parseState(queryState || cookieState);
@@ -30,16 +54,23 @@ export async function GET(req: NextRequest) {
   const finish = (
     status: "connected" | "error",
     message?: string,
-    catalogCount = 0,
-    extraCookie?: string
+    payloadMeta?: {
+      catalogCount?: number;
+      businessCount?: number;
+      discoveredPayload?: string;
+      userAccessToken?: string;
+    }
   ) => {
     if (state.isPopup) {
       const payload = JSON.stringify({
         type: "META_CATALOG_OAUTH_DONE",
         status,
         message: message || "",
-        catalogCount,
+        catalogCount: payloadMeta?.catalogCount ?? 0,
+        businessCount: payloadMeta?.businessCount ?? 0,
+        requiresSelection: status === "connected",
       });
+
       const html = `<!doctype html><html><body><script>
         try {
           if (window.opener && !window.opener.closed) {
@@ -54,21 +85,35 @@ export async function GET(req: NextRequest) {
         headers: { "Content-Type": "text/html; charset=utf-8" },
       });
       res.cookies.delete("meta_catalog_oauth_state");
-      if (extraCookie) {
-        res.cookies.set("meta_discovered_catalogs", extraCookie, {
+
+      if (payloadMeta?.discoveredPayload) {
+        res.cookies.set("meta_discovered_catalogs", payloadMeta.discoveredPayload, {
           httpOnly: true,
           sameSite: "lax",
-          secure: url.protocol === "https:",
+          secure: secureCookie,
           path: "/",
-          maxAge: 60 * 10,
+          maxAge: 60 * 15,
         });
       }
+
+      if (payloadMeta?.userAccessToken) {
+        res.cookies.set("meta_catalog_oauth_token", payloadMeta.userAccessToken, {
+          httpOnly: true,
+          sameSite: "lax",
+          secure: secureCookie,
+          path: "/",
+          maxAge: 60 * 15,
+        });
+      }
+
       return res;
     }
 
     const target = new URL(fallbackPath, url.origin);
     target.searchParams.set("fb_catalog", status);
+    target.searchParams.set("pick_catalog", status === "connected" ? "1" : "0");
     if (message) target.searchParams.set("fb_msg", message.slice(0, 180));
+
     const res = NextResponse.redirect(target.toString());
     res.cookies.delete("meta_catalog_oauth_state");
     return res;
@@ -102,7 +147,7 @@ export async function GET(req: NextRequest) {
   }
 
   const redirectUri =
-    process.env.META_CATALOG_OAUTH_REDIRECT_URI ||
+    process.env.META_CATALOG_OAUTH_REDIRECT_URI?.trim() ||
     `${url.origin}/api/auth/meta/catalog/callback`;
 
   try {
@@ -124,42 +169,64 @@ export async function GET(req: NextRequest) {
 
     const userAccessToken = String(tokenData.access_token);
 
-    const bizRes = await fetch(
-      `https://graph.facebook.com/v21.0/me/businesses?fields=id,name,owned_product_catalogs{id,name,vertical}&access_token=${encodeURIComponent(
-        userAccessToken
-      )}`,
-      { cache: "no-store" }
+    const bizUrl = new URL("https://graph.facebook.com/v21.0/me/businesses");
+    bizUrl.searchParams.set(
+      "fields",
+      "id,name,owned_product_catalogs{id,name,vertical},client_product_catalogs{id,name,vertical}"
     );
+    bizUrl.searchParams.set("access_token", userAccessToken);
+
+    const bizRes = await fetch(bizUrl.toString(), { cache: "no-store" });
     const bizData = await bizRes.json();
 
-    const discoveredCatalogs: Array<{
-      id: string;
-      name: string;
-      vertical?: string;
-      businessId: string;
-    }> = [];
+    const businesses: DiscoveredBusiness[] = [];
+    const catalogs: DiscoveredCatalog[] = [];
+    const seenCatalogIds = new Set<string>();
 
     if (Array.isArray(bizData?.data)) {
       for (const biz of bizData.data) {
-        const cats = biz?.owned_product_catalogs?.data;
-        if (Array.isArray(cats)) {
-          for (const cat of cats) {
-            discoveredCatalogs.push({
-              id: String(cat.id),
-              name: String(cat.name || `Catalog ${cat.id}`),
-              vertical: cat.vertical ? String(cat.vertical) : undefined,
-              businessId: String(biz.id),
-            });
-          }
+        const businessId = String(biz.id);
+        const businessName = String(biz.name || `Business ${biz.id}`);
+        businesses.push({ id: businessId, name: businessName });
+
+        const combined = [
+          ...(Array.isArray(biz?.owned_product_catalogs?.data)
+            ? biz.owned_product_catalogs.data
+            : []),
+          ...(Array.isArray(biz?.client_product_catalogs?.data)
+            ? biz.client_product_catalogs.data
+            : []),
+        ];
+
+        for (const cat of combined) {
+          const catId = String(cat.id);
+          if (seenCatalogIds.has(catId)) continue;
+          seenCatalogIds.add(catId);
+
+          catalogs.push({
+            id: catId,
+            name: String(cat.name || `Catalog ${cat.id}`),
+            vertical: cat.vertical ? String(cat.vertical) : undefined,
+            businessId,
+            businessName,
+          });
         }
       }
     }
 
-    const encodedCatalogs = Buffer.from(
-      JSON.stringify(discoveredCatalogs.slice(0, 25))
+    const discoveredPayload = Buffer.from(
+      JSON.stringify({
+        businesses: businesses.slice(0, 30),
+        catalogs: catalogs.slice(0, 60),
+      })
     ).toString("base64url");
 
-    return finish("connected", undefined, discoveredCatalogs.length, encodedCatalogs);
+    return finish("connected", undefined, {
+      catalogCount: catalogs.length,
+      businessCount: businesses.length,
+      discoveredPayload,
+      userAccessToken,
+    });
   } catch (err: any) {
     return finish("error", err?.message || "OAuth callback failed.");
   }

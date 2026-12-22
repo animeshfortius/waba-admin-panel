@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
 
@@ -138,7 +138,7 @@ async function upsertCatalogItemSafe(
   }
 }
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   try {
     const tenant = await getTenantContext();
     if (!tenant) {
@@ -212,7 +212,7 @@ export async function GET(req: Request) {
   }
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
     const tenant = await getTenantContext();
     if (!tenant) {
@@ -246,8 +246,13 @@ export async function POST(req: Request) {
       },
     });
 
+    const oauthCookieToken = String(
+      req.cookies.get("meta_catalog_oauth_token")?.value || ""
+    ).trim();
     const accessToken = String(wabaAccount?.accessToken || "").trim();
-    if (!wabaAccount || !accessToken) {
+    const graphToken = accessToken || oauthCookieToken;
+
+    if (!wabaAccount || !graphToken) {
       return NextResponse.json(
         {
           success: false,
@@ -261,31 +266,51 @@ export async function POST(req: Request) {
     const ownerUserId = wabaAccount.userId || tenant.userId;
     const dbAny = prisma as any;
 
-    if (action === "CONNECT_CATALOG") {
-      const cleanMetaCatalogId = String(body.metaCatalogId || "").trim();
+    if (action === "CONNECT" || action === "CONNECT_CATALOG") {
+      const cleanMetaCatalogId = String(
+        body.metaCatalogId || body.catalogId || ""
+      ).trim();
       if (!cleanMetaCatalogId) {
         return NextResponse.json(
-          { success: false, error: "metaCatalogId is required." },
+          { success: false, error: "catalogId / metaCatalogId is required." },
           { status: 400 }
         );
       }
 
-      const metaCheckRes = await fetch(
-        `https://graph.facebook.com/${GRAPH_VERSION}/${cleanMetaCatalogId}?fields=id,name`,
-        {
-          headers: { Authorization: `Bearer ${accessToken}` },
-          signal: AbortSignal.timeout(20000),
-        }
-      );
-      const metaCheckData = await metaCheckRes.json();
+      const selectedBusinessId =
+        String(body.businessId || "").trim() || wabaAccount.businessId;
 
-      if (!metaCheckRes.ok || metaCheckData?.error) {
+      let metaCheckData: any = null;
+      let metaCheckOk = false;
+
+      const tokensToTry = Array.from(
+        new Set([accessToken, oauthCookieToken].filter(Boolean))
+      );
+
+      for (const tok of tokensToTry) {
+        const res = await fetch(
+          `https://graph.facebook.com/${GRAPH_VERSION}/${cleanMetaCatalogId}?fields=id,name`,
+          {
+            headers: { Authorization: `Bearer ${tok}` },
+            signal: AbortSignal.timeout(20000),
+          }
+        );
+        const json = await res.json();
+        if (res.ok && !json?.error) {
+          metaCheckOk = true;
+          metaCheckData = json;
+          break;
+        }
+        metaCheckData = json;
+      }
+
+      if (!metaCheckOk) {
         return NextResponse.json(
           {
             success: false,
             error: formatMetaError(
               metaCheckData,
-              "Unable to verify Meta Catalog ID with this WABA access token."
+              "Unable to verify Meta Catalog ID with WABA or OAuth token."
             ),
             details: metaCheckData,
           },
@@ -299,7 +324,7 @@ export async function POST(req: Request) {
         {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${accessToken}`,
+            Authorization: `Bearer ${graphToken}`,
             "Content-Type": "application/json",
           },
           body: JSON.stringify({ catalog_id: cleanMetaCatalogId }),
@@ -309,7 +334,7 @@ export async function POST(req: Request) {
 
       // Enable Cart & Catalog storefront visibility on phone number
       let commerceSettingsUpdated = false;
-      if (wabaAccount.phoneNumberId) {
+      if (wabaAccount.phoneNumberId && accessToken) {
         const settingsRes = await fetch(
           `https://graph.facebook.com/${GRAPH_VERSION}/${wabaAccount.phoneNumberId}/whatsapp_commerce_settings`,
           {
@@ -329,8 +354,9 @@ export async function POST(req: Request) {
       }
 
       const catalogName =
-        String(body.name || metaCheckData?.name || "").trim() ||
-        `Catalog_${cleanMetaCatalogId}`;
+        String(
+          body.catalogName || body.name || metaCheckData?.name || ""
+        ).trim() || `Catalog_${cleanMetaCatalogId}`;
       const cleanCurrency = String(body.currency || "INR").toUpperCase();
 
       if (dbAny?.catalog) {
@@ -348,7 +374,7 @@ export async function POST(req: Request) {
           wabaAccountId: wabaAccount.id,
           wabaId: actualWabaId,
           phoneNumberId: wabaAccount.phoneNumberId,
-          businessId: wabaAccount.businessId,
+          businessId: selectedBusinessId,
           metaCatalogId: cleanMetaCatalogId,
           name: catalogName,
           currency: cleanCurrency,
@@ -367,12 +393,15 @@ export async function POST(req: Request) {
         }
       }
 
-      return NextResponse.json({
+      const res = NextResponse.json({
         success: true,
         metaCatalogId: cleanMetaCatalogId,
+        businessId: selectedBusinessId,
         commerceSettingsUpdated,
         message: `Connected catalog "${catalogName}" (${cleanMetaCatalogId}) to WABA ${actualWabaId}.`,
       });
+      res.cookies.delete("meta_discovered_catalogs");
+      return res;
     }
 
     if (action === "ADD_ITEM") {
@@ -495,7 +524,7 @@ export async function POST(req: Request) {
         {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${accessToken}`,
+            Authorization: `Bearer ${graphToken}`,
             "Content-Type": "application/json",
           },
           body: JSON.stringify(batchPayload),
@@ -620,7 +649,7 @@ export async function POST(req: Request) {
     const catRes = await fetch(
       `https://graph.facebook.com/${GRAPH_VERSION}/${actualWabaId}/product_catalogs?fields=id,name,product_count`,
       {
-        headers: { Authorization: `Bearer ${accessToken}` },
+        headers: { Authorization: `Bearer ${graphToken}` },
         signal: AbortSignal.timeout(20000),
       }
     );
@@ -691,7 +720,7 @@ export async function POST(req: Request) {
       const prodRes = await fetch(
         `https://graph.facebook.com/${GRAPH_VERSION}/${metaCatalogId}/products?fields=id,retailer_id,name,description,price,sale_price,currency,image_url,url,brand,category,condition,availability,visibility&limit=100`,
         {
-          headers: { Authorization: `Bearer ${accessToken}` },
+          headers: { Authorization: `Bearer ${graphToken}` },
           signal: AbortSignal.timeout(20000),
         }
       );

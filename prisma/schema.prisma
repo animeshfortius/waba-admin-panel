@@ -672,19 +672,25 @@ model CatalogDataFeed {
 }
 
 model CatalogOrder {
-  id            String   @id @default(uuid())
-  catalogId     String
-  catalog       Catalog  @relation(fields: [catalogId], references: [id], onDelete: Cascade)
-  userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  channelNumber Int      @default(1)
-  buyerPhone    String
-  buyerName     String?
-  itemsCount    Int      @default(1)
-  totalAmount   Float    @default(0.0)
-  currency      String   @default("INR")
-  orderedAt     DateTime @default(now())
+  id             String   @id @default(uuid())
+  catalogId      String
+  catalog        Catalog  @relation(fields: [catalogId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channelNumber  Int      @default(1)
+  phoneNumberId  String?
+  orderMessageId String?  @unique
+  itemsJson      Json?
+  buyerPhone     String
+  buyerName      String?
+  itemsCount     Int      @default(1)
+  totalAmount    Float    @default(0.0)
+  currency       String   @default("INR")
+  status         String   @default("RECEIVED")
+  notes          String?  @db.Text
+  orderedAt      DateTime @default(now())
 
   @@index([catalogId, orderedAt])
   @@index([userId, channelNumber, orderedAt])
+  @@index([phoneNumberId])
 }

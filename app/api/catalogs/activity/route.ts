@@ -7,6 +7,13 @@ import {
   findOrCreateDbCatalog,
 } from "@/lib/catalogAuthChannel";
 
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function isValidIsoDate(val: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(val);
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -39,14 +46,12 @@ export async function GET(req: NextRequest) {
     }
 
     const orderedAtFilter: { gte?: Date; lte?: Date } = {};
-    if (fromDate) {
+    if (fromDate && isValidIsoDate(fromDate)) {
       orderedAtFilter.gte = new Date(`${fromDate}T00:00:00.000Z`);
     }
-    if (toDate) {
+    if (toDate && isValidIsoDate(toDate)) {
       orderedAtFilter.lte = new Date(`${toDate}T23:59:59.999Z`);
     }
-
-    const dbAny = prisma as any;
 
     const connectedList = connectedIdsParam
       ? connectedIdsParam
@@ -73,56 +78,95 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const catalogScopeWhere: any = catalogId
-      ? {
-          OR: [{ catalogId }, { catalog: { metaCatalogId: catalogId } }],
-        }
-      : connectedList.length > 0
-      ? {
-          OR: [
-            { catalogId: { in: connectedList } },
-            { catalog: { metaCatalogId: { in: connectedList } } },
-          ],
-        }
-      : targetWabas.length > 0
-      ? {
-          catalog: {
-            wabaId: { in: targetWabas.map((w) => w.wabaId) },
-            isConnected: true,
-          },
-        }
-      : {
-          catalog: { isConnected: true },
-        };
+    const dbAny = prisma as any;
 
-    const orders = await dbAny.catalogOrder.findMany({
-      where: {
-        userId,
-        ...(channelParam ? { channelNumber: activeChannelNumber } : {}),
-        ...catalogScopeWhere,
-        ...(Object.keys(orderedAtFilter).length
-          ? { orderedAt: orderedAtFilter }
-          : {}),
+    // Resolve accessible DB catalog IDs for this user
+    const catalogWhere: any = { userId };
+    if (catalogId) {
+      catalogWhere.OR = [{ id: catalogId }, { metaCatalogId: catalogId }];
+    } else if (connectedList.length > 0) {
+      catalogWhere.OR = [
+        { id: { in: connectedList } },
+        { metaCatalogId: { in: connectedList } },
+      ];
+    } else if (targetWabas.length > 0) {
+      catalogWhere.wabaId = { in: targetWabas.map((w) => w.wabaId) };
+      catalogWhere.isConnected = true;
+    } else {
+      catalogWhere.isConnected = true;
+    }
+
+    const scopedCatalogs: Array<{
+      id: string;
+      name: string;
+      metaCatalogId: string | null;
+      channelNumber: number;
+    }> = await dbAny.catalog.findMany({
+      where: catalogWhere,
+      select: {
+        id: true,
+        name: true,
+        metaCatalogId: true,
+        channelNumber: true,
       },
-      include: {
-        catalog: {
-          select: {
-            id: true,
-            name: true,
-            metaCatalogId: true,
-            channelNumber: true,
+    });
+
+    const scopedCatalogIds = scopedCatalogs.map((c) => c.id);
+
+    if (scopedCatalogIds.length === 0 && (catalogId || connectedList.length > 0)) {
+      return NextResponse.json({
+        success: true,
+        activeChannelNumber,
+        summary: {
+          totalOrders: 0,
+          totalRevenue: 0,
+          totalItems: 0,
+          totalItemsSold: 0,
+          uniqueBuyers: 0,
+          avgOrderValue: 0,
+        },
+        revenueOverTime: [],
+        revenueByCatalog: [],
+        recentOrders: [],
+      });
+    }
+
+    const ordersWhere: any = {
+      userId,
+      ...(channelParam ? { channelNumber: activeChannelNumber } : {}),
+      ...(scopedCatalogIds.length > 0
+        ? { catalogId: { in: scopedCatalogIds } }
+        : {}),
+      ...(Object.keys(orderedAtFilter).length
+        ? { orderedAt: orderedAtFilter }
+        : {}),
+    };
+
+    const [orders, totalItems] = await Promise.all([
+      dbAny.catalogOrder.findMany({
+        where: ordersWhere,
+        include: {
+          catalog: {
+            select: {
+              id: true,
+              name: true,
+              metaCatalogId: true,
+              channelNumber: true,
+            },
           },
         },
-      },
-      orderBy: { orderedAt: "asc" },
-    });
-
-    const totalItems = await dbAny.catalogItem.count({
-      where: {
-        userId,
-        ...catalogScopeWhere,
-      },
-    });
+        orderBy: { orderedAt: "asc" },
+        take: 1000,
+      }),
+      dbAny.catalogItem.count({
+        where: {
+          userId,
+          ...(scopedCatalogIds.length > 0
+            ? { catalogId: { in: scopedCatalogIds } }
+            : {}),
+        },
+      }),
+    ]);
 
     const totalOrders = orders.length;
     const totalRevenue = orders.reduce(
@@ -205,10 +249,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json().catch(() => ({}));
-    const bodyUserId = String(body?.userId || "").trim();
-    const userId = bodyUserId || (await getAuthenticatedUserId(req));
-
+    const userId = await getAuthenticatedUserId(req);
     if (!userId) {
       return NextResponse.json(
         { success: false, error: "Logged-in user session not found" },
@@ -216,6 +257,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const body = await req.json().catch(() => ({}));
     const requestedWabaId = String(body?.wabaId || "").trim();
     const channelParam = String(
       body?.channelNumber ?? body?.channel ?? ""
@@ -261,19 +303,33 @@ export async function POST(req: NextRequest) {
       hasToken: Boolean(matchedWaba.accessToken),
     });
 
-    const order = await dbAny.catalogOrder.create({
-      data: {
-        catalogId: dbCatalog.id,
-        userId,
-        channelNumber: matchedWaba.channelNumber,
-        buyerPhone,
-        buyerName: String(body?.buyerName || "").trim() || null,
-        itemsCount: Math.max(1, Number(body?.itemsCount || 1)),
-        totalAmount: Math.max(0, Number(body?.totalAmount || 0)),
-        currency: String(body?.currency || dbCatalog?.currency || "INR").trim(),
-        orderedAt: body?.orderedAt ? new Date(body.orderedAt) : new Date(),
-      },
-    });
+    const orderMessageId = String(body?.orderMessageId || "").trim() || null;
+    const orderData = {
+      catalogId: dbCatalog.id,
+      userId,
+      channelNumber: matchedWaba.channelNumber,
+      phoneNumberId: matchedWaba.phoneNumberId || null,
+      orderMessageId,
+      itemsJson: Array.isArray(body?.items) ? body.items : body?.itemsJson ?? null,
+      buyerPhone,
+      buyerName: String(body?.buyerName || "").trim() || null,
+      itemsCount: Math.max(1, Number(body?.itemsCount || 1)),
+      totalAmount: Math.max(0, Number(body?.totalAmount || 0)),
+      currency: String(body?.currency || dbCatalog?.currency || "INR")
+        .trim()
+        .toUpperCase(),
+      status: String(body?.status || "RECEIVED").trim().toUpperCase(),
+      notes: String(body?.notes || "").trim() || null,
+      orderedAt: body?.orderedAt ? new Date(body.orderedAt) : new Date(),
+    };
+
+    const order = orderMessageId
+      ? await dbAny.catalogOrder.upsert({
+          where: { orderMessageId },
+          update: {},
+          create: orderData,
+        })
+      : await dbAny.catalogOrder.create({ data: orderData });
 
     return NextResponse.json({ success: true, order });
   } catch (error) {

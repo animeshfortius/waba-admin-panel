@@ -31,6 +31,9 @@ export default function Sidebar({
   const [fetchedIp, setFetchedIp] = useState<string>("");
   const [logoLoadFailed, setLogoLoadFailed] = useState(false);
   const [chatsOpen, setChatsOpen] = useState(false);
+  const [commerceOpen, setCommerceOpen] = useState(
+    pathname.startsWith("/dashboard/commerce")
+  );
   const [branding, setBranding] = useState<SidebarBranding>({
     brandName: "Fortius Infocom",
     logoUrl: null,
@@ -51,6 +54,12 @@ export default function Sidebar({
     } else {
       setIsAgentMode(false);
       setAgentData(null);
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    if (pathname.startsWith("/dashboard/commerce")) {
+      setCommerceOpen(true);
     }
   }, [pathname]);
 
@@ -178,6 +187,7 @@ export default function Sidebar({
   const activeIp = rawIp === "171.50.181.171" ? "216.24.57.18" : rawIp;
 
   const isChatsActive = pathname.startsWith("/dashboard/chat");
+  const isCommerceActive = pathname.startsWith("/dashboard/commerce");
 
   const handleChatsClick = () => {
     if (isChatsActive) {
@@ -186,6 +196,76 @@ export default function Sidebar({
       setChatsOpen(true);
     }
   };
+
+  const handleCommerceClick = () => {
+    if (isCommerceActive) {
+      setCommerceOpen((prev) => !prev);
+    } else {
+      setCommerceOpen(true);
+    }
+  };
+
+  const renderCommerceSection = () => (
+    <div className="space-y-1">
+      <div
+        onClick={handleCommerceClick}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            handleCommerceClick();
+          }
+        }}
+        className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-[14px] transition-all cursor-pointer select-none ${
+          isCommerceActive
+            ? "bg-emerald-600 text-white font-semibold shadow-sm"
+            : "hover:bg-slate-800/80 text-slate-300 font-medium hover:text-white"
+        }`}
+      >
+        <Link
+          href="/dashboard/commerce"
+          onClick={(e) => {
+            e.stopPropagation();
+            setCommerceOpen(true);
+          }}
+          className="flex items-center gap-3 flex-1 text-left"
+        >
+          <span className="text-base leading-none">🛍️</span>
+          <span>Commerce</span>
+        </Link>
+        <span className="text-xs opacity-80">{commerceOpen ? "▾" : "▸"}</span>
+      </div>
+
+      {commerceOpen && (
+        <div className="mx-2 p-2 rounded-xl bg-slate-800/80 border border-slate-700/80 space-y-1 text-xs">
+          <Link
+            href="/dashboard/commerce/catalogs"
+            className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg transition ${
+              pathname.startsWith("/dashboard/commerce/catalogs")
+                ? "bg-emerald-600/25 text-emerald-300 font-semibold"
+                : "hover:bg-slate-700 text-slate-200"
+            }`}
+          >
+            <span>🏪</span>
+            <span>Catalogs</span>
+          </Link>
+
+          <Link
+            href="/dashboard/commerce/activity"
+            className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg transition ${
+              pathname.startsWith("/dashboard/commerce/activity")
+                ? "bg-emerald-600/25 text-emerald-300 font-semibold"
+                : "hover:bg-slate-700 text-slate-200"
+            }`}
+          >
+            <span>📊</span>
+            <span>Activity</span>
+          </Link>
+        </div>
+      )}
+    </div>
+  );
 
   const renderChatsSection = (includeAiChat: boolean) => (
     <div className="space-y-1">
@@ -339,11 +419,13 @@ export default function Sidebar({
 
               {agentData?.manageCatalog === true && (
                 <Link
-                  href="/dashboard/catalogs"
-                  className={navItemClass(pathname.startsWith("/dashboard/catalogs"))}
+                  href="/dashboard/commerce/catalogs"
+                  className={navItemClass(
+                    pathname.startsWith("/dashboard/commerce")
+                  )}
                 >
                   <span className="text-base leading-none">🛍️</span>
-                  <span>Catalog</span>
+                  <span>Commerce</span>
                 </Link>
               )}
 
@@ -406,13 +488,7 @@ export default function Sidebar({
                 <span>Campaigns &amp; Broadcast</span>
               </Link>
 
-              <Link
-                href="/dashboard/catalogs"
-                className={navItemClass(pathname.startsWith("/dashboard/catalogs"))}
-              >
-                <span className="text-base leading-none">🛍️</span>
-                <span>Catalog</span>
-              </Link>
+              {renderCommerceSection()}
 
               <Link
                 href="/dashboard/agents"

@@ -190,6 +190,14 @@ function parseInboundPayload(msgObj: any) {
         parsedData: any;
         readableSummary: string;
       } | null,
+      orderPayload: null as {
+        catalogId: string;
+        text: string | null;
+        productItems: any[];
+        totalItems: number;
+        totalAmount: number;
+        currency: string;
+      } | null,
     };
   }
 
@@ -211,6 +219,7 @@ function parseInboundPayload(msgObj: any) {
       locationAddress: null,
       isInteractiveOrText: false,
       flowReply: null,
+      orderPayload: null,
     };
   }
 
@@ -232,6 +241,7 @@ function parseInboundPayload(msgObj: any) {
       locationAddress: null,
       isInteractiveOrText: false,
       flowReply: null,
+      orderPayload: null,
     };
   }
 
@@ -254,6 +264,7 @@ function parseInboundPayload(msgObj: any) {
       locationAddress: null,
       isInteractiveOrText: false,
       flowReply: null,
+      orderPayload: null,
     };
   }
 
@@ -284,6 +295,7 @@ function parseInboundPayload(msgObj: any) {
       locationAddress: null,
       isInteractiveOrText: false,
       flowReply: null,
+      orderPayload: null,
     };
   }
 
@@ -309,6 +321,60 @@ function parseInboundPayload(msgObj: any) {
       locationAddress: loc.address || null,
       isInteractiveOrText: true,
       flowReply: null,
+      orderPayload: null,
+    };
+  }
+
+  if (type === "order" && msgObj.order) {
+    const orderObj = msgObj.order;
+    const productItems = Array.isArray(orderObj.product_items)
+      ? orderObj.product_items
+      : [];
+    const totalItems = productItems.reduce(
+      (sum: number, item: any) =>
+        sum + Math.max(1, Number(item.quantity || 1)),
+      0
+    );
+    const totalAmount = productItems.reduce(
+      (sum: number, item: any) =>
+        sum +
+        Number(item.item_price || 0) * Math.max(1, Number(item.quantity || 1)),
+      0
+    );
+    const currency = String(productItems[0]?.currency || "INR").toUpperCase();
+    const itemSummary = productItems
+      .map(
+        (item: any) =>
+          `${item.product_retailer_id || "SKU"} x${item.quantity || 1} (${currency} ${item.item_price || 0})`
+      )
+      .join(", ");
+
+    const messageBody = itemSummary
+      ? `Catalog Order (${totalItems} items): ${itemSummary} | Total: ${currency} ${totalAmount.toFixed(2)}`
+      : `Catalog Order received (${orderObj.catalog_id || ""})`;
+
+    return {
+      messageType: "order",
+      messageBody,
+      interactiveId: String(orderObj.catalog_id || ""),
+      interactiveTitle: messageBody,
+      mediaId: undefined,
+      mimeType: "application/json",
+      fileName: "catalog-order.json",
+      latitude: null,
+      longitude: null,
+      locationName: null,
+      locationAddress: null,
+      isInteractiveOrText: false,
+      flowReply: null,
+      orderPayload: {
+        catalogId: String(orderObj.catalog_id || "").trim(),
+        text: String(orderObj.text || "").trim() || null,
+        productItems,
+        totalItems,
+        totalAmount,
+        currency,
+      },
     };
   }
 
@@ -360,6 +426,7 @@ function parseInboundPayload(msgObj: any) {
         parsedData,
         readableSummary,
       },
+      orderPayload: null,
     };
   }
 
@@ -392,6 +459,7 @@ function parseInboundPayload(msgObj: any) {
       interactiveTitle !== "[Media / Interactive Message]" ||
       Boolean(interactiveId),
     flowReply: null,
+    orderPayload: null,
   };
 }
 
@@ -716,7 +784,6 @@ export async function POST(req: Request) {
                     });
                     const quotaSummary = buildFreeQuotaSummary(quotaState);
 
-                    // If post-1,000 free quota is active, record/deduct post-free service rate when configured
                     let postFreeUnitCost = 0;
                     if (
                       quotaSummary.postFreeMessages > 0 &&
@@ -788,6 +855,15 @@ export async function POST(req: Request) {
                         }
                       }
                       resolvedFileSize = downloaded.fileSize;
+                    }
+
+                    if (parsed.messageType === "order" && parsed.orderPayload) {
+                      resolvedMimeType = "application/json";
+                      resolvedFileName = "catalog-order.json";
+                      resolvedFileSize = Buffer.byteLength(
+                        JSON.stringify(msgObj.order ?? parsed.orderPayload),
+                        "utf8"
+                      );
                     }
 
                     let matchedFlow: any = null;
@@ -945,6 +1021,8 @@ export async function POST(req: Request) {
 
                     const inboundCategory = parsed.flowReply
                       ? "FLOW"
+                      : parsed.messageType === "order"
+                      ? "ORDER"
                       : "SERVICE";
 
                     await prisma.chatMessage.create({
@@ -967,10 +1045,105 @@ export async function POST(req: Request) {
                         cost: postFreeUnitCost,
                         status: "DELIVERED",
                         wabaMessageId: messageId || null,
-                        rawJson: parsed.flowReply?.rawJson || null,
+                        rawJson:
+                          parsed.flowReply?.rawJson ||
+                          (parsed.orderPayload
+                            ? JSON.stringify(msgObj.order ?? parsed.orderPayload)
+                            : null),
                         createdAt: timestamp,
                       },
                     });
+
+                    if (parsed.messageType === "order" && parsed.orderPayload) {
+                      try {
+                        const orderPayload = parsed.orderPayload;
+                        const dbAny = prisma as any;
+                        const ownerId = wabaAccount?.userId || resolvedOwnerId;
+
+                        let catalogRecord = orderPayload.catalogId
+                          ? await dbAny.catalog.findFirst({
+                              where: {
+                                metaCatalogId: orderPayload.catalogId,
+                                ...(ownerId && ownerId !== "admin"
+                                  ? { userId: ownerId }
+                                  : {}),
+                              },
+                            })
+                          : null;
+
+                        if (!catalogRecord && wabaAccount?.wabaId) {
+                          catalogRecord = await dbAny.catalog.findFirst({
+                            where: {
+                              wabaId: wabaAccount.wabaId,
+                              isConnected: true,
+                            },
+                            orderBy: { updatedAt: "desc" },
+                          });
+                        }
+
+                        if (!catalogRecord && ownerId && ownerId !== "admin") {
+                          catalogRecord = await dbAny.catalog.create({
+                            data: {
+                              userId: ownerId,
+                              wabaAccountId: wabaAccount?.id || null,
+                              wabaId: wabaAccount?.wabaId || channelNumber,
+                              phoneNumberId:
+                                phoneNumberId ||
+                                wabaAccount?.phoneNumberId ||
+                                null,
+                              businessId: wabaAccount?.businessId || null,
+                              channelNumber: 1,
+                              metaCatalogId: orderPayload.catalogId || null,
+                              syncSource: "WEBHOOK",
+                              name: orderPayload.catalogId
+                                ? `Catalog_${orderPayload.catalogId}`
+                                : "WhatsApp Catalog",
+                              currency: orderPayload.currency || "INR",
+                              isConnected: true,
+                            },
+                          });
+                        }
+
+                        if (catalogRecord) {
+                          const orderData = {
+                            catalogId: catalogRecord.id,
+                            userId: catalogRecord.userId || ownerId,
+                            channelNumber: catalogRecord.channelNumber || 1,
+                            phoneNumberId:
+                              phoneNumberId ||
+                              wabaAccount?.phoneNumberId ||
+                              null,
+                            orderMessageId: messageId || null,
+                            itemsJson: orderPayload.productItems,
+                            buyerPhone: customerPhone,
+                            buyerName: rawContactName || customerPhone,
+                            itemsCount: orderPayload.totalItems || 1,
+                            totalAmount: Number(orderPayload.totalAmount || 0),
+                            currency: orderPayload.currency || "INR",
+                            status: "RECEIVED",
+                            notes: orderPayload.text,
+                            orderedAt: timestamp,
+                          };
+
+                          if (messageId) {
+                            await dbAny.catalogOrder.upsert({
+                              where: { orderMessageId: messageId },
+                              update: {},
+                              create: orderData,
+                            });
+                          } else {
+                            await dbAny.catalogOrder.create({
+                              data: orderData,
+                            });
+                          }
+                        }
+                      } catch (orderErr: any) {
+                        console.error(
+                          "CatalogOrder Webhook Save Error:",
+                          orderErr?.message || orderErr
+                        );
+                      }
+                    }
 
                     if (
                       session.isBotActive &&

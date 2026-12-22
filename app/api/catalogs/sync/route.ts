@@ -118,7 +118,8 @@ async function upsertCatalogItemSafe(
         },
       });
     }
-  } catch {
+  } catch (err) {
+    console.warn("CatalogItem fullData fallback to baseData:", err);
     if (existingItem) {
       await dbAny.catalogItem.update({
         where: { id: existingItem.id },
@@ -168,6 +169,9 @@ export async function GET(req: Request) {
         id: true,
         wabaId: true,
         displayPhone: true,
+        displayName: true,
+        phoneNumberId: true,
+        businessId: true,
         userId: true,
       },
     });
@@ -185,6 +189,9 @@ export async function GET(req: Request) {
         include: {
           items: {
             orderBy: { updatedAt: "desc" },
+          },
+          dataFeeds: {
+            orderBy: { createdAt: "desc" },
           },
         },
         orderBy: { updatedAt: "desc" },
@@ -286,41 +293,84 @@ export async function POST(req: Request) {
         );
       }
 
+      // Link catalog to WABA on Meta (best-effort if already linked)
+      await fetch(
+        `https://graph.facebook.com/${GRAPH_VERSION}/${actualWabaId}/product_catalogs`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ catalog_id: cleanMetaCatalogId }),
+          signal: AbortSignal.timeout(20000),
+        }
+      ).catch(() => null);
+
+      // Enable Cart & Catalog storefront visibility on phone number
+      let commerceSettingsUpdated = false;
+      if (wabaAccount.phoneNumberId) {
+        const settingsRes = await fetch(
+          `https://graph.facebook.com/${GRAPH_VERSION}/${wabaAccount.phoneNumberId}/whatsapp_commerce_settings`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              is_cart_enabled: true,
+              is_catalog_visible: true,
+            }),
+            signal: AbortSignal.timeout(20000),
+          }
+        ).catch(() => null);
+        commerceSettingsUpdated = Boolean(settingsRes?.ok);
+      }
+
       const catalogName =
         String(body.name || metaCheckData?.name || "").trim() ||
         `Catalog_${cleanMetaCatalogId}`;
+      const cleanCurrency = String(body.currency || "INR").toUpperCase();
 
       if (dbAny?.catalog) {
         const existingCat = await dbAny.catalog.findFirst({
           where: {
-            userId: ownerUserId,
-            metaCatalogId: cleanMetaCatalogId,
+            OR: [
+              { metaCatalogId: cleanMetaCatalogId },
+              { userId: ownerUserId, metaCatalogId: cleanMetaCatalogId },
+            ],
           },
         });
+
+        const catData = {
+          userId: ownerUserId,
+          wabaAccountId: wabaAccount.id,
+          wabaId: actualWabaId,
+          phoneNumberId: wabaAccount.phoneNumberId,
+          businessId: wabaAccount.businessId,
+          metaCatalogId: cleanMetaCatalogId,
+          name: catalogName,
+          currency: cleanCurrency,
+          syncSource: "META",
+          lastSyncedAt: new Date(),
+          isConnected: true,
+        };
 
         if (existingCat) {
           await dbAny.catalog.update({
             where: { id: existingCat.id },
-            data: {
-              wabaId: actualWabaId,
-              name: catalogName,
-            },
+            data: catData,
           });
         } else {
-          await dbAny.catalog.create({
-            data: {
-              userId: ownerUserId,
-              wabaId: actualWabaId,
-              metaCatalogId: cleanMetaCatalogId,
-              name: catalogName,
-            },
-          });
+          await dbAny.catalog.create({ data: catData });
         }
       }
 
       return NextResponse.json({
         success: true,
         metaCatalogId: cleanMetaCatalogId,
+        commerceSettingsUpdated,
         message: `Connected catalog "${catalogName}" (${cleanMetaCatalogId}) to WABA ${actualWabaId}.`,
       });
     }
@@ -341,8 +391,6 @@ export async function POST(req: Request) {
         visibility = "published",
         brand = "Partner Portal",
         category = "",
-        gtin = "",
-        mpn = "",
       } = body;
 
       const cleanMetaCatalogId = String(metaCatalogId || "").trim();
@@ -378,7 +426,7 @@ export async function POST(req: Request) {
           {
             success: false,
             error:
-              "Meta Catalog requires an image URL (JPG, PNG, WEBP, GIF) for image_url. Please upload an image thumbnail for catalog sync.",
+              "Meta Catalog requires an image URL (JPG, PNG, WEBP, GIF) for image_url.",
           },
           { status: 400 }
         );
@@ -389,7 +437,7 @@ export async function POST(req: Request) {
           {
             success: false,
             error:
-              "Meta Catalog requires a publicly reachable http(s) image_url (relative paths like /uploads/... or localhost are not accepted by Meta).",
+              "Meta Catalog requires a publicly reachable http(s) image_url.",
           },
           { status: 400 }
         );
@@ -398,7 +446,7 @@ export async function POST(req: Request) {
       const fallbackUrl =
         process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://example.com";
       const cleanCurrency = String(currency || "INR").toUpperCase();
-      const rawProductUrl = String(productUrl || "").trim();
+      const rawProductUrl = String(productUrl || body.link || "").trim();
       const cleanProductUrl = isPublicHttpUrl(rawProductUrl)
         ? rawProductUrl
         : isPublicHttpUrl(fallbackUrl)
@@ -406,8 +454,6 @@ export async function POST(req: Request) {
         : "https://example.com";
       const cleanBrand = String(brand || "Partner Portal").trim();
       const cleanCategory = String(category || "").trim();
-      const cleanGtin = String(gtin || "").trim();
-      const cleanMpn = String(mpn || "").trim();
       const cleanAvailability = String(availability || "in stock").trim();
       const cleanCondition = String(condition || "new").trim();
       const cleanVisibility = String(visibility || "published").trim();
@@ -432,8 +478,6 @@ export async function POST(req: Request) {
         itemData.sale_price = `${numericSalePrice.toFixed(2)} ${cleanCurrency}`;
       }
       if (cleanCategory) itemData.google_product_category = cleanCategory;
-      if (cleanGtin) itemData.gtin = cleanGtin;
-      if (cleanMpn) itemData.mpn = cleanMpn;
 
       const batchPayload = {
         item_type: "PRODUCT_ITEM",
@@ -460,47 +504,74 @@ export async function POST(req: Request) {
       );
 
       const metaData = await metaRes.json();
-      if (!metaRes.ok || metaData?.error) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: formatMetaError(
-              metaData,
-              "Meta items_batch rejected the product."
-            ),
-            details: metaData,
-          },
-          { status: 400 }
-        );
-      }
-
       const batchValidationError = extractBatchValidationError(metaData);
-      if (batchValidationError) {
+
+      if (!metaRes.ok || metaData?.error || batchValidationError) {
+        const errMsg =
+          batchValidationError ||
+          formatMetaError(metaData, "Meta items_batch rejected the product.");
+
+        if (dbAny?.catalog && dbAny?.catalogItem) {
+          const catalogRecord = await dbAny.catalog.findFirst({
+            where: { metaCatalogId: cleanMetaCatalogId },
+          });
+          if (catalogRecord) {
+            await upsertCatalogItemSafe(dbAny, {
+              catalogId: catalogRecord.id,
+              ownerUserId,
+              retailerId: cleanSku,
+              fullData: {
+                title: cleanTitle,
+                description: String(description || "").trim() || null,
+                price: numericPrice,
+                salePrice: numericSalePrice,
+                link: cleanProductUrl,
+                imageUrl: cleanImageUrl,
+                category: cleanCategory || null,
+                condition: cleanCondition,
+                availability: cleanAvailability,
+                visibility: cleanVisibility,
+                brand: cleanBrand,
+                metaSyncStatus: "FAILED",
+                metaError: errMsg,
+              },
+              baseData: {
+                title: cleanTitle,
+                price: numericPrice,
+                imageUrl: cleanImageUrl,
+                availability: cleanAvailability,
+                metaSyncStatus: "FAILED",
+                metaError: errMsg,
+              },
+            });
+          }
+        }
+
         return NextResponse.json(
-          {
-            success: false,
-            error: batchValidationError,
-            details: metaData,
-          },
+          { success: false, error: errMsg, details: metaData },
           { status: 400 }
         );
       }
 
       if (dbAny?.catalog && dbAny?.catalogItem) {
         let catalogRecord = await dbAny.catalog.findFirst({
-          where: {
-            userId: ownerUserId,
-            metaCatalogId: cleanMetaCatalogId,
-          },
+          where: { metaCatalogId: cleanMetaCatalogId },
         });
 
         if (!catalogRecord) {
           catalogRecord = await dbAny.catalog.create({
             data: {
               userId: ownerUserId,
+              wabaAccountId: wabaAccount.id,
               wabaId: actualWabaId,
+              phoneNumberId: wabaAccount.phoneNumberId,
+              businessId: wabaAccount.businessId,
               metaCatalogId: cleanMetaCatalogId,
               name: `Catalog_${cleanMetaCatalogId}`,
+              currency: cleanCurrency,
+              syncSource: "META",
+              lastSyncedAt: new Date(),
+              isConnected: true,
             },
           });
         }
@@ -509,21 +580,23 @@ export async function POST(req: Request) {
           title: cleanTitle,
           description: String(description || "").trim() || null,
           price: numericPrice,
-          currency: cleanCurrency,
           imageUrl: cleanImageUrl,
           availability: cleanAvailability,
+          metaSyncStatus: "SYNCED",
+          metaError: null,
         };
 
         const fullItemPayload = {
           ...baseItemPayload,
           salePrice: numericSalePrice,
-          productUrl: cleanProductUrl,
-          brand: cleanBrand,
+          link: cleanProductUrl,
           category: cleanCategory || null,
           condition: cleanCondition,
           visibility: cleanVisibility,
-          gtin: cleanGtin || null,
-          mpn: cleanMpn || null,
+          brand: cleanBrand,
+          contentId: Array.isArray(metaData?.handles)
+            ? String(metaData.handles[0] || "")
+            : null,
         };
 
         await upsertCatalogItemSafe(dbAny, {
@@ -543,6 +616,7 @@ export async function POST(req: Request) {
       });
     }
 
+    // Default action: SYNC
     const catRes = await fetch(
       `https://graph.facebook.com/${GRAPH_VERSION}/${actualWabaId}/product_catalogs?fields=id,name,product_count`,
       {
@@ -588,30 +662,28 @@ export async function POST(req: Request) {
       let catalogRecord: any = null;
       if (dbAny?.catalog) {
         const existingCat = await dbAny.catalog.findFirst({
-          where: {
-            userId: ownerUserId,
-            metaCatalogId,
-          },
+          where: { metaCatalogId },
         });
 
-        if (existingCat) {
-          catalogRecord = await dbAny.catalog.update({
-            where: { id: existingCat.id },
-            data: {
-              wabaId: actualWabaId,
-              name: mc.name || existingCat.name || `Catalog_${metaCatalogId}`,
-            },
-          });
-        } else {
-          catalogRecord = await dbAny.catalog.create({
-            data: {
-              userId: ownerUserId,
-              wabaId: actualWabaId,
-              metaCatalogId,
-              name: mc.name || `Catalog_${metaCatalogId}`,
-            },
-          });
-        }
+        const catPayload = {
+          userId: ownerUserId,
+          wabaAccountId: wabaAccount.id,
+          wabaId: actualWabaId,
+          phoneNumberId: wabaAccount.phoneNumberId,
+          businessId: wabaAccount.businessId,
+          metaCatalogId,
+          name: mc.name || existingCat?.name || `Catalog_${metaCatalogId}`,
+          syncSource: "META",
+          lastSyncedAt: new Date(),
+          isConnected: true,
+        };
+
+        catalogRecord = existingCat
+          ? await dbAny.catalog.update({
+              where: { id: existingCat.id },
+              data: catPayload,
+            })
+          : await dbAny.catalog.create({ data: catPayload });
       }
 
       syncedCatalogCount++;
@@ -629,32 +701,33 @@ export async function POST(req: Request) {
 
       if (catalogRecord && dbAny?.catalogItem) {
         for (const p of products) {
-          const sku = String(p.retailer_id || "").trim();
+          const sku = normalizeRetailerId(p.retailer_id || p.id);
           if (!sku) continue;
 
           const parsedPrice = parsePriceAmount(p.price);
           const parsedSale = p.sale_price
             ? parsePriceAmount(p.sale_price).amount
             : null;
+
           const baseItemPayload = {
             title: String(p.name || sku).trim(),
             description: p.description ? String(p.description).trim() : null,
             price: parsedPrice.amount,
-            currency: String(
-              p.currency || parsedPrice.currency || "INR"
-            ).toUpperCase(),
             imageUrl: String(p.image_url || "").trim(),
             availability: String(p.availability || "in stock").trim(),
+            metaSyncStatus: "SYNCED",
+            metaError: null,
           };
 
           const fullItemPayload = {
             ...baseItemPayload,
             salePrice: parsedSale,
-            productUrl: p.url ? String(p.url).trim() : null,
+            link: p.url ? String(p.url).trim() : null,
             brand: p.brand ? String(p.brand).trim() : null,
             category: p.category ? String(p.category).trim() : null,
             condition: p.condition ? String(p.condition).trim() : "new",
             visibility: p.visibility ? String(p.visibility).trim() : "published",
+            contentId: p.id ? String(p.id) : null,
           };
 
           await upsertCatalogItemSafe(dbAny, {

@@ -1,6 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 
+function getPublicOrigin(req: NextRequest): { origin: string; isHttps: boolean } {
+  const forwardedProto = req.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    ?.toLowerCase();
+  const forwardedHost = req.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+
+  const host = forwardedHost || req.headers.get("host")?.trim() || req.nextUrl.host;
+  const proto =
+    forwardedProto ||
+    (req.nextUrl.protocol ? req.nextUrl.protocol.replace(":", "") : "https");
+
+  return {
+    origin: `${proto}://${host}`,
+    isHttps: proto === "https",
+  };
+}
+
 export async function GET(req: NextRequest) {
   const appId =
     process.env.META_APP_ID ||
@@ -15,9 +37,9 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const origin = req.nextUrl.origin;
+  const { origin, isHttps } = getPublicOrigin(req);
   const redirectUri =
-    process.env.META_CATALOG_OAUTH_REDIRECT_URI ||
+    process.env.META_CATALOG_OAUTH_REDIRECT_URI?.trim() ||
     `${origin}/api/auth/meta/catalog/callback`;
 
   const rawReturnTo =
@@ -53,7 +75,7 @@ export async function GET(req: NextRequest) {
   res.cookies.set("meta_catalog_oauth_state", statePayload, {
     httpOnly: true,
     sameSite: "lax",
-    secure: req.nextUrl.protocol === "https:",
+    secure: isHttps,
     path: "/",
     maxAge: 60 * 10,
   });

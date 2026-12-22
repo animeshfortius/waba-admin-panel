@@ -248,7 +248,7 @@ export default function Sidebar({
             }`}
           >
             <span>🏪</span>
-            <span>Catalogs</span>
+            <span>Manage Catalog</span>
           </Link>
 
           <Link
@@ -260,7 +260,7 @@ export default function Sidebar({
             }`}
           >
             <span>📊</span>
-            <span>Activity</span>
+            <span>Catalog Activity</span>
           </Link>
         </div>
       )}

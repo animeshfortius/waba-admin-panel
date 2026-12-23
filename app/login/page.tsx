@@ -50,6 +50,7 @@ export default function LoginPage() {
   const [refreshCaptchaKey, setRefreshCaptchaKey] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [gifMissing, setGifMissing] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -331,26 +332,18 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* Right Column: Dhansu Enterprise WhatsApp Cloud Showcase */}
-      <div className="hidden lg:flex lg:col-span-7 relative overflow-hidden flex-col justify-between p-10 xl:p-12 text-white bg-[#040c0b]">
-        {/* Multi-Tone Aurora Mesh */}
+      {/* Right Column: Animated Girl + Big WhatsApp Icon + Floating Emojis */}
+      <div className="hidden lg:flex lg:col-span-7 relative overflow-hidden flex-col justify-between p-9 xl:p-11 text-white bg-[#040c0b]">
+        {/* Aurora Mesh */}
         <div
           className="aurora-glow pointer-events-none absolute -top-28 -right-24 h-[460px] w-[460px] rounded-full blur-[120px] opacity-40"
           style={{
             background: `radial-gradient(circle, ${theme.swatchHex} 0%, #0ea5e9 55%, transparent 75%)`,
           }}
         />
-        <div className="pointer-events-none absolute -bottom-32 left-8 h-[380px] w-[380px] rounded-full bg-amber-400/12 blur-[120px]" />
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.06]"
-          style={{
-            backgroundImage:
-              "radial-gradient(rgba(255,255,255,0.65) 1px, transparent 1px)",
-            backgroundSize: "28px 28px",
-          }}
-        />
+        <div className="pointer-events-none absolute -bottom-32 left-8 h-[380px] w-[380px] rounded-full bg-emerald-400/15 blur-[120px]" />
 
-        {/* Header Row */}
+        {/* Header */}
         <div className="relative z-10 flex items-center justify-between gap-4">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-400/10 border border-emerald-400/25 text-emerald-300 text-[11px] font-semibold tracking-wider uppercase backdrop-blur-md">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-ping" />
@@ -364,142 +357,138 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Main Hero Grid */}
-        <div className="relative z-10 my-auto py-8 grid grid-cols-12 gap-7 items-center">
-          {/* Pitch & Metrics */}
-          <div className="col-span-7 space-y-5">
-            <div className="flex items-center gap-3.5">
-              <div className="relative flex items-center justify-center shrink-0">
-                <div className="wa-pulse-ring absolute h-16 w-16 rounded-2xl border border-emerald-400/45" />
-                <div className="wa-float relative h-14 w-14 rounded-2xl bg-gradient-to-br from-[#25D366] via-[#16a34a] to-[#0f766e] shadow-[0_14px_35px_rgba(37,211,102,0.4)] border border-white/25 flex items-center justify-center">
-                  <svg className="w-8 h-8 fill-white" viewBox="0 0 24 24">
-                    <path d="M12.04 2c-5.46 0-9.9 4.44-9.9 9.9 0 1.75.46 3.45 1.32 4.95L2 22l5.35-1.4c1.44.79 3.08 1.22 4.69 1.22 5.46 0 9.9-4.44 9.9-9.9 0-2.65-1.03-5.14-2.9-7.01C17.18 3.03 14.69 2 12.04 2M12.04 20.1c-1.42 0-2.81-.38-4.03-1.1l-.29-.17-3.03.79.81-2.95-.19-.31c-.81-1.31-1.24-2.83-1.24-4.38 0-4.56 3.71-8.27 8.27-8.27 2.21 0 4.29.86 5.85 2.42 1.56 1.56 2.42 3.64 2.41 5.85 0 4.56-3.71 8.27-8.27 8.27zm4.53-6.03c-.25-.13-1.47-.72-1.69-.81-.23-.09-.4-.13-.57.13-.18.25-.65.81-.8 1-.15.18-.3.2-.55.08-.25-.13-1.05-.39-2-1.23-.74-.66-1.24-1.48-1.39-1.73-.15-.25-.02-.39.11-.52.11-.11.25-.29.38-.44.13-.15.17-.25.25-.42.08-.17.04-.32-.02-.45-.06-.13-.57-1.38-.78-1.89-.2-.49-.41-.43-.57-.44h-.49c-.17 0-.45.06-.69.32-.24.25-.92.9-.92 2.2 0 1.3 1 2.55 1.14 2.73.14.18 1.97 3.01 4.77 4.22.67.29 1.19.46 1.6.59.67.22 1.28.19 1.76.11.54-.08 1.47-.6 1.68-1.18.21-.58.21-1.08.15-1.18-.06-.1-.23-.16-.48-.29z" />
-                  </svg>
-                </div>
-              </div>
-              <div className="text-xs text-slate-300 leading-snug">
-                <span className="block font-semibold text-white">
-                  Built for High-Growth Teams
-                </span>
-                <span className="text-slate-400">
-                  Instant delivery • Verified templates • Live attribution
-                </span>
-              </div>
+        {/* Center Stage */}
+        <div className="relative z-10 my-auto py-4 flex flex-col items-center">
+          <div className="relative w-full max-w-[580px] h-[340px] flex items-center justify-center">
+            {/* Radar Rings */}
+            <div className="wa-pulse-ring absolute w-64 h-64 rounded-full border border-emerald-400/40" />
+            <div className="wa-pulse-ring absolute w-80 h-80 rounded-full border border-dashed border-sky-300/25 [animation-delay:1.2s]" />
+
+            {/* Floating Emojis */}
+            <span className="wa-emoji-1 absolute top-2 left-8 h-11 w-11 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md flex items-center justify-center text-2xl shadow-lg">
+              💬
+            </span>
+            <span className="wa-emoji-2 absolute top-4 right-10 h-11 w-11 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md flex items-center justify-center text-2xl shadow-lg">
+              🚀
+            </span>
+            <span className="wa-emoji-3 absolute bottom-10 left-6 h-10 w-10 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md flex items-center justify-center text-xl shadow-lg">
+              ⚡
+            </span>
+            <span className="wa-emoji-1 absolute bottom-8 right-8 h-10 w-10 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md flex items-center justify-center text-xl shadow-lg">
+              🎉
+            </span>
+            <span className="wa-emoji-2 absolute top-32 right-2 h-9 w-9 rounded-xl bg-white/10 border border-white/20 backdrop-blur-md flex items-center justify-center text-lg shadow-lg">
+              💚
+            </span>
+
+            {/* Big Glowing WhatsApp Icon */}
+            <div className="wa-float relative z-10 -ml-24 h-36 w-36 rounded-[2.4rem] bg-gradient-to-br from-[#25D366] via-[#16a34a] to-[#0f766e] shadow-[0_22px_70px_rgba(37,211,102,0.55)] border-2 border-white/40 flex items-center justify-center">
+              <svg className="w-24 h-24 fill-white drop-shadow" viewBox="0 0 24 24">
+                <path d="M12.04 2c-5.46 0-9.9 4.44-9.9 9.9 0 1.75.46 3.45 1.32 4.95L2 22l5.35-1.4c1.44.79 3.08 1.22 4.69 1.22 5.46 0 9.9-4.44 9.9-9.9 0-2.65-1.03-5.14-2.9-7.01C17.18 3.03 14.69 2 12.04 2M12.04 20.1c-1.42 0-2.81-.38-4.03-1.1l-.29-.17-3.03.79.81-2.95-.19-.31c-.81-1.31-1.24-2.83-1.24-4.38 0-4.56 3.71-8.27 8.27-8.27 2.21 0 4.29.86 5.85 2.42 1.56 1.56 2.42 3.64 2.41 5.85 0 4.56-3.71 8.27-8.27 8.27zm4.53-6.03c-.25-.13-1.47-.72-1.69-.81-.23-.09-.4-.13-.57.13-.18.25-.65.81-.8 1-.15.18-.3.2-.55.08-.25-.13-1.05-.39-2-1.23-.74-.66-1.24-1.48-1.39-1.73-.15-.25-.02-.39.11-.52.11-.11.25-.29.38-.44.13-.15.17-.25.25-.42.08-.17.04-.32-.02-.45-.06-.13-.57-1.38-.78-1.89-.2-.49-.41-.43-.57-.44h-.49c-.17 0-.45.06-.69.32-.24.25-.92.9-.92 2.2 0 1.3 1 2.55 1.14 2.73.14.18 1.97 3.01 4.77 4.22.67.29 1.19.46 1.6.59.67.22 1.28.19 1.76.11.54-.08 1.47-.6 1.68-1.18.21-.58.21-1.08.15-1.18-.06-.1-.23-.16-.48-.29z" />
+              </svg>
             </div>
 
-            <div className="space-y-2.5">
-              <h2
-                className="text-[28px] xl:text-[32px] font-extrabold tracking-tight leading-[1.15] text-white"
-                style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
-              >
-                {PORTAL_BRANDING.headline}
-              </h2>
-              <p className="text-[13px] text-slate-300/90 leading-relaxed max-w-lg">
-                {PORTAL_BRANDING.description}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2.5 pt-1">
-              <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 backdrop-blur-md">
-                <div
-                  className="text-base font-bold text-emerald-400"
-                  style={{ fontFamily: "var(--font-mono), monospace" }}
-                >
-                  98.6%
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Inbox Delivery
-                </div>
-              </div>
-              <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 backdrop-blur-md">
-                <div
-                  className="text-base font-bold text-sky-400"
-                  style={{ fontFamily: "var(--font-mono), monospace" }}
-                >
-                  4.8x
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  CTA Lift
-                </div>
-              </div>
-              <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 backdrop-blur-md">
-                <div
-                  className="text-base font-bold text-amber-300"
-                  style={{ fontFamily: "var(--font-mono), monospace" }}
-                >
-                  &lt;1.1s
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Bot Response
-                </div>
-              </div>
+            {/* Animated Girl Holding Mobile (GIF from public/images/wa-girl.gif with SVG fallback) */}
+            <div className="wa-person-sway relative z-20 -ml-10 mt-14 w-56 h-60 rounded-3xl overflow-hidden border border-white/20 bg-white/[0.06] backdrop-blur-md shadow-[0_24px_60px_rgba(0,0,0,0.55)] flex items-center justify-center">
+              {!gifMissing ? (
+                <img
+                  src="/images/wa-girl.gif"
+                  alt="Animated girl using WhatsApp on phone"
+                  className="w-full h-full object-cover"
+                  onError={() => setGifMissing(true)}
+                />
+              ) : (
+                <svg viewBox="0 0 220 220" fill="none" className="w-full h-full">
+                  <circle cx="110" cy="115" r="76" fill="#10b981" fillOpacity="0.16" />
+                  {/* Top & Side Hair */}
+                  <path
+                    d="M64 102C64 56 88 38 114 38C144 38 162 60 160 116L152 152H68L64 102Z"
+                    fill="#1e1b4b"
+                  />
+                  {/* Jacket / Top */}
+                  <path
+                    d="M54 210C62 156 84 136 112 136C140 136 162 156 170 210H54Z"
+                    fill="#10b981"
+                  />
+                  {/* Face */}
+                  <circle cx="112" cy="94" r="33" fill="#FDE2C8" />
+                  {/* Bangs */}
+                  <path
+                    d="M79 90C84 62 108 55 144 74C138 56 124 46 108 46C88 46 76 62 79 90Z"
+                    fill="#1e1b4b"
+                  />
+                  {/* Eyes & Smile */}
+                  <circle cx="100" cy="96" r="4" fill="#0f172a" />
+                  <circle cx="125" cy="96" r="4" fill="#0f172a" />
+                  <path
+                    d="M103 111C109 118 117 118 123 111"
+                    stroke="#0f172a"
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                  />
+                  {/* Arms holding phone */}
+                  <path
+                    d="M72 162L98 172"
+                    stroke="#FDE2C8"
+                    strokeWidth="13"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M152 162L126 172"
+                    stroke="#FDE2C8"
+                    strokeWidth="13"
+                    strokeLinecap="round"
+                  />
+                  {/* Smartphone */}
+                  <rect
+                    x="90"
+                    y="138"
+                    width="44"
+                    height="64"
+                    rx="9"
+                    fill="#0f172a"
+                    stroke="#34d399"
+                    strokeWidth="3"
+                  />
+                  <rect x="96" y="147" width="32" height="46" rx="4" fill="#25D366" />
+                  <circle cx="112" cy="170" r="8" fill="#ffffff" />
+                </svg>
+              )}
             </div>
           </div>
 
-          {/* Live Revenue Proof Card */}
-          <div className="col-span-5">
-            <div className="rounded-3xl border border-white/15 bg-gradient-to-b from-white/[0.08] to-white/[0.02] backdrop-blur-xl p-4 shadow-[0_24px_70px_rgba(0,0,0,0.55)] space-y-3">
-              <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-                <div>
-                  <div className="text-[11px] font-bold text-white">
-                    Live Campaign Stream
-                  </div>
-                  <div className="text-[10px] text-emerald-300">
-                    Festive VIP Broadcast
-                  </div>
-                </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-400/15 text-emerald-300 border border-emerald-400/30">
-                  Active
-                </span>
-              </div>
-
-              <div className="space-y-2 text-[11px]">
-                <div className="rounded-xl bg-white/[0.07] p-2.5 text-slate-200 leading-relaxed">
-                  Priority offer unlocked for verified buyers — tap below to
-                  claim.
-                </div>
-                <div className="rounded-xl bg-emerald-500 text-slate-950 font-semibold p-2.5 ml-5">
-                  CTA Clicked • Demo Booked
-                  <div
-                    className="text-[9px] text-emerald-950/80 mt-0.5 text-right"
-                    style={{ fontFamily: "var(--font-mono), monospace" }}
-                  >
-                    +₹1.48L pipeline ✓✓
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-1 flex items-center justify-between text-[10px] text-slate-400">
-                <span>Auto-repush enabled</span>
-                <span
-                  className="text-white font-semibold"
-                  style={{ fontFamily: "var(--font-mono), monospace" }}
-                >
-                  CTR 31.4%
-                </span>
-              </div>
-            </div>
+          {/* Motivated Business Copy */}
+          <div className="text-center space-y-2 max-w-xl mt-2">
+            <h2
+              className="text-[26px] xl:text-[30px] font-extrabold tracking-tight leading-[1.15] text-white"
+              style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
+            >
+              {PORTAL_BRANDING.headline}
+            </h2>
+            <p className="text-[13px] text-slate-300/90 leading-relaxed">
+              {PORTAL_BRANDING.description}
+            </p>
           </div>
         </div>
 
         {/* Bottom 3 Pillars */}
         <div className="relative z-10 grid grid-cols-3 gap-3">
           <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 backdrop-blur-md">
-            <div className="text-xs font-bold text-white">Bulk Campaigns</div>
-            <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
-              High reach &amp; CTR with smart repush.
+            <div className="text-xs font-bold text-white">📢 Bulk Campaigns</div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              High reach, template sync &amp; instant repush.
             </p>
           </div>
           <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 backdrop-blur-md">
-            <div className="text-xs font-bold text-white">Chat Flows &amp; AI</div>
-            <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
-              24/7 instant replies &amp; WhatsApp Flows.
+            <div className="text-xs font-bold text-white">🤖 Chat Flows &amp; AI</div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              24/7 smart replies &amp; automated lead capture.
             </p>
           </div>
           <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 backdrop-blur-md">
-            <div className="text-xs font-bold text-white">Live Reports</div>
-            <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
-              Sent, read &amp; clicks with diagnostics.
+            <div className="text-xs font-bold text-white">📊 Live Reports</div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              Delivery receipts, failure reasons &amp; CTA ROI.
             </p>
           </div>
         </div>
@@ -512,17 +501,35 @@ export default function LoginPage() {
             transform: translateY(0px);
           }
           50% {
-            transform: translateY(-6px);
+            transform: translateY(-9px);
           }
         }
         @keyframes waRing {
           0% {
-            transform: scale(0.92);
+            transform: scale(0.88);
             opacity: 0.65;
           }
           100% {
             transform: scale(1.32);
             opacity: 0;
+          }
+        }
+        @keyframes waEmoji {
+          0%,
+          100% {
+            transform: translateY(0px) rotate(0deg);
+          }
+          50% {
+            transform: translateY(-8px) rotate(7deg);
+          }
+        }
+        @keyframes waPerson {
+          0%,
+          100% {
+            transform: rotate(-1.5deg) translateY(0px);
+          }
+          50% {
+            transform: rotate(1.5deg) translateY(-5px);
           }
         }
         @keyframes auroraDrift {
@@ -538,7 +545,20 @@ export default function LoginPage() {
           animation: waFloat 3.6s ease-in-out infinite;
         }
         .wa-pulse-ring {
-          animation: waRing 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+          animation: waRing 2.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+        }
+        .wa-emoji-1 {
+          animation: waEmoji 3.3s ease-in-out infinite;
+        }
+        .wa-emoji-2 {
+          animation: waEmoji 3.9s ease-in-out 0.6s infinite;
+        }
+        .wa-emoji-3 {
+          animation: waEmoji 3.5s ease-in-out 1.2s infinite;
+        }
+        .wa-person-sway {
+          animation: waPerson 4.2s ease-in-out infinite;
+          transform-origin: bottom center;
         }
         .aurora-glow {
           animation: auroraDrift 9s ease-in-out infinite;

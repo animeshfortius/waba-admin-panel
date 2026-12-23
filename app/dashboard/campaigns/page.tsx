@@ -51,6 +51,43 @@ function normalizePhone(rawVal: any): string {
   return "";
 }
 
+function extractTemplateFlowMeta(tpl: any): {
+  flowId: string;
+  navigateScreen: string;
+} {
+  if (!tpl) return { flowId: "", navigateScreen: "" };
+
+  const buttons = Array.isArray(tpl.buttons) ? tpl.buttons : [];
+  const components = Array.isArray(tpl.components) ? tpl.components : [];
+  const compButtons = components.flatMap((c: any) =>
+    c?.type === "BUTTONS" && Array.isArray(c?.buttons) ? c.buttons : []
+  );
+
+  const allButtons = [...buttons, ...compButtons];
+  const flowBtn = allButtons.find((b: any) =>
+    ["FLOW", "COMPLETE FLOW"].includes(
+      String(b?.type || b?.sub_type || "").toUpperCase()
+    )
+  );
+
+  const flowId = String(
+    flowBtn?.flow_id ||
+      flowBtn?.flowId ||
+      flowBtn?.flow_action_payload?.flow_id ||
+      tpl?.flowId ||
+      ""
+  ).trim();
+
+  const navigateScreen = String(
+    flowBtn?.navigate_screen ||
+      flowBtn?.flow_action_payload?.screen ||
+      tpl?.flowScreenId ||
+      ""
+  ).trim();
+
+  return { flowId, navigateScreen };
+}
+
 function detectTemplateCommerceKind(
   tpl: any,
   uiTemplateType: string
@@ -89,20 +126,14 @@ function detectTemplateCommerceKind(
 
 function parseSpreadsheetRows(rows: any[][], uploadType: string) {
   if (!rows || rows.length === 0) {
-    return {
-      ok: false as const,
-      error: "Uploaded file is empty.",
-    };
+    return { ok: false as const, error: "Uploaded file is empty." };
   }
 
   const nonEmptyRows = rows.filter(
     (r) => Array.isArray(r) && r.some((c) => String(c ?? "").trim() !== "")
   );
   if (nonEmptyRows.length === 0) {
-    return {
-      ok: false as const,
-      error: "No data rows found in file.",
-    };
+    return { ok: false as const, error: "No data rows found in file." };
   }
 
   const firstRow = nonEmptyRows[0].map((c) => String(c ?? "").trim());
@@ -118,7 +149,9 @@ function parseSpreadsheetRows(rows: any[][], uploadType: string) {
 
   const activeColIndices: number[] = [];
   headers.forEach((_, idx) => {
-    const hasValues = dataRows.some((r) => String(r[idx] ?? "").trim() !== "");
+    const hasValues = dataRows.some(
+      (r) => String(r[idx] ?? "").trim() !== ""
+    );
     if (hasValues || (hasHeader && firstRow[idx])) {
       activeColIndices.push(idx);
     }
@@ -409,6 +442,14 @@ function CampaignsContent() {
     [activeTemplate, templateType]
   );
 
+  const boundTemplateFlow = useMemo(
+    () => extractTemplateFlowMeta(activeTemplate),
+    [activeTemplate]
+  );
+
+  const templateHasBoundFlow = Boolean(boundTemplateFlow.flowId);
+  const effectiveFlowId = boundTemplateFlow.flowId || selectedFlowId;
+
   useEffect(() => {
     if (commerceKind === "CATALOG" && availableCatalogItems.length > 0) {
       setSelectedRetailerId((prev) =>
@@ -420,25 +461,18 @@ function CampaignsContent() {
   }, [commerceKind, availableCatalogItems]);
 
   useEffect(() => {
-    if (!activeTemplate) return;
-    const buttons = Array.isArray(activeTemplate.buttons)
-      ? activeTemplate.buttons
-      : [];
-    const flowBtn = buttons.find((b: any) =>
-      ["FLOW", "COMPLETE FLOW"].includes(
-        String(b?.type || b?.sub_type || "").toUpperCase()
-      )
-    );
-    const tplFlowId = String(
-      flowBtn?.flow_id || flowBtn?.flowId || activeTemplate?.flowId || ""
-    ).trim();
-    if (tplFlowId) {
-      setSelectedFlowId((prev) => prev || tplFlowId);
+    if (!activeTemplate) {
+      setSelectedFlowId("");
+      setFlowScreenId("");
+      return;
     }
-    if (flowBtn?.navigate_screen) {
-      setFlowScreenId((prev) => prev || String(flowBtn.navigate_screen));
+    if (boundTemplateFlow.flowId) {
+      setSelectedFlowId(boundTemplateFlow.flowId);
     }
-  }, [activeTemplate]);
+    if (boundTemplateFlow.navigateScreen) {
+      setFlowScreenId(boundTemplateFlow.navigateScreen);
+    }
+  }, [activeTemplate, boundTemplateFlow]);
 
   const filteredApprovedTemplates = useMemo(() => {
     return allTemplates.filter((tpl) => {
@@ -996,8 +1030,10 @@ function CampaignsContent() {
       return;
     }
 
-    if (commerceKind === "FLOW" && !selectedFlowId.trim()) {
-      alert("Please select a PUBLISHED WhatsApp Flow for this template.");
+    if (commerceKind === "FLOW" && !effectiveFlowId.trim()) {
+      alert(
+        "Please select a PUBLISHED WhatsApp Flow from your panel for this template."
+      );
       return;
     }
 
@@ -1072,7 +1108,7 @@ function CampaignsContent() {
           templateName: activeTemplate?.name,
           language: activeTemplate?.language || "en_US",
           templateType: commerceKind,
-          flowId: commerceKind === "FLOW" ? selectedFlowId : undefined,
+          flowId: commerceKind === "FLOW" ? effectiveFlowId : undefined,
           flowToken:
             commerceKind === "FLOW" && flowToken.trim()
               ? flowToken.trim()
@@ -1459,8 +1495,8 @@ function CampaignsContent() {
                       {!selectedCategory
                         ? "Select Category First"
                         : filteredApprovedTemplates.length === 0
-                        ? "No Approved Templates Found"
-                        : "Select Approved Template"}
+                          ? "No Approved Templates Found"
+                          : "Select Approved Template"}
                     </option>
                     {filteredApprovedTemplates.map((tpl) => (
                       <option key={tpl.id} value={tpl.id}>
@@ -1471,40 +1507,50 @@ function CampaignsContent() {
                 </div>
               </div>
 
-              {/* WhatsApp Flow Binding */}
-              {activeTemplate && commerceKind === "FLOW" && (
-                <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 pb-2">
-                    <div>
-                      <span className="font-bold text-indigo-950 text-xs">
-                        Published WhatsApp Flow Binding
-                      </span>
-                      <p className="text-[11px] text-indigo-800">
-                        Only PUBLISHED Meta Flows for this WABA are eligible for
-                        template campaigns.
-                      </p>
+              {/* WhatsApp Flow Binding: hidden if Meta template already carries bound flow_id */}
+              {activeTemplate &&
+                commerceKind === "FLOW" &&
+                !templateHasBoundFlow && (
+                  <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 pb-2">
+                      <div>
+                        <span className="font-bold text-indigo-950 text-xs">
+                          Published WhatsApp Flow Binding
+                        </span>
+                        <p className="text-[11px] text-indigo-800">
+                          Select a PUBLISHED Flow from your panel for this
+                          template.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          loadPublishedFlows(resolvedWabaIdForCatalog)
+                        }
+                        className="text-[11px] font-bold px-3 py-1 rounded-lg bg-white border border-indigo-300 text-indigo-800 hover:bg-indigo-100 cursor-pointer"
+                      >
+                        {loadingFlows ? "Refreshing..." : "↻ Refresh Flows"}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => loadPublishedFlows(resolvedWabaIdForCatalog)}
-                      className="text-[11px] font-bold px-3 py-1 rounded-lg bg-white border border-indigo-300 text-indigo-800 hover:bg-indigo-100 cursor-pointer"
-                    >
-                      {loadingFlows ? "Refreshing..." : "↻ Refresh Flows"}
-                    </button>
-                  </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block font-bold text-gray-700 text-[11px] mb-1">
-                        Published Flow *
-                      </label>
-                      {publishedFlows.length > 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-bold text-gray-700 text-[11px] mb-1">
+                          Published Flow *
+                        </label>
                         <select
                           value={selectedFlowId}
                           onChange={(e) => setSelectedFlowId(e.target.value)}
-                          className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
+                          disabled={loadingFlows || publishedFlows.length === 0}
+                          className="w-full border rounded-xl p-2 bg-white font-mono text-xs disabled:opacity-60"
                         >
-                          <option value="">Select PUBLISHED flow</option>
+                          <option value="">
+                            {loadingFlows
+                              ? "Loading published flows..."
+                              : publishedFlows.length === 0
+                                ? "No PUBLISHED flows in panel"
+                                : "Select PUBLISHED flow"}
+                          </option>
                           {publishedFlows.map((fl) => {
                             const fId = String(
                               fl.metaFlowId || fl.flowId || fl.id
@@ -1516,45 +1562,23 @@ function CampaignsContent() {
                             );
                           })}
                         </select>
-                      ) : (
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-gray-700 text-[11px] mb-1">
+                          Flow Token (Optional)
+                        </label>
                         <input
                           type="text"
-                          value={selectedFlowId}
-                          onChange={(e) => setSelectedFlowId(e.target.value)}
-                          placeholder="Enter PUBLISHED Flow ID"
+                          value={flowToken}
+                          onChange={(e) => setFlowToken(e.target.value)}
+                          placeholder="Auto-generated per recipient if blank"
                           className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
                         />
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="block font-bold text-gray-700 text-[11px] mb-1">
-                        Flow Token (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        value={flowToken}
-                        onChange={(e) => setFlowToken(e.target.value)}
-                        placeholder="Auto-generated per recipient if blank"
-                        className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block font-bold text-gray-700 text-[11px] mb-1">
-                        Navigate Screen ID (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        value={flowScreenId}
-                        onChange={(e) => setFlowScreenId(e.target.value)}
-                        placeholder="e.g. WELCOME_SCREEN"
-                        className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
-                      />
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
 
               {/* Catalog / MPM Synced SKU Configuration */}
               {activeTemplate &&
@@ -1738,8 +1762,8 @@ function CampaignsContent() {
                         {uploadingHeaderMedia
                           ? "Uploading..."
                           : overrideFileName
-                          ? "Custom File Active"
-                          : "Default Media Active"}
+                            ? "Custom File Active"
+                            : "Default Media Active"}
                       </span>
                     </div>
 
@@ -1782,8 +1806,8 @@ function CampaignsContent() {
                           activeTemplate.headerType === "IMAGE"
                             ? "image/*"
                             : activeTemplate.headerType === "VIDEO"
-                            ? "video/*"
-                            : ".pdf,.doc,.docx"
+                              ? "video/*"
+                              : ".pdf,.doc,.docx"
                         }
                         onChange={(e) => {
                           if (e.target.files && e.target.files[0]) {
@@ -1974,7 +1998,7 @@ function CampaignsContent() {
               {commerceKind === "FLOW" && (
                 <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 font-mono text-[11px] text-indigo-900">
                   Mode: <strong>FLOW</strong> • Flow ID:{" "}
-                  <strong>{selectedFlowId || "N/A"}</strong>
+                  <strong>{effectiveFlowId || "N/A"}</strong>
                   {flowScreenId && (
                     <>
                       {" "}
@@ -2027,8 +2051,8 @@ function CampaignsContent() {
                   {sending
                     ? "⏳ Sending Messages..."
                     : isScheduled
-                    ? "⏰ Schedule Campaign"
-                    : "🚀 Launch Campaign"}
+                      ? "⏰ Schedule Campaign"
+                      : "🚀 Launch Campaign"}
                 </button>
               </div>
             </div>
@@ -2151,8 +2175,8 @@ function CampaignsContent() {
                     typeof grp.contactCount === "number"
                       ? `${grp.contactCount} contacts`
                       : Array.isArray(grp.contacts)
-                      ? `${grp.contacts.length} contacts`
-                      : "";
+                        ? `${grp.contacts.length} contacts`
+                        : "";
 
                   return (
                     <label

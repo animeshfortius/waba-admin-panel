@@ -2,21 +2,55 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
 
-function extractFlowAndCatalogFromTemplate(tpl: any) {
-  const buttons = Array.isArray(tpl?.buttons) ? tpl.buttons : [];
-  const components = Array.isArray(tpl?.components) ? tpl.components : [];
+function parseJsonArray(raw: unknown): any[] {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === "string" && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
 
-  const flowBtn = buttons.find((b: any) =>
-    ["FLOW", "COMPLETE FLOW"].includes(String(b?.type || b?.sub_type || "").toUpperCase())
+function extractFlowAndCatalogFromTemplate(tpl: any) {
+  const buttons = parseJsonArray(tpl?.buttons);
+  const components = parseJsonArray(tpl?.components);
+  const compButtons = components.flatMap((c: any) =>
+    c?.type === "BUTTONS" ? parseJsonArray(c?.buttons) : []
   );
-  const catalogBtn = buttons.find((b: any) =>
+  const allButtons = [...buttons, ...compButtons];
+
+  const flowBtn = allButtons.find((b: any) =>
+    ["FLOW", "COMPLETE FLOW"].includes(
+      String(b?.type || b?.sub_type || "").toUpperCase()
+    )
+  );
+  const catalogBtn = allButtons.find((b: any) =>
     ["CATALOG", "CATALOGUE", "MPM", "MULTI_PRODUCT"].includes(
       String(b?.type || b?.sub_type || "").toUpperCase()
     )
   );
 
   const flowId =
-    String(flowBtn?.flow_id || flowBtn?.flowId || "").trim() || null;
+    String(
+      flowBtn?.flow_id ||
+        flowBtn?.flowId ||
+        flowBtn?.flow_action_payload?.flow_id ||
+        tpl?.flowId ||
+        ""
+    ).trim() || null;
+
+  const navigateScreen =
+    String(
+      flowBtn?.navigate_screen ||
+        flowBtn?.flow_action_payload?.screen ||
+        tpl?.flowScreenId ||
+        ""
+    ).trim() || null;
+
   const catalogId =
     String(
       catalogBtn?.catalog_id ||
@@ -27,13 +61,21 @@ function extractFlowAndCatalogFromTemplate(tpl: any) {
 
   const hasFlowButton =
     Boolean(flowId) ||
+    Boolean(flowBtn) ||
     JSON.stringify(components).toUpperCase().includes('"TYPE":"FLOW"');
+
   const hasCatalogButton =
     Boolean(catalogId) ||
     Boolean(catalogBtn) ||
     JSON.stringify(components).toUpperCase().includes('"CATALOG"');
 
-  return { hasFlowButton, flowId, hasCatalogButton, catalogId };
+  return {
+    hasFlowButton,
+    flowId,
+    navigateScreen,
+    hasCatalogButton,
+    catalogId,
+  };
 }
 
 export async function GET() {
@@ -102,35 +144,49 @@ export async function POST(request: Request) {
         : tenant.userId;
 
     const ownerWhere = getOwnerWhere(tenant);
+    const normalizedWabaId = body?.wabaId
+      ? String(body.wabaId).replace(/^WABA_/i, "").trim()
+      : "";
+
     const matchedTemplate = await prisma.whatsAppTemplate.findFirst({
       where: {
         ...ownerWhere,
         name: templateName,
-        ...(body?.wabaId ? { wabaId: String(body.wabaId).trim() } : {}),
+        ...(normalizedWabaId
+          ? { wabaId: { in: [String(body.wabaId).trim(), normalizedWabaId] } }
+          : {}),
       },
       orderBy: { createdAt: "desc" },
     });
 
     const tplMeta = extractFlowAndCatalogFromTemplate(matchedTemplate);
-    const resolvedFlowId = String(
+
+    let resolvedFlowId = String(
       body?.flowConfig?.flowId ||
         body?.flowId ||
         tplMeta.flowId ||
         ""
     ).trim();
+
+    if (tplMeta.hasFlowButton && !resolvedFlowId && matchedTemplate?.wabaId) {
+      const publishedFlow = await prisma.whatsAppFlowRecord.findFirst({
+        where: {
+          wabaId: matchedTemplate.wabaId,
+          status: "PUBLISHED",
+          metaFlowId: { not: null },
+        },
+        orderBy: { updatedAt: "desc" },
+        select: { metaFlowId: true },
+      });
+      resolvedFlowId = String(publishedFlow?.metaFlowId || "").trim();
+    }
+
     const resolvedCatalogId = String(
       body?.catalogueConfig?.catalogId ||
         body?.catalogId ||
         tplMeta.catalogId ||
         ""
     ).trim();
-
-    if (tplMeta.hasFlowButton && !resolvedFlowId) {
-      return NextResponse.json(
-        { error: "Selected FLOW template requires a valid flowId" },
-        { status: 400 }
-      );
-    }
 
     if (tplMeta.hasCatalogButton && !resolvedCatalogId) {
       return NextResponse.json(
@@ -158,7 +214,8 @@ export async function POST(request: Request) {
           ? {
               flowId: resolvedFlowId,
               ctaText: String(body?.flowConfig?.ctaText || "Open Flow").trim(),
-              screenId: body?.flowConfig?.screenId || null,
+              screenId:
+                body?.flowConfig?.screenId || tplMeta.navigateScreen || null,
             }
           : null,
         catalogueConfig: resolvedCatalogId

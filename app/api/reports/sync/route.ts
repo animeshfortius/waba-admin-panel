@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getTenantContext } from "@/lib/tenant-auth";
+import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
 import { resolveCategoryRate } from "@/lib/billingDeduction";
 
-const META_GRAPH_VERSION = "v21.0";
+const META_GRAPH_VERSION =
+  process.env.META_GRAPH_API_VERSION?.trim() || "v21.0";
 
 function roundCost4(val: unknown): number {
   const num = Number(val ?? 0);
@@ -84,6 +85,7 @@ export async function POST(req: Request) {
       );
     }
 
+    const ownerWhere = getOwnerWhere(tenant);
     const body = await req.json().catch(() => ({}));
     const requestedUserId = body?.userId ? String(body.userId).trim() : "";
 
@@ -102,9 +104,13 @@ export async function POST(req: Request) {
       );
     }
 
+    const wabaWhere: any = tenant.isSuperAdmin
+      ? { userId: targetUserId }
+      : { ...ownerWhere, userId: targetUserId };
+
     const [wabaAccounts, targetUser] = await Promise.all([
       prisma.wabaAccount.findMany({
-        where: { userId: targetUserId },
+        where: wabaWhere,
         orderBy: { createdAt: "desc" },
       }),
       prisma.user.findUnique({
@@ -161,6 +167,7 @@ export async function POST(req: Request) {
           {
             headers: { Authorization: `Bearer ${token}` },
             cache: "no-store",
+            signal: AbortSignal.timeout(20000),
           }
         );
         const metaData = await metaRes.json().catch(() => ({}));
@@ -184,19 +191,38 @@ export async function POST(req: Request) {
         let updatedLogs = 0;
         if (acc.phoneNumberId) {
           const cleanPhoneId = String(acc.phoneNumberId).replace(/^PHONE_/, "");
+          const channelCandidates = Array.from(
+            new Set(
+              [
+                acc.phoneNumberId,
+                cleanPhoneId,
+                acc.displayPhone,
+                acc.displayName,
+                acc.wabaId,
+              ].filter(Boolean)
+            )
+          ) as string[];
+
           const logWhere: any = {
             userId: targetUserId,
-            phoneNumberId: { in: [acc.phoneNumberId, cleanPhoneId] },
+            OR: [
+              { phoneNumberId: { in: [acc.phoneNumberId, cleanPhoneId] } },
+              { channel: { in: channelCandidates } },
+            ],
           };
+
+          const nowTs = new Date();
 
           if (read > 0) {
             const resRead = await prisma.campaignLog.updateMany({
               where: {
                 ...logWhere,
                 status: { in: ["SENT", "DELIVERED", "sent", "delivered"] },
-                readAt: null,
               },
-              data: { readAt: new Date() },
+              data: {
+                status: "READ",
+                readAt: nowTs,
+              },
             });
             updatedLogs += resRead.count;
           }
@@ -216,7 +242,6 @@ export async function POST(req: Request) {
               },
             });
 
-            const nowTs = new Date();
             for (const pLog of pendingDelLogs) {
               const prevCost = roundCost4(pLog.cost);
               const isFlowLog = String(pLog.templateName || "")

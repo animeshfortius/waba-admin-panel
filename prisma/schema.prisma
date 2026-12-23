@@ -191,24 +191,25 @@ enum Role {
 }
 
 model WhatsAppTemplate {
-  id             String   @id @default(uuid())
+  id             String    @id @default(uuid())
   userId         String
   wabaId         String
   wabaNumber     String
-  metaTemplateId String?  @unique
+  metaTemplateId String?   @unique
   name           String
-  language       String   @default("en_US")
+  language       String    @default("en_US")
   category       String
-  status         String   @default("PENDING")
-  headerType     String?  @default("NONE")
+  status         String    @default("PENDING")
+  headerType     String?   @default("NONE")
   headerText     String?
   bodyText       String
   footerText     String?
   buttons        Json?
   components     Json?
   rejectedReason String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  lastSyncedAt   DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   @@index([userId, status])
   @@index([wabaId])

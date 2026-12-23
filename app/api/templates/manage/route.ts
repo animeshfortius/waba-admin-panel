@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
@@ -54,6 +54,18 @@ function safeJsonObject(raw?: string | null): Record<string, any> | null {
       : null;
   } catch {
     return null;
+  }
+}
+
+function isAllowedGraphPagingUrl(rawUrl: string, cleanWabaId: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:" || parsed.hostname !== "graph.facebook.com") {
+      return false;
+    }
+    return parsed.pathname.includes(`/${cleanWabaId}/message_templates`);
+  } catch {
+    return false;
   }
 }
 
@@ -216,6 +228,7 @@ function buildSyncedTemplateRecord(
     footerText: footerComp?.text || null,
     buttons: normalizedButtons as unknown as Prisma.InputJsonValue,
     components,
+    lastSyncedAt: new Date(),
   };
 }
 
@@ -591,6 +604,7 @@ export async function POST(req: Request) {
       }
 
       let syncedCount = 0;
+      const errors: Array<{ wabaId: string; error: string }> = [];
 
       for (const acc of accounts) {
         const accToken = String(acc.accessToken || "").trim();
@@ -599,18 +613,32 @@ export async function POST(req: Request) {
         if (!cleanWabaId) continue;
 
         try {
-          const metaRes = await fetch(
+          let nextUrl: string | null =
             `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(
               cleanWabaId
-            )}/message_templates?limit=250`,
-            {
+            )}/message_templates?limit=250`;
+          let pageCount = 0;
+          const MAX_PAGES = 20;
+
+          while (nextUrl && pageCount < MAX_PAGES) {
+            pageCount++;
+            const metaRes = await fetch(nextUrl, {
               headers: { Authorization: `Bearer ${accToken}` },
               cache: "no-store",
-            }
-          );
-          const metaData = await metaRes.json().catch(() => ({}));
+            });
+            const metaData = await metaRes.json().catch(() => ({}));
 
-          if (metaRes.ok && Array.isArray(metaData.data)) {
+            if (!metaRes.ok || !Array.isArray(metaData.data)) {
+              errors.push({
+                wabaId: acc.wabaId,
+                error:
+                  metaData?.error?.error_user_msg ||
+                  metaData?.error?.message ||
+                  `HTTP ${metaRes.status}`,
+              });
+              break;
+            }
+
             for (const tpl of metaData.data) {
               const existing = await prisma.whatsAppTemplate.findFirst({
                 where: {
@@ -640,9 +668,22 @@ export async function POST(req: Request) {
               }
               syncedCount++;
             }
+
+            const candidateNext =
+              typeof metaData?.paging?.next === "string"
+                ? metaData.paging.next
+                : null;
+            nextUrl =
+              candidateNext && isAllowedGraphPagingUrl(candidateNext, cleanWabaId)
+                ? candidateNext
+                : null;
           }
-        } catch (syncErr) {
+        } catch (syncErr: any) {
           console.error(`Sync error for WABA ${acc.wabaId}:`, syncErr);
+          errors.push({
+            wabaId: acc.wabaId,
+            error: syncErr?.message || "Sync failed",
+          });
         }
       }
 
@@ -650,6 +691,7 @@ export async function POST(req: Request) {
         success: true,
         message: `Synced ${syncedCount} templates from Meta successfully!`,
         syncedCount,
+        errors,
       });
     }
 

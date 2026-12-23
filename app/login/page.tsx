@@ -50,7 +50,6 @@ export default function LoginPage() {
   const [refreshCaptchaKey, setRefreshCaptchaKey] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [gifMissing, setGifMissing] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,14 +103,14 @@ export default function LoginPage() {
 
   return (
     <div
-      className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable} min-h-screen w-full grid grid-cols-1 lg:grid-cols-12 bg-[#030908] relative overflow-hidden`}
+      className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable} min-h-screen w-full grid grid-cols-1 lg:grid-cols-2 bg-[#030908] relative overflow-hidden`}
       style={{ fontFamily: "var(--font-inter), system-ui, sans-serif" }}
     >
-      {/* Left Column: High-Contrast Login Card */}
+      {/* Left Half (50%): High-Contrast Login Card */}
       <div
-        className="lg:col-span-5 flex items-center justify-center p-6 sm:p-9 relative z-10 transition-colors duration-300"
+        className="flex items-center justify-center p-6 sm:p-9 relative z-10 transition-colors duration-300"
         style={{
-          background: `linear-gradient(155deg, ${theme.swatchHex} 0%, #050f0d 72%)`,
+          background: `linear-gradient(155deg, ${theme.swatchHex} 0%, #050f0d 75%)`,
         }}
       >
         <div className="w-full max-w-md bg-white/[0.97] backdrop-blur-2xl rounded-3xl shadow-[0_28px_80px_rgba(0,0,0,0.5)] border border-white/80 p-6 sm:p-8 space-y-5">
@@ -332,8 +331,8 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* Right Column: Animated Girl + Big WhatsApp Icon + Floating Emojis */}
-      <div className="hidden lg:flex lg:col-span-7 relative overflow-hidden flex-col justify-between p-9 xl:p-11 text-white bg-[#040c0b]">
+      {/* Right Half (50%): Animated Girl Using WhatsApp + Big WhatsApp Icon + Big Emojis */}
+      <div className="hidden lg:flex relative overflow-hidden flex-col justify-between p-8 xl:p-10 text-white bg-[#040c0b]">
         {/* Aurora Mesh */}
         <div
           className="aurora-glow pointer-events-none absolute -top-28 -right-24 h-[460px] w-[460px] rounded-full blur-[120px] opacity-40"
@@ -358,102 +357,101 @@ export default function LoginPage() {
         </div>
 
         {/* Center Stage */}
-        <div className="relative z-10 my-auto py-4 flex flex-col items-center">
-          <div className="relative w-full max-w-[580px] h-[340px] flex items-center justify-center">
+        <div className="relative z-10 my-auto py-2 flex flex-col items-center">
+          <div className="relative w-full max-w-[540px] h-[350px] flex items-center justify-center">
             {/* Radar Rings */}
-            <div className="wa-pulse-ring absolute w-64 h-64 rounded-full border border-emerald-400/40" />
-            <div className="wa-pulse-ring absolute w-80 h-80 rounded-full border border-dashed border-sky-300/25 [animation-delay:1.2s]" />
+            <div className="wa-pulse-ring absolute w-72 h-72 rounded-full border border-emerald-400/40" />
+            <div className="wa-pulse-ring absolute w-88 h-88 rounded-full border border-dashed border-sky-300/25 [animation-delay:1.2s]" />
 
-            {/* Floating Emojis */}
-            <span className="wa-emoji-1 absolute top-2 left-8 h-11 w-11 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md flex items-center justify-center text-2xl shadow-lg">
+            {/* Big Floating Emojis */}
+            <span className="wa-emoji-1 absolute top-1 left-4 h-14 w-14 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md flex items-center justify-center text-3xl shadow-xl">
               💬
             </span>
-            <span className="wa-emoji-2 absolute top-4 right-10 h-11 w-11 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md flex items-center justify-center text-2xl shadow-lg">
+            <span className="wa-emoji-2 absolute top-2 right-5 h-14 w-14 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md flex items-center justify-center text-3xl shadow-xl">
               🚀
             </span>
-            <span className="wa-emoji-3 absolute bottom-10 left-6 h-10 w-10 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md flex items-center justify-center text-xl shadow-lg">
+            <span className="wa-emoji-3 absolute bottom-8 left-2 h-13 w-13 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md flex items-center justify-center text-3xl shadow-xl">
               ⚡
             </span>
-            <span className="wa-emoji-1 absolute bottom-8 right-8 h-10 w-10 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md flex items-center justify-center text-xl shadow-lg">
+            <span className="wa-emoji-1 absolute bottom-6 right-4 h-13 w-13 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md flex items-center justify-center text-3xl shadow-xl">
               🎉
             </span>
-            <span className="wa-emoji-2 absolute top-32 right-2 h-9 w-9 rounded-xl bg-white/10 border border-white/20 backdrop-blur-md flex items-center justify-center text-lg shadow-lg">
+            <span className="wa-emoji-2 absolute top-36 right-0 h-12 w-12 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md flex items-center justify-center text-2xl shadow-xl">
               💚
             </span>
 
             {/* Big Glowing WhatsApp Icon */}
-            <div className="wa-float relative z-10 -ml-24 h-36 w-36 rounded-[2.4rem] bg-gradient-to-br from-[#25D366] via-[#16a34a] to-[#0f766e] shadow-[0_22px_70px_rgba(37,211,102,0.55)] border-2 border-white/40 flex items-center justify-center">
-              <svg className="w-24 h-24 fill-white drop-shadow" viewBox="0 0 24 24">
+            <div className="wa-float relative z-10 -ml-28 h-40 w-40 rounded-[2.6rem] bg-gradient-to-br from-[#25D366] via-[#16a34a] to-[#0f766e] shadow-[0_24px_80px_rgba(37,211,102,0.6)] border-2 border-white/45 flex items-center justify-center">
+              <svg className="w-28 h-28 fill-white drop-shadow" viewBox="0 0 24 24">
                 <path d="M12.04 2c-5.46 0-9.9 4.44-9.9 9.9 0 1.75.46 3.45 1.32 4.95L2 22l5.35-1.4c1.44.79 3.08 1.22 4.69 1.22 5.46 0 9.9-4.44 9.9-9.9 0-2.65-1.03-5.14-2.9-7.01C17.18 3.03 14.69 2 12.04 2M12.04 20.1c-1.42 0-2.81-.38-4.03-1.1l-.29-.17-3.03.79.81-2.95-.19-.31c-.81-1.31-1.24-2.83-1.24-4.38 0-4.56 3.71-8.27 8.27-8.27 2.21 0 4.29.86 5.85 2.42 1.56 1.56 2.42 3.64 2.41 5.85 0 4.56-3.71 8.27-8.27 8.27zm4.53-6.03c-.25-.13-1.47-.72-1.69-.81-.23-.09-.4-.13-.57.13-.18.25-.65.81-.8 1-.15.18-.3.2-.55.08-.25-.13-1.05-.39-2-1.23-.74-.66-1.24-1.48-1.39-1.73-.15-.25-.02-.39.11-.52.11-.11.25-.29.38-.44.13-.15.17-.25.25-.42.08-.17.04-.32-.02-.45-.06-.13-.57-1.38-.78-1.89-.2-.49-.41-.43-.57-.44h-.49c-.17 0-.45.06-.69.32-.24.25-.92.9-.92 2.2 0 1.3 1 2.55 1.14 2.73.14.18 1.97 3.01 4.77 4.22.67.29 1.19.46 1.6.59.67.22 1.28.19 1.76.11.54-.08 1.47-.6 1.68-1.18.21-.58.21-1.08.15-1.18-.06-.1-.23-.16-.48-.29z" />
               </svg>
             </div>
 
-            {/* Animated Girl Holding Mobile (GIF from public/images/wa-girl.gif with SVG fallback) */}
-            <div className="wa-person-sway relative z-20 -ml-10 mt-14 w-56 h-60 rounded-3xl overflow-hidden border border-white/20 bg-white/[0.06] backdrop-blur-md shadow-[0_24px_60px_rgba(0,0,0,0.55)] flex items-center justify-center">
-              {!gifMissing ? (
-                <img
-                  src="/images/wa-girl.gif"
-                  alt="Animated girl using WhatsApp on phone"
-                  className="w-full h-full object-cover"
-                  onError={() => setGifMissing(true)}
+            {/* Animated Girl Holding Mobile Using WhatsApp */}
+            <div className="wa-person-sway relative z-20 -ml-10 mt-10 w-60 h-64 rounded-3xl border border-white/20 bg-white/[0.06] backdrop-blur-md shadow-[0_24px_60px_rgba(0,0,0,0.55)] flex items-center justify-center p-2">
+              <svg viewBox="0 0 240 250" fill="none" className="w-full h-full">
+                <circle cx="120" cy="132" r="88" fill="#10b981" fillOpacity="0.16" />
+                {/* Hair back */}
+                <path
+                  d="M66 112C66 56 94 36 122 36C156 36 178 62 174 134L164 176H74L66 112Z"
+                  fill="#1e1b4b"
                 />
-              ) : (
-                <svg viewBox="0 0 220 220" fill="none" className="w-full h-full">
-                  <circle cx="110" cy="115" r="76" fill="#10b981" fillOpacity="0.16" />
-                  {/* Top & Side Hair */}
-                  <path
-                    d="M64 102C64 56 88 38 114 38C144 38 162 60 160 116L152 152H68L64 102Z"
-                    fill="#1e1b4b"
-                  />
-                  {/* Jacket / Top */}
-                  <path
-                    d="M54 210C62 156 84 136 112 136C140 136 162 156 170 210H54Z"
-                    fill="#10b981"
-                  />
-                  {/* Face */}
-                  <circle cx="112" cy="94" r="33" fill="#FDE2C8" />
-                  {/* Bangs */}
-                  <path
-                    d="M79 90C84 62 108 55 144 74C138 56 124 46 108 46C88 46 76 62 79 90Z"
-                    fill="#1e1b4b"
-                  />
-                  {/* Eyes & Smile */}
-                  <circle cx="100" cy="96" r="4" fill="#0f172a" />
-                  <circle cx="125" cy="96" r="4" fill="#0f172a" />
-                  <path
-                    d="M103 111C109 118 117 118 123 111"
-                    stroke="#0f172a"
-                    strokeWidth="3.2"
-                    strokeLinecap="round"
-                  />
-                  {/* Arms holding phone */}
-                  <path
-                    d="M72 162L98 172"
-                    stroke="#FDE2C8"
-                    strokeWidth="13"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M152 162L126 172"
-                    stroke="#FDE2C8"
-                    strokeWidth="13"
-                    strokeLinecap="round"
-                  />
-                  {/* Smartphone */}
-                  <rect
-                    x="90"
-                    y="138"
-                    width="44"
-                    height="64"
-                    rx="9"
-                    fill="#0f172a"
-                    stroke="#34d399"
-                    strokeWidth="3"
-                  />
-                  <rect x="96" y="147" width="32" height="46" rx="4" fill="#25D366" />
-                  <circle cx="112" cy="170" r="8" fill="#ffffff" />
-                </svg>
-              )}
+                {/* Top / Jacket */}
+                <path
+                  d="M56 238C66 176 90 152 122 152C154 152 178 176 188 238H56Z"
+                  fill="#10b981"
+                />
+                {/* Face */}
+                <circle cx="122" cy="102" r="36" fill="#FDE2C8" />
+                {/* Bangs */}
+                <path
+                  d="M86 98C92 66 118 58 158 80C152 60 136 48 118 48C96 48 82 66 86 98Z"
+                  fill="#1e1b4b"
+                />
+                {/* Eyes & Smile */}
+                <circle cx="109" cy="104" r="4.3" fill="#0f172a" />
+                <circle cx="136" cy="104" r="4.3" fill="#0f172a" />
+                <path
+                  d="M112 120C119 128 127 128 134 120"
+                  stroke="#0f172a"
+                  strokeWidth="3.4"
+                  strokeLinecap="round"
+                />
+                {/* Arms */}
+                <path
+                  d="M78 180L106 192"
+                  stroke="#FDE2C8"
+                  strokeWidth="14"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M166 180L138 192"
+                  stroke="#FDE2C8"
+                  strokeWidth="14"
+                  strokeLinecap="round"
+                />
+                {/* Smartphone with WhatsApp UI */}
+                <rect
+                  x="96"
+                  y="148"
+                  width="52"
+                  height="80"
+                  rx="11"
+                  fill="#0f172a"
+                  stroke="#34d399"
+                  strokeWidth="3.5"
+                />
+                <rect x="103" y="157" width="38" height="62" rx="6" fill="#0b241d" />
+                <rect x="103" y="157" width="38" height="14" rx="4" fill="#128C7E" />
+                <circle cx="122" cy="193" r="11" fill="#25D366" />
+                <path
+                  d="M117 193L120.5 196.5L127.5 189.5"
+                  stroke="#ffffff"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             </div>
           </div>
 

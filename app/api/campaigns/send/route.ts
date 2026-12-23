@@ -148,25 +148,52 @@ function extractFlowButtonInfo(dbTemplate: any): {
   const components = Array.isArray(dbTemplate?.components)
     ? dbTemplate.components
     : [];
+  const compButtons = components.flatMap((c: any) =>
+    c?.type === "BUTTONS" && Array.isArray(c?.buttons) ? c.buttons : []
+  );
+  const compFlowBtn = compButtons.find((b: any) =>
+    ["FLOW", "COMPLETE FLOW"].includes(
+      String(b?.type || b?.sub_type || "").toUpperCase()
+    )
+  );
+
   const compBlob = JSON.stringify(components).toUpperCase();
   const subTypeText = String(
     dbTemplate?.subType || dbTemplate?.sub_type || ""
   ).toUpperCase();
 
   const isFlow =
-    Boolean(flowBtn) ||
+    Boolean(flowBtn || compFlowBtn) ||
     subTypeText.includes("FLOW") ||
     compBlob.includes('"TYPE":"FLOW"');
 
   const buttonIndex = String(
-    flowBtn?.index ?? (flowBtnIndex >= 0 ? flowBtnIndex : 0)
+    flowBtn?.index ??
+      compFlowBtn?.index ??
+      (flowBtnIndex >= 0 ? flowBtnIndex : 0)
   );
 
   const flowId =
-    String(flowBtn?.flow_id || flowBtn?.flowId || "").trim() || undefined;
+    String(
+      flowBtn?.flow_id ||
+        flowBtn?.flowId ||
+        flowBtn?.flow_action_payload?.flow_id ||
+        compFlowBtn?.flow_id ||
+        compFlowBtn?.flowId ||
+        compFlowBtn?.flow_action_payload?.flow_id ||
+        dbTemplate?.flowId ||
+        ""
+    ).trim() || undefined;
 
   const navigateScreen =
-    String(flowBtn?.navigate_screen || "").trim() || undefined;
+    String(
+      flowBtn?.navigate_screen ||
+        flowBtn?.flow_action_payload?.screen ||
+        compFlowBtn?.navigate_screen ||
+        compFlowBtn?.flow_action_payload?.screen ||
+        dbTemplate?.flowScreenId ||
+        ""
+    ).trim() || undefined;
 
   return { isFlow, buttonIndex, flowId, navigateScreen };
 }
@@ -198,6 +225,7 @@ export async function POST(req: Request) {
       metaCatalogId,
       catalogId,
       mpmSections,
+      flowId,
       flowToken,
       flowActionPayload,
       flowScreenId,
@@ -319,6 +347,7 @@ export async function POST(req: Request) {
     const resolvedFlowButtonIndex = String(
       flowButtonIndex ?? flowInfo.buttonIndex ?? 0
     );
+    const resolvedFlowId = String(flowId || flowInfo.flowId || "").trim();
 
     const resolvedCatalogId = String(
       metaCatalogId || catalogId || buttonInfo.catalogId || ""
@@ -515,7 +544,7 @@ export async function POST(req: Request) {
             },
           ],
         });
-      } else if (isFlow) {
+      } else if (isFlow && (resolvedFlowId || flowToken || resolvedFlowActionPayload)) {
         const perRecipientFlowToken =
           String(flowToken || "").trim() ||
           `flow_${formattedNumber}_${Date.now()}`;

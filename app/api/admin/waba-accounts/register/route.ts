@@ -3,11 +3,8 @@ import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
 import { prisma } from "@/lib/prisma";
 
-const JWT_SECRET =
-  process.env.JWT_SECRET || "fortius-super-secret-waba-key-2026";
-
-const FALLBACK_SYSTEM_USER_TOKEN =
-  "EAAbSg1zzerYBTP1DA6lg1NqVNO8pei6UCA0llpsLWcI21pmuZBQwzfdR39DwyuUCuJNPeremZASpwCKIZCT2P2i8QQ190XNNh09iVu2b0K1PVPjsSzebMxaiYnxRpcZAfvdAYMGmj53DsyP3pZAzvMuEphdvNZC9KEyH4fM2naRTLlFVlhvd7MXdj7T1ngUYZAxvwZDZD";
+const META_GRAPH_VERSION =
+  process.env.META_GRAPH_API_VERSION?.trim() || "v21.0";
 
 type ActorRole =
   | "SUPER_ADMIN"
@@ -29,7 +26,15 @@ function normalizeRole(rawRole?: string | null): ActorRole {
   return "USER";
 }
 
+function getJwtSecret(): string | null {
+  const secret = process.env.JWT_SECRET?.trim();
+  return secret || null;
+}
+
 async function getAuthenticatedActor() {
+  const secret = getJwtSecret();
+  if (!secret) return null;
+
   const cookieStore = await cookies();
   const token =
     cookieStore.get("token")?.value ||
@@ -39,7 +44,7 @@ async function getAuthenticatedActor() {
   if (!token) return null;
 
   try {
-    const decoded: any = jwt.verify(token, JWT_SECRET);
+    const decoded: any = jwt.verify(token, secret);
     const actorId = decoded?.userId || decoded?.id || decoded?.sub;
     if (!actorId) return null;
 
@@ -82,27 +87,35 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const wabaNumber = body?.wabaNumber;
-    const phoneId = body?.phoneId || body?.phoneNumberId;
+    const wabaNumber = body?.wabaNumber ? String(body.wabaNumber).trim() : "";
+    const rawPhoneId = body?.phoneId || body?.phoneNumberId;
     const accessToken = body?.accessToken;
     const pin = String(
       body?.pin || process.env.WHATSAPP_REGISTER_PIN || "654321"
     ).trim();
 
-    if (!phoneId) {
+    if (!rawPhoneId) {
       return NextResponse.json(
         { success: false, error: "Phone ID is required" },
         { status: 400 }
       );
     }
 
-    const cleanPhoneId = String(phoneId).replace("PHONE_", "").trim();
-    const account = await prisma.wabaAccount.findFirst({
+    if (!/^\d{6}$/.test(pin)) {
+      return NextResponse.json(
+        { success: false, error: "Registration PIN must be a 6-digit number" },
+        { status: 400 }
+      );
+    }
+
+    const cleanPhoneId = String(rawPhoneId).replace(/^PHONE_/i, "").trim();
+
+    // Exact phoneNumberId match first; fallback to displayPhone only if needed
+    let account = await prisma.wabaAccount.findFirst({
       where: {
         OR: [
           { phoneNumberId: cleanPhoneId },
           { phoneNumberId: `PHONE_${cleanPhoneId}` },
-          ...(wabaNumber ? [{ displayPhone: String(wabaNumber).trim() }] : []),
         ],
       },
       include: {
@@ -111,6 +124,17 @@ export async function POST(req: Request) {
         },
       },
     });
+
+    if (!account && wabaNumber) {
+      account = await prisma.wabaAccount.findFirst({
+        where: { displayPhone: wabaNumber },
+        include: {
+          user: {
+            select: { id: true, role: true, createdById: true },
+          },
+        },
+      });
+    }
 
     if (account && !isSuperAdmin) {
       const ownerId = account.userId;
@@ -136,12 +160,23 @@ export async function POST(req: Request) {
       account?.accessToken ||
       process.env.WHATSAPP_SYSTEM_USER_TOKEN ||
       process.env.WHATSAPP_ACCESS_TOKEN ||
-      FALLBACK_SYSTEM_USER_TOKEN;
+      "";
 
     const cleanToken = String(tokenToUse).replace(/["']/g, "").trim();
+    if (!cleanToken || cleanToken.startsWith("mock_token")) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Missing valid Meta access token for phone registration",
+        },
+        { status: 400 }
+      );
+    }
 
     const metaResponse = await fetch(
-      `https://graph.facebook.com/v26.0/${encodeURIComponent(cleanPhoneId)}/register`,
+      `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(
+        cleanPhoneId
+      )}/register`,
       {
         method: "POST",
         headers: {
@@ -152,6 +187,7 @@ export async function POST(req: Request) {
           messaging_product: "whatsapp",
           pin,
         }),
+        signal: AbortSignal.timeout(20000),
       }
     );
 

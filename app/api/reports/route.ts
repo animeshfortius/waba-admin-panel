@@ -181,6 +181,21 @@ function classifyLog(log: any) {
   return { isApi, isScheduled, isFallback, isService, isFlow };
 }
 
+function parseLocalDateBound(dateStr: string, endOfDay: boolean) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (!m) {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return null;
+    if (endOfDay) d.setHours(23, 59, 59, 999);
+    else d.setHours(0, 0, 0, 0);
+    return d;
+  }
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (endOfDay) d.setHours(23, 59, 59, 999);
+  else d.setHours(0, 0, 0, 0);
+  return d;
+}
+
 function buildDateFilter(
   dateRange: string,
   startDateParam: string | null,
@@ -212,12 +227,10 @@ function buildDateFilter(
     return { gte: last30Days };
   }
   if (dateRange === "Custom" && startDateParam && endDateParam) {
-    const start = new Date(startDateParam);
-    if (isNaN(start.getTime())) return null;
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(endDateParam);
-    if (isNaN(end.getTime())) return null;
-    end.setHours(23, 59, 59, 999);
+    const start = parseLocalDateBound(startDateParam, false);
+    if (!start) return null;
+    const end = parseLocalDateBound(endDateParam, true);
+    if (!end) return null;
     return { gte: start, lte: end };
   }
   return null;
@@ -298,6 +311,7 @@ export async function GET(req: Request) {
         },
       }),
       prisma.whatsAppTemplate.findMany({
+        ...(tenant.isSuperAdmin ? {} : { where: scopedWhere }),
         select: {
           name: true,
           category: true,
@@ -337,10 +351,8 @@ export async function GET(req: Request) {
       }
 
       if (statusUpper === "DELIVERED" || statusUpper === "READ") {
-        const uid = String(
-          log?.userId || requestedUserId || tenant.userId || "admin"
-        );
-        const uObj = userRateMap.get(uid) || userRateMap.get("admin") || {};
+        const uid = String(log?.userId || tenant.userId || "");
+        const uObj = userRateMap.get(uid) || {};
         const tplName = String(log?.templateName || "").trim();
         const category =
           tplCatMap.get(`${uid}::${tplName}`) ||
@@ -381,6 +393,7 @@ export async function GET(req: Request) {
     const messageLogs = await prisma.campaignLog.findMany({
       where: whereClause,
       orderBy: { createdAt: "desc" },
+      take: 5000,
     });
 
     const mapDetailedRow = (
@@ -526,6 +539,7 @@ export async function GET(req: Request) {
           },
         },
         orderBy: { createdAt: "desc" },
+        take: 5000,
       });
 
       const existingMsgIds = new Set(
@@ -595,11 +609,16 @@ export async function GET(req: Request) {
       );
     }
 
-    const deliveryLogs = normalDeliveryRaw.map((l) =>
-      mapDetailedRow(l, "Web", "Utility")
-    );
     const scheduleDeliveries = scheduledRaw.map((l) =>
       mapDetailedRow(l, "Scheduler", "Utility")
+    );
+    const deliveryLogs = [
+      ...normalDeliveryRaw.map((l) => mapDetailedRow(l, "Web", "Utility")),
+      ...scheduleDeliveries,
+    ].sort(
+      (a, b) =>
+        new Date(b.createdAt || 0).getTime() -
+        new Date(a.createdAt || 0).getTime()
     );
     const apiLogs = apiRaw.map((l) => mapDetailedRow(l, "API", "Utility"));
     const serviceLogs = serviceRaw.map((l) =>

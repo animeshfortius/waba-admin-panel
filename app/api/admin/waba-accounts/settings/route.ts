@@ -1,14 +1,40 @@
 import { NextResponse } from "next/server";
 import { resolveMetaToken } from "@/lib/meta-token";
+import { getTenantContext } from "@/lib/tenant-auth";
+
+const META_GRAPH_VERSION =
+  process.env.META_GRAPH_API_VERSION?.trim() || "v21.0";
 
 export async function POST(request: Request) {
   try {
+    const tenant = await getTenantContext();
+    if (!tenant) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized session" },
+        { status: 401 }
+      );
+    }
+
+    const canManageSettings =
+      tenant.isSuperAdmin ||
+      ["RESELLER", "WHITE_LABEL_RESELLER"].includes(
+        String(tenant.role || "").toUpperCase()
+      );
+    if (!canManageSettings) {
+      return NextResponse.json(
+        { success: false, error: "Forbidden: Channel settings not allowed" },
+        { status: 403 }
+      );
+    }
+
     const body = await request.json().catch(() => ({}));
     const phoneId = String(body?.phoneId || body?.phoneNumberId || "")
-      .replace("PHONE_", "")
+      .replace(/^PHONE_/i, "")
       .trim();
-    const wabaId = String(body?.wabaId || "").trim();
-    const token = resolveMetaToken(body?.accessToken);
+    const wabaId = String(body?.wabaId || "")
+      .replace(/^WABA_/i, "")
+      .trim();
+    const token = String(resolveMetaToken(body?.accessToken) || "").trim();
 
     if (!phoneId && !wabaId) {
       return NextResponse.json(
@@ -17,10 +43,19 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!token || token.startsWith("mock_token")) {
+      return NextResponse.json(
+        { success: false, error: "Valid Meta access token is required" },
+        { status: 400 }
+      );
+    }
+
     let phoneSettingsData: any = null;
     if (phoneId) {
       const sRes = await fetch(
-        `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneId)}/settings`,
+        `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(
+          phoneId
+        )}/settings`,
         {
           method: "POST",
           headers: {
@@ -33,6 +68,7 @@ export async function POST(request: Request) {
               status: "ENABLED",
             },
           }),
+          signal: AbortSignal.timeout(20000),
         }
       );
       phoneSettingsData = await sRes.json().catch(() => ({}));
@@ -53,13 +89,29 @@ export async function POST(request: Request) {
     let subData: any = null;
     if (wabaId) {
       const subRes = await fetch(
-        `https://graph.facebook.com/v21.0/${encodeURIComponent(wabaId)}/subscribed_apps`,
+        `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(
+          wabaId
+        )}/subscribed_apps`,
         {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(20000),
         }
       );
       subData = await subRes.json().catch(() => ({}));
+      if (!subRes.ok || subData?.error) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              subData?.error?.message ||
+              "Failed to subscribe WABA webhook app",
+            details: subData?.error || null,
+            data: { phoneSettings: phoneSettingsData, subscribedApps: subData },
+          },
+          { status: subRes.status || 400 }
+        );
+      }
     }
 
     return NextResponse.json({

@@ -39,6 +39,11 @@ function extractErrorParts(item: any): { code: string; reason: string } {
   };
 }
 
+function escapeCsv(val: unknown): string {
+  const str = String(val ?? "");
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
 export default function ReportsPage() {
   const [activeTab, setActiveTab] = useState<
     "campaign" | "delivery" | "schedule" | "fallback" | "api" | "service"
@@ -90,8 +95,22 @@ export default function ReportsPage() {
   const [apiData, setApiData] = useState<any[]>([]);
   const [serviceData, setServiceData] = useState<any[]>([]);
 
+  // Action Modals State
   const [selectedItem, setSelectedItem] = useState<any>(null);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
+
+  const [detailsCampaign, setDetailsCampaign] = useState<any>(null);
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
+
+  const [resendCampaign, setResendCampaign] = useState<any>(null);
+  const [resendMode, setResendMode] = useState<"FAILED" | "ALL">("FAILED");
+  const [resending, setResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState("");
+
+  const [ctaCampaign, setCtaCampaign] = useState<any>(null);
+  const [ctaRows, setCtaRows] = useState<any[]>([]);
+  const [loadingCta, setLoadingCta] = useState(false);
+  const [showCtaModal, setShowCtaModal] = useState(false);
 
   useEffect(() => {
     const userId = localStorage.getItem("userId") || "admin";
@@ -137,6 +156,7 @@ export default function ReportsPage() {
 
       const res = await fetch(`/api/reports?${queryParams.toString()}`, {
         cache: "no-store",
+        credentials: "include",
       });
       const data = await res.json();
       if (data.success) {
@@ -190,33 +210,219 @@ export default function ReportsPage() {
     setTimeout(() => setShowDownloadNotification(false), 5000);
   };
 
-  const handleDownloadCSV = (item: any) => {
-    const isFailed = String(item?.status || "").toUpperCase() === "FAILED";
-    const errParts = isFailed
-      ? extractErrorParts(item)
-      : { code: "", reason: "" };
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [
-        "ID,Info/Name,Template,Status,Error Code,Error Reason,Timestamp,Cost",
-        `"${item.id || 1}","${
-          item.campaignInfo || item.campaignName || item.number || "N/A"
-        }","${item.templateName || item.templateInfo || "N/A"}","${
-          item.status || "READ"
-        }","${errParts.code}","${String(errParts.reason).replace(
-          /"/g,
-          '""'
-        )}","${item.createdAt || item.date || "N/A"}","${formatCost4(
-          item.cost
-        )}"`,
-      ].join("\n");
-    const encodedUri = encodeURI(csvContent);
+  const handleDownloadCampaignCSV = (campaignItem: any) => {
+    const campaignName = String(
+      campaignItem?.campaignInfo || campaignItem?.campaignName || ""
+    ).trim();
+
+    const matchingLogs = deliveryData.filter(
+      (d) =>
+        String(d.campaignName || d.campaignInfo || "").trim() === campaignName
+    );
+
+    const rowsToExport =
+      matchingLogs.length > 0 ? matchingLogs : [campaignItem];
+
+    const headers = [
+      "Campaign",
+      "Template",
+      "Channel",
+      "Recipient",
+      "Status",
+      "Message ID",
+      "Error Code",
+      "Error Reason",
+      "Acknowledgement",
+      "Cost",
+      "Timestamp",
+    ];
+
+    const csvLines = [
+      headers.map(escapeCsv).join(","),
+      ...rowsToExport.map((row) => {
+        const isFailed = String(row?.status || "").toUpperCase() === "FAILED";
+        const errParts = isFailed
+          ? extractErrorParts(row)
+          : { code: "", reason: "" };
+        return [
+          row.campaignName || row.campaignInfo || campaignName || "N/A",
+          row.templateName || row.templateInfo || "N/A",
+          row.channel || "N/A",
+          row.number || row.recipient || "N/A",
+          row.status || "N/A",
+          row.messageId || "N/A",
+          errParts.code,
+          errParts.reason,
+          row.acknowledgement || "N/A",
+          formatCost4(row.cost),
+          row.createdAt || row.date || "N/A",
+        ]
+          .map(escapeCsv)
+          .join(",");
+      }),
+    ];
+
+    const blob = new Blob(["\uFEFF" + csvLines.join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `report_${activeTab}.csv`);
+    const safeName = (campaignName || `report_${activeTab}`).replace(
+      /[^a-zA-Z0-9_-]/g,
+      "_"
+    );
+    link.href = url;
+    link.setAttribute("download", `${safeName}_report.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const getCampaignBreakdown = (campaignItem: any) => {
+    const campaignName = String(
+      campaignItem?.campaignInfo || campaignItem?.campaignName || ""
+    ).trim();
+    const rows = deliveryData.filter(
+      (d) =>
+        String(d.campaignName || d.campaignInfo || "").trim() === campaignName
+    );
+    const sent = rows.filter((r) =>
+      ["SENT", "DELIVERED", "READ"].includes(
+        String(r.status || "").toUpperCase()
+      )
+    ).length;
+    const delivered = rows.filter((r) =>
+      ["DELIVERED", "READ"].includes(String(r.status || "").toUpperCase())
+    ).length;
+    const read = rows.filter(
+      (r) => String(r.status || "").toUpperCase() === "READ"
+    ).length;
+    const failed = rows.filter(
+      (r) => String(r.status || "").toUpperCase() === "FAILED"
+    ).length;
+
+    return {
+      rows,
+      total: rows.length || Number(campaignItem?.totalCount) || 0,
+      sent,
+      delivered,
+      read,
+      failed,
+    };
+  };
+
+  const openCtaReportModal = async (campaignItem: any) => {
+    const campaignName = String(
+      campaignItem?.campaignInfo || campaignItem?.campaignName || ""
+    ).trim();
+    setCtaCampaign(campaignItem);
+    setShowCtaModal(true);
+    setLoadingCta(true);
+
+    try {
+      const qs = new URLSearchParams({
+        campaignName,
+        templateName: String(
+          campaignItem?.templateInfo || campaignItem?.templateName || ""
+        ),
+      });
+      const res = await fetch(`/api/reports/cta?${qs.toString()}`, {
+        cache: "no-store",
+        credentials: "include",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const apiRows = Array.isArray(data?.rows)
+          ? data.rows
+          : Array.isArray(data?.data)
+            ? data.data
+            : [];
+        setCtaRows(apiRows);
+      } else {
+        setCtaRows([]);
+      }
+    } catch {
+      setCtaRows([]);
+    } finally {
+      setLoadingCta(false);
+    }
+  };
+
+  const handleResendCampaign = async () => {
+    if (!resendCampaign) return;
+    const campaignName = String(
+      resendCampaign?.campaignInfo || resendCampaign?.campaignName || ""
+    ).trim();
+    const templateName = String(
+      resendCampaign?.templateInfo || resendCampaign?.templateName || ""
+    ).trim();
+
+    const matchingRows = deliveryData.filter(
+      (d) =>
+        String(d.campaignName || d.campaignInfo || "").trim() === campaignName
+    );
+    const targetRows =
+      resendMode === "FAILED"
+        ? matchingRows.filter(
+            (r) => String(r.status || "").toUpperCase() === "FAILED"
+          )
+        : matchingRows;
+
+    const numbers = Array.from(
+      new Set(
+        targetRows
+          .map((r) => String(r.number || r.recipient || "").replace(/\D/g, ""))
+          .filter(Boolean)
+      )
+    );
+
+    if (numbers.length === 0) {
+      setResendMessage(
+        resendMode === "FAILED"
+          ? "No FAILED recipient numbers found for this campaign."
+          : "No recipient numbers found for this campaign."
+      );
+      return;
+    }
+
+    setResending(true);
+    setResendMessage("");
+    try {
+      const userId = localStorage.getItem("userId") || "admin";
+      const matchedAccount = wabaChannels.find(
+        (acc) =>
+          acc.displayPhone === resendCampaign.channel ||
+          acc.displayName === resendCampaign.channel ||
+          acc.wabaId === resendCampaign.channel
+      );
+
+      const res = await fetch("/api/campaigns/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          userId,
+          campaignName: `${campaignName}_RESEND`,
+          wabaId: matchedAccount?.wabaId || resendCampaign.channel,
+          phoneNumberId: matchedAccount?.phoneNumberId || undefined,
+          numbers,
+          templateName,
+          language: "en_US",
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setResendMessage(data.message || "Resend completed.");
+        await fetchLiveReports(userId);
+      } else {
+        setResendMessage(data.error || "Resend failed.");
+      }
+    } catch {
+      setResendMessage("Network error while resending campaign.");
+    } finally {
+      setResending(false);
+    }
   };
 
   const matchesCommonFilters = (item: any) => {
@@ -1035,24 +1241,54 @@ export default function ReportsPage() {
                             <td className="p-4 w-[230px]">
                               {renderErrorColumnCell(item)}
                             </td>
-                            <td className="p-4 text-center space-x-1.5">
-                              <button
-                                onClick={() => {
-                                  setCampaignFilter(item.campaignInfo);
-                                  setActiveTab("delivery");
-                                }}
-                                className="bg-blue-50 text-blue-600 px-3 py-1 rounded-lg font-bold hover:bg-blue-100 cursor-pointer"
-                                title="View Particular Campaign Delivery Report"
-                              >
-                                View
-                              </button>
-                              <button
-                                onClick={() => handleDownloadCSV(item)}
-                                className="bg-emerald-50 text-emerald-600 p-1.5 rounded-lg hover:bg-emerald-100 font-bold cursor-pointer"
-                                title="Download CSV"
-                              >
-                                📥
-                              </button>
+                            <td className="p-4 text-center">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  onClick={() => {
+                                    setDetailsCampaign(item);
+                                    setShowDetailsModal(true);
+                                  }}
+                                  className="bg-slate-50 text-slate-700 border border-slate-200 px-2 py-1 rounded-lg font-bold hover:bg-slate-100 cursor-pointer"
+                                  title="1. View Details"
+                                >
+                                  👁️
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setCampaignFilter(item.campaignInfo);
+                                    setActiveTab("delivery");
+                                  }}
+                                  className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-1 rounded-lg font-bold hover:bg-blue-100 cursor-pointer"
+                                  title="2. Delivery Reports"
+                                >
+                                  🚚
+                                </button>
+                                <button
+                                  onClick={() => handleDownloadCampaignCSV(item)}
+                                  className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-1 rounded-lg font-bold hover:bg-emerald-100 cursor-pointer"
+                                  title="3. Download Report (CSV/Excel)"
+                                >
+                                  📥
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setResendCampaign(item);
+                                    setResendMode("FAILED");
+                                    setResendMessage("");
+                                  }}
+                                  className="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-1 rounded-lg font-bold hover:bg-amber-100 cursor-pointer"
+                                  title="4. Resend Campaign"
+                                >
+                                  🔁
+                                </button>
+                                <button
+                                  onClick={() => openCtaReportModal(item)}
+                                  className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-1 rounded-lg font-bold hover:bg-indigo-100 cursor-pointer"
+                                  title="5. CTA Report"
+                                >
+                                  📊
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -1251,6 +1487,231 @@ export default function ReportsPage() {
           </div>
         </div>
       </div>
+
+      {/* 1. VIEW DETAILS MODAL */}
+      {showDetailsModal && detailsCampaign && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full p-5 space-y-4">
+            <div className="flex justify-between items-center border-b pb-3">
+              <h3 className="font-bold text-gray-800 text-sm">
+                Campaign Details — {detailsCampaign.campaignInfo}
+              </h3>
+              <button
+                onClick={() => setShowDetailsModal(false)}
+                className="text-gray-500 font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {(() => {
+              const bd = getCampaignBreakdown(detailsCampaign);
+              return (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
+                    <div className="bg-gray-50 p-3 rounded-xl border">
+                      <div className="text-[10px] text-gray-400">TOTAL</div>
+                      <div className="font-bold text-base">{bd.total}</div>
+                    </div>
+                    <div className="bg-blue-50 p-3 rounded-xl border">
+                      <div className="text-[10px] text-blue-600">SENT</div>
+                      <div className="font-bold text-base text-blue-700">
+                        {bd.sent}
+                      </div>
+                    </div>
+                    <div className="bg-emerald-50 p-3 rounded-xl border">
+                      <div className="text-[10px] text-emerald-600">
+                        DELIVERED
+                      </div>
+                      <div className="font-bold text-base text-emerald-700">
+                        {bd.delivered}
+                      </div>
+                    </div>
+                    <div className="bg-indigo-50 p-3 rounded-xl border">
+                      <div className="text-[10px] text-indigo-600">READ</div>
+                      <div className="font-bold text-base text-indigo-700">
+                        {bd.read}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-xs space-y-1 font-mono bg-gray-50 p-3 rounded-xl border">
+                    <div>
+                      <strong>Template:</strong> {detailsCampaign.templateInfo}
+                    </div>
+                    <div>
+                      <strong>Channel:</strong> {detailsCampaign.channel}
+                    </div>
+                    <div>
+                      <strong>Cost:</strong> ₹{formatCost4(detailsCampaign.cost)}
+                    </div>
+                    <div>
+                      <strong>Failed:</strong> {bd.failed}
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
+
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              <button
+                onClick={() => {
+                  setShowDetailsModal(false);
+                  setCampaignFilter(detailsCampaign.campaignInfo);
+                  setActiveTab("delivery");
+                }}
+                className="bg-blue-600 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
+              >
+                Open Delivery Reports
+              </button>
+              <button
+                onClick={() => setShowDetailsModal(false)}
+                className="bg-gray-100 text-gray-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. RESEND CAMPAIGN MODAL */}
+      {resendCampaign && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
+            <div className="flex justify-between items-center border-b pb-3">
+              <h3 className="font-bold text-gray-800 text-sm">
+                Resend Campaign — {resendCampaign.campaignInfo}
+              </h3>
+              <button
+                onClick={() => setResendCampaign(null)}
+                className="text-gray-500 font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <label className="block font-bold text-gray-700">
+                Select Audience Mode
+              </label>
+              <select
+                value={resendMode}
+                onChange={(e) =>
+                  setResendMode(e.target.value as "FAILED" | "ALL")
+                }
+                className="w-full border rounded-xl p-2.5 bg-gray-50 font-semibold"
+              >
+                <option value="FAILED">Failed Recipients Only</option>
+                <option value="ALL">All Recipients in Campaign</option>
+              </select>
+            </div>
+
+            {resendMessage && (
+              <div className="bg-amber-50 border border-amber-200 text-amber-900 p-3 rounded-xl text-xs font-mono">
+                {resendMessage}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              <button
+                onClick={() => setResendCampaign(null)}
+                className="bg-gray-100 text-gray-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={resending}
+                onClick={handleResendCampaign}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+              >
+                {resending ? "Resending..." : "Confirm Resend"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5. CTA REPORT MODAL */}
+      {showCtaModal && ctaCampaign && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-5 space-y-4">
+            <div className="flex justify-between items-center border-b pb-3">
+              <h3 className="font-bold text-gray-800 text-sm">
+                CTA Report — {ctaCampaign.campaignInfo}
+              </h3>
+              <button
+                onClick={() => setShowCtaModal(false)}
+                className="text-gray-500 font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="max-h-80 overflow-auto border rounded-xl">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-gray-50 border-b text-gray-600 font-bold">
+                    <th className="p-2.5">DATETIME</th>
+                    <th className="p-2.5">SENDER NUMBER</th>
+                    <th className="p-2.5">WABA NUMBER</th>
+                    <th className="p-2.5">RESPONSE TEXT</th>
+                    <th className="p-2.5">TEMPLATE NAME</th>
+                    <th className="p-2.5">PROFILE NAME</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {loadingCta ? (
+                    <tr>
+                      <td colSpan={6} className="p-6 text-center text-gray-400">
+                        Loading CTA interactions...
+                      </td>
+                    </tr>
+                  ) : ctaRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="p-6 text-center text-gray-400">
+                        No data found
+                      </td>
+                    </tr>
+                  ) : (
+                    ctaRows.map((row: any, i: number) => (
+                      <tr key={row.id || i}>
+                        <td className="p-2.5 font-mono">
+                          {row.datetime || row.createdAt || "N/A"}
+                        </td>
+                        <td className="p-2.5 font-mono">
+                          {row.senderNumber || row.from || "N/A"}
+                        </td>
+                        <td className="p-2.5 font-mono">
+                          {row.wabaNumber || ctaCampaign.channel || "N/A"}
+                        </td>
+                        <td className="p-2.5">
+                          {row.responseText || row.buttonText || "N/A"}
+                        </td>
+                        <td className="p-2.5 font-mono">
+                          {row.templateName || ctaCampaign.templateInfo || "N/A"}
+                        </td>
+                        <td className="p-2.5">
+                          {row.profileName || "N/A"}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex justify-end pt-2 border-t">
+              <button
+                onClick={() => setShowCtaModal(false)}
+                className="bg-gray-100 text-gray-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

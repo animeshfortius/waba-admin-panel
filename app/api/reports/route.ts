@@ -659,19 +659,24 @@ export async function GET(req: Request) {
       const key = `${log.userId || ""}__${log.campaignName}`;
       const errInfo = parseMetaError(log.errorDetails, log.status);
       const rowCost = resolveEffectiveCost(log).numeric;
+      const st = String(log.status || "").toUpperCase();
+
       if (!campaignMap[key]) {
         campaignMap[key] = {
           id: log.id,
           date: formatIST(log.createdAt),
           campaignInfo: log.campaignName,
           templateInfo: log.templateName,
+          templateName: log.templateName,
+          bodyText: log.bodyText || `Campaign: ${log.campaignName}`,
           channel: log.channel,
           cost: 0,
           totalCount: 0,
-          status:
-            String(log.status || "").toUpperCase() === "SCHEDULED"
-              ? "SCHEDULED"
-              : "COMPLETED",
+          sentCount: 0,
+          deliveredCount: 0,
+          readCount: 0,
+          failedCount: 0,
+          status: st === "SCHEDULED" ? "SCHEDULED" : "COMPLETED",
           errorCode: errInfo.errorCode,
           errorReason: errInfo.errorReason,
           error: errInfo.errorDisplay,
@@ -681,6 +686,18 @@ export async function GET(req: Request) {
       }
       campaignMap[key].totalCount += 1;
       campaignMap[key].cost += rowCost;
+      if (["SENT", "DELIVERED", "READ"].includes(st)) {
+        campaignMap[key].sentCount += 1;
+      }
+      if (["DELIVERED", "READ"].includes(st)) {
+        campaignMap[key].deliveredCount += 1;
+      }
+      if (st === "READ") {
+        campaignMap[key].readCount += 1;
+      }
+      if (st === "FAILED") {
+        campaignMap[key].failedCount += 1;
+      }
     });
 
     const campaignReports = Object.values(campaignMap)

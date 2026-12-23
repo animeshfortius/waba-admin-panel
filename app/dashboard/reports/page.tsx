@@ -95,18 +95,22 @@ export default function ReportsPage() {
   const [apiData, setApiData] = useState<any[]>([]);
   const [serviceData, setServiceData] = useState<any[]>([]);
 
-  // Action Modals State
+  // Message Preview Sidebar State
   const [selectedItem, setSelectedItem] = useState<any>(null);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
 
+  // Delivery Status Report (View Details)
   const [detailsCampaign, setDetailsCampaign] = useState<any>(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
 
+  // Pending Message Details / Repush Campaign (Resend)
   const [resendCampaign, setResendCampaign] = useState<any>(null);
-  const [resendMode, setResendMode] = useState<"FAILED" | "ALL">("FAILED");
+  const [selectedRepushKeys, setSelectedRepushKeys] = useState<string[]>([]);
+  const [resendWabaId, setResendWabaId] = useState("");
   const [resending, setResending] = useState(false);
   const [resendMessage, setResendMessage] = useState("");
 
+  // CTA Report Modal
   const [ctaCampaign, setCtaCampaign] = useState<any>(null);
   const [ctaRows, setCtaRows] = useState<any[]>([]);
   const [loadingCta, setLoadingCta] = useState(false);
@@ -287,29 +291,187 @@ export default function ReportsPage() {
       (d) =>
         String(d.campaignName || d.campaignInfo || "").trim() === campaignName
     );
-    const sent = rows.filter((r) =>
-      ["SENT", "DELIVERED", "READ"].includes(
-        String(r.status || "").toUpperCase()
-      )
+
+    const total = rows.length || Number(campaignItem?.totalCount) || 0;
+    const sent =
+      rows.filter((r) => String(r.status || "").toUpperCase() === "SENT")
+        .length || Number(campaignItem?.sentCount) || 0;
+    const delivered =
+      rows.filter((r) => String(r.status || "").toUpperCase() === "DELIVERED")
+        .length || Number(campaignItem?.deliveredCount) || 0;
+    const read =
+      rows.filter((r) => String(r.status || "").toUpperCase() === "READ")
+        .length || Number(campaignItem?.readCount) || 0;
+    const failed =
+      rows.filter((r) => String(r.status || "").toUpperCase() === "FAILED")
+        .length || Number(campaignItem?.failedCount) || 0;
+    const scheduled = rows.filter(
+      (r) => String(r.status || "").toUpperCase() === "SCHEDULED"
     ).length;
-    const delivered = rows.filter((r) =>
-      ["DELIVERED", "READ"].includes(String(r.status || "").toUpperCase())
-    ).length;
-    const read = rows.filter(
-      (r) => String(r.status || "").toUpperCase() === "READ"
-    ).length;
-    const failed = rows.filter(
-      (r) => String(r.status || "").toUpperCase() === "FAILED"
-    ).length;
+
+    const totalCredit = rows.reduce(
+      (sum, r) => sum + Number(r.costValue ?? r.cost ?? 0),
+      0
+    );
+
+    const sampleRow = rows[0] || campaignItem;
 
     return {
       rows,
-      total: rows.length || Number(campaignItem?.totalCount) || 0,
+      total,
       sent,
       delivered,
       read,
       failed,
+      scheduled,
+      replied: 0,
+      sending: 0,
+      submitted: total,
+      totalCredit:
+        totalCredit > 0 ? totalCredit : Number(campaignItem?.cost || 0),
+      bodyText: sampleRow?.bodyText || `Campaign: ${campaignName}`,
+      mediaUrl: sampleRow?.mediaUrl || null,
     };
+  };
+
+  const openResendModal = (campaignItem: any) => {
+    const bd = getCampaignBreakdown(campaignItem);
+    const groupsMap = new Map<
+      string,
+      { key: string; status: string; errorCode: string; count: number }
+    >();
+
+    for (const r of bd.rows) {
+      const st = String(r.status || "SENT").toUpperCase();
+      const errCode =
+        st === "FAILED" ? extractErrorParts(r).code || "META_ERR" : "";
+      const key = `${st}__${errCode}`;
+      const existing = groupsMap.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        groupsMap.set(key, { key, status: st, errorCode: errCode, count: 1 });
+      }
+    }
+
+    const groups = Array.from(groupsMap.values());
+    const failedOrPendingKeys = groups
+      .filter((g) => g.status === "FAILED" || g.status === "SCHEDULED")
+      .map((g) => g.key);
+
+    setResendCampaign(campaignItem);
+    setSelectedRepushKeys(failedOrPendingKeys);
+    setResendMessage("");
+
+    const matchedAcc = wabaChannels.find(
+      (acc) =>
+        acc.displayPhone === campaignItem.channel ||
+        acc.displayName === campaignItem.channel ||
+        acc.wabaId === campaignItem.channel
+    );
+    setResendWabaId(
+      matchedAcc?.wabaId || wabaChannels[0]?.wabaId || campaignItem.channel || ""
+    );
+  };
+
+  const resendStatusGroups = useMemo(() => {
+    if (!resendCampaign) return [];
+    const bd = getCampaignBreakdown(resendCampaign);
+    const groupsMap = new Map<
+      string,
+      { key: string; status: string; errorCode: string; count: number }
+    >();
+
+    for (const r of bd.rows) {
+      const st = String(r.status || "SENT").toUpperCase();
+      const errCode =
+        st === "FAILED" ? extractErrorParts(r).code || "META_ERR" : "";
+      const key = `${st}__${errCode}`;
+      const existing = groupsMap.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        groupsMap.set(key, { key, status: st, errorCode: errCode, count: 1 });
+      }
+    }
+
+    return Array.from(groupsMap.values());
+  }, [resendCampaign, deliveryData]);
+
+  const selectedRepushCount = useMemo(() => {
+    return resendStatusGroups
+      .filter((g) => selectedRepushKeys.includes(g.key))
+      .reduce((sum, g) => sum + g.count, 0);
+  }, [resendStatusGroups, selectedRepushKeys]);
+
+  const handleRepushSelected = async () => {
+    if (!resendCampaign || selectedRepushKeys.length === 0) return;
+
+    const campaignName = String(
+      resendCampaign?.campaignInfo || resendCampaign?.campaignName || ""
+    ).trim();
+    const templateName = String(
+      resendCampaign?.templateInfo || resendCampaign?.templateName || ""
+    ).trim();
+
+    const bd = getCampaignBreakdown(resendCampaign);
+    const matchingRows = bd.rows.filter((r) => {
+      const st = String(r.status || "SENT").toUpperCase();
+      const errCode =
+        st === "FAILED" ? extractErrorParts(r).code || "META_ERR" : "";
+      return selectedRepushKeys.includes(`${st}__${errCode}`);
+    });
+
+    const numbers = Array.from(
+      new Set(
+        matchingRows
+          .map((r) => String(r.number || r.recipient || "").replace(/\D/g, ""))
+          .filter(Boolean)
+      )
+    );
+
+    if (numbers.length === 0) {
+      setResendMessage("No valid recipient numbers found in selected groups.");
+      return;
+    }
+
+    setResending(true);
+    setResendMessage("");
+
+    try {
+      const userId = localStorage.getItem("userId") || "admin";
+      const matchedAccount = wabaChannels.find(
+        (acc) => acc.wabaId === resendWabaId || acc.displayPhone === resendWabaId
+      );
+
+      const res = await fetch("/api/campaigns/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          userId,
+          campaignName: `${campaignName}_REPUSH`,
+          wabaId: matchedAccount?.wabaId || resendWabaId,
+          phoneNumberId: matchedAccount?.phoneNumberId || undefined,
+          numbers,
+          templateName,
+          language: "en_US",
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        alert("Campaign repushed successfully.");
+        setResendMessage(data.message || "Campaign repushed successfully.");
+        await fetchLiveReports(userId);
+      } else {
+        setResendMessage(data.error || "Repush failed.");
+      }
+    } catch {
+      setResendMessage("Network error while repushing campaign.");
+    } finally {
+      setResending(false);
+    }
   };
 
   const openCtaReportModal = async (campaignItem: any) => {
@@ -349,80 +511,47 @@ export default function ReportsPage() {
     }
   };
 
-  const handleResendCampaign = async () => {
-    if (!resendCampaign) return;
-    const campaignName = String(
-      resendCampaign?.campaignInfo || resendCampaign?.campaignName || ""
-    ).trim();
-    const templateName = String(
-      resendCampaign?.templateInfo || resendCampaign?.templateName || ""
-    ).trim();
+  const handleDownloadCtaCSV = () => {
+    if (!ctaCampaign) return;
+    const headers = [
+      "DATETIME",
+      "SENDER NUMBER",
+      "WABA NUMBER",
+      "RESPONSE TEXT",
+      "TEMPLATE NAME",
+      "PROFILE NAME",
+    ];
+    const csvLines = [
+      headers.map(escapeCsv).join(","),
+      ...ctaRows.map((row: any) =>
+        [
+          row.datetime || row.createdAt || "N/A",
+          row.senderNumber || row.from || "N/A",
+          row.wabaNumber || ctaCampaign.channel || "N/A",
+          row.responseText || row.buttonText || "N/A",
+          row.templateName || ctaCampaign.templateInfo || "N/A",
+          row.profileName || "N/A",
+        ]
+          .map(escapeCsv)
+          .join(",")
+      ),
+    ];
 
-    const matchingRows = deliveryData.filter(
-      (d) =>
-        String(d.campaignName || d.campaignInfo || "").trim() === campaignName
+    const blob = new Blob(["\uFEFF" + csvLines.join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeName = String(ctaCampaign.campaignInfo || "cta_report").replace(
+      /[^a-zA-Z0-9_-]/g,
+      "_"
     );
-    const targetRows =
-      resendMode === "FAILED"
-        ? matchingRows.filter(
-            (r) => String(r.status || "").toUpperCase() === "FAILED"
-          )
-        : matchingRows;
-
-    const numbers = Array.from(
-      new Set(
-        targetRows
-          .map((r) => String(r.number || r.recipient || "").replace(/\D/g, ""))
-          .filter(Boolean)
-      )
-    );
-
-    if (numbers.length === 0) {
-      setResendMessage(
-        resendMode === "FAILED"
-          ? "No FAILED recipient numbers found for this campaign."
-          : "No recipient numbers found for this campaign."
-      );
-      return;
-    }
-
-    setResending(true);
-    setResendMessage("");
-    try {
-      const userId = localStorage.getItem("userId") || "admin";
-      const matchedAccount = wabaChannels.find(
-        (acc) =>
-          acc.displayPhone === resendCampaign.channel ||
-          acc.displayName === resendCampaign.channel ||
-          acc.wabaId === resendCampaign.channel
-      );
-
-      const res = await fetch("/api/campaigns/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          userId,
-          campaignName: `${campaignName}_RESEND`,
-          wabaId: matchedAccount?.wabaId || resendCampaign.channel,
-          phoneNumberId: matchedAccount?.phoneNumberId || undefined,
-          numbers,
-          templateName,
-          language: "en_US",
-        }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setResendMessage(data.message || "Resend completed.");
-        await fetchLiveReports(userId);
-      } else {
-        setResendMessage(data.error || "Resend failed.");
-      }
-    } catch {
-      setResendMessage("Network error while resending campaign.");
-    } finally {
-      setResending(false);
-    }
+    link.href = url;
+    link.setAttribute("download", `${safeName}_cta_report.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const matchesCommonFilters = (item: any) => {
@@ -1242,14 +1371,14 @@ export default function ReportsPage() {
                               {renderErrorColumnCell(item)}
                             </td>
                             <td className="p-4 text-center">
-                              <div className="inline-flex items-center gap-1">
+                              <div className="inline-flex items-center gap-1.5">
                                 <button
                                   onClick={() => {
                                     setDetailsCampaign(item);
                                     setShowDetailsModal(true);
                                   }}
                                   className="bg-slate-50 text-slate-700 border border-slate-200 px-2 py-1 rounded-lg font-bold hover:bg-slate-100 cursor-pointer"
-                                  title="1. View Details"
+                                  title="View Details"
                                 >
                                   👁️
                                 </button>
@@ -1259,32 +1388,28 @@ export default function ReportsPage() {
                                     setActiveTab("delivery");
                                   }}
                                   className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-1 rounded-lg font-bold hover:bg-blue-100 cursor-pointer"
-                                  title="2. Delivery Reports"
+                                  title="Delivery Reports"
                                 >
                                   🚚
                                 </button>
                                 <button
                                   onClick={() => handleDownloadCampaignCSV(item)}
                                   className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-1 rounded-lg font-bold hover:bg-emerald-100 cursor-pointer"
-                                  title="3. Download Report (CSV/Excel)"
+                                  title="Download Report (CSV/Excel)"
                                 >
                                   📥
                                 </button>
                                 <button
-                                  onClick={() => {
-                                    setResendCampaign(item);
-                                    setResendMode("FAILED");
-                                    setResendMessage("");
-                                  }}
+                                  onClick={() => openResendModal(item)}
                                   className="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-1 rounded-lg font-bold hover:bg-amber-100 cursor-pointer"
-                                  title="4. Resend Campaign"
+                                  title="Resend Campaign"
                                 >
                                   🔁
                                 </button>
                                 <button
                                   onClick={() => openCtaReportModal(item)}
                                   className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-1 rounded-lg font-bold hover:bg-indigo-100 cursor-pointer"
-                                  title="5. CTA Report"
+                                  title="CTA Report"
                                 >
                                   📊
                                 </button>
@@ -1304,7 +1429,7 @@ export default function ReportsPage() {
                     "No delivery reports found."
                   )}
 
-                {/* SCHEDULE REPORT TAB (DELIVERY STYLE LIVE REPORT) */}
+                {/* SCHEDULE REPORT TAB */}
                 {activeTab === "schedule" &&
                   renderDeliveryStyleTable(
                     paginatedData,
@@ -1488,154 +1613,469 @@ export default function ReportsPage() {
         </div>
       </div>
 
-      {/* 1. VIEW DETAILS MODAL */}
-      {showDetailsModal && detailsCampaign && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full p-5 space-y-4">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-sm">
-                Campaign Details — {detailsCampaign.campaignInfo}
-              </h3>
-              <button
-                onClick={() => setShowDetailsModal(false)}
-                className="text-gray-500 font-bold cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
+      {/* VIEW DETAILS — DELIVERY STATUS REPORT MODAL */}
+      {showDetailsModal && detailsCampaign && (() => {
+        const bd = getCampaignBreakdown(detailsCampaign);
+        const denom = Math.max(bd.total, 1);
+        const pct = (val: number) => `${((val / denom) * 100).toFixed(1)}%`;
 
-            {(() => {
-              const bd = getCampaignBreakdown(detailsCampaign);
-              return (
-                <>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
-                    <div className="bg-gray-50 p-3 rounded-xl border">
-                      <div className="text-[10px] text-gray-400">TOTAL</div>
-                      <div className="font-bold text-base">{bd.total}</div>
+        const segments = [
+          { label: "Read", count: bd.read, color: "#1d4ed8" },
+          { label: "Delivered", count: bd.delivered, color: "#16a34a" },
+          { label: "Sent", count: bd.sent, color: "#f59e0b" },
+          { label: "Submitted", count: bd.scheduled, color: "#059669" },
+          { label: "Failed", count: bd.failed, color: "#dc2626" },
+        ];
+
+        let cumulative = 0;
+        const gradientStops = segments
+          .filter((s) => s.count > 0)
+          .map((s) => {
+            const start = (cumulative / denom) * 100;
+            cumulative += s.count;
+            const end = (cumulative / denom) * 100;
+            return `${s.color} ${start.toFixed(1)}% ${end.toFixed(1)}%`;
+          });
+        const pieBg =
+          gradientStops.length > 0
+            ? `conic-gradient(${gradientStops.join(", ")})`
+            : "#e5e7eb";
+
+        return (
+          <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-3 overflow-y-auto">
+            <div className="bg-slate-50 rounded-2xl shadow-2xl max-w-6xl w-full p-5 space-y-4 border">
+              {/* Top Header */}
+              <div className="flex items-center justify-between border-b pb-3 bg-white p-3 rounded-xl">
+                <button
+                  onClick={() => setShowDetailsModal(false)}
+                  className="text-gray-700 hover:text-black font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>←</span>
+                  <span>Delivery Status Report</span>
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => handleDownloadCampaignCSV(detailsCampaign)}
+                    className="border bg-white hover:bg-gray-50 text-gray-700 font-bold px-3 py-1.5 rounded-lg text-xs cursor-pointer"
+                  >
+                    📥 Download
+                  </button>
+                  <button
+                    onClick={() =>
+                      fetchLiveReports(localStorage.getItem("userId") || "admin")
+                    }
+                    className="border bg-white hover:bg-gray-50 text-gray-700 font-bold px-3 py-1.5 rounded-lg text-xs cursor-pointer"
+                  >
+                    🔄 Refresh
+                  </button>
+                  <button
+                    onClick={() => setShowDetailsModal(false)}
+                    className="text-gray-500 hover:text-black font-bold px-2 py-1 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {/* Percentage Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+                <div className="bg-emerald-600 text-white rounded-xl p-2.5 text-center shadow-xs">
+                  <div className="font-bold text-xs">100.0% ({bd.total})</div>
+                  <div className="text-[10px] opacity-90">Total</div>
+                </div>
+                <div className="bg-white border rounded-xl p-2.5 text-center">
+                  <div className="font-bold text-xs text-gray-800">
+                    {pct(bd.sending)} ({bd.sending})
+                  </div>
+                  <div className="text-[10px] text-amber-600 font-semibold">
+                    Sending
+                  </div>
+                </div>
+                <div className="bg-white border rounded-xl p-2.5 text-center">
+                  <div className="font-bold text-xs text-gray-800">
+                    {pct(bd.scheduled)} ({bd.scheduled})
+                  </div>
+                  <div className="text-[10px] text-gray-600 font-semibold">
+                    Submitted
+                  </div>
+                </div>
+                <div className="bg-white border rounded-xl p-2.5 text-center">
+                  <div className="font-bold text-xs text-gray-800">
+                    {pct(bd.sent)} ({bd.sent})
+                  </div>
+                  <div className="text-[10px] text-blue-600 font-semibold">
+                    ✓ Sent
+                  </div>
+                </div>
+                <div className="bg-white border rounded-xl p-2.5 text-center">
+                  <div className="font-bold text-xs text-gray-800">
+                    {pct(bd.delivered)} ({bd.delivered})
+                  </div>
+                  <div className="text-[10px] text-emerald-600 font-semibold">
+                    ✓✓ Delivered
+                  </div>
+                </div>
+                <div className="bg-white border rounded-xl p-2.5 text-center">
+                  <div className="font-bold text-xs text-gray-800">
+                    {pct(bd.read)} ({bd.read})
+                  </div>
+                  <div className="text-[10px] text-sky-600 font-semibold">
+                    ✓✓ Read
+                  </div>
+                </div>
+                <div className="bg-white border rounded-xl p-2.5 text-center">
+                  <div className="font-bold text-xs text-gray-800">
+                    {pct(bd.replied)} ({bd.replied})
+                  </div>
+                  <div className="text-[10px] text-indigo-600 font-semibold">
+                    ↩ Replied
+                  </div>
+                </div>
+                <div className="bg-white border rounded-xl p-2.5 text-center">
+                  <div className="font-bold text-xs text-gray-800">
+                    {pct(bd.failed)} ({bd.failed})
+                  </div>
+                  <div className="text-[10px] text-red-600 font-semibold">
+                    ✕ Failed
+                  </div>
+                </div>
+              </div>
+
+              {/* 3-Column Main Grid */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                {/* Left: Campaign Details */}
+                <div className="lg:col-span-3 bg-white rounded-xl border p-4 space-y-3">
+                  <div className="font-bold text-gray-800 border-b pb-2">
+                    Campaign Details
+                  </div>
+                  <div className="space-y-2.5 text-xs">
+                    <div>
+                      <div className="text-[10px] text-gray-400">
+                        Campaign Name
+                      </div>
+                      <div className="font-bold text-gray-800">
+                        {detailsCampaign.campaignInfo}
+                      </div>
                     </div>
-                    <div className="bg-blue-50 p-3 rounded-xl border">
-                      <div className="text-[10px] text-blue-600">SENT</div>
-                      <div className="font-bold text-base text-blue-700">
+                    <div>
+                      <div className="text-[10px] text-gray-400">
+                        Campaign Type
+                      </div>
+                      <div className="font-semibold text-gray-700">Normal</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-gray-400">
+                        Template Name
+                      </div>
+                      <div className="font-semibold text-emerald-700 break-all">
+                        {detailsCampaign.templateInfo}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-gray-400">Channel</div>
+                      <div className="font-mono text-gray-700">
+                        {detailsCampaign.channel}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-gray-400">
+                        Created At
+                      </div>
+                      <div className="font-mono text-gray-700">
+                        {detailsCampaign.date}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Center: Status KPIs + Pie Chart */}
+                <div className="lg:col-span-6 space-y-4">
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="bg-white rounded-xl border p-3 text-center">
+                      <div className="text-[10px] text-gray-400">Status</div>
+                      <div className="mt-1 inline-block px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold text-[11px]">
+                        {detailsCampaign.status}
+                      </div>
+                    </div>
+                    <div className="bg-white rounded-xl border p-3 text-center">
+                      <div className="text-[10px] text-gray-400">Audience</div>
+                      <div className="mt-1 font-bold text-sm text-gray-800">
+                        {bd.total}
+                      </div>
+                    </div>
+                    <div className="bg-white rounded-xl border p-3 text-center">
+                      <div className="text-[10px] text-gray-400">
+                        Total Credit Usage
+                      </div>
+                      <div className="mt-1 font-bold text-sm text-gray-800 font-mono">
+                        ₹{formatCost4(bd.totalCredit)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="bg-white rounded-xl border p-3 text-center">
+                      <div className="text-[10px] text-gray-400">Sending</div>
+                      <div className="mt-1 font-bold text-amber-600">
+                        {bd.sending}
+                      </div>
+                    </div>
+                    <div className="bg-white rounded-xl border p-3 text-center">
+                      <div className="text-[10px] text-gray-400">Sent</div>
+                      <div className="mt-1 font-bold text-gray-800">
                         {bd.sent}
                       </div>
                     </div>
-                    <div className="bg-emerald-50 p-3 rounded-xl border">
-                      <div className="text-[10px] text-emerald-600">
-                        DELIVERED
-                      </div>
-                      <div className="font-bold text-base text-emerald-700">
+                    <div className="bg-white rounded-xl border p-3 text-center">
+                      <div className="text-[10px] text-gray-400">Delivered</div>
+                      <div className="mt-1 font-bold text-emerald-600">
                         {bd.delivered}
                       </div>
                     </div>
-                    <div className="bg-indigo-50 p-3 rounded-xl border">
-                      <div className="text-[10px] text-indigo-600">READ</div>
-                      <div className="font-bold text-base text-indigo-700">
+                    <div className="bg-white rounded-xl border p-3 text-center">
+                      <div className="text-[10px] text-gray-400">Read</div>
+                      <div className="mt-1 font-bold text-sky-600">
                         {bd.read}
+                      </div>
+                    </div>
+                    <div className="bg-white rounded-xl border p-3 text-center">
+                      <div className="text-[10px] text-gray-400">Failed</div>
+                      <div className="mt-1 font-bold text-red-600">
+                        {bd.failed}
+                      </div>
+                    </div>
+                    <div className="bg-white rounded-xl border p-3 text-center">
+                      <div className="text-[10px] text-gray-400">Scheduled</div>
+                      <div className="mt-1 font-bold text-indigo-600">
+                        {bd.scheduled}
                       </div>
                     </div>
                   </div>
 
-                  <div className="text-xs space-y-1 font-mono bg-gray-50 p-3 rounded-xl border">
-                    <div>
-                      <strong>Template:</strong> {detailsCampaign.templateInfo}
+                  {/* Pie Chart Card */}
+                  <div className="bg-white rounded-xl border p-4">
+                    <div className="text-center font-bold text-gray-700 mb-3">
+                      Delivery Status Distribution
                     </div>
-                    <div>
-                      <strong>Channel:</strong> {detailsCampaign.channel}
-                    </div>
-                    <div>
-                      <strong>Cost:</strong> ₹{formatCost4(detailsCampaign.cost)}
-                    </div>
-                    <div>
-                      <strong>Failed:</strong> {bd.failed}
+                    <div className="flex items-center justify-center gap-8">
+                      <div
+                        className="w-36 h-36 rounded-full border shadow-inner"
+                        style={{ background: pieBg }}
+                      />
+                      <div className="space-y-1.5 text-[11px]">
+                        {segments.map((s) => (
+                          <div key={s.label} className="flex items-center gap-2">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full inline-block"
+                              style={{ backgroundColor: s.color }}
+                            />
+                            <span className="text-gray-600">
+                              {s.label}: <strong>{s.count}</strong>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </div>
-                </>
-              );
-            })()}
+                </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t">
-              <button
-                onClick={() => {
-                  setShowDetailsModal(false);
-                  setCampaignFilter(detailsCampaign.campaignInfo);
-                  setActiveTab("delivery");
-                }}
-                className="bg-blue-600 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
-              >
-                Open Delivery Reports
-              </button>
-              <button
-                onClick={() => setShowDetailsModal(false)}
-                className="bg-gray-100 text-gray-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
-              >
-                Close
-              </button>
+                {/* Right: WhatsApp Message Preview */}
+                <div className="lg:col-span-3 bg-white rounded-xl border overflow-hidden flex flex-col">
+                  <div className="bg-emerald-800 text-white px-3 py-2.5 font-bold text-xs flex items-center justify-between">
+                    <span>← WhatsApp</span>
+                    <span>⋮</span>
+                  </div>
+                  <div className="p-3 bg-[#efeae2] flex-1">
+                    <div className="bg-white rounded-xl p-3 shadow-xs space-y-2 text-[11px]">
+                      <div className="font-bold text-emerald-800">
+                        {detailsCampaign.templateInfo}
+                      </div>
+                      <p className="whitespace-pre-wrap text-gray-800 leading-relaxed">
+                        {bd.bodyText}
+                      </p>
+                      {bd.mediaUrl && (
+                        <a
+                          href={bd.mediaUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-600 underline text-[10px] block"
+                        >
+                          View Media ↗
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
-      {/* 4. RESEND CAMPAIGN MODAL */}
+      {/* RESEND CAMPAIGN — PENDING MESSAGE DETAILS / REPUSH MODAL */}
       {resendCampaign && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-6 space-y-5 border">
             <div className="flex justify-between items-center border-b pb-3">
               <h3 className="font-bold text-gray-800 text-sm">
-                Resend Campaign — {resendCampaign.campaignInfo}
+                Pending Message Details
               </h3>
               <button
                 onClick={() => setResendCampaign(null)}
-                className="text-gray-500 font-bold cursor-pointer"
+                className="text-gray-400 hover:text-gray-700 font-bold cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div className="space-y-2 text-xs">
-              <label className="block font-bold text-gray-700">
-                Select Audience Mode
-              </label>
-              <select
-                value={resendMode}
-                onChange={(e) =>
-                  setResendMode(e.target.value as "FAILED" | "ALL")
-                }
-                className="w-full border rounded-xl p-2.5 bg-gray-50 font-semibold"
-              >
-                <option value="FAILED">Failed Recipients Only</option>
-                <option value="ALL">All Recipients in Campaign</option>
-              </select>
+            {/* Campaign Summary */}
+            <div className="space-y-2">
+              <div className="font-bold text-gray-800 text-xs flex items-center gap-1.5">
+                <span>📢</span>
+                <span>Campaign Summary</span>
+              </div>
+              <div className="grid grid-cols-3 gap-4 bg-gray-50 p-3.5 rounded-xl border text-xs">
+                <div>
+                  <div className="text-[10px] text-gray-400">Campaign Name</div>
+                  <div className="font-bold text-gray-800 mt-0.5">
+                    {resendCampaign.campaignInfo}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-gray-400">Channel</div>
+                  <div className="font-semibold text-gray-700 mt-0.5">
+                    {resendCampaign.channel}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-gray-400">Template Name</div>
+                  <div className="font-semibold text-emerald-600 mt-0.5 break-all">
+                    {resendCampaign.templateInfo}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Campaign Delivery Status Selection Table */}
+            <div className="space-y-2">
+              <div className="font-bold text-gray-800 text-xs flex items-center gap-1.5">
+                <span>📊</span>
+                <span>Campaign Delivery Status</span>
+              </div>
+              <div className="border rounded-xl overflow-hidden">
+                <table className="w-full text-center text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-gray-50 border-b text-gray-500 font-bold text-[10px] uppercase">
+                      <th className="p-2.5">STATUS</th>
+                      <th className="p-2.5">ERRORCODE</th>
+                      <th className="p-2.5">COUNT</th>
+                      <th className="p-2.5">SELECT</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {resendStatusGroups.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="p-4 text-gray-400">
+                          No recipient logs found for this campaign.
+                        </td>
+                      </tr>
+                    ) : (
+                      resendStatusGroups.map((grp) => {
+                        const checked = selectedRepushKeys.includes(grp.key);
+                        return (
+                          <tr key={grp.key} className="hover:bg-gray-50">
+                            <td className="p-2.5">
+                              <span className="px-2 py-0.5 rounded bg-gray-100 font-bold text-[10px] text-gray-700">
+                                {grp.status}
+                              </span>
+                            </td>
+                            <td className="p-2.5 font-mono text-gray-500">
+                              {grp.errorCode || "—"}
+                            </td>
+                            <td className="p-2.5 font-bold">{grp.count}</td>
+                            <td className="p-2.5">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setSelectedRepushKeys((prev) => [
+                                      ...prev,
+                                      grp.key,
+                                    ]);
+                                  } else {
+                                    setSelectedRepushKeys((prev) =>
+                                      prev.filter((k) => k !== grp.key)
+                                    );
+                                  }
+                                }}
+                                className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Repush Campaign Footer */}
+            <div className="space-y-2 pt-1">
+              <div className="font-bold text-emerald-600 text-xs flex items-center gap-1.5">
+                <span>🔄</span>
+                <span>Repush Campaign</span>
+              </div>
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                <div className="flex-1">
+                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                    Select WABA Number
+                  </label>
+                  <select
+                    value={resendWabaId}
+                    onChange={(e) => setResendWabaId(e.target.value)}
+                    className="w-full border rounded-xl p-2 bg-white text-xs font-mono"
+                  >
+                    {wabaChannels.map((acc, idx) => (
+                      <option key={idx} value={acc.wabaId}>
+                        {acc.displayPhone || acc.displayName || acc.wabaId}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-gray-600">
+                    Total Selected:{" "}
+                    <strong className="text-gray-900">
+                      {selectedRepushCount} messages
+                    </strong>
+                  </span>
+                  <button
+                    disabled={resending || selectedRepushCount === 0}
+                    onClick={handleRepushSelected}
+                    className="bg-sky-500 hover:bg-sky-600 text-white font-bold px-4 py-2 rounded-xl text-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {resending ? "Repushing..." : "✈ Repush Selected"}
+                  </button>
+                </div>
+              </div>
             </div>
 
             {resendMessage && (
-              <div className="bg-amber-50 border border-amber-200 text-amber-900 p-3 rounded-xl text-xs font-mono">
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-3 rounded-xl text-xs font-mono">
                 {resendMessage}
               </div>
             )}
-
-            <div className="flex justify-end gap-2 pt-2 border-t">
-              <button
-                onClick={() => setResendCampaign(null)}
-                className="bg-gray-100 text-gray-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                disabled={resending}
-                onClick={handleResendCampaign}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
-              >
-                {resending ? "Resending..." : "Confirm Resend"}
-              </button>
-            </div>
           </div>
         </div>
       )}
 
-      {/* 5. CTA REPORT MODAL */}
+      {/* CTA REPORT MODAL */}
       {showCtaModal && ctaCampaign && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-5 space-y-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full p-5 space-y-4">
             <div className="flex justify-between items-center border-b pb-3">
               <h3 className="font-bold text-gray-800 text-sm">
                 CTA Report — {ctaCampaign.campaignInfo}
@@ -1648,10 +2088,19 @@ export default function ReportsPage() {
               </button>
             </div>
 
+            <div className="flex justify-end">
+              <button
+                onClick={handleDownloadCtaCSV}
+                className="border bg-white hover:bg-gray-50 text-gray-700 font-bold px-3 py-1.5 rounded-lg text-xs cursor-pointer"
+              >
+                📥 Download
+              </button>
+            </div>
+
             <div className="max-h-80 overflow-auto border rounded-xl">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-gray-50 border-b text-gray-600 font-bold">
+                  <tr className="bg-gray-50 border-b text-gray-600 font-bold text-[10px] uppercase">
                     <th className="p-2.5">DATETIME</th>
                     <th className="p-2.5">SENDER NUMBER</th>
                     <th className="p-2.5">WABA NUMBER</th>
@@ -1691,9 +2140,7 @@ export default function ReportsPage() {
                         <td className="p-2.5 font-mono">
                           {row.templateName || ctaCampaign.templateInfo || "N/A"}
                         </td>
-                        <td className="p-2.5">
-                          {row.profileName || "N/A"}
-                        </td>
+                        <td className="p-2.5">{row.profileName || "N/A"}</td>
                       </tr>
                     ))
                   )}
@@ -1701,10 +2148,11 @@ export default function ReportsPage() {
               </table>
             </div>
 
-            <div className="flex justify-end pt-2 border-t">
+            <div className="flex justify-between items-center text-[11px] text-gray-500 pt-1">
+              <span>Showing 1 to {ctaRows.length} of {ctaRows.length} records</span>
               <button
                 onClick={() => setShowCtaModal(false)}
-                className="bg-gray-100 text-gray-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
+                className="bg-gray-100 text-gray-700 font-bold px-4 py-1.5 rounded-xl cursor-pointer"
               >
                 Close
               </button>

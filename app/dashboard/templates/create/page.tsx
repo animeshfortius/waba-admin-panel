@@ -325,7 +325,18 @@ export default function CreateWhatsAppTemplateModule() {
         if (activeWabaId) query.set("wabaId", activeWabaId);
 
         let rawCatalogs: any[] = [];
-        const res = await fetch(`/api/catalogs/sync?${query.toString()}`, { cache: "no-store", credentials: "include", }); if (res.ok) { const data = await res.json(); if (Array.isArray(data?.catalogs)) { rawCatalogs = data.catalogs; } } if (rawCatalogs.length === 0) { const fallbackRes = await fetch(`/api/catalogs?${query.toString()}`, {
+        const res = await fetch(`/api/catalogs/sync?${query.toString()}`, {
+          cache: "no-store",
+          credentials: "include",
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data?.catalogs)) {
+            rawCatalogs = data.catalogs;
+          }
+        }
+        if (rawCatalogs.length === 0) {
+          const fallbackRes = await fetch(`/api/catalogs?${query.toString()}`, {
             cache: "no-store",
             credentials: "include",
           });
@@ -341,13 +352,84 @@ export default function CreateWhatsAppTemplateModule() {
             c.metaCatalogId || c.meta_catalog_id || c.catalogId || c.catalog_id || c.id || idx + 1
           ).trim();
           const resolvedName = String(
-            c.name || c.title || c.catalogName || `Catalog #${idx + 1}` ).trim(); const resolvedCount = typeof c.productCount === "number" ? c.productCount : typeof c.product_count === "number" ? c.product_count : Array.isArray(c.items) ? c.items.length : undefined;  return { id: String(c.id \vert{}\vert{} metaCatId), metaCatalogId: metaCatId, name: resolvedName, productCount: resolvedCount, wabaId: String(c.wabaId \vert{}\vert{} c.waba_id \vert{}\vert{} activeWabaId \vert{}\vert{} ""), }; }); setCatalogsList(normalized); if (normalized.length > 0) { const currentSelected = selectedCatalogIdRef.current; const stillExists = normalized.some((item) => item.metaCatalogId === currentSelected); if (!currentSelected \vert{}\vert{} !stillExists) { setSelectedCatalogId(normalized[0].metaCatalogId); setSelectedCatalogName(normalized[0].name); } } } catch (err) { console.error("Error fetching connected catalogs:", err); setCatalogsList([]); } finally { setLoadingCatalogs(false); } }, [userId] );  const fetchPublishedFlows = useCallback( async (activeWabaId: string) => { if (!activeWabaId) { setFlowsList([]); setSelectedFlowId(""); setSelectedFlowName(""); return; }  setLoadingFlows(true); try { const query = new URLSearchParams({ wabaId: activeWabaId, publishedOnly: "true" }); if (userId) query.set("userId", userId);  let res = await fetch(`/api/flows?${query.toString()}`, {
+            c.name || c.title || c.catalogName || `Catalog #${idx + 1}`
+          ).trim();
+          const resolvedCount =
+            typeof c.productCount === "number"
+              ? c.productCount
+              : typeof c.product_count === "number"
+              ? c.product_count
+              : Array.isArray(c.items)
+              ? c.items.length
+              : undefined;
+
+          return {
+            id: String(c.id || metaCatId),
+            metaCatalogId: metaCatId,
+            name: resolvedName,
+            productCount: resolvedCount,
+            wabaId: String(c.wabaId || c.waba_id || activeWabaId || ""),
+          };
+        });
+
+        setCatalogsList(normalized);
+        if (normalized.length > 0) {
+          const currentSelected = selectedCatalogIdRef.current;
+          const stillExists = normalized.some((item) => item.metaCatalogId === currentSelected);
+          if (!currentSelected || !stillExists) {
+            setSelectedCatalogId(normalized[0].metaCatalogId);
+            setSelectedCatalogName(normalized[0].name);
+          }
+        }
+      } catch (err) {
+        console.error("Error fetching connected catalogs:", err);
+        setCatalogsList([]);
+      } finally {
+        setLoadingCatalogs(false);
+      }
+    },
+    [userId]
+  );
+
+  const fetchPublishedFlows = useCallback(
+    async (activeWabaId: string) => {
+      if (!activeWabaId) {
+        setFlowsList([]);
+        setSelectedFlowId("");
+        setSelectedFlowName("");
+        return;
+      }
+
+      setLoadingFlows(true);
+      try {
+        const query = new URLSearchParams({ wabaId: activeWabaId, publishedOnly: "true" });
+        if (userId) query.set("userId", userId);
+
+        let res = await fetch(`/api/flows?${query.toString()}`, {
           cache: "no-store",
           credentials: "include",
         });
 
         if (res.status === 404) {
-          res = await fetch(`/api/automation/flows?${query.toString()}`, { cache: "no-store", credentials: "include", }); } if (!res.ok) { setFlowsList([]); return; } const data = await res.json(); const rawFlows: any[] = Array.isArray(data?.flows) ? data.flows : Array.isArray(data?.data) ? data.data : []; const normalized: WhatsAppFlowItem[] = rawFlows.map((f: any, idx: number) => ({ id: String(f.id \vert{}\vert{} f.flowId \vert{}\vert{} f.flow_id \vert{}\vert{} idx + 1), flowId: String(f.flowId \vert{}\vert{} f.flow_id \vert{}\vert{} f.metaFlowId \vert{}\vert{} f.id \vert{}\vert{} "").trim(), name: String(f.name \vert{}\vert{} f.title \vert{}\vert{} `Flow #${idx + 1}`).trim(),
+          res = await fetch(`/api/automation/flows?${query.toString()}`, {
+            cache: "no-store",
+            credentials: "include",
+          });
+        }
+        if (!res.ok) {
+          setFlowsList([]);
+          return;
+        }
+        const data = await res.json();
+        const rawFlows: any[] = Array.isArray(data?.flows)
+          ? data.flows
+          : Array.isArray(data?.data)
+          ? data.data
+          : [];
+        const normalized: WhatsAppFlowItem[] = rawFlows.map((f: any, idx: number) => ({
+          id: String(f.id || f.flowId || f.flow_id || idx + 1),
+          flowId: String(f.flowId || f.flow_id || f.metaFlowId || f.id || "").trim(),
+          name: String(f.name || f.title || `Flow #${idx + 1}`).trim(),
           status: String(f.status || "").toUpperCase(),
           categories: Array.isArray(f.categories) ? f.categories : [],
           wabaId: String(f.wabaId || f.waba_id || activeWabaId),

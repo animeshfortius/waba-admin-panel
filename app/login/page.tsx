@@ -50,8 +50,7 @@ export default function LoginPage() {
   const [refreshCaptchaKey, setRefreshCaptchaKey] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  const unifiedBackdrop = `linear-gradient(135deg, ${theme.swatchHex} 0%, #0b3b2e 52%, #061c17 100%)`;
+  const [heroImageMissing, setHeroImageMissing] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,27 +104,21 @@ export default function LoginPage() {
 
   return (
     <div
-      className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable} min-h-screen w-full grid grid-cols-1 lg:grid-cols-2 relative overflow-hidden transition-colors duration-300`}
-      style={{
-        background: unifiedBackdrop,
-        fontFamily: "var(--font-inter), system-ui, sans-serif",
-      }}
+      className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable} min-h-screen w-full grid grid-cols-1 lg:grid-cols-2 relative overflow-hidden`}
+      style={{ fontFamily: "var(--font-inter), system-ui, sans-serif" }}
     >
-      {/* Shared Aurora Overlay Across Both Halves */}
+      {/* Left Half: Emerald Gradient Login Stage */}
       <div
-        className="aurora-glow pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 h-[520px] w-[780px] rounded-full blur-[130px] opacity-35"
+        className="flex items-center justify-center p-6 sm:p-10 relative z-10 transition-colors duration-300"
         style={{
-          background: `radial-gradient(circle, ${theme.swatchHex} 0%, #10b981 55%, transparent 78%)`,
+          background: `radial-gradient(circle at 22% 18%, rgba(255,255,255,0.14), transparent 45%), linear-gradient(145deg, ${theme.swatchHex} 0%, #0b4a38 52%, #06281f 100%)`,
         }}
-      />
-
-      {/* Left Half (50%): Login Card */}
-      <div className="flex items-center justify-center p-6 sm:p-9 relative z-10 lg:border-r lg:border-white/15">
-        <div className="w-full max-w-md bg-white/[0.97] backdrop-blur-2xl rounded-3xl shadow-[0_28px_80px_rgba(0,0,0,0.42)] border border-white/80 p-6 sm:p-8 space-y-5">
+      >
+        <div className="w-full max-w-md bg-white rounded-[28px] shadow-[0_30px_90px_rgba(0,0,0,0.42)] border border-emerald-950/15 p-6 sm:p-8 space-y-5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div
-                className="h-10 w-10 rounded-xl text-white flex items-center justify-center font-extrabold text-sm shrink-0 shadow-md transition-colors duration-300"
+                className="h-10 w-10 rounded-xl text-white flex items-center justify-center font-extrabold text-sm shrink-0 shadow-sm"
                 style={{
                   backgroundColor: theme.swatchHex,
                   fontFamily: "var(--font-jakarta), sans-serif",
@@ -135,7 +128,7 @@ export default function LoginPage() {
               </div>
               <div className="min-w-0">
                 <div
-                  className="text-[11px] font-extrabold uppercase tracking-[0.14em] truncate transition-colors duration-300"
+                  className="text-[11px] font-extrabold uppercase tracking-[0.14em] truncate"
                   style={{
                     color: theme.swatchHex,
                     fontFamily: "var(--font-jakarta), sans-serif",
@@ -149,16 +142,16 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/12 text-emerald-700 border border-emerald-500/25 shrink-0">
-              Live API
+            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+              LIVE API
             </span>
           </div>
 
-          {/* Theme & Independent Layout Design Applied Across Entire App */}
-          <div className="space-y-2 px-3.5 py-2.5 rounded-2xl bg-slate-100/90 border border-slate-200/90">
+          {/* Theme & Independent Layout Switcher */}
+          <div className="space-y-2 px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/90">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <span className="text-[11px] font-bold text-slate-700 block">
+                <span className="text-[11px] font-bold text-slate-800 block">
                   Theme: {theme.name}
                 </span>
                 <span className="text-[10px] text-slate-500 block truncate">
@@ -170,7 +163,7 @@ export default function LoginPage() {
 
             <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2">
               <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 shrink-0">
-                Layout
+                LAYOUT
               </span>
               <div className="flex items-center gap-1 flex-wrap justify-end">
                 {LAYOUT_OPTIONS.map((opt) => {
@@ -205,14 +198,11 @@ export default function LoginPage() {
 
           <div className="space-y-1">
             <h1
-              className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight"
+              className="text-xl sm:text-[22px] font-extrabold text-slate-900 tracking-tight"
               style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
             >
-              Access Your WABA Panel
-            </h1>
-            <p className="text-slate-600 text-xs sm:text-[13px]">
               Sign in to launch campaigns, smart bots &amp; live chats.
-            </p>
+            </h1>
           </div>
 
           {error && (
@@ -231,7 +221,7 @@ export default function LoginPage() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Enter your username or email"
-                className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 bg-slate-50 focus:outline-none focus:bg-white text-[13px] text-slate-900 transition"
+                className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 bg-white focus:outline-none focus:border-emerald-600 text-[13px] text-slate-900 transition"
                 required
               />
             </div>
@@ -246,7 +236,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 pr-14 bg-slate-50 focus:outline-none focus:bg-white text-[13px] tracking-wider text-slate-900 transition"
+                  className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 pr-14 bg-white focus:outline-none focus:border-emerald-600 text-[13px] tracking-wider text-slate-900 transition"
                   style={{ fontFamily: "var(--font-mono), monospace" }}
                   required
                 />
@@ -254,7 +244,7 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 cursor-pointer text-[10px] font-bold tracking-wider px-1.5 py-1 rounded-md"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-900 cursor-pointer text-[10px] font-bold tracking-wider px-2 py-1 rounded-md bg-slate-100"
                 >
                   {showPassword ? "HIDE" : "SHOW"}
                 </button>
@@ -297,7 +287,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full text-white font-bold py-3 px-5 rounded-xl shadow-lg cursor-pointer text-[13px] tracking-wide transition disabled:opacity-60 flex items-center justify-center gap-2"
+              className="w-full text-white font-bold py-3 px-5 rounded-xl shadow-md cursor-pointer text-[13px] tracking-wide transition disabled:opacity-60 flex items-center justify-center gap-2"
               style={{
                 backgroundColor: theme.swatchHex,
                 fontFamily: "var(--font-jakarta), sans-serif",
@@ -327,157 +317,144 @@ export default function LoginPage() {
                   <span>Signing In...</span>
                 </>
               ) : (
-                <span>Sign in to Dashboard</span>
+                <span>Sign in to Dashboard →</span>
               )}
             </button>
           </form>
 
-          <div className="pt-2.5 border-t border-slate-200/80 flex items-center justify-between text-[11px] text-slate-500 font-medium">
-            <span>Encrypted Portal</span>
-            <span>Fortius Infocom</span>
+          <div className="pt-2.5 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500 font-medium">
+            <span>🔒 Encrypted Portal</span>
+            <span>Partner Portal • Fortius Infocom</span>
           </div>
         </div>
       </div>
 
-      {/* Right Half (50%): Matching Unified Palette Showcase */}
-      <div className="hidden lg:flex relative overflow-hidden flex-col justify-between p-8 xl:p-10 text-white bg-black/20 backdrop-blur-[2px]">
-        {/* Header */}
+      {/* Right Half: Dark Grid Enterprise Cloud Showcase */}
+      <div className="hidden lg:flex relative overflow-hidden flex-col justify-between p-8 xl:p-10 text-white bg-[#071310]">
+        {/* Subtle Grid Background */}
+        <div
+          className="pointer-events-none absolute inset-0 opacity-35"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, rgba(52,211,153,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(52,211,153,0.12) 1px, transparent 1px)",
+            backgroundSize: "40px 40px",
+          }}
+        />
+        <div
+          className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[440px] w-[540px] rounded-full blur-[130px] opacity-25"
+          style={{
+            background: `radial-gradient(circle, ${theme.swatchHex} 0%, #10b981 55%, transparent 75%)`,
+          }}
+        />
+
+        {/* Top Bar */}
         <div className="relative z-10 flex items-center justify-between gap-4">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/12 border border-white/25 text-white text-[11px] font-semibold tracking-wider uppercase backdrop-blur-md">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 animate-ping" />
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-emerald-300 text-[11px] font-semibold tracking-wider uppercase">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" />
             <span>{PORTAL_BRANDING.tagline}</span>
           </div>
           <div
-            className="px-3 py-1 rounded-full bg-white/12 border border-white/20 text-[11px] text-amber-200 font-semibold backdrop-blur-md"
+            className="px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-[11px] text-slate-300 font-semibold"
             style={{ fontFamily: "var(--font-mono), monospace" }}
           >
-            SLA 99.98%
+            SLA 99.9%
           </div>
         </div>
 
-        {/* Center Stage */}
-        <div className="relative z-10 my-auto py-2 flex flex-col items-center">
-          <div className="relative w-full max-w-[540px] h-[350px] flex items-center justify-center">
-            {/* Radar Rings */}
-            <div className="wa-pulse-ring absolute w-72 h-72 rounded-full border border-white/30" />
-            <div className="wa-pulse-ring absolute w-88 h-88 rounded-full border border-dashed border-white/20 [animation-delay:1.2s]" />
-
-            {/* Big Floating Emojis */}
-            <span className="wa-emoji-1 absolute top-1 left-4 h-14 w-14 rounded-2xl bg-white/15 border border-white/30 backdrop-blur-md flex items-center justify-center text-3xl shadow-xl">
-              💬
-            </span>
-            <span className="wa-emoji-2 absolute top-2 right-5 h-14 w-14 rounded-2xl bg-white/15 border border-white/30 backdrop-blur-md flex items-center justify-center text-3xl shadow-xl">
-              🚀
-            </span>
-            <span className="wa-emoji-3 absolute bottom-8 left-2 h-13 w-13 rounded-2xl bg-white/15 border border-white/30 backdrop-blur-md flex items-center justify-center text-3xl shadow-xl">
-              ⚡
-            </span>
-            <span className="wa-emoji-1 absolute bottom-6 right-4 h-13 w-13 rounded-2xl bg-white/15 border border-white/30 backdrop-blur-md flex items-center justify-center text-3xl shadow-xl">
-              🎉
-            </span>
-            <span className="wa-emoji-2 absolute top-36 right-0 h-12 w-12 rounded-2xl bg-white/15 border border-white/30 backdrop-blur-md flex items-center justify-center text-2xl shadow-xl">
-              💚
-            </span>
-
-            {/* Big Glowing WhatsApp Icon */}
-            <div className="wa-float relative z-10 -ml-28 h-40 w-40 rounded-[2.6rem] bg-gradient-to-br from-[#25D366] via-[#16a34a] to-[#0f766e] shadow-[0_24px_80px_rgba(0,0,0,0.35)] border-2 border-white/50 flex items-center justify-center">
-              <svg className="w-28 h-28 fill-white drop-shadow" viewBox="0 0 24 24">
-                <path d="M12.04 2c-5.46 0-9.9 4.44-9.9 9.9 0 1.75.46 3.45 1.32 4.95L2 22l5.35-1.4c1.44.79 3.08 1.22 4.69 1.22 5.46 0 9.9-4.44 9.9-9.9 0-2.65-1.03-5.14-2.9-7.01C17.18 3.03 14.69 2 12.04 2M12.04 20.1c-1.42 0-2.81-.38-4.03-1.1l-.29-.17-3.03.79.81-2.95-.19-.31c-.81-1.31-1.24-2.83-1.24-4.38 0-4.56 3.71-8.27 8.27-8.27 2.21 0 4.29.86 5.85 2.42 1.56 1.56 2.42 3.64 2.41 5.85 0 4.56-3.71 8.27-8.27 8.27zm4.53-6.03c-.25-.13-1.47-.72-1.69-.81-.23-.09-.4-.13-.57.13-.18.25-.65.81-.8 1-.15.18-.3.2-.55.08-.25-.13-1.05-.39-2-1.23-.74-.66-1.24-1.48-1.39-1.73-.15-.25-.02-.39.11-.52.11-.11.25-.29.38-.44.13-.15.17-.25.25-.42.08-.17.04-.32-.02-.45-.06-.13-.57-1.38-.78-1.89-.2-.49-.41-.43-.57-.44h-.49c-.17 0-.45.06-.69.32-.24.25-.92.9-.92 2.2 0 1.3 1 2.55 1.14 2.73.14.18 1.97 3.01 4.77 4.22.67.29 1.19.46 1.6.59.67.22 1.28.19 1.76.11.54-.08 1.47-.6 1.68-1.18.21-.58.21-1.08.15-1.18-.06-.1-.23-.16-.48-.29z" />
-              </svg>
-            </div>
-
-            {/* Animated Girl Holding Mobile Using WhatsApp */}
-            <div className="wa-person-sway relative z-20 -ml-10 mt-10 w-60 h-64 rounded-3xl border border-white/25 bg-white/12 backdrop-blur-md shadow-[0_24px_60px_rgba(0,0,0,0.38)] flex items-center justify-center p-2">
-              <svg viewBox="0 0 240 250" fill="none" className="w-full h-full">
-                <circle cx="120" cy="132" r="88" fill="#ffffff" fillOpacity="0.12" />
+        {/* Center Hero Graphic + Copy */}
+        <div className="relative z-10 my-auto flex flex-col items-center text-center space-y-5">
+          <div className="w-full max-w-[540px] h-[300px] rounded-3xl overflow-hidden flex items-center justify-center relative">
+            {!heroImageMissing ? (
+              <img
+                src="/images/wa-cloud-hero.png"
+                alt="WhatsApp Business API Cloud Showcase"
+                className="w-full h-full object-contain wa-float"
+                onError={() => setHeroImageMissing(true)}
+              />
+            ) : (
+              <svg viewBox="0 0 600 320" fill="none" className="w-full h-full">
+                {/* Connection Lines */}
                 <path
-                  d="M66 112C66 56 94 36 122 36C156 36 178 62 174 134L164 176H74L66 112Z"
-                  fill="#1e1b4b"
-                />
-                <path
-                  d="M56 238C66 176 90 152 122 152C154 152 178 176 188 238H56Z"
-                  fill="#10b981"
-                />
-                <circle cx="122" cy="102" r="36" fill="#FDE2C8" />
-                <path
-                  d="M86 98C92 66 118 58 158 80C152 60 136 48 118 48C96 48 82 66 86 98Z"
-                  fill="#1e1b4b"
-                />
-                <circle cx="109" cy="104" r="4.3" fill="#0f172a" />
-                <circle cx="136" cy="104" r="4.3" fill="#0f172a" />
-                <path
-                  d="M112 120C119 128 127 128 134 120"
-                  stroke="#0f172a"
-                  strokeWidth="3.4"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M78 180L106 192"
-                  stroke="#FDE2C8"
-                  strokeWidth="14"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M166 180L138 192"
-                  stroke="#FDE2C8"
-                  strokeWidth="14"
-                  strokeLinecap="round"
-                />
-                <rect
-                  x="96"
-                  y="148"
-                  width="52"
-                  height="80"
-                  rx="11"
-                  fill="#0f172a"
+                  d="M175 92H235M175 232H235M365 160H425M365 96L425 76M365 224L425 248"
                   stroke="#34d399"
-                  strokeWidth="3.5"
+                  strokeWidth="2.5"
+                  strokeOpacity="0.6"
                 />
-                <rect x="103" y="157" width="38" height="62" rx="6" fill="#0b241d" />
-                <rect x="103" y="157" width="38" height="14" rx="4" fill="#128C7E" />
-                <circle cx="122" cy="193" r="11" fill="#25D366" />
+                {/* Left Nodes */}
+                <circle cx="152" cy="92" r="24" fill="#0d2b22" stroke="#34d399" strokeWidth="2" />
+                <path d="M144 92L150 98L161 86" stroke="#34d399" strokeWidth="3" strokeLinecap="round" />
+                <circle cx="152" cy="232" r="24" fill="#0d2b22" stroke="#fbbf24" strokeWidth="2" />
+                <path d="M155 219L145 234H153L150 246L161 231H153L155 219Z" fill="#fbbf24" />
+                {/* Center WhatsApp Icon */}
+                <rect x="236" y="102" width="128" height="128" rx="30" fill="url(#waGrad)" stroke="#6ee7b7" strokeWidth="2" />
                 <path
-                  d="M117 193L120.5 196.5L127.5 189.5"
-                  stroke="#ffffff"
-                  strokeWidth="2.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+                  d="M300 124C277 124 259 142 259 165C259 172 261 179 264 185L258 208L282 202C287 205 294 207 300 207C323 207 341 189 341 166C341 143 323 124 300 124ZM318 180C317 182 311 184 308 184C305 184 300 182 293 176C287 171 284 165 284 162C284 159 286 156 288 156H291L294 163L291 166C294 171 299 175 304 177L307 174L315 177C317 178 319 179 318 180Z"
+                  fill="#ffffff"
                 />
+                {/* Agent / Girl Badge */}
+                <circle cx="382" cy="186" r="46" fill="#0f2e25" stroke="#34d399" strokeWidth="2.5" />
+                <path d="M350 222C356 200 368 192 382 192C396 192 408 200 414 222" fill="#10b981" />
+                <circle cx="382" cy="171" r="18" fill="#fde2c8" />
+                <path d="M364 169C366 152 396 150 400 169C392 162 374 162 364 169Z" fill="#1e293b" />
+                <circle cx="376" cy="172" r="2.3" fill="#0f172a" />
+                <circle cx="388" cy="172" r="2.3" fill="#0f172a" />
+                {/* Right Nodes */}
+                <circle cx="452" cy="76" r="24" fill="#0d2b22" stroke="#38bdf8" strokeWidth="2" />
+                <text x="452" y="83" textAnchor="middle" fontSize="20">🚀</text>
+                <circle cx="452" cy="160" r="24" fill="#0d2b22" stroke="#f43f5e" strokeWidth="2" />
+                <text x="452" y="167" textAnchor="middle" fontSize="20">💚</text>
+                <circle cx="452" cy="248" r="24" fill="#0d2b22" stroke="#a78bfa" strokeWidth="2" />
+                <text x="452" y="255" textAnchor="middle" fontSize="20">🎉</text>
+                <defs>
+                  <linearGradient id="waGrad" x1="236" y1="102" x2="364" y2="230" gradientUnits="userSpaceOnUse">
+                    <stop stopColor="#4ade80" />
+                    <stop offset="0.55" stopColor="#16a34a" />
+                    <stop offset="1" stopColor="#0f766e" />
+                  </linearGradient>
+                </defs>
               </svg>
-            </div>
+            )}
           </div>
 
-          {/* Motivated Business Copy */}
-          <div className="text-center space-y-2 max-w-xl mt-2">
+          <div className="space-y-2 max-w-xl">
             <h2
-              className="text-[26px] xl:text-[30px] font-extrabold tracking-tight leading-[1.15] text-white"
+              className="text-2xl xl:text-[28px] font-extrabold tracking-tight text-white"
               style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
             >
               {PORTAL_BRANDING.headline}
             </h2>
-            <p className="text-[13px] text-emerald-50/90 leading-relaxed">
+            <p className="text-[13px] text-slate-300/90 leading-relaxed">
               {PORTAL_BRANDING.description}
             </p>
           </div>
         </div>
 
-        {/* Bottom 3 Pillars */}
+        {/* Bottom 3 Cards */}
         <div className="relative z-10 grid grid-cols-3 gap-3">
-          <div className="rounded-2xl border border-white/20 bg-white/10 p-3.5 backdrop-blur-md">
-            <div className="text-xs font-bold text-white">📢 Bulk Campaigns</div>
-            <p className="text-[11px] text-emerald-50/80 mt-1">
+          <div className="rounded-xl border border-white/10 bg-[#0d1f1a]/90 p-3.5">
+            <div className="text-xs font-bold text-white flex items-center gap-1.5">
+              <span className="text-emerald-400">📢</span>
+              <span>Bulk Campaigns</span>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">
               High reach, template sync &amp; instant repush.
             </p>
           </div>
-          <div className="rounded-2xl border border-white/20 bg-white/10 p-3.5 backdrop-blur-md">
-            <div className="text-xs font-bold text-white">🤖 Chat Flows &amp; AI</div>
-            <p className="text-[11px] text-emerald-50/80 mt-1">
+          <div className="rounded-xl border border-white/10 bg-[#0d1f1a]/90 p-3.5">
+            <div className="text-xs font-bold text-white flex items-center gap-1.5">
+              <span className="text-sky-400">🤖</span>
+              <span>Chat Flows &amp; AI</span>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">
               24/7 smart replies &amp; automated lead capture.
             </p>
           </div>
-          <div className="rounded-2xl border border-white/20 bg-white/10 p-3.5 backdrop-blur-md">
-            <div className="text-xs font-bold text-white">📊 Live Reports</div>
-            <p className="text-[11px] text-emerald-50/80 mt-1">
+          <div className="rounded-xl border border-white/10 bg-[#0d1f1a]/90 p-3.5">
+            <div className="text-xs font-bold text-white flex items-center gap-1.5">
+              <span className="text-emerald-300">📊</span>
+              <span>Live Reports</span>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">
               Delivery receipts, failure reasons &amp; CTA ROI.
             </p>
           </div>
@@ -491,67 +468,11 @@ export default function LoginPage() {
             transform: translateY(0px);
           }
           50% {
-            transform: translateY(-9px);
-          }
-        }
-        @keyframes waRing {
-          0% {
-            transform: scale(0.88);
-            opacity: 0.65;
-          }
-          100% {
-            transform: scale(1.32);
-            opacity: 0;
-          }
-        }
-        @keyframes waEmoji {
-          0%,
-          100% {
-            transform: translateY(0px) rotate(0deg);
-          }
-          50% {
-            transform: translateY(-8px) rotate(7deg);
-          }
-        }
-        @keyframes waPerson {
-          0%,
-          100% {
-            transform: rotate(-1.5deg) translateY(0px);
-          }
-          50% {
-            transform: rotate(1.5deg) translateY(-5px);
-          }
-        }
-        @keyframes auroraDrift {
-          0%,
-          100% {
-            transform: translate(0px, 0px) scale(1);
-          }
-          50% {
-            transform: translate(-18px, 14px) scale(1.06);
+            transform: translateY(-7px);
           }
         }
         .wa-float {
-          animation: waFloat 3.6s ease-in-out infinite;
-        }
-        .wa-pulse-ring {
-          animation: waRing 2.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-        }
-        .wa-emoji-1 {
-          animation: waEmoji 3.3s ease-in-out infinite;
-        }
-        .wa-emoji-2 {
-          animation: waEmoji 3.9s ease-in-out 0.6s infinite;
-        }
-        .wa-emoji-3 {
-          animation: waEmoji 3.5s ease-in-out 1.2s infinite;
-        }
-        .wa-person-sway {
-          animation: waPerson 4.2s ease-in-out infinite;
-          transform-origin: bottom center;
-        }
-        .aurora-glow {
-          animation: auroraDrift 9s ease-in-out infinite;
+          animation: waFloat 4s ease-in-out infinite;
         }
       `}</style>
     </div>

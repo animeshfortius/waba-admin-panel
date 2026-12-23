@@ -342,9 +342,10 @@ function CampaignsContent() {
     }
     setLoadingCatalogs(true);
     try {
+      const cleanWaba = String(wabaIdToFetch).replace(/^WABA_/i, "").trim();
       const res = await fetch(
-        `/api/catalogs/sync?wabaId=${encodeURIComponent(wabaIdToFetch)}`,
-        { cache: "no-store" }
+        `/api/catalogs/sync?wabaId=${encodeURIComponent(cleanWaba)}`,
+        { cache: "no-store", credentials: "include" }
       );
       if (!res.ok) {
         setCatalogs([]);
@@ -380,22 +381,31 @@ function CampaignsContent() {
     }
     setLoadingFlows(true);
     try {
-      const res = await fetch(
-        `/api/flows?wabaId=${encodeURIComponent(wabaIdToFetch)}&publishedOnly=true`,
-        { cache: "no-store" }
-      );
+      const cleanWaba = String(wabaIdToFetch).replace(/^WABA_/i, "").trim();
+      const qs = `wabaId=${encodeURIComponent(cleanWaba)}&publishedOnly=true`;
+
+      let res = await fetch(`/api/flows?${qs}`, {
+        cache: "no-store",
+        credentials: "include",
+      });
+      if (res.status === 404) {
+        res = await fetch(`/api/automation/flows?${qs}`, {
+          cache: "no-store",
+          credentials: "include",
+        });
+      }
       if (!res.ok) {
         setPublishedFlows([]);
         return;
       }
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       const rawFlows = Array.isArray(data?.flows)
         ? data.flows
         : Array.isArray(data?.data)
           ? data.data
           : [];
-      const onlyPublished = rawFlows.filter(
-        (f: any) => String(f?.status || "").toUpperCase() === "PUBLISHED"
+      const onlyPublished = rawFlows.filter((f: any) =>
+        ["PUBLISHED", "ACTIVE"].includes(String(f?.status || "").toUpperCase())
       );
       setPublishedFlows(onlyPublished);
       if (onlyPublished.length > 0) {

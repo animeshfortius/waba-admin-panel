@@ -622,11 +622,11 @@ export async function POST(req: Request) {
 
           while (nextUrl && pageCount < MAX_PAGES) {
             pageCount++;
-            const metaRes = await fetch(nextUrl, {
+            const metaRes: Response = await fetch(nextUrl, {
               headers: { Authorization: `Bearer ${accToken}` },
               cache: "no-store",
             });
-            const metaData = await metaRes.json().catch(() => ({}));
+            const metaData: any = await metaRes.json().catch(() => ({}));
 
             if (!metaRes.ok || !Array.isArray(metaData.data)) {
               errors.push({
@@ -669,10 +669,7 @@ export async function POST(req: Request) {
               syncedCount++;
             }
 
-            const candidateNext =
-              typeof metaData?.paging?.next === "string"
-                ? metaData.paging.next
-                : null;
+            const candidateNext: string | null = typeof metaData?.paging?.next === "string" ? metaData.paging.next : null;
             nextUrl =
               candidateNext && isAllowedGraphPagingUrl(candidateNext, cleanWabaId)
                 ? candidateNext

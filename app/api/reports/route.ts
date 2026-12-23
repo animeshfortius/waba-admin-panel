@@ -165,8 +165,10 @@ function classifyLog(log: any) {
     campaignName.toUpperCase().includes("FALLBACK") ||
     errStr.includes("FALLBACK");
 
+  // Flow campaigns belong in Campaign & Delivery reports, not Service chat
   const isService =
     !isFallback &&
+    !isFlow &&
     (String(
       rawObj.category || rawObj.messageType || rawObj.type || ""
     ).toUpperCase() === "SERVICE" ||
@@ -174,8 +176,7 @@ function classifyLog(log: any) {
         "INBOUND" ||
       campaignName.toUpperCase().includes("SERVICE") ||
       campaignName.toUpperCase().includes("DIRECT_CHAT") ||
-      templateUpper.includes("SERVICE") ||
-      isFlow);
+      templateUpper.includes("SERVICE"));
 
   return { isApi, isScheduled, isFallback, isService, isFlow };
 }
@@ -638,14 +639,20 @@ export async function GET(req: Request) {
       scheduleMap[key].cost += rowCost;
     });
 
-    const scheduleReports = Object.values(scheduleMap).map((s) => {
-      const costInfo = normalizeCost(s.cost);
-      return {
-        ...s,
-        cost: costInfo.formatted,
-        costValue: costInfo.numeric,
-      };
-    });
+    const scheduleReports = Object.values(scheduleMap)
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt || 0).getTime() -
+          new Date(a.createdAt || 0).getTime()
+      )
+      .map((s) => {
+        const costInfo = normalizeCost(s.cost);
+        return {
+          ...s,
+          cost: costInfo.formatted,
+          costValue: costInfo.numeric,
+        };
+      });
 
     const campaignMap: Record<string, any> = {};
     campaignRaw.forEach((log) => {
@@ -676,14 +683,20 @@ export async function GET(req: Request) {
       campaignMap[key].cost += rowCost;
     });
 
-    const campaignReports = Object.values(campaignMap).map((c) => {
-      const costInfo = normalizeCost(c.cost);
-      return {
-        ...c,
-        cost: costInfo.formatted,
-        costValue: costInfo.numeric,
-      };
-    });
+    const campaignReports = Object.values(campaignMap)
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt || 0).getTime() -
+          new Date(a.createdAt || 0).getTime()
+      )
+      .map((c) => {
+        const costInfo = normalizeCost(c.cost);
+        return {
+          ...c,
+          cost: costInfo.formatted,
+          costValue: costInfo.numeric,
+        };
+      });
 
     const buildStats = (rows: any[]) => ({
       total: rows.length,

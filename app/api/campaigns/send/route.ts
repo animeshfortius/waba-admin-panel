@@ -366,12 +366,14 @@ export async function POST(req: Request) {
         ""
     ).trim();
 
-    const resolvedFlowActionPayload =
-      flowActionPayload && typeof flowActionPayload === "object"
-        ? flowActionPayload
-        : resolvedFlowScreen
-          ? { screen: resolvedFlowScreen, data: {} }
-          : undefined;
+    const resolvedFlowActionData =
+      flowActionPayload &&
+      typeof flowActionPayload === "object" &&
+      flowActionPayload.data &&
+      typeof flowActionPayload.data === "object" &&
+      Object.keys(flowActionPayload.data).length > 0
+        ? flowActionPayload.data
+        : undefined;
 
     if (isCatalog && !isMpm && !resolvedThumbnailSku) {
       return NextResponse.json(
@@ -544,7 +546,7 @@ export async function POST(req: Request) {
             },
           ],
         });
-      } else if (isFlow && (resolvedFlowId || flowToken || resolvedFlowActionPayload)) {
+      } else if (isFlow && resolvedFlowId) {
         const perRecipientFlowToken =
           String(flowToken || "").trim() ||
           `flow_${formattedNumber}_${Date.now()}`;
@@ -558,8 +560,8 @@ export async function POST(req: Request) {
               type: "action",
               action: {
                 flow_token: perRecipientFlowToken,
-                ...(resolvedFlowActionPayload
-                  ? { flow_action_payload: resolvedFlowActionPayload }
+                ...(resolvedFlowActionData
+                  ? { flow_action_data: resolvedFlowActionData }
                   : {}),
               },
             },
@@ -611,7 +613,11 @@ export async function POST(req: Request) {
         } else {
           failedCount++;
           messageStatus = "FAILED";
-          errorMsg = metaData.error?.message || "Unknown Meta API Error";
+          const code = metaData.error?.code ? `[${metaData.error.code}] ` : "";
+          const sub = metaData.error?.error_subcode
+            ? ` (sub: ${metaData.error.error_subcode})`
+            : "";
+          errorMsg = `${code}${metaData.error?.message || "Unknown Meta API Error"}${sub}`;
           errors.push({
             number: formattedNumber,
             error: errorMsg,

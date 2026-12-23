@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
 import { resolveMetaToken } from "@/lib/meta-token";
-import { getTenantContext } from "@/lib/tenant-auth";
+import { getTenantContext, getOwnerWhere } from "@/lib/tenant-auth";
 
 const META_GRAPH_VERSION =
   process.env.META_GRAPH_API_VERSION?.trim() || "v21.0";
@@ -34,7 +35,6 @@ export async function POST(request: Request) {
     const wabaId = String(body?.wabaId || "")
       .replace(/^WABA_/i, "")
       .trim();
-    const token = String(resolveMetaToken(body?.accessToken) || "").trim();
 
     if (!phoneId && !wabaId) {
       return NextResponse.json(
@@ -43,9 +43,29 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!token || token.startsWith("mock_token")) {
+    const ownerWhere = getOwnerWhere(tenant);
+    const dbAccount = await prisma.wabaAccount.findFirst({
+      where: {
+        ...ownerWhere,
+        OR: [
+          ...(phoneId
+            ? [{ phoneNumberId: phoneId }, { phoneNumberId: `PHONE_${phoneId}` }]
+            : []),
+          ...(wabaId ? [{ wabaId }] : []),
+        ],
+      },
+      select: { accessToken: true },
+    });
+
+    const token = resolveMetaToken(body?.accessToken, dbAccount?.accessToken);
+
+    if (!token) {
       return NextResponse.json(
-        { success: false, error: "Valid Meta access token is required" },
+        {
+          success: false,
+          error:
+            "Missing valid Meta access token. Update token in channel settings or environment variables.",
+        },
         { status: 400 }
       );
     }

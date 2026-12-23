@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
 import { prisma } from "@/lib/prisma";
+import { resolveMetaToken } from "@/lib/meta-token";
 
 const META_GRAPH_VERSION =
   process.env.META_GRAPH_API_VERSION?.trim() || "v21.0";
@@ -110,7 +111,6 @@ export async function POST(req: Request) {
 
     const cleanPhoneId = String(rawPhoneId).replace(/^PHONE_/i, "").trim();
 
-    // Exact phoneNumberId match first; fallback to displayPhone only if needed
     let account = await prisma.wabaAccount.findFirst({
       where: {
         OR: [
@@ -155,15 +155,8 @@ export async function POST(req: Request) {
       }
     }
 
-    const tokenToUse =
-      accessToken ||
-      account?.accessToken ||
-      process.env.WHATSAPP_SYSTEM_USER_TOKEN ||
-      process.env.WHATSAPP_ACCESS_TOKEN ||
-      "";
-
-    const cleanToken = String(tokenToUse).replace(/["']/g, "").trim();
-    if (!cleanToken || cleanToken.startsWith("mock_token")) {
+    const cleanToken = resolveMetaToken(accessToken, account?.accessToken);
+    if (!cleanToken) {
       return NextResponse.json(
         {
           success: false,

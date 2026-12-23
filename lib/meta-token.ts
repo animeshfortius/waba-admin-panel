@@ -1,12 +1,31 @@
-const FALLBACK_SYSTEM_USER_TOKEN =
-  "EAAbSg1zzerYBTP1DA6lg1NqVNO8pei6UCA0llpsLWcI21pmuZBQwzfdR39DwyuUCuJNPeremZASpwCKIZCT2P2i8QQ190XNNh09iVu2b0K1PVPjsSzebMxaiYnxRpcZAfvdAYMGmj53DsyP3pZAzvMuEphdvNZC9KEyH4fM2naRTLlFVlhvd7MXdj7T1ngUYZAxvwZDZD";
+function sanitizeToken(raw: unknown): string {
+  const cleaned = String(raw || "")
+    .replace(/^Bearer\s+/i, "")
+    .replace(/["']/g, "")
+    .trim();
 
-export function resolveMetaToken(bodyToken?: unknown): string {
-  const fromBody = String(bodyToken || "").trim();
-  if (fromBody) return fromBody;
+  if (!cleaned) return "";
+  const lower = cleaned.toLowerCase();
+  if (
+    lower.startsWith("mock_token") ||
+    lower.includes("your_token") ||
+    lower.includes("placeholder")
+  ) {
+    return "";
+  }
+  return cleaned;
+}
 
-  const fromEnv = String(process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
-  if (fromEnv) return fromEnv;
+export function resolveMetaToken(...candidates: unknown[]): string {
+  for (const candidate of candidates) {
+    const valid = sanitizeToken(candidate);
+    if (valid) return valid;
+  }
 
-  return FALLBACK_SYSTEM_USER_TOKEN;
+  return (
+    sanitizeToken(process.env.WHATSAPP_ACCESS_TOKEN) ||
+    sanitizeToken(process.env.WHATSAPP_SYSTEM_USER_TOKEN) ||
+    sanitizeToken(process.env.META_SYSTEM_USER_TOKEN) ||
+    ""
+  );
 }

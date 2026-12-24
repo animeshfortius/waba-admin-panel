@@ -110,11 +110,12 @@ export default function LoginPage() {
       className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable} min-h-screen xl:h-screen w-full grid grid-cols-1 xl:grid-cols-12 relative overflow-x-hidden xl:overflow-hidden`}
       style={{ ...sharedBgStyle, fontFamily: "var(--font-inter), system-ui, sans-serif" }}
     >
-      {/* 1. LEFT: Statistics + Big WhatsApp Icon */}
+      {/* 1. LEFT: Full-Height Balanced Telemetry + Big WhatsApp Icon */}
       <div
-        className="xl:col-span-4 h-full flex flex-col justify-evenly gap-4 p-6 sm:p-7 text-white relative overflow-y-auto border-b xl:border-b-0 xl:border-r border-white/15"
+        className="xl:col-span-4 h-full flex flex-col justify-between gap-4 p-6 sm:p-7 text-white relative overflow-y-auto border-b xl:border-b-0 xl:border-r border-white/15"
         style={sharedBgStyle}
       >
+        {/* Top Hub */}
         <div className="relative z-10 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -157,50 +158,51 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div className="relative z-10 space-y-3">
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-2xl border border-white/20 bg-black/25 backdrop-blur-sm p-3">
+        {/* Stretched Metrics & Funnel Stack */}
+        <div className="relative z-10 flex-1 flex flex-col justify-between gap-3 py-1">
+          <div className="grid grid-cols-2 gap-2.5 flex-1">
+            <div className="rounded-2xl border border-white/20 bg-black/25 backdrop-blur-sm p-3.5 flex flex-col justify-between">
               <div className="text-[10px] uppercase tracking-wider text-emerald-100/80">
                 Delivery Rate
               </div>
               <div
-                className="text-xl font-bold text-white mt-0.5"
+                className="text-2xl font-bold text-white"
                 style={{ fontFamily: "var(--font-mono), monospace" }}
               >
                 98.6%
               </div>
               <div className="text-[10px] text-emerald-200">+2.4% vs last week</div>
             </div>
-            <div className="rounded-2xl border border-white/20 bg-black/25 backdrop-blur-sm p-3">
+            <div className="rounded-2xl border border-white/20 bg-black/25 backdrop-blur-sm p-3.5 flex flex-col justify-between">
               <div className="text-[10px] uppercase tracking-wider text-emerald-100/80">
                 CTA Clicks
               </div>
               <div
-                className="text-xl font-bold text-white mt-0.5"
+                className="text-2xl font-bold text-white"
                 style={{ fontFamily: "var(--font-mono), monospace" }}
               >
                 31.4%
               </div>
               <div className="text-[10px] text-emerald-100/80">Verified templates</div>
             </div>
-            <div className="rounded-2xl border border-white/20 bg-black/25 backdrop-blur-sm p-3">
+            <div className="rounded-2xl border border-white/20 bg-black/25 backdrop-blur-sm p-3.5 flex flex-col justify-between">
               <div className="text-[10px] uppercase tracking-wider text-emerald-100/80">
                 Bot Latency
               </div>
               <div
-                className="text-xl font-bold text-white mt-0.5"
+                className="text-2xl font-bold text-white"
                 style={{ fontFamily: "var(--font-mono), monospace" }}
               >
                 0.9s
               </div>
               <div className="text-[10px] text-emerald-100/80">24/7 automation</div>
             </div>
-            <div className="rounded-2xl border border-white/20 bg-black/25 backdrop-blur-sm p-3">
+            <div className="rounded-2xl border border-white/20 bg-black/25 backdrop-blur-sm p-3.5 flex flex-col justify-between">
               <div className="text-[10px] uppercase tracking-wider text-emerald-100/80">
                 Webhook Sync
               </div>
               <div
-                className="text-xl font-bold text-emerald-200 mt-0.5"
+                className="text-2xl font-bold text-emerald-200"
                 style={{ fontFamily: "var(--font-mono), monospace" }}
               >
                 Live
@@ -214,7 +216,7 @@ export default function LoginPage() {
               <span className="font-semibold text-white">Campaign Funnel · 48,200</span>
               <span className="text-emerald-200 font-mono text-[11px]">94% Reach</span>
             </div>
-            <div className="h-2 w-full rounded-full bg-white/15 overflow-hidden flex">
+            <div className="h-2.5 w-full rounded-full bg-white/15 overflow-hidden flex">
               <div className="bg-emerald-300 w-[76%]" />
               <div className="bg-teal-200/80 w-[18%]" />
             </div>
@@ -225,7 +227,7 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/20 bg-black/20 p-3.5 space-y-1.5">
+          <div className="rounded-2xl border border-white/20 bg-black/20 p-3.5 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="text-emerald-50 font-medium">Throughput</span>
               <span className="font-mono text-white">1,250 msg/s</span>
@@ -238,9 +240,14 @@ export default function LoginPage() {
               <span className="text-emerald-50 font-medium">Active WABA Nodes</span>
               <span className="font-mono text-white">24 Tenants</span>
             </div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-emerald-50 font-medium">SLA Uptime</span>
+              <span className="font-mono text-emerald-200">99.98% Verified</span>
+            </div>
           </div>
         </div>
 
+        {/* Bottom 3 Highlights */}
         <div className="relative z-10 grid grid-cols-3 gap-2">
           <div className="rounded-xl border border-white/20 bg-black/25 p-2.5">
             <div className="text-[11px] font-bold text-white">📢 Bulk</div>
@@ -259,7 +266,7 @@ export default function LoginPage() {
 
       {/* 2. MIDDLE: Full-Height Balanced Emerald Login Column */}
       <div
-        className="xl:col-span-4 h-full flex flex-col justify-evenly gap-5 p-6 sm:p-7 relative z-10 border-b xl:border-b-0 xl:border-r border-white/15 text-white overflow-y-auto"
+        className="xl:col-span-4 h-full flex flex-col justify-between gap-4 p-6 sm:p-7 relative z-10 border-b xl:border-b-0 xl:border-r border-white/15 text-white overflow-y-auto"
         style={sharedBgStyle}
       >
         <div className="flex items-center justify-between gap-3">
@@ -338,7 +345,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div className="space-y-4">
+        <div className="flex-1 flex flex-col justify-center space-y-4">
           <div className="space-y-0.5">
             <h1
               className="text-2xl font-extrabold text-white tracking-tight"

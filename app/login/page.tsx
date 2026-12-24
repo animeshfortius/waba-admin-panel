@@ -50,7 +50,6 @@ export default function LoginPage() {
   const [refreshCaptchaKey, setRefreshCaptchaKey] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [heroImageMissing, setHeroImageMissing] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,7 +110,7 @@ export default function LoginPage() {
       <div
         className="flex items-center justify-center p-6 sm:p-10 relative z-10 transition-colors duration-300"
         style={{
-          background: `radial-gradient(circle at 22% 18%, rgba(255,255,255,0.14), transparent 45%), linear-gradient(145deg, ${theme.swatchHex} 0%, #0b4a38 52%, #06281f 100%)`,
+          background: `radial-gradient(circle at 22% 18%, rgba(255,255,255,0.16), transparent 45%), linear-gradient(145deg, ${theme.swatchHex} 0%, #0b4a38 52%, #06281f 100%)`,
         }}
       >
         <div className="w-full max-w-md bg-white rounded-[28px] shadow-[0_30px_90px_rgba(0,0,0,0.42)] border border-emerald-950/15 p-6 sm:p-8 space-y-5">
@@ -329,91 +328,155 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* Right Half: Dark Grid Enterprise Cloud Showcase */}
+      {/* Right Half: Rich Self-Contained WhatsApp Cloud Showcase */}
       <div className="hidden lg:flex relative overflow-hidden flex-col justify-between p-8 xl:p-10 text-white bg-[#071310]">
-        {/* Subtle Grid Background */}
+        {/* Grid & Glow Backdrop */}
         <div
           className="pointer-events-none absolute inset-0 opacity-35"
           style={{
             backgroundImage:
-              "linear-gradient(to right, rgba(52,211,153,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(52,211,153,0.12) 1px, transparent 1px)",
+              "linear-gradient(to right, rgba(52,211,153,0.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(52,211,153,0.14) 1px, transparent 1px)",
             backgroundSize: "40px 40px",
           }}
         />
         <div
-          className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[440px] w-[540px] rounded-full blur-[130px] opacity-25"
+          className="aurora-glow pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[480px] w-[580px] rounded-full blur-[130px] opacity-30"
           style={{
-            background: `radial-gradient(circle, ${theme.swatchHex} 0%, #10b981 55%, transparent 75%)`,
+            background: `radial-gradient(circle, ${theme.swatchHex} 0%, #10b981 55%, transparent 78%)`,
           }}
         />
 
         {/* Top Bar */}
         <div className="relative z-10 flex items-center justify-between gap-4">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-emerald-300 text-[11px] font-semibold tracking-wider uppercase">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/12 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold tracking-wider uppercase backdrop-blur-md">
+            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
             <span>{PORTAL_BRANDING.tagline}</span>
           </div>
           <div
-            className="px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-[11px] text-slate-300 font-semibold"
+            className="px-3 py-1 rounded-full bg-white/[0.06] border border-white/15 text-[11px] text-emerald-200 font-semibold"
             style={{ fontFamily: "var(--font-mono), monospace" }}
           >
             SLA 99.9%
           </div>
         </div>
 
-        {/* Center Hero Graphic + Copy */}
+        {/* Center Interactive-Style Cloud Hub */}
         <div className="relative z-10 my-auto flex flex-col items-center text-center space-y-5">
-          <div className="w-full max-w-[540px] h-[300px] rounded-3xl overflow-hidden flex items-center justify-center relative">
-            {!heroImageMissing ? (
-              <img
-                src="/images/wa-cloud-hero.png"
-                alt="WhatsApp Business API Cloud Showcase"
-                className="w-full h-full object-contain wa-float"
-                onError={() => setHeroImageMissing(true)}
-              />
-            ) : (
-              <svg viewBox="0 0 600 320" fill="none" className="w-full h-full">
-                {/* Connection Lines */}
-                <path
-                  d="M175 92H235M175 232H235M365 160H425M365 96L425 76M365 224L425 248"
-                  stroke="#34d399"
-                  strokeWidth="2.5"
-                  strokeOpacity="0.6"
-                />
-                {/* Left Nodes */}
-                <circle cx="152" cy="92" r="24" fill="#0d2b22" stroke="#34d399" strokeWidth="2" />
-                <path d="M144 92L150 98L161 86" stroke="#34d399" strokeWidth="3" strokeLinecap="round" />
-                <circle cx="152" cy="232" r="24" fill="#0d2b22" stroke="#fbbf24" strokeWidth="2" />
-                <path d="M155 219L145 234H153L150 246L161 231H153L155 219Z" fill="#fbbf24" />
-                {/* Center WhatsApp Icon */}
-                <rect x="236" y="102" width="128" height="128" rx="30" fill="url(#waGrad)" stroke="#6ee7b7" strokeWidth="2" />
-                <path
-                  d="M300 124C277 124 259 142 259 165C259 172 261 179 264 185L258 208L282 202C287 205 294 207 300 207C323 207 341 189 341 166C341 143 323 124 300 124ZM318 180C317 182 311 184 308 184C305 184 300 182 293 176C287 171 284 165 284 162C284 159 286 156 288 156H291L294 163L291 166C294 171 299 175 304 177L307 174L315 177C317 178 319 179 318 180Z"
-                  fill="#ffffff"
-                />
-                {/* Agent / Girl Badge */}
-                <circle cx="382" cy="186" r="46" fill="#0f2e25" stroke="#34d399" strokeWidth="2.5" />
-                <path d="M350 222C356 200 368 192 382 192C396 192 408 200 414 222" fill="#10b981" />
-                <circle cx="382" cy="171" r="18" fill="#fde2c8" />
-                <path d="M364 169C366 152 396 150 400 169C392 162 374 162 364 169Z" fill="#1e293b" />
-                <circle cx="376" cy="172" r="2.3" fill="#0f172a" />
-                <circle cx="388" cy="172" r="2.3" fill="#0f172a" />
-                {/* Right Nodes */}
-                <circle cx="452" cy="76" r="24" fill="#0d2b22" stroke="#38bdf8" strokeWidth="2" />
-                <text x="452" y="83" textAnchor="middle" fontSize="20">🚀</text>
-                <circle cx="452" cy="160" r="24" fill="#0d2b22" stroke="#f43f5e" strokeWidth="2" />
-                <text x="452" y="167" textAnchor="middle" fontSize="20">💚</text>
-                <circle cx="452" cy="248" r="24" fill="#0d2b22" stroke="#a78bfa" strokeWidth="2" />
-                <text x="452" y="255" textAnchor="middle" fontSize="20">🎉</text>
-                <defs>
-                  <linearGradient id="waGrad" x1="236" y1="102" x2="364" y2="230" gradientUnits="userSpaceOnUse">
-                    <stop stopColor="#4ade80" />
-                    <stop offset="0.55" stopColor="#16a34a" />
-                    <stop offset="1" stopColor="#0f766e" />
-                  </linearGradient>
-                </defs>
-              </svg>
-            )}
+          <div className="relative w-full max-w-[560px] h-[330px] flex items-center justify-center">
+            {/* Ambient Pulse Rings */}
+            <div className="wa-ring absolute w-64 h-64 rounded-full border border-emerald-400/25" />
+            <div className="wa-ring absolute w-80 h-80 rounded-full border border-dashed border-emerald-300/20 [animation-delay:1.4s]" />
+
+            {/* Floating Telemetry Chips */}
+            <div className="wa-float-slow absolute top-3 left-5 px-3 py-1.5 rounded-2xl bg-[#0d261f]/95 border border-emerald-400/35 shadow-xl flex items-center gap-2 text-xs">
+              <span className="h-6 w-6 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center font-bold">
+                ✓
+              </span>
+              <div className="text-left leading-tight">
+                <div className="font-bold text-white text-[11px]">98.6% Delivered</div>
+                <div className="text-[9px] text-emerald-300/80">Template Synced</div>
+              </div>
+            </div>
+
+            <div className="wa-float-slow absolute top-4 right-5 px-3 py-1.5 rounded-2xl bg-[#0d261f]/95 border border-sky-400/35 shadow-xl flex items-center gap-2 text-xs [animation-delay:1s]">
+              <span className="text-base">🚀</span>
+              <div className="text-left leading-tight">
+                <div className="font-bold text-white text-[11px]">31.4% CTR</div>
+                <div className="text-[9px] text-sky-300/80">Interactive CTA</div>
+              </div>
+            </div>
+
+            <div className="wa-float-slow absolute bottom-5 left-6 px-3 py-1.5 rounded-2xl bg-[#0d261f]/95 border border-amber-400/35 shadow-xl flex items-center gap-2 text-xs [animation-delay:1.8s]">
+              <span className="text-base">⚡</span>
+              <div className="text-left leading-tight">
+                <div className="font-bold text-white text-[11px]">&lt;1.1s Reply</div>
+                <div className="text-[9px] text-amber-300/80">AI Chat Flow</div>
+              </div>
+            </div>
+
+            <div className="wa-float-slow absolute bottom-5 right-6 px-3 py-1.5 rounded-2xl bg-[#0d261f]/95 border border-emerald-400/35 shadow-xl flex items-center gap-2 text-xs [animation-delay:0.6s]">
+              <span className="text-base">🎉</span>
+              <div className="text-left leading-tight">
+                <div className="font-bold text-white text-[11px]">+₹1.48L Pipeline</div>
+                <div className="text-[9px] text-emerald-300/80">Live Attribution</div>
+              </div>
+            </div>
+
+            {/* Central Glass Hub */}
+            <div className="wa-float relative z-10 w-[340px] h-[220px] rounded-[2rem] bg-gradient-to-br from-emerald-500/18 via-[#0d2b22]/90 to-[#071612]/95 border border-emerald-300/30 shadow-[0_28px_80px_rgba(0,0,0,0.65)] backdrop-blur-xl flex items-center justify-center px-5 gap-4">
+              {/* Glowing WhatsApp 3D Badge */}
+              <div className="relative shrink-0">
+                <div className="h-24 w-24 rounded-3xl bg-gradient-to-br from-[#4ade80] via-[#16a34a] to-[#0f766e] shadow-[0_14px_40px_rgba(37,211,102,0.55)] border border-white/35 flex items-center justify-center">
+                  <svg className="w-14 h-14 fill-white drop-shadow" viewBox="0 0 24 24">
+                    <path d="M12.04 2c-5.46 0-9.9 4.44-9.9 9.9 0 1.75.46 3.45 1.32 4.95L2 22l5.35-1.4c1.44.79 3.08 1.22 4.69 1.22 5.46 0 9.9-4.44 9.9-9.9 0-2.65-1.03-5.14-2.9-7.01C17.18 3.03 14.69 2 12.04 2M12.04 20.1c-1.42 0-2.81-.38-4.03-1.1l-.29-.17-3.03.79.81-2.95-.19-.31c-.81-1.31-1.24-2.83-1.24-4.38 0-4.56 3.71-8.27 8.27-8.27 2.21 0 4.29.86 5.85 2.42 1.56 1.56 2.42 3.64 2.41 5.85 0 4.56-3.71 8.27-8.27 8.27zm4.53-6.03c-.25-.13-1.47-.72-1.69-.81-.23-.09-.4-.13-.57.13-.18.25-.65.81-.8 1-.15.18-.3.2-.55.08-.25-.13-1.05-.39-2-1.23-.74-.66-1.24-1.48-1.39-1.73-.15-.25-.02-.39.11-.52.11-.11.25-.29.38-.44.13-.15.17-.25.25-.42.08-.17.04-.32-.02-.45-.06-.13-.57-1.38-.78-1.89-.2-.49-.41-.43-.57-.44h-.49c-.17 0-.45.06-.69.32-.24.25-.92.9-.92 2.2 0 1.3 1 2.55 1.14 2.73.14.18 1.97 3.01 4.77 4.22.67.29 1.19.46 1.6.59.67.22 1.28.19 1.76.11.54-.08 1.47-.6 1.68-1.18.21-.58.21-1.08.15-1.18-.06-.1-.23-.16-.48-.29z" />
+                  </svg>
+                </div>
+                <span className=" -bottom-2 -right-2 absolute h-8 w-8 rounded-xl bg-white/15 border border-white/30 backdrop-blur-md flex items-center justify-center text-base shadow">
+                  💚
+                </span>
+              </div>
+
+              {/* Support Agent Girl with Headset & Phone */}
+              <div className="w-36 h-44 shrink-0 flex items-center justify-center">
+                <svg viewBox="0 0 180 210" fill="none" className="w-full h-full">
+                  <circle cx="90" cy="108" r="68" fill="#10b981" fillOpacity="0.18" />
+                  {/* Hair back */}
+                  <path
+                    d="M42 96C42 46 66 28 92 28C124 28 144 54 140 124L130 160H52L42 96Z"
+                    fill="#1e1b4b"
+                  />
+                  {/* Shirt */}
+                  <path
+                    d="M34 204C42 148 64 128 92 128C120 128 142 148 150 204H34Z"
+                    fill="#10b981"
+                  />
+                  {/* Face */}
+                  <circle cx="92" cy="84" r="31" fill="#FDE2C8" />
+                  {/* Bangs */}
+                  <path
+                    d="M61 80C66 52 90 46 125 65C119 48 106 38 90 38C70 38 58 54 61 80Z"
+                    fill="#1e1b4b"
+                  />
+                  {/* Headset */}
+                  <path
+                    d="M58 84C58 56 73 40 92 40C111 40 126 56 126 84"
+                    stroke="#34d399"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                  />
+                  <rect x="52" y="76" width="12" height="24" rx="6" fill="#059669" />
+                  <rect x="120" y="76" width="12" height="24" rx="6" fill="#059669" />
+                  {/* Eyes & Smile */}
+                  <circle cx="81" cy="86" r="3.8" fill="#0f172a" />
+                  <circle cx="104" cy="86" r="3.8" fill="#0f172a" />
+                  <path
+                    d="M84 100C90 107 96 107 102 100"
+                    stroke="#0f172a"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                  />
+                  {/* Phone */}
+                  <rect
+                    x="69"
+                    y="134"
+                    width="46"
+                    height="62"
+                    rx="9"
+                    fill="#0f172a"
+                    stroke="#34d399"
+                    strokeWidth="3"
+                  />
+                  <rect x="75" y="142" width="34" height="45" rx="5" fill="#16a34a" />
+                  <path
+                    d="M85 165L90 170L100 159"
+                    stroke="#ffffff"
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+            </div>
           </div>
 
           <div className="space-y-2 max-w-xl">
@@ -471,8 +534,36 @@ export default function LoginPage() {
             transform: translateY(-7px);
           }
         }
+        @keyframes waRing {
+          0% {
+            transform: scale(0.9);
+            opacity: 0.55;
+          }
+          100% {
+            transform: scale(1.25);
+            opacity: 0;
+          }
+        }
+        @keyframes auroraDrift {
+          0%,
+          100% {
+            transform: translate(-50%, -50%) scale(1);
+          }
+          50% {
+            transform: translate(-48%, -53%) scale(1.08);
+          }
+        }
         .wa-float {
           animation: waFloat 4s ease-in-out infinite;
+        }
+        .wa-float-slow {
+          animation: waFloat 4.6s ease-in-out infinite;
+        }
+        .wa-ring {
+          animation: waRing 3.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+        }
+        .aurora-glow {
+          animation: auroraDrift 9s ease-in-out infinite;
         }
       `}</style>
     </div>

@@ -50,7 +50,6 @@ export default function LoginPage() {
   const [refreshCaptchaKey, setRefreshCaptchaKey] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [heroLoaded, setHeroLoaded] = useState(false);
 
   const sharedBgStyle = {
     background: `radial-gradient(circle at 25% 15%, rgba(255,255,255,0.16), transparent 45%), linear-gradient(145deg, ${theme.swatchHex} 0%, #0b4a38 55%, #06281f 100%)`,
@@ -470,25 +469,9 @@ export default function LoginPage() {
       >
         <img
           src="/images/wa-girl-hero.png"
-          alt=""
-          aria-hidden="true"
-          onLoad={() => setHeroLoaded(true)}
-          onError={() => setHeroLoaded(false)}
-          className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-300 ${
-            heroLoaded ? "opacity-100" : "opacity-0 pointer-events-none"
-          }`}
+          alt="WhatsApp Cloud Hero"
+          className="absolute inset-0 w-full h-full object-cover object-center z-0"
         />
-
-        {!heroLoaded && (
-          <div className="relative z-10 my-auto rounded-3xl border border-white/25 bg-black/25 backdrop-blur-md p-6 text-center space-y-2">
-            <div className="text-sm font-bold text-white">
-              Add wa-girl-hero.png to public/images
-            </div>
-            <p className="text-xs text-emerald-50/85 leading-relaxed">
-              Once pushed to <span className="font-mono">public/images/wa-girl-hero.png</span>, your uploaded girl-on-cube artwork will fill this panel automatically.
-            </p>
-          </div>
-        )}
 
         <div className="relative z-10 flex items-center justify-between">
           <span className="px-3 py-1 rounded-full bg-black/45 border border-white/20 backdrop-blur-md text-[10px] font-bold uppercase tracking-wider text-emerald-100">

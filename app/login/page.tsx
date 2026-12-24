@@ -104,17 +104,173 @@ export default function LoginPage() {
 
   return (
     <div
-      className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable} min-h-screen w-full grid grid-cols-1 lg:grid-cols-2 relative overflow-hidden`}
+      className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable} min-h-screen w-full grid grid-cols-1 xl:grid-cols-12 relative overflow-hidden bg-[#06120e]`}
       style={{ fontFamily: "var(--font-inter), system-ui, sans-serif" }}
     >
-      {/* Left Half: Original Emerald Gradient + Crisp Auth Card */}
+      {/* 1. LEFT: Statistics + Big WhatsApp Icon */}
+      <div className="xl:col-span-4 flex flex-col justify-between p-6 sm:p-8 text-white relative overflow-hidden border-b xl:border-b-0 xl:border-r border-white/10 bg-[#071410]">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-30"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, rgba(52,211,153,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(52,211,153,0.12) 1px, transparent 1px)",
+            backgroundSize: "36px 36px",
+          }}
+        />
+        <div
+          className="pointer-events-none absolute -top-24 -left-24 h-72 w-72 rounded-full blur-[110px] opacity-30"
+          style={{ backgroundColor: theme.swatchHex }}
+        />
+
+        {/* Header + Big WhatsApp Icon */}
+        <div className="relative z-10 space-y-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3.5">
+              <div className="wa-float h-16 w-16 rounded-2xl bg-gradient-to-br from-[#25D366] via-[#16a34a] to-[#0f766e] border-2 border-white/80 shadow-[0_14px_38px_rgba(37,211,102,0.48)] flex items-center justify-center shrink-0">
+                <svg className="w-10 h-10 fill-white" viewBox="0 0 24 24">
+                  <path d="M12.04 2c-5.46 0-9.9 4.44-9.9 9.9 0 1.75.46 3.45 1.32 4.95L2 22l5.35-1.4c1.44.79 3.08 1.22 4.69 1.22 5.46 0 9.9-4.44 9.9-9.9 0-2.65-1.03-5.14-2.9-7.01C17.18 3.03 14.69 2 12.04 2M12.04 20.1c-1.42 0-2.81-.38-4.03-1.1l-.29-.17-3.03.79.81-2.95-.19-.31c-.81-1.31-1.24-2.83-1.24-4.38 0-4.56 3.71-8.27 8.27-8.27 2.21 0 4.29.86 5.85 2.42 1.56 1.56 2.42 3.64 2.41 5.85 0 4.56-3.71 8.27-8.27 8.27zm4.53-6.03c-.25-.13-1.47-.72-1.69-.81-.23-.09-.4-.13-.57.13-.18.25-.65.81-.8 1-.15.18-.3.2-.55.08-.25-.13-1.05-.39-2-1.23-.74-.66-1.24-1.48-1.39-1.73-.15-.25-.02-.39.11-.52.11-.11.25-.29.38-.44.13-.15.17-.25.25-.42.08-.17.04-.32-.02-.45-.06-.13-.57-1.38-.78-1.89-.2-.49-.41-.43-.57-.44h-.49c-.17 0-.45.06-.69.32-.24.25-.92.9-.92 2.2 0 1.3 1 2.55 1.14 2.73.14.18 1.97 3.01 4.77 4.22.67.29 1.19.46 1.6.59.67.22 1.28.19 1.76.11.54-.08 1.47-.6 1.68-1.18.21-.58.21-1.08.15-1.18-.06-.1-.23-.16-.48-.29z" />
+                </svg>
+              </div>
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold uppercase tracking-wider">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  Graph v21.0
+                </div>
+                <div
+                  className="text-base font-extrabold tracking-tight text-white mt-1"
+                  style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
+                >
+                  WABA Telemetry
+                </div>
+              </div>
+            </div>
+            <span
+              className="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[10px] text-emerald-300 font-semibold"
+              style={{ fontFamily: "var(--font-mono), monospace" }}
+            >
+              99.98%
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <h2
+              className="text-xl xl:text-2xl font-extrabold tracking-tight text-white leading-snug"
+              style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
+            >
+              {PORTAL_BRANDING.headline}
+            </h2>
+            <p className="text-xs text-slate-300/90 leading-relaxed">
+              {PORTAL_BRANDING.description}
+            </p>
+          </div>
+
+          {/* Live Statistics Grid */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
+              <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                Delivery Rate
+              </div>
+              <div
+                className="text-2xl font-bold text-emerald-300 mt-1"
+                style={{ fontFamily: "var(--font-mono), monospace" }}
+              >
+                98.6%
+              </div>
+              <div className="text-[10px] text-emerald-400/90 mt-0.5">
+                +2.4% vs last week
+              </div>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
+              <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                CTA Clicks
+              </div>
+              <div
+                className="text-2xl font-bold text-white mt-1"
+                style={{ fontFamily: "var(--font-mono), monospace" }}
+              >
+                31.4%
+              </div>
+              <div className="text-[10px] text-slate-400 mt-0.5">
+                Verified templates
+              </div>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
+              <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                Bot Latency
+              </div>
+              <div
+                className="text-2xl font-bold text-sky-300 mt-1"
+                style={{ fontFamily: "var(--font-mono), monospace" }}
+              >
+                0.9s
+              </div>
+              <div className="text-[10px] text-slate-400 mt-0.5">
+                24/7 automation
+              </div>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
+              <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                Webhook Sync
+              </div>
+              <div
+                className="text-2xl font-bold text-emerald-400 mt-1"
+                style={{ fontFamily: "var(--font-mono), monospace" }}
+              >
+                Live
+              </div>
+              <div className="text-[10px] text-slate-400 mt-0.5">
+                Zero token errors
+              </div>
+            </div>
+          </div>
+
+          {/* Delivery Funnel */}
+          <div className="rounded-2xl border border-white/10 bg-black/30 p-4 space-y-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-slate-200">
+                Campaign Funnel · 48,200
+              </span>
+              <span className="text-emerald-300 font-mono text-[11px]">
+                94% Reach
+              </span>
+            </div>
+            <div className="h-2.5 w-full rounded-full bg-white/10 overflow-hidden flex">
+              <div className="bg-emerald-400 w-[76%]" />
+              <div className="bg-teal-300/75 w-[18%]" />
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <span>Read (76%)</span>
+              <span>Delivered (18%)</span>
+              <span>Queued (6%)</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom 3 Highlights */}
+        <div className="relative z-10 grid grid-cols-3 gap-2.5 pt-5">
+          <div className="rounded-xl border border-white/10 bg-[#0d1f1a]/90 p-3">
+            <div className="text-[11px] font-bold text-white">📢 Bulk</div>
+            <p className="text-[10px] text-slate-400 mt-0.5">Instant repush</p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-[#0d1f1a]/90 p-3">
+            <div className="text-[11px] font-bold text-white">🤖 Flows</div>
+            <p className="text-[10px] text-slate-400 mt-0.5">AI lead capture</p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-[#0d1f1a]/90 p-3">
+            <div className="text-[11px] font-bold text-white">📊 Reports</div>
+            <p className="text-[10px] text-slate-400 mt-0.5">CTA ROI audit</p>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. MIDDLE: Login Portion */}
       <div
-        className="flex items-center justify-center p-6 sm:p-10 relative z-10"
+        className="xl:col-span-4 flex items-center justify-center p-6 sm:p-8 relative z-10 border-b xl:border-b-0 xl:border-r border-white/10"
         style={{
-          background: `radial-gradient(circle at 22% 18%, rgba(255,255,255,0.16), transparent 45%), linear-gradient(145deg, ${theme.swatchHex} 0%, #0b4a38 52%, #06281f 100%)`,
+          background: `radial-gradient(circle at 25% 15%, rgba(255,255,255,0.16), transparent 45%), linear-gradient(145deg, ${theme.swatchHex} 0%, #0b4a38 55%, #06281f 100%)`,
         }}
       >
-        <div className="w-full max-w-[420px] bg-white rounded-[28px] shadow-[0_30px_90px_rgba(0,0,0,0.42)] border border-emerald-950/15 p-6 sm:p-8 space-y-5">
+        <div className="w-full max-w-[410px] bg-white rounded-[26px] shadow-[0_30px_90px_rgba(0,0,0,0.45)] border border-emerald-950/15 p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div
@@ -144,7 +300,7 @@ export default function LoginPage() {
           </div>
 
           {/* Theme & Independent Layout Switcher */}
-          <div className="space-y-2 px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/90">
+          <div className="space-y-2 px-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/90">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <span className="text-[11px] font-bold text-slate-800 block">
@@ -178,7 +334,7 @@ export default function LoginPage() {
                             }
                           : undefined
                       }
-                      className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition cursor-pointer ${
+                      className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition cursor-pointer ${
                         isActive
                           ? "shadow-xs"
                           : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"
@@ -192,22 +348,25 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             <h1
-              className="text-xl sm:text-[22px] font-extrabold text-slate-900 tracking-tight"
+              className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight"
               style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
             >
-              Sign in to launch campaigns, smart bots &amp; live chats.
+              Sign in to workspace
             </h1>
+            <p className="text-xs text-slate-600">
+              Launch campaigns, smart bots &amp; live chats.
+            </p>
           </div>
 
           {error && (
-            <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-2.5 rounded-xl text-xs font-medium">
+            <div className="bg-rose-50 border border-rose-200 text-rose-700 px-3.5 py-2 rounded-xl text-xs font-medium">
               {error}
             </div>
           )}
 
-          <form onSubmit={handleLogin} className="space-y-3.5">
+          <form onSubmit={handleLogin} className="space-y-3">
             <div className="space-y-1">
               <label className="block text-[11px] font-semibold text-slate-700">
                 Username or Email
@@ -247,16 +406,14 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <div className="pt-0.5">
-              <CaptchaBox
-                value={captchaInput}
-                onChange={setCaptchaInput}
-                onCodeChange={setExpectedCaptcha}
-                refreshTrigger={refreshCaptchaKey}
-              />
-            </div>
+            <CaptchaBox
+              value={captchaInput}
+              onChange={setCaptchaInput}
+              onCodeChange={setExpectedCaptcha}
+              refreshTrigger={refreshCaptchaKey}
+            />
 
-            <div className="flex items-center justify-between text-xs pt-0.5">
+            <div className="flex items-center justify-between text-xs">
               <label className="flex items-center gap-2 text-slate-700 cursor-pointer font-medium select-none">
                 <input
                   type="checkbox"
@@ -293,142 +450,87 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="pt-2.5 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500 font-medium">
+          <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500 font-medium">
             <span>🔒 Encrypted Portal</span>
-            <span>Partner Portal • Fortius Infocom</span>
+            <span>Fortius Infocom</span>
           </div>
         </div>
       </div>
 
-      {/* Right Half: Full-Bleed Showcase + Full Uploaded Hero + Content & Stats */}
-      <div className="hidden lg:flex relative overflow-hidden flex-col justify-between p-8 xl:p-10 text-white bg-[#071310]">
-        <div
-          className="pointer-events-none absolute inset-0 opacity-35"
-          style={{
-            backgroundImage:
-              "linear-gradient(to right, rgba(52,211,153,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(52,211,153,0.12) 1px, transparent 1px)",
-            backgroundSize: "40px 40px",
-          }}
-        />
-        <div
-          className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[460px] w-[560px] rounded-full blur-[130px] opacity-25"
-          style={{
-            background: `radial-gradient(circle, ${theme.swatchHex} 0%, #10b981 55%, transparent 75%)`,
-          }}
+      {/* 3. RIGHT: Uploaded Image Full Showcase */}
+      <div className="xl:col-span-4 relative min-h-[420px] xl:min-h-screen overflow-hidden bg-[#091813] flex flex-col justify-between p-6 text-white">
+        <img
+          src="/images/wa-girl-hero.png"
+          alt=""
+          aria-hidden="true"
+          onLoad={() => setHeroLoaded(true)}
+          onError={() => setHeroLoaded(false)}
+          className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-300 ${
+            heroLoaded ? "opacity-100" : "opacity-0 pointer-events-none"
+          }`}
         />
 
-        {/* Top Bar */}
-        <div className="relative z-10 flex items-center justify-between gap-4">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-emerald-300 text-[11px] font-semibold tracking-wider uppercase">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
-            <span>{PORTAL_BRANDING.tagline}</span>
-          </div>
-          <div
-            className="px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-[11px] text-slate-300 font-semibold"
-            style={{ fontFamily: "var(--font-mono), monospace" }}
+        {!heroLoaded && (
+          <svg
+            viewBox="0 0 480 900"
+            fill="none"
+            preserveAspectRatio="xMidYMid slice"
+            className="absolute inset-0 w-full h-full"
           >
-            SLA 99.9%
-          </div>
-        </div>
-
-        {/* Center Full Hero Visual + Copy + Live Stats */}
-        <div className="relative z-10 my-auto flex flex-col items-center text-center space-y-5">
-          <div className="wa-float relative w-full max-w-[540px] h-[300px] rounded-3xl overflow-hidden border border-emerald-400/25 bg-[#0b1f19]/90 shadow-[0_28px_80px_rgba(0,0,0,0.6)] flex items-center justify-center">
-            <img
-              src="/images/wa-girl-hero.png"
-              alt=""
-              aria-hidden="true"
-              onLoad={() => setHeroLoaded(true)}
-              onError={() => setHeroLoaded(false)}
-              className={`w-full h-full object-cover object-center transition-opacity duration-300 ${
-                heroLoaded ? "opacity-100" : "opacity-0 absolute pointer-events-none"
-              }`}
+            <rect width="480" height="900" fill="#0d231c" />
+            <rect
+              x="210"
+              y="110"
+              width="210"
+              height="430"
+              rx="38"
+              fill="#143a2e"
+              stroke="#34d399"
+              strokeWidth="4"
             />
+            <rect x="236" y="210" width="158" height="72" rx="14" fill="#1f5141" />
+            <rect x="236" y="302" width="158" height="72" rx="14" fill="#194336" />
+            <rect x="236" y="394" width="158" height="72" rx="14" fill="#1f5141" />
+            <rect x="96" y="476" width="248" height="220" rx="34" fill="#fef3c7" />
+            <circle cx="220" cy="586" r="68" fill="#25D366" />
+            <path
+              d="M192 590L211 610L252 564"
+              stroke="#ffffff"
+              strokeWidth="12"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle cx="218" cy="312" r="78" fill="#fde2c8" />
+            <circle cx="158" cy="240" r="30" fill="#3f2e26" />
+            <circle cx="278" cy="240" r="30" fill="#3f2e26" />
+            <path
+              d="M144 312C144 252 178 228 218 228C258 228 292 252 292 312"
+              fill="#3f2e26"
+            />
+            <path
+              d="M126 480C146 412 178 394 218 394C258 394 290 412 310 480Z"
+              fill="#e7e5e4"
+            />
+          </svg>
+        )}
 
-            {!heroLoaded && (
-              <div className="w-full h-full grid grid-cols-12 items-center px-6 gap-4 bg-gradient-to-br from-[#0e2c23] via-[#091b16] to-[#06120e]">
-                <div className="col-span-5 h-[250px] rounded-2xl overflow-hidden border border-emerald-400/25 bg-[#081713] flex items-center justify-center">
-                  <svg viewBox="0 0 220 260" fill="none" className="w-full h-full">
-                    <rect x="92" y="24" width="106" height="176" rx="20" fill="#112f26" stroke="#34d399" strokeWidth="2.5" />
-                    <rect x="28" y="156" width="108" height="84" rx="16" fill="#fef3c7" />
-                    <circle cx="82" cy="198" r="26" fill="#25D366" />
-                    <path d="M71 199L79 207L95 189" stroke="#ffffff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-                    <circle cx="82" cy="96" r="30" fill="#fde2c8" />
-                    <circle cx="56" cy="68" r="12" fill="#3f2e26" />
-                    <circle cx="108" cy="68" r="12" fill="#3f2e26" />
-                    <path d="M52 96C52 72 66 62 82 62C98 62 112 72 112 96" fill="#3f2e26" />
-                    <path d="M40 158C48 130 62 122 82 122C102 122 116 130 124 158Z" fill="#e7e5e4" />
-                  </svg>
-                </div>
-                <div className="col-span-7 text-left space-y-3">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold">
-                    <span>WhatsApp Cloud Engine</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3">
-                      <div className="text-[10px] text-slate-400">Delivery Rate</div>
-                      <div className="text-lg font-bold text-emerald-300 font-mono">98.6%</div>
-                    </div>
-                    <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3">
-                      <div className="text-[10px] text-slate-400">CTA Clicks</div>
-                      <div className="text-lg font-bold text-white font-mono">31.4%</div>
-                    </div>
-                    <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3">
-                      <div className="text-[10px] text-slate-400">Bot Latency</div>
-                      <div className="text-lg font-bold text-sky-300 font-mono">0.9s</div>
-                    </div>
-                    <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3">
-                      <div className="text-[10px] text-slate-400">Webhook Sync</div>
-                      <div className="text-lg font-bold text-emerald-400 font-mono">Live</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-2 max-w-xl">
-            <h2
-              className="text-2xl xl:text-[28px] font-extrabold tracking-tight text-white"
-              style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
-            >
-              {PORTAL_BRANDING.headline}
-            </h2>
-            <p className="text-[13px] text-slate-300/90 leading-relaxed">
-              {PORTAL_BRANDING.description}
-            </p>
-          </div>
+        {/* Subtle Edge Readability Overlay */}
+        <div className="relative z-10 flex items-center justify-between">
+          <span className="px-3 py-1 rounded-full bg-black/55 border border-white/20 backdrop-blur-md text-[10px] font-bold uppercase tracking-wider text-emerald-200">
+            Featured Visual
+          </span>
+          <span className="px-3 py-1 rounded-full bg-black/55 border border-white/20 backdrop-blur-md text-[10px] font-mono text-white">
+            WABA Cloud
+          </span>
         </div>
 
-        {/* Bottom 3 Feature Cards */}
-        <div className="relative z-10 grid grid-cols-3 gap-3">
-          <div className="rounded-xl border border-white/10 bg-[#0d1f1a]/90 p-3.5">
-            <div className="text-xs font-bold text-white flex items-center gap-1.5">
-              <span className="text-emerald-400">📢</span>
-              <span>Bulk Campaigns</span>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">
-              High reach, template sync &amp; instant repush.
-            </p>
+        <div className="relative z-10 rounded-2xl bg-black/60 border border-white/15 backdrop-blur-md p-4">
+          <div className="text-xs font-bold text-white">
+            Omnichannel Customer Engagement
           </div>
-          <div className="rounded-xl border border-white/10 bg-[#0d1f1a]/90 p-3.5">
-            <div className="text-xs font-bold text-white flex items-center gap-1.5">
-              <span className="text-sky-400">🤖</span>
-              <span>Chat Flows &amp; AI</span>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">
-              24/7 smart replies &amp; automated lead capture.
-            </p>
-          </div>
-          <div className="rounded-xl border border-white/10 bg-[#0d1f1a]/90 p-3.5">
-            <div className="text-xs font-bold text-white flex items-center gap-1.5">
-              <span className="text-emerald-300">📊</span>
-              <span>Live Reports</span>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">
-              Delivery receipts, failure reasons &amp; CTA ROI.
-            </p>
-          </div>
+          <p className="text-[11px] text-slate-200 mt-0.5">
+            {PORTAL_BRANDING.tagline}
+          </p>
         </div>
       </div>
 
@@ -443,7 +545,7 @@ export default function LoginPage() {
           }
         }
         .wa-float {
-          animation: waFloat 4.2s ease-in-out infinite;
+          animation: waFloat 4s ease-in-out infinite;
         }
       `}</style>
     </div>

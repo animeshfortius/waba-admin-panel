@@ -30,16 +30,15 @@
 }
 
 :root {
-  --bg-canvas: #eef4f1;
+  --wa-brand: #06281f;
+  --wa-brand-mid: #0b4a38;
+  --wa-accent: #10b981;
+  --bg-canvas: #edf4f0;
   --bg-card: #ffffff;
-  --bg-sidebar: #06281f;
-  --bg-header: #073327;
-  --text-primary: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #64748b;
-  --border-hairline: #d6e2dc;
-  --accent: #059669;
-  --accent-soft: #ecfdf5;
+  --text-primary: #06281f;
+  --text-secondary: #1e3a32;
+  --text-muted: #4b635b;
+  --border-hairline: rgba(6, 40, 31, 0.14);
 
   --background: var(--bg-canvas);
   --foreground: var(--text-primary);
@@ -47,54 +46,43 @@
   --card-foreground: var(--text-primary);
   --popover: var(--bg-card);
   --popover-foreground: var(--text-primary);
-  --primary: var(--accent);
+  --primary: var(--wa-accent);
   --primary-foreground: #ffffff;
-  --secondary: #e6efea;
+  --secondary: #e3efe9;
   --secondary-foreground: var(--text-primary);
-  --muted: #e6efea;
+  --muted: #e3efe9;
   --muted-foreground: var(--text-muted);
-  --accent-foreground: #065f46;
+  --accent: var(--wa-accent);
+  --accent-foreground: #06281f;
   --destructive: #dc2626;
   --border: var(--border-hairline);
   --input: #cbd5e1;
-  --ring: var(--accent);
+  --ring: var(--wa-accent);
 }
 
 html[data-panel-theme="emerald"] {
-  --accent: #059669;
-  --bg-sidebar: #06281f;
-  --bg-header: #073327;
+  --wa-brand: #06281f;
+  --wa-brand-mid: #0b4a38;
+  --wa-accent: #10b981;
 }
 
 html[data-panel-theme="ocean"] {
-  --accent: #0284c7;
-  --bg-sidebar: #072838;
-  --bg-header: #09354a;
+  --wa-brand: #062838;
+  --wa-brand-mid: #0a4963;
+  --wa-accent: #0ea5e9;
 }
 
 html[data-panel-theme="indigo"] {
-  --accent: #4f46e5;
-  --bg-sidebar: #16143b;
-  --bg-header: #1e1b4b;
+  --wa-brand: #151238;
+  --wa-brand-mid: #272266;
+  --wa-accent: #6366f1;
 }
 
 html[data-panel-theme="midnight"],
 html[data-panel-theme="amber"] {
-  --bg-canvas: #0b1412;
-  --bg-card: #11211d;
-  --bg-sidebar: #061310;
-  --bg-header: #091c17;
-  --text-primary: #f1f5f9;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --border-hairline: rgba(167, 243, 208, 0.16);
-  --accent: #10b981;
-  --accent-soft: rgba(16, 185, 129, 0.16);
-  --background: var(--bg-canvas);
-  --foreground: var(--text-primary);
-  --card: var(--bg-card);
-  --card-foreground: var(--text-primary);
-  --border: var(--border-hairline);
+  --wa-brand: #06281f;
+  --wa-brand-mid: #0b4a38;
+  --wa-accent: #10b981;
 }
 
 html {
@@ -112,63 +100,60 @@ textarea {
   -moz-osx-font-smoothing: grayscale;
 }
 
-body {
-  background-color: var(--bg-canvas);
+body:not(.wa-login-route) {
+  background:
+    radial-gradient(circle at 85% 0%, rgba(16, 185, 129, 0.12), transparent 38%),
+    var(--bg-canvas);
   color: var(--text-primary);
   font-size: 0.9375rem;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
-main {
-  background: transparent;
-  color: var(--text-primary);
+/* Sidebar & Header synced with Login Emerald aesthetic */
+body:not(.wa-login-route) aside,
+body:not(.wa-login-route) [data-panel-sidebar="true"] {
+  background:
+    radial-gradient(circle at 25% 0%, rgba(255, 255, 255, 0.1), transparent 45%),
+    linear-gradient(165deg, var(--wa-brand-mid) 0%, var(--wa-brand) 65%, #041c15 100%) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
 }
 
-h1 {
-  font-size: 1.5rem;
+body:not(.wa-login-route) header,
+body:not(.wa-login-route) [data-panel-topbar="true"] {
+  background: linear-gradient(90deg, var(--wa-brand) 0%, var(--wa-brand-mid) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+}
+
+/* Crisp SaaS cards with emerald accent discipline */
+body:not(.wa-login-route) main h1 {
+  font-family: var(--font-jakarta), sans-serif;
+  font-size: 1.625rem;
   font-weight: 800;
   letter-spacing: -0.025em;
-  color: var(--text-primary);
+  color: #06281f;
 }
 
-h2 {
-  font-size: 1.1875rem;
+body:not(.wa-login-route) main h2 {
+  font-family: var(--font-jakarta), sans-serif;
+  font-size: 1.2rem;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: var(--text-primary);
+  color: #06281f;
 }
 
-h3 {
-  font-size: 1rem;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  color: var(--text-primary);
+body:not(.wa-login-route) main .bg-white,
+body:not(.wa-login-route) .panel-card {
+  background-color: #ffffff;
+  border: 1px solid var(--border-hairline);
+  border-radius: 14px;
+  box-shadow: 0 4px 16px rgba(6, 40, 31, 0.05);
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
   font-family: var(--font-mono), monospace;
-}
-
-aside,
-nav[aria-label*="Sidebar"],
-[data-panel-sidebar="true"] {
-  background: linear-gradient(180deg, var(--bg-sidebar) 0%, #041b15 100%) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-}
-
-header,
-[data-panel-topbar="true"] {
-  background: var(--bg-header) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  color: #ffffff !important;
-}
-
-.panel-card {
-  background-color: var(--bg-card);
-  border: 1px solid var(--border-hairline);
-  border-radius: 12px;
-  box-shadow: 0 1px 3px rgba(6, 40, 31, 0.06);
 }
 
 @layer base {

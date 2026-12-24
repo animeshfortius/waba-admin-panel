@@ -112,7 +112,7 @@ export default function LoginPage() {
     >
       {/* 1. LEFT: Statistics + Big WhatsApp Icon */}
       <div
-        className="xl:col-span-4 h-full flex flex-col justify-between gap-3 p-5 sm:p-6 text-white relative overflow-y-auto border-b xl:border-b-0 xl:border-r border-white/15"
+        className="xl:col-span-4 h-full flex flex-col justify-evenly gap-4 p-6 sm:p-7 text-white relative overflow-y-auto border-b xl:border-b-0 xl:border-r border-white/15"
         style={sharedBgStyle}
       >
         <div className="relative z-10 space-y-3">
@@ -257,91 +257,91 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* 2. MIDDLE: Compact Full-Height Emerald Login Column */}
+      {/* 2. MIDDLE: Full-Height Balanced Emerald Login Column */}
       <div
-        className="xl:col-span-4 h-full flex flex-col justify-between gap-3 p-5 sm:p-6 relative z-10 border-b xl:border-b-0 xl:border-r border-white/15 text-white overflow-y-auto"
+        className="xl:col-span-4 h-full flex flex-col justify-evenly gap-5 p-6 sm:p-7 relative z-10 border-b xl:border-b-0 xl:border-r border-white/15 text-white overflow-y-auto"
         style={sharedBgStyle}
       >
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className="h-10 w-10 rounded-xl text-white flex items-center justify-center font-extrabold text-sm shrink-0 border border-white/30 shadow-sm"
+              style={{
+                backgroundColor: theme.swatchHex,
+                fontFamily: "var(--font-jakarta), sans-serif",
+              }}
+            >
+              PP
+            </div>
+            <div className="min-w-0">
               <div
-                className="h-10 w-10 rounded-xl text-white flex items-center justify-center font-extrabold text-sm shrink-0 border border-white/30 shadow-sm"
-                style={{
-                  backgroundColor: theme.swatchHex,
-                  fontFamily: "var(--font-jakarta), sans-serif",
-                }}
+                className="text-sm font-extrabold tracking-tight text-white truncate"
+                style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
               >
-                PP
+                {PORTAL_BRANDING.brandName}
               </div>
-              <div className="min-w-0">
-                <div
-                  className="text-sm font-extrabold tracking-tight text-white truncate"
-                  style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
-                >
-                  {PORTAL_BRANDING.brandName}
-                </div>
-                <div className="text-[11px] font-medium text-emerald-100/85 truncate">
-                  WhatsApp Business Suite
-                </div>
+              <div className="text-[11px] font-medium text-emerald-100/85 truncate">
+                WhatsApp Business Suite
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-black/25 text-emerald-200 border border-white/25 shrink-0">
-              LIVE API
-            </span>
           </div>
+          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-black/25 text-emerald-200 border border-white/25 shrink-0">
+            LIVE API
+          </span>
+        </div>
 
-          <div className="space-y-1.5 px-3 py-2 rounded-2xl bg-black/25 border border-white/20 backdrop-blur-sm">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <span className="text-[11px] font-bold text-white block">
-                  Theme: {theme.name}
-                </span>
-                <span className="text-[10px] text-emerald-100/75 block truncate">
-                  Applies across entire panel
-                </span>
-              </div>
-              <ThemeSelector value={themeId} compact />
-            </div>
-
-            <div className="pt-1.5 border-t border-white/15 flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-emerald-100/80 shrink-0">
-                LAYOUT
+        <div className="space-y-2 px-3.5 py-2.5 rounded-2xl bg-black/25 border border-white/20 backdrop-blur-sm">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <span className="text-[11px] font-bold text-white block">
+                Theme: {theme.name}
               </span>
-              <div className="flex items-center gap-1 flex-wrap justify-end">
-                {LAYOUT_OPTIONS.map((opt) => {
-                  const isActive = designId === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setDesignId(opt.id)}
-                      style={
-                        isActive
-                          ? {
-                              backgroundColor: "#ffffff",
-                              borderColor: "#ffffff",
-                              color: "#06281f",
-                            }
-                          : undefined
-                      }
-                      className={`px-2.5 py-0.5 rounded-lg text-[10px] font-semibold border transition cursor-pointer ${
-                        isActive
-                          ? "shadow-xs"
-                          : "bg-black/25 text-emerald-50 border-white/20 hover:bg-black/35"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <span className="text-[10px] text-emerald-100/75 block truncate">
+                Applies across entire panel
+              </span>
             </div>
+            <ThemeSelector value={themeId} compact />
           </div>
 
+          <div className="pt-2 border-t border-white/15 flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-emerald-100/80 shrink-0">
+              LAYOUT
+            </span>
+            <div className="flex items-center gap-1 flex-wrap justify-end">
+              {LAYOUT_OPTIONS.map((opt) => {
+                const isActive = designId === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setDesignId(opt.id)}
+                    style={
+                      isActive
+                        ? {
+                            backgroundColor: "#ffffff",
+                            borderColor: "#ffffff",
+                            color: "#06281f",
+                          }
+                        : undefined
+                    }
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition cursor-pointer ${
+                      isActive
+                        ? "shadow-xs"
+                        : "bg-black/25 text-emerald-50 border-white/20 hover:bg-black/35"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-4">
           <div className="space-y-0.5">
             <h1
-              className="text-xl font-extrabold text-white tracking-tight"
+              className="text-2xl font-extrabold text-white tracking-tight"
               style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
             >
               Sign in to workspace
@@ -352,12 +352,12 @@ export default function LoginPage() {
           </div>
 
           {error && (
-            <div className="bg-rose-950/70 border border-rose-300/40 text-rose-100 px-3 py-2 rounded-xl text-xs font-medium backdrop-blur-sm">
+            <div className="bg-rose-950/70 border border-rose-300/40 text-rose-100 px-3.5 py-2 rounded-xl text-xs font-medium backdrop-blur-sm">
               {error}
             </div>
           )}
 
-          <form onSubmit={handleLogin} className="space-y-2.5">
+          <form onSubmit={handleLogin} className="space-y-3.5">
             <div className="space-y-1">
               <label className="block text-[11px] font-semibold text-emerald-50">
                 Username or Email
@@ -367,7 +367,7 @@ export default function LoginPage() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Enter your username or email"
-                className="w-full border border-white/25 rounded-xl px-3.5 py-2 bg-black/25 focus:outline-none focus:border-emerald-300 text-[13px] text-white placeholder:text-emerald-100/55 transition"
+                className="w-full border border-white/25 rounded-xl px-3.5 py-2.5 bg-black/25 focus:outline-none focus:border-emerald-300 text-[13px] text-white placeholder:text-emerald-100/55 transition"
                 required
               />
             </div>
@@ -382,7 +382,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full border border-white/25 rounded-xl px-3.5 py-2 pr-14 bg-black/25 focus:outline-none focus:border-emerald-300 text-[13px] tracking-wider text-white placeholder:text-emerald-100/55 transition"
+                  className="w-full border border-white/25 rounded-xl px-3.5 py-2.5 pr-14 bg-black/25 focus:outline-none focus:border-emerald-300 text-[13px] tracking-wider text-white placeholder:text-emerald-100/55 transition"
                   style={{ fontFamily: "var(--font-mono), monospace" }}
                   required
                 />
@@ -397,7 +397,7 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <div className="rounded-2xl bg-black/20 border border-white/15 p-2.5 [&_.text-slate-700]:!text-white [&_.text-slate-600]:!text-white [&_.text-slate-500]:!text-emerald-100 [&_label]:!text-white [&_input]:!bg-white [&_input]:!text-slate-900 [&_input]:!placeholder:text-slate-400">
+            <div className="rounded-2xl bg-black/20 border border-white/15 p-3 [&_.text-slate-700]:!text-white [&_.text-slate-600]:!text-white [&_.text-slate-500]:!text-emerald-100 [&_label]:!text-white [&_input]:!bg-white [&_input]:!text-slate-900 [&_input]:!placeholder:text-slate-400">
               <CaptchaBox
                 value={captchaInput}
                 onChange={setCaptchaInput}
@@ -432,7 +432,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-gradient-to-r from-[#25D366] to-[#0f766e] text-white font-bold py-2.5 px-5 rounded-xl border border-white/30 shadow-lg hover:brightness-105 cursor-pointer text-[13px] tracking-wide transition disabled:opacity-60 flex items-center justify-center gap-2"
+              className="w-full bg-gradient-to-r from-[#25D366] to-[#0f766e] text-white font-bold py-3 px-5 rounded-xl border border-white/30 shadow-lg hover:brightness-105 cursor-pointer text-[13px] tracking-wide transition disabled:opacity-60 flex items-center justify-center gap-2"
               style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
             >
               {loading ? "Signing In..." : "Sign in to Dashboard →"}

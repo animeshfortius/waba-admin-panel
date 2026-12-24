@@ -410,7 +410,7 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <div className="rounded-2xl bg-black/20 border border-white/15 p-3">
+            <div className="rounded-2xl bg-black/20 border border-white/15 p-3 [&_.text-slate-700]:!text-white [&_.text-slate-600]:!text-white [&_.text-slate-500]:!text-emerald-100 [&_label]:!text-white [&_input]:!bg-white [&_input]:!text-slate-900 [&_input]:!placeholder:text-slate-400">
               <CaptchaBox
                 value={captchaInput}
                 onChange={setCaptchaInput}

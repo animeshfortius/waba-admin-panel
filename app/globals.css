@@ -30,59 +30,53 @@
 }
 
 :root {
-  --wa-brand: #06281f;
-  --wa-brand-mid: #0b4a38;
-  --wa-accent: #10b981;
-  --bg-canvas: #edf4f0;
-  --bg-card: #ffffff;
-  --text-primary: #06281f;
-  --text-secondary: #1e3a32;
-  --text-muted: #4b635b;
-  --border-hairline: rgba(6, 40, 31, 0.14);
+  /* Login page exact emerald palette */
+  --wa-swatch: #059669;
+  --wa-mid: #0b4a38;
+  --wa-core: #06281f;
 
-  --background: var(--bg-canvas);
-  --foreground: var(--text-primary);
-  --card: var(--bg-card);
-  --card-foreground: var(--text-primary);
-  --popover: var(--bg-card);
-  --popover-foreground: var(--text-primary);
-  --primary: var(--wa-accent);
+  --wa-topbar-bg: rgba(236, 253, 245, 0.94);
+  --wa-topbar-text: #06281f;
+  --wa-topbar-muted: #0f766e;
+
+  --wa-card-bg: rgba(0, 0, 0, 0.26);
+  --wa-card-soft: rgba(0, 0, 0, 0.18);
+  --wa-border: rgba(255, 255, 255, 0.2);
+
+  --background: var(--wa-core);
+  --foreground: #ffffff;
+  --card: var(--wa-card-bg);
+  --card-foreground: #ffffff;
+  --popover: #06281f;
+  --popover-foreground: #ffffff;
+  --primary: #10b981;
   --primary-foreground: #ffffff;
-  --secondary: #e3efe9;
-  --secondary-foreground: var(--text-primary);
-  --muted: #e3efe9;
-  --muted-foreground: var(--text-muted);
-  --accent: var(--wa-accent);
-  --accent-foreground: #06281f;
-  --destructive: #dc2626;
-  --border: var(--border-hairline);
-  --input: #cbd5e1;
-  --ring: var(--wa-accent);
+  --secondary: rgba(255, 255, 255, 0.14);
+  --secondary-foreground: #ffffff;
+  --muted: rgba(255, 255, 255, 0.1);
+  --muted-foreground: #d1fae5;
+  --accent: #10b981;
+  --accent-foreground: #ffffff;
+  --destructive: #f43f5e;
+  --border: var(--wa-border);
+  --input: rgba(255, 255, 255, 0.26);
+  --ring: #34d399;
 }
 
 html[data-panel-theme="emerald"] {
-  --wa-brand: #06281f;
-  --wa-brand-mid: #0b4a38;
-  --wa-accent: #10b981;
+  --wa-swatch: #059669;
 }
-
 html[data-panel-theme="ocean"] {
-  --wa-brand: #062838;
-  --wa-brand-mid: #0a4963;
-  --wa-accent: #0ea5e9;
+  --wa-swatch: #0284c7;
 }
-
 html[data-panel-theme="indigo"] {
-  --wa-brand: #151238;
-  --wa-brand-mid: #272266;
-  --wa-accent: #6366f1;
+  --wa-swatch: #4f46e5;
 }
-
-html[data-panel-theme="midnight"],
+html[data-panel-theme="midnight"] {
+  --wa-swatch: #0f766e;
+}
 html[data-panel-theme="amber"] {
-  --wa-brand: #06281f;
-  --wa-brand-mid: #0b4a38;
-  --wa-accent: #10b981;
+  --wa-swatch: #d97706;
 }
 
 html {
@@ -100,55 +94,135 @@ textarea {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Match Login Page sharedBgStyle across the entire authenticated panel */
 body:not(.wa-login-route) {
   background:
-    radial-gradient(circle at 85% 0%, rgba(16, 185, 129, 0.12), transparent 38%),
-    var(--bg-canvas);
-  color: var(--text-primary);
-  font-size: 0.9375rem;
+    radial-gradient(circle at 25% 15%, rgba(255, 255, 255, 0.16), transparent 45%),
+    linear-gradient(145deg, var(--wa-swatch) 0%, var(--wa-mid) 55%, var(--wa-core) 100%);
+  background-attachment: fixed;
+  color: #ffffff;
+  font-size: 15px;
   line-height: 1.55;
 }
 
-/* Sidebar & Header synced with Login Emerald aesthetic */
+/* Sidebar: Login emerald gradient + crisp white/mint menu items */
 body:not(.wa-login-route) aside,
 body:not(.wa-login-route) [data-panel-sidebar="true"] {
   background:
-    radial-gradient(circle at 25% 0%, rgba(255, 255, 255, 0.1), transparent 45%),
-    linear-gradient(165deg, var(--wa-brand-mid) 0%, var(--wa-brand) 65%, #041c15 100%) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
+    radial-gradient(circle at 25% 15%, rgba(255, 255, 255, 0.14), transparent 45%),
+    linear-gradient(145deg, var(--wa-swatch) 0%, var(--wa-mid) 55%, var(--wa-core) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
   color: #ffffff !important;
 }
 
+/* Upar ki patti (Header / Topbar): Light mint-frosted with dark emerald text */
 body:not(.wa-login-route) header,
 body:not(.wa-login-route) [data-panel-topbar="true"] {
-  background: linear-gradient(90deg, var(--wa-brand) 0%, var(--wa-brand-mid) 100%) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
-  color: #ffffff !important;
+  background: var(--wa-topbar-bg) !important;
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(6, 40, 31, 0.14) !important;
+  color: var(--wa-topbar-text) !important;
 }
 
-/* Crisp SaaS cards with emerald accent discipline */
+body:not(.wa-login-route) header a,
+body:not(.wa-login-route) header span,
+body:not(.wa-login-route) header div,
+body:not(.wa-login-route) [data-panel-topbar="true"] a,
+body:not(.wa-login-route) [data-panel-topbar="true"] span,
+body:not(.wa-login-route) [data-panel-topbar="true"] div {
+  color: var(--wa-topbar-text);
+}
+
+/* Bigger, sharper typography across all menus */
+body:not(.wa-login-route) main {
+  color: #ffffff;
+  font-size: 15px;
+}
+
 body:not(.wa-login-route) main h1 {
   font-family: var(--font-jakarta), sans-serif;
-  font-size: 1.625rem;
-  font-weight: 800;
+  font-size: 1.75rem !important;
+  font-weight: 800 !important;
   letter-spacing: -0.025em;
-  color: #06281f;
+  color: #ffffff !important;
 }
 
 body:not(.wa-login-route) main h2 {
   font-family: var(--font-jakarta), sans-serif;
-  font-size: 1.2rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: #06281f;
+  font-size: 1.3rem !important;
+  font-weight: 700 !important;
+  color: #ffffff !important;
 }
 
+body:not(.wa-login-route) main h3 {
+  font-family: var(--font-jakarta), sans-serif;
+  font-size: 1.08rem !important;
+  font-weight: 700 !important;
+  color: #ecfdf5 !important;
+}
+
+/* Login-style translucent emerald cards & tables (no solid white canvas) */
 body:not(.wa-login-route) main .bg-white,
+body:not(.wa-login-route) main [class*="bg-slate-50"],
+body:not(.wa-login-route) main [class*="bg-gray-50"],
 body:not(.wa-login-route) .panel-card {
-  background-color: #ffffff;
-  border: 1px solid var(--border-hairline);
-  border-radius: 14px;
-  box-shadow: 0 4px 16px rgba(6, 40, 31, 0.05);
+  background: var(--wa-card-bg) !important;
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--wa-border) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24) !important;
+  color: #ffffff !important;
+}
+
+body:not(.wa-login-route) main [class*="bg-emerald-50"],
+body:not(.wa-login-route) main [class*="bg-blue-50"],
+body:not(.wa-login-route) main [class*="bg-amber-50"],
+body:not(.wa-login-route) main [class*="bg-rose-50"],
+body:not(.wa-login-route) main [class*="bg-indigo-50"] {
+  background: var(--wa-card-soft) !important;
+  border-color: var(--wa-border) !important;
+  color: #ecfdf5 !important;
+}
+
+body:not(.wa-login-route) main [class*="text-slate-900"],
+body:not(.wa-login-route) main [class*="text-slate-800"],
+body:not(.wa-login-route) main [class*="text-gray-900"] {
+  color: #ffffff !important;
+}
+
+body:not(.wa-login-route) main [class*="text-slate-600"],
+body:not(.wa-login-route) main [class*="text-slate-500"],
+body:not(.wa-login-route) main [class*="text-gray-600"],
+body:not(.wa-login-route) main [class*="text-gray-500"] {
+  color: #d1fae5 !important;
+}
+
+body:not(.wa-login-route) main table th {
+  background: rgba(0, 0, 0, 0.34) !important;
+  color: #a7f3d0 !important;
+  font-size: 0.875rem !important;
+  font-weight: 700 !important;
+  border-color: var(--wa-border) !important;
+}
+
+body:not(.wa-login-route) main table td {
+  font-size: 0.95rem !important;
+  color: #ffffff !important;
+  border-color: var(--wa-border) !important;
+}
+
+body:not(.wa-login-route) main input,
+body:not(.wa-login-route) main select,
+body:not(.wa-login-route) main textarea {
+  background: rgba(0, 0, 0, 0.28) !important;
+  color: #ffffff !important;
+  font-size: 0.95rem !important;
+  border-color: rgba(255, 255, 255, 0.26) !important;
+}
+
+body:not(.wa-login-route) main input::placeholder,
+body:not(.wa-login-route) main textarea::placeholder {
+  color: rgba(209, 250, 229, 0.65) !important;
 }
 
 .tabular-nums {

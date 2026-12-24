@@ -33,9 +33,11 @@
   --wa-swatch: #059669;
   --wa-mid: #0b4a38;
   --wa-core: #06281f;
-  --wa-box: rgba(0, 0, 0, 0.25);
-  --wa-box-deep: rgba(0, 0, 0, 0.34);
-  --wa-line: rgba(255, 255, 255, 0.2);
+
+  /* Rich emerald surfaces (no grey/black washout) */
+  --wa-box: rgba(4, 47, 38, 0.72);
+  --wa-box-inner: rgba(6, 78, 59, 0.68);
+  --wa-line: rgba(167, 243, 208, 0.24);
   --wa-white: #ffffff;
   --wa-mint: #d1fae5;
   --wa-mint-hi: #a7f3d0;
@@ -44,16 +46,16 @@
   --foreground: var(--wa-white);
   --card: var(--wa-box);
   --card-foreground: var(--wa-white);
-  --popover: var(--wa-core);
+  --popover: #06281f;
   --popover-foreground: var(--wa-white);
-  --primary: #16a34a;
-  --primary-foreground: var(--wa-white);
-  --secondary: var(--wa-box);
+  --primary: #10b981;
+  --primary-foreground: #ffffff;
+  --secondary: var(--wa-box-inner);
   --secondary-foreground: var(--wa-white);
-  --muted: var(--wa-box-deep);
+  --muted: var(--wa-box-inner);
   --muted-foreground: var(--wa-mint);
   --accent: #10b981;
-  --accent-foreground: var(--wa-white);
+  --accent-foreground: #ffffff;
   --destructive: #f43f5e;
   --border: var(--wa-line);
   --input: var(--wa-line);
@@ -70,80 +72,110 @@ html {
   font-size: 16px;
 }
 
+/* Login page exact green gradient across entire panel */
 body:not(.wa-login-route) {
   background:
     radial-gradient(circle at 25% 15%, rgba(255, 255, 255, 0.16), transparent 45%),
-    linear-gradient(145deg, var(--wa-swatch) 0%, var(--wa-mid) 55%, var(--wa-core) 100%);
-  background-attachment: fixed;
-  color: var(--wa-white);
+    linear-gradient(145deg, var(--wa-swatch) 0%, var(--wa-mid) 55%, var(--wa-core) 100%) !important;
+  background-attachment: fixed !important;
+  color: var(--wa-white) !important;
   font-family: var(--font-inter), var(--font-jakarta), system-ui, sans-serif;
 }
 
-body:not(.wa-login-route) aside,
-body:not(.wa-login-route) header,
-body:not(.wa-login-route) [data-panel-sidebar="true"],
-body:not(.wa-login-route) [data-panel-topbar="true"] {
-  background:
-    radial-gradient(circle at 25% 15%, rgba(255, 255, 255, 0.14), transparent 45%),
-    linear-gradient(145deg, var(--wa-swatch) 0%, var(--wa-mid) 55%, var(--wa-core) 100%);
-  border-color: var(--wa-line);
+/* Keep outer shell transparent so main emerald gradient shines through */
+body:not(.wa-login-route) > div,
+body:not(.wa-login-route) main {
+  background-color: transparent !important;
   color: var(--wa-white);
 }
 
+/* Sidebar & Topbar in matching emerald green */
+body:not(.wa-login-route) aside,
+body:not(.wa-login-route) [data-panel-sidebar="true"] {
+  background:
+    radial-gradient(circle at 25% 15%, rgba(255, 255, 255, 0.14), transparent 45%),
+    linear-gradient(145deg, var(--wa-swatch) 0%, var(--wa-mid) 55%, var(--wa-core) 100%) !important;
+  border-color: var(--wa-line) !important;
+  color: var(--wa-white) !important;
+}
+
+body:not(.wa-login-route) header,
+body:not(.wa-login-route) [data-panel-topbar="true"] {
+  background: linear-gradient(90deg, #06281f 0%, #0b4a38 100%) !important;
+  border-bottom: 1px solid var(--wa-line) !important;
+  color: var(--wa-white) !important;
+}
+
+/* Crisp white headings */
 body:not(.wa-login-route) main h1,
 body:not(.wa-login-route) main h2,
 body:not(.wa-login-route) main h3 {
   font-family: var(--font-jakarta), sans-serif;
-  color: var(--wa-white);
+  color: #ffffff !important;
   font-weight: 800;
   letter-spacing: -0.02em;
 }
 
-/* Force login-style emerald glass boxes across all dashboard/menu surfaces */
-body:not(.wa-login-route) main [class*="bg-white"],
+/* Main cards & panels in rich emerald green */
+body:not(.wa-login-route) main .bg-white,
+body:not(.wa-login-route) .panel-card {
+  background: var(--wa-box) !important;
+  border: 1px solid var(--wa-line) !important;
+  border-radius: 16px !important;
+  color: #ffffff !important;
+}
+
+/* Inner boxes & pastel strips converted to emerald green */
 body:not(.wa-login-route) main [class*="bg-slate-"],
 body:not(.wa-login-route) main [class*="bg-gray-"],
 body:not(.wa-login-route) main [class*="bg-emerald-50"],
 body:not(.wa-login-route) main [class*="bg-blue-50"],
 body:not(.wa-login-route) main [class*="bg-amber-50"],
 body:not(.wa-login-route) main [class*="bg-rose-50"],
-body:not(.wa-login-route) main [class*="bg-indigo-50"],
-body:not(.wa-login-route) .panel-card {
-  background-color: var(--wa-box);
-  background-image: none;
-  border-color: var(--wa-line);
-  color: var(--wa-white);
-  backdrop-filter: blur(8px);
+body:not(.wa-login-route) main [class*="bg-indigo-50"] {
+  background: var(--wa-box-inner) !important;
+  border-color: var(--wa-line) !important;
+  color: #ffffff !important;
 }
 
-body:not(.wa-login-route) main [class*="text-slate-"],
-body:not(.wa-login-route) main [class*="text-gray-"] {
-  color: var(--wa-mint);
+/* White & mint readable typography */
+body:not(.wa-login-route) main [class*="text-slate-900"],
+body:not(.wa-login-route) main [class*="text-slate-800"],
+body:not(.wa-login-route) main [class*="text-gray-900"],
+body:not(.wa-login-route) main [class*="text-gray-800"] {
+  color: #ffffff !important;
+}
+
+body:not(.wa-login-route) main [class*="text-slate-600"],
+body:not(.wa-login-route) main [class*="text-slate-500"],
+body:not(.wa-login-route) main [class*="text-gray-600"],
+body:not(.wa-login-route) main [class*="text-gray-500"] {
+  color: var(--wa-mint) !important;
 }
 
 body:not(.wa-login-route) main table thead,
 body:not(.wa-login-route) main table th {
-  background-color: var(--wa-box-deep);
-  color: var(--wa-mint-hi);
-  border-color: var(--wa-line);
+  background: rgba(3, 32, 26, 0.85) !important;
+  color: var(--wa-mint-hi) !important;
+  border-color: var(--wa-line) !important;
 }
 
 body:not(.wa-login-route) main table td {
-  border-color: var(--wa-line);
-  color: var(--wa-white);
+  border-color: var(--wa-line) !important;
+  color: #ffffff !important;
 }
 
 body:not(.wa-login-route) main input,
 body:not(.wa-login-route) main select,
 body:not(.wa-login-route) main textarea {
-  background-color: var(--wa-box);
-  color: var(--wa-white);
-  border-color: var(--wa-line);
+  background: rgba(3, 32, 26, 0.78) !important;
+  color: #ffffff !important;
+  border-color: var(--wa-line) !important;
 }
 
 body:not(.wa-login-route) main input::placeholder,
 body:not(.wa-login-route) main textarea::placeholder {
-  color: rgba(209, 250, 229, 0.65);
+  color: rgba(209, 250, 229, 0.65) !important;
 }
 
 .tabular-nums {

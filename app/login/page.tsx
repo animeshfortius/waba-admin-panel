@@ -107,8 +107,8 @@ export default function LoginPage() {
       className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable} min-h-screen w-full grid grid-cols-1 xl:grid-cols-12 relative overflow-hidden bg-[#06120e]`}
       style={{ fontFamily: "var(--font-inter), system-ui, sans-serif" }}
     >
-      {/* 1. LEFT: Statistics + Big WhatsApp Icon */}
-      <div className="xl:col-span-4 flex flex-col justify-between p-6 sm:p-8 text-white relative overflow-hidden border-b xl:border-b-0 xl:border-r border-white/10 bg-[#071410]">
+      {/* 1. LEFT: Full-Height Statistics + Big WhatsApp Icon */}
+      <div className="xl:col-span-4 flex flex-col justify-between gap-5 p-6 sm:p-8 text-white relative overflow-hidden border-b xl:border-b-0 xl:border-r border-white/10 bg-[#071410]">
         <div
           className="pointer-events-none absolute inset-0 opacity-30"
           style={{
@@ -122,8 +122,8 @@ export default function LoginPage() {
           style={{ backgroundColor: theme.swatchHex }}
         />
 
-        {/* Header + Big WhatsApp Icon */}
-        <div className="relative z-10 space-y-5">
+        {/* Top: Big WhatsApp Icon + Telemetry Header */}
+        <div className="relative z-10 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5">
               <div className="wa-float h-16 w-16 rounded-2xl bg-gradient-to-br from-[#25D366] via-[#16a34a] to-[#0f766e] border-2 border-white/80 shadow-[0_14px_38px_rgba(37,211,102,0.48)] flex items-center justify-center shrink-0">
@@ -152,7 +152,7 @@ export default function LoginPage() {
             </span>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <h2
               className="text-xl xl:text-2xl font-extrabold tracking-tight text-white leading-snug"
               style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
@@ -163,8 +163,10 @@ export default function LoginPage() {
               {PORTAL_BRANDING.description}
             </p>
           </div>
+        </div>
 
-          {/* Live Statistics Grid */}
+        {/* Middle: Dense KPI Cards + Funnel + System Health */}
+        <div className="relative z-10 space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
               <div className="text-[10px] uppercase tracking-wider text-slate-400">
@@ -224,8 +226,7 @@ export default function LoginPage() {
             </div>
           </div>
 
-          {/* Delivery Funnel */}
-          <div className="rounded-2xl border border-white/10 bg-black/30 p-4 space-y-2.5">
+          <div className="rounded-2xl border border-white/10 bg-black/35 p-4 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-slate-200">
                 Campaign Funnel · 48,200
@@ -244,10 +245,25 @@ export default function LoginPage() {
               <span>Queued (6%)</span>
             </div>
           </div>
+
+          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-300 font-medium">Throughput</span>
+              <span className="font-mono text-emerald-300">1,250 msg/s</span>
+            </div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-300 font-medium">Template Quality</span>
+              <span className="font-mono text-white">GREEN (High)</span>
+            </div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-300 font-medium">Active WABA Nodes</span>
+              <span className="font-mono text-sky-300">24 Tenants</span>
+            </div>
+          </div>
         </div>
 
-        {/* Bottom 3 Highlights */}
-        <div className="relative z-10 grid grid-cols-3 gap-2.5 pt-5">
+        {/* Bottom: 3 Highlights */}
+        <div className="relative z-10 grid grid-cols-3 gap-2.5">
           <div className="rounded-xl border border-white/10 bg-[#0d1f1a]/90 p-3">
             <div className="text-[11px] font-bold text-white">📢 Bulk</div>
             <p className="text-[10px] text-slate-400 mt-0.5">Instant repush</p>
@@ -263,202 +279,204 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* 2. MIDDLE: Login Portion */}
+      {/* 2. MIDDLE: Full-Bleed Login Column */}
       <div
-        className="xl:col-span-4 flex items-center justify-center p-6 sm:p-8 relative z-10 border-b xl:border-b-0 xl:border-r border-white/10"
+        className="xl:col-span-4 flex flex-col justify-between p-5 sm:p-7 relative z-10 border-b xl:border-b-0 xl:border-r border-white/10"
         style={{
           background: `radial-gradient(circle at 25% 15%, rgba(255,255,255,0.16), transparent 45%), linear-gradient(145deg, ${theme.swatchHex} 0%, #0b4a38 55%, #06281f 100%)`,
         }}
       >
-        <div className="w-full max-w-[410px] bg-white rounded-[26px] shadow-[0_30px_90px_rgba(0,0,0,0.45)] border border-emerald-950/15 p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                className="h-10 w-10 rounded-xl text-white flex items-center justify-center font-extrabold text-sm shrink-0 shadow-sm"
+        <div className="w-full h-full flex-1 bg-white rounded-[26px] shadow-[0_30px_90px_rgba(0,0,0,0.45)] border border-emerald-950/15 p-5 sm:p-7 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className="h-10 w-10 rounded-xl text-white flex items-center justify-center font-extrabold text-sm shrink-0 shadow-sm"
+                  style={{
+                    backgroundColor: theme.swatchHex,
+                    fontFamily: "var(--font-jakarta), sans-serif",
+                  }}
+                >
+                  PP
+                </div>
+                <div className="min-w-0">
+                  <div
+                    className="text-sm font-extrabold tracking-tight text-slate-900 truncate"
+                    style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
+                  >
+                    {PORTAL_BRANDING.brandName}
+                  </div>
+                  <div className="text-[11px] font-medium text-slate-600 truncate">
+                    WhatsApp Business Suite
+                  </div>
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                LIVE API
+              </span>
+            </div>
+
+            {/* Theme & Independent Layout Switcher */}
+            <div className="space-y-2 px-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/90">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold text-slate-800 block">
+                    Theme: {theme.name}
+                  </span>
+                  <span className="text-[10px] text-slate-500 block truncate">
+                    Applies across entire panel
+                  </span>
+                </div>
+                <ThemeSelector value={themeId} compact />
+              </div>
+
+              <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 shrink-0">
+                  LAYOUT
+                </span>
+                <div className="flex items-center gap-1 flex-wrap justify-end">
+                  {LAYOUT_OPTIONS.map((opt) => {
+                    const isActive = designId === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setDesignId(opt.id)}
+                        style={
+                          isActive
+                            ? {
+                                backgroundColor: theme.swatchHex,
+                                borderColor: theme.swatchHex,
+                                color: "#ffffff",
+                              }
+                            : undefined
+                        }
+                        className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition cursor-pointer ${
+                          isActive
+                            ? "shadow-xs"
+                            : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-0.5">
+              <h1
+                className="text-xl font-extrabold text-slate-900 tracking-tight"
+                style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
+              >
+                Sign in to workspace
+              </h1>
+              <p className="text-xs text-slate-600">
+                Launch campaigns, smart bots &amp; live chats.
+              </p>
+            </div>
+
+            {error && (
+              <div className="bg-rose-50 border border-rose-200 text-rose-700 px-3.5 py-2 rounded-xl text-xs font-medium">
+                {error}
+              </div>
+            )}
+
+            <form onSubmit={handleLogin} className="space-y-3.5">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-slate-700">
+                  Username or Email
+                </label>
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Enter your username or email"
+                  className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 bg-white focus:outline-none focus:border-emerald-600 text-[13px] text-slate-900 placeholder:text-slate-400 transition"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-slate-700">
+                  Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 pr-14 bg-white focus:outline-none focus:border-emerald-600 text-[13px] tracking-wider text-slate-900 placeholder:text-slate-400 transition"
+                    style={{ fontFamily: "var(--font-mono), monospace" }}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-700 hover:text-slate-900 cursor-pointer text-[10px] font-bold tracking-wider px-2 py-1 rounded-md bg-slate-100"
+                  >
+                    {showPassword ? "HIDE" : "SHOW"}
+                  </button>
+                </div>
+              </div>
+
+              <CaptchaBox
+                value={captchaInput}
+                onChange={setCaptchaInput}
+                onCodeChange={setExpectedCaptcha}
+                refreshTrigger={refreshCaptchaKey}
+              />
+
+              <div className="flex items-center justify-between text-xs">
+                <label className="flex items-center gap-2 text-slate-700 cursor-pointer font-medium select-none">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="rounded border-slate-300 h-3.5 w-3.5 cursor-pointer"
+                  />
+                  <span>Keep me signed in</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setError(
+                      "Please contact your account administrator or support desk to reset your password."
+                    )
+                  }
+                  className="font-semibold hover:underline cursor-pointer"
+                  style={{ color: theme.swatchHex }}
+                >
+                  Forgot password?
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full text-white font-bold py-3 px-5 rounded-xl shadow-md cursor-pointer text-[13px] tracking-wide transition disabled:opacity-60 flex items-center justify-center gap-2"
                 style={{
                   backgroundColor: theme.swatchHex,
                   fontFamily: "var(--font-jakarta), sans-serif",
                 }}
               >
-                PP
-              </div>
-              <div className="min-w-0">
-                <div
-                  className="text-sm font-extrabold tracking-tight text-slate-900 truncate"
-                  style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
-                >
-                  {PORTAL_BRANDING.brandName}
-                </div>
-                <div className="text-[11px] font-medium text-slate-600 truncate">
-                  WhatsApp Business Suite
-                </div>
-              </div>
-            </div>
-            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-              LIVE API
-            </span>
-          </div>
-
-          {/* Theme & Independent Layout Switcher */}
-          <div className="space-y-2 px-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/90">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <span className="text-[11px] font-bold text-slate-800 block">
-                  Theme: {theme.name}
-                </span>
-                <span className="text-[10px] text-slate-500 block truncate">
-                  Applies across entire panel
-                </span>
-              </div>
-              <ThemeSelector value={themeId} compact />
-            </div>
-
-            <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 shrink-0">
-                LAYOUT
-              </span>
-              <div className="flex items-center gap-1 flex-wrap justify-end">
-                {LAYOUT_OPTIONS.map((opt) => {
-                  const isActive = designId === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setDesignId(opt.id)}
-                      style={
-                        isActive
-                          ? {
-                              backgroundColor: theme.swatchHex,
-                              borderColor: theme.swatchHex,
-                              color: "#ffffff",
-                            }
-                          : undefined
-                      }
-                      className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition cursor-pointer ${
-                        isActive
-                          ? "shadow-xs"
-                          : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-0.5">
-            <h1
-              className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight"
-              style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
-            >
-              Sign in to workspace
-            </h1>
-            <p className="text-xs text-slate-600">
-              Launch campaigns, smart bots &amp; live chats.
-            </p>
-          </div>
-
-          {error && (
-            <div className="bg-rose-50 border border-rose-200 text-rose-700 px-3.5 py-2 rounded-xl text-xs font-medium">
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handleLogin} className="space-y-3">
-            <div className="space-y-1">
-              <label className="block text-[11px] font-semibold text-slate-700">
-                Username or Email
-              </label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Enter your username or email"
-                className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 bg-white focus:outline-none focus:border-emerald-600 text-[13px] text-slate-900 placeholder:text-slate-400 transition"
-                required
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="block text-[11px] font-semibold text-slate-700">
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 pr-14 bg-white focus:outline-none focus:border-emerald-600 text-[13px] tracking-wider text-slate-900 placeholder:text-slate-400 transition"
-                  style={{ fontFamily: "var(--font-mono), monospace" }}
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-700 hover:text-slate-900 cursor-pointer text-[10px] font-bold tracking-wider px-2 py-1 rounded-md bg-slate-100"
-                >
-                  {showPassword ? "HIDE" : "SHOW"}
-                </button>
-              </div>
-            </div>
-
-            <CaptchaBox
-              value={captchaInput}
-              onChange={setCaptchaInput}
-              onCodeChange={setExpectedCaptcha}
-              refreshTrigger={refreshCaptchaKey}
-            />
-
-            <div className="flex items-center justify-between text-xs">
-              <label className="flex items-center gap-2 text-slate-700 cursor-pointer font-medium select-none">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="rounded border-slate-300 h-3.5 w-3.5 cursor-pointer"
-                />
-                <span>Keep me signed in</span>
-              </label>
-              <button
-                type="button"
-                onClick={() =>
-                  setError(
-                    "Please contact your account administrator or support desk to reset your password."
-                  )
-                }
-                className="font-semibold hover:underline cursor-pointer"
-                style={{ color: theme.swatchHex }}
-              >
-                Forgot password?
+                {loading ? "Signing In..." : "Sign in to Dashboard →"}
               </button>
-            </div>
+            </form>
+          </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full text-white font-bold py-3 px-5 rounded-xl shadow-md cursor-pointer text-[13px] tracking-wide transition disabled:opacity-60 flex items-center justify-center gap-2"
-              style={{
-                backgroundColor: theme.swatchHex,
-                fontFamily: "var(--font-jakarta), sans-serif",
-              }}
-            >
-              {loading ? "Signing In..." : "Sign in to Dashboard →"}
-            </button>
-          </form>
-
-          <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500 font-medium">
+          <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500 font-medium">
             <span>🔒 Encrypted Portal</span>
             <span>Fortius Infocom</span>
           </div>
         </div>
       </div>
 
-      {/* 3. RIGHT: Uploaded Image Full Showcase */}
-      <div className="xl:col-span-4 relative min-h-[420px] xl:min-h-screen overflow-hidden bg-[#091813] flex flex-col justify-between p-6 text-white">
+      {/* 3. RIGHT: Full-Bleed Uploaded Image Showcase */}
+      <div className="xl:col-span-4 relative min-h-[460px] xl:min-h-screen overflow-hidden bg-[#091813] flex flex-col justify-between p-6 text-white">
         <img
           src="/images/wa-girl-hero.png"
           alt=""
@@ -514,7 +532,6 @@ export default function LoginPage() {
           </svg>
         )}
 
-        {/* Subtle Edge Readability Overlay */}
         <div className="relative z-10 flex items-center justify-between">
           <span className="px-3 py-1 rounded-full bg-black/55 border border-white/20 backdrop-blur-md text-[10px] font-bold uppercase tracking-wider text-emerald-200">
             Featured Visual

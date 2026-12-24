@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus_Jakarta_Sans, Inter, JetBrains_Mono } from "next/font/google";
 import CaptchaBox from "@/components/CaptchaBox";
 import ThemeSelector from "@/components/ThemeSelector";
@@ -38,6 +38,15 @@ const LAYOUT_OPTIONS = [
   { id: "midnight-pro", label: "Midnight" },
 ] as const;
 
+function makeFallbackCaptcha() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for (let i = 0; i < 5; i += 1) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
 export default function LoginPage() {
   const { themeId, theme, setThemeId, designId, setDesignId } = usePanelTheme();
 
@@ -47,12 +56,25 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(true);
   const [captchaInput, setCaptchaInput] = useState("");
   const [expectedCaptcha, setExpectedCaptcha] = useState("");
+  const [fallbackCaptcha, setFallbackCaptcha] = useState("");
   const [refreshCaptchaKey, setRefreshCaptchaKey] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    setFallbackCaptcha(makeFallbackCaptcha());
+  }, [refreshCaptchaKey]);
+
+  const activeCaptchaCode = (expectedCaptcha || fallbackCaptcha).trim();
+
   const sharedBgStyle = {
     background: `radial-gradient(circle at 25% 15%, rgba(255,255,255,0.16), transparent 45%), linear-gradient(145deg, ${theme.swatchHex} 0%, #0b4a38 55%, #06281f 100%)`,
+  };
+
+  const handleManualRefresh = () => {
+    setCaptchaInput("");
+    setFallbackCaptcha(makeFallbackCaptcha());
+    setRefreshCaptchaKey((prev) => prev + 1);
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -61,10 +83,11 @@ export default function LoginPage() {
 
     if (
       !captchaInput.trim() ||
-      captchaInput.trim().toLowerCase() !== expectedCaptcha.trim().toLowerCase()
+      !activeCaptchaCode ||
+      captchaInput.trim().toLowerCase() !== activeCaptchaCode.toLowerCase()
     ) {
       setError("Invalid captcha code. Please try again.");
-      setRefreshCaptchaKey((prev) => prev + 1);
+      handleManualRefresh();
       return;
     }
 
@@ -94,13 +117,13 @@ export default function LoginPage() {
         window.location.replace("/dashboard");
       } else {
         setError(data.error || data.message || "Invalid username or password");
-        setRefreshCaptchaKey((prev) => prev + 1);
+        handleManualRefresh();
         setLoading(false);
       }
     } catch (err) {
       console.error("Login error:", err);
       setError("Connection failed. Please try again.");
-      setRefreshCaptchaKey((prev) => prev + 1);
+      handleManualRefresh();
       setLoading(false);
     }
   };
@@ -401,24 +424,58 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <div className="wa-captcha-wrap rounded-2xl bg-black/20 border border-white/15 p-3">
-              <CaptchaBox
-                value={captchaInput}
-                onChange={setCaptchaInput}
-                onCodeChange={setExpectedCaptcha}
-                refreshTrigger={refreshCaptchaKey}
-              />
-              {expectedCaptcha && (
-                <div className="mt-2 flex items-center justify-between text-xs">
-                  <span className="text-emerald-100/90 font-semibold">Code:</span>
-                  <span
-                    className="px-2.5 py-0.5 rounded bg-white text-slate-950 font-extrabold tracking-widest"
-                    style={{ fontFamily: "var(--font-mono), monospace" }}
-                  >
-                    {expectedCaptcha}
+            {/* Captcha Block: Big Code Left + Refresh Right + Clean Input */}
+            <div className="rounded-2xl bg-black/25 border border-white/20 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-extrabold text-white tracking-wide">
+                  Security Captcha (Case-Insensitive)
+                </label>
+                <button
+                  type="button"
+                  onClick={handleManualRefresh}
+                  className="px-3.5 py-1.5 rounded-xl bg-white text-slate-950 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer hover:bg-emerald-50 border border-white/40 shadow-sm shrink-0"
+                >
+                  <span aria-hidden="true" className="text-sm leading-none">
+                    ↻
+                  </span>
+                  <span>Refresh</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div
+                  className="flex-1 h-12 rounded-xl bg-white border border-white/40 flex items-center justify-center px-4 select-none shadow-inner"
+                  style={{ fontFamily: "var(--font-mono), monospace" }}
+                >
+                  <span className="text-2xl font-black tracking-[0.28em] text-slate-950 italic line-through decoration-slate-400/70">
+                    {activeCaptchaCode || "-----"}
                   </span>
                 </div>
-              )}
+              </div>
+
+              {/* Keep CaptchaBox mounted silently to sync expectedCaptcha when available */}
+              <div className="hidden" aria-hidden="true">
+                <CaptchaBox
+                  value={captchaInput}
+                  onChange={setCaptchaInput}
+                  onCodeChange={(code) => {
+                    if (code && code.trim()) {
+                      setExpectedCaptcha(code.trim());
+                    }
+                  }}
+                  refreshTrigger={refreshCaptchaKey}
+                />
+              </div>
+
+              <input
+                type="text"
+                value={captchaInput}
+                onChange={(e) => setCaptchaInput(e.target.value)}
+                placeholder="Enter captcha shown above"
+                autoComplete="off"
+                className="w-full rounded-xl bg-white text-slate-950 placeholder:text-slate-500 border border-white/40 px-3.5 py-2.5 text-sm font-bold tracking-wider focus:outline-none focus:ring-2 focus:ring-emerald-300"
+                required
+              />
             </div>
 
             <div className="flex items-center justify-between text-[13px] pt-0.5">
@@ -503,37 +560,6 @@ export default function LoginPage() {
         }
         .wa-float {
           animation: waFloat 4s ease-in-out infinite;
-        }
-        .wa-captcha-wrap :global(label),
-        .wa-captcha-wrap :global([class*="text-slate-"]),
-        .wa-captcha-wrap :global(p) {
-          color: #ffffff !important;
-          font-size: 12px !important;
-          font-weight: 800 !important;
-        }
-        .wa-captcha-wrap :global(input) {
-          background-color: #ffffff !important;
-          color: #020617 !important;
-          font-size: 14px !important;
-          font-weight: 600 !important;
-        }
-        .wa-captcha-wrap :global(button),
-        .wa-captcha-wrap :global(button *) {
-          color: #020617 !important;
-          stroke: #020617 !important;
-          opacity: 1 !important;
-          font-weight: 800 !important;
-        }
-        .wa-captcha-wrap :global(button:empty)::after {
-          content: "↻ Refresh";
-          color: #020617 !important;
-          font-size: 12px !important;
-        }
-        .wa-captcha-wrap :global(canvas),
-        .wa-captcha-wrap :global(img) {
-          background-color: #ffffff !important;
-          opacity: 1 !important;
-          filter: none !important;
         }
       `}</style>
     </div>

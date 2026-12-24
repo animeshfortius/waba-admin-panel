@@ -408,6 +408,17 @@ export default function LoginPage() {
                 onCodeChange={setExpectedCaptcha}
                 refreshTrigger={refreshCaptchaKey}
               />
+              {expectedCaptcha && (
+                <div className="mt-2 flex items-center justify-between text-xs">
+                  <span className="text-emerald-100/90 font-semibold">Code:</span>
+                  <span
+                    className="px-2.5 py-0.5 rounded bg-white text-slate-950 font-extrabold tracking-widest"
+                    style={{ fontFamily: "var(--font-mono), monospace" }}
+                  >
+                    {expectedCaptcha}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-between text-[13px] pt-0.5">
@@ -506,13 +517,6 @@ export default function LoginPage() {
           font-size: 14px !important;
           font-weight: 600 !important;
         }
-        .wa-captcha-wrap :global(.bg-white),
-        .wa-captcha-wrap :global([class*="bg-white"]) {
-          background-color: #ffffff !important;
-          color: #020617 !important;
-        }
-        .wa-captcha-wrap :global(.bg-white *),
-        .wa-captcha-wrap :global([class*="bg-white"] *),
         .wa-captcha-wrap :global(button),
         .wa-captcha-wrap :global(button *) {
           color: #020617 !important;
@@ -524,6 +528,12 @@ export default function LoginPage() {
           content: "↻ Refresh";
           color: #020617 !important;
           font-size: 12px !important;
+        }
+        .wa-captcha-wrap :global(canvas),
+        .wa-captcha-wrap :global(img) {
+          background-color: #ffffff !important;
+          opacity: 1 !important;
+          filter: none !important;
         }
       `}</style>
     </div>

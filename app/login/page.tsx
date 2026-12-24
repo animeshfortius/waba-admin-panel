@@ -401,7 +401,7 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <div className="rounded-2xl bg-black/20 border border-white/15 p-3 [&_label]:!text-white [&_label]:!text-xs [&_label]:!font-extrabold [&_.text-slate-700]:!text-white [&_.text-slate-600]:!text-white [&_.text-slate-500]:!text-emerald-100 [&_button]:!text-slate-950 [&_button]:!font-bold [&_button_svg]:!text-slate-950 [&_button_svg]:!stroke-slate-950 [&_input]:!bg-white [&_input]:!text-slate-900 [&_input]:!text-sm [&_input]:!font-medium [&_input]:!placeholder:text-slate-500">
+            <div className="wa-captcha-wrap rounded-2xl bg-black/20 border border-white/15 p-3">
               <CaptchaBox
                 value={captchaInput}
                 onChange={setCaptchaInput}
@@ -492,6 +492,34 @@ export default function LoginPage() {
         }
         .wa-float {
           animation: waFloat 4s ease-in-out infinite;
+        }
+        .wa-captcha-wrap label,
+        .wa-captcha-wrap .text-slate-700,
+        .wa-captcha-wrap .text-slate-600 {
+          color: #ffffff !important;
+          font-size: 12px !important;
+          font-weight: 800 !important;
+        }
+        .wa-captcha-wrap .text-slate-500 {
+          color: #d1fae5 !important;
+        }
+        .wa-captcha-wrap input {
+          background-color: #ffffff !important;
+          color: #0f172a !important;
+          font-size: 14px !important;
+          font-weight: 600 !important;
+        }
+        .wa-captcha-wrap button,
+        .wa-captcha-wrap button * {
+          color: #020617 !important;
+          stroke: #020617 !important;
+          opacity: 1 !important;
+          font-size: 12px !important;
+          font-weight: 800 !important;
+        }
+        .wa-captcha-wrap button:empty::after {
+          content: "↻ Refresh";
+          color: #020617 !important;
         }
       `}</style>
     </div>

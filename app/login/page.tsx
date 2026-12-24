@@ -115,7 +115,6 @@ export default function LoginPage() {
         className="xl:col-span-4 h-full flex flex-col justify-between gap-4 p-6 sm:p-7 text-white relative overflow-y-auto border-b xl:border-b-0 xl:border-r border-white/15"
         style={sharedBgStyle}
       >
-        {/* Top Hub */}
         <div className="relative z-10 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -125,12 +124,12 @@ export default function LoginPage() {
                 </svg>
               </div>
               <div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/25 border border-white/25 text-emerald-100 text-[10px] font-bold uppercase tracking-wider">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/25 border border-white/25 text-emerald-100 text-[11px] font-extrabold uppercase tracking-wider">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
                   Graph v21.0
                 </div>
                 <div
-                  className="text-base font-extrabold tracking-tight text-white mt-0.5"
+                  className="text-lg font-extrabold tracking-tight text-white mt-0.5"
                   style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
                 >
                   WABA Telemetry
@@ -138,7 +137,7 @@ export default function LoginPage() {
               </div>
             </div>
             <span
-              className="px-2.5 py-1 rounded-full bg-black/25 border border-white/20 text-[10px] text-emerald-100 font-semibold"
+              className="px-2.5 py-1 rounded-full bg-black/25 border border-white/20 text-xs text-emerald-100 font-bold"
               style={{ fontFamily: "var(--font-mono), monospace" }}
             >
               99.98%
@@ -147,119 +146,117 @@ export default function LoginPage() {
 
           <div className="space-y-1">
             <h2
-              className="text-lg xl:text-xl font-extrabold tracking-tight text-white leading-snug"
+              className="text-xl xl:text-2xl font-extrabold tracking-tight text-white leading-snug"
               style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
             >
               {PORTAL_BRANDING.headline}
             </h2>
-            <p className="text-xs text-emerald-50/90 leading-snug">
+            <p className="text-[13px] font-medium text-emerald-50/95 leading-snug">
               {PORTAL_BRANDING.description}
             </p>
           </div>
         </div>
 
-        {/* Stretched Metrics & Funnel Stack */}
         <div className="relative z-10 flex-1 flex flex-col justify-between gap-3 py-1">
           <div className="grid grid-cols-2 gap-2.5 flex-1">
             <div className="rounded-2xl border border-white/20 bg-black/25 backdrop-blur-sm p-3.5 flex flex-col justify-between">
-              <div className="text-[10px] uppercase tracking-wider text-emerald-100/80">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-100/85">
                 Delivery Rate
               </div>
               <div
-                className="text-2xl font-bold text-white"
+                className="text-2xl font-extrabold text-white"
                 style={{ fontFamily: "var(--font-mono), monospace" }}
               >
                 98.6%
               </div>
-              <div className="text-[10px] text-emerald-200">+2.4% vs last week</div>
+              <div className="text-[11px] font-semibold text-emerald-200">+2.4% vs last week</div>
             </div>
             <div className="rounded-2xl border border-white/20 bg-black/25 backdrop-blur-sm p-3.5 flex flex-col justify-between">
-              <div className="text-[10px] uppercase tracking-wider text-emerald-100/80">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-100/85">
                 CTA Clicks
               </div>
               <div
-                className="text-2xl font-bold text-white"
+                className="text-2xl font-extrabold text-white"
                 style={{ fontFamily: "var(--font-mono), monospace" }}
               >
                 31.4%
               </div>
-              <div className="text-[10px] text-emerald-100/80">Verified templates</div>
+              <div className="text-[11px] font-medium text-emerald-100/85">Verified templates</div>
             </div>
             <div className="rounded-2xl border border-white/20 bg-black/25 backdrop-blur-sm p-3.5 flex flex-col justify-between">
-              <div className="text-[10px] uppercase tracking-wider text-emerald-100/80">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-100/85">
                 Bot Latency
               </div>
               <div
-                className="text-2xl font-bold text-white"
+                className="text-2xl font-extrabold text-white"
                 style={{ fontFamily: "var(--font-mono), monospace" }}
               >
                 0.9s
               </div>
-              <div className="text-[10px] text-emerald-100/80">24/7 automation</div>
+              <div className="text-[11px] font-medium text-emerald-100/85">24/7 automation</div>
             </div>
             <div className="rounded-2xl border border-white/20 bg-black/25 backdrop-blur-sm p-3.5 flex flex-col justify-between">
-              <div className="text-[10px] uppercase tracking-wider text-emerald-100/80">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-100/85">
                 Webhook Sync
               </div>
               <div
-                className="text-2xl font-bold text-emerald-200"
+                className="text-2xl font-extrabold text-emerald-200"
                 style={{ fontFamily: "var(--font-mono), monospace" }}
               >
                 Live
               </div>
-              <div className="text-[10px] text-emerald-100/80">Zero token errors</div>
+              <div className="text-[11px] font-medium text-emerald-100/85">Zero token errors</div>
             </div>
           </div>
 
           <div className="rounded-2xl border border-white/20 bg-black/30 p-3.5 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-white">Campaign Funnel · 48,200</span>
-              <span className="text-emerald-200 font-mono text-[11px]">94% Reach</span>
+            <div className="flex items-center justify-between text-[13px]">
+              <span className="font-bold text-white">Campaign Funnel · 48,200</span>
+              <span className="text-emerald-200 font-mono text-xs font-bold">94% Reach</span>
             </div>
             <div className="h-2.5 w-full rounded-full bg-white/15 overflow-hidden flex">
               <div className="bg-emerald-300 w-[76%]" />
               <div className="bg-teal-200/80 w-[18%]" />
             </div>
-            <div className="flex items-center justify-between text-[10px] text-emerald-50/80">
+            <div className="flex items-center justify-between text-xs font-medium text-emerald-50/85">
               <span>Read (76%)</span>
               <span>Delivered (18%)</span>
               <span>Queued (6%)</span>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/20 bg-black/20 p-3.5 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-emerald-50 font-medium">Throughput</span>
-              <span className="font-mono text-white">1,250 msg/s</span>
+          <div className="rounded-2xl border border-white/20 bg-black/20 p-3.5 space-y-2 text-[13px]">
+            <div className="flex items-center justify-between">
+              <span className="text-emerald-50 font-semibold">Throughput</span>
+              <span className="font-mono font-bold text-white">1,250 msg/s</span>
             </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-emerald-50 font-medium">Template Quality</span>
-              <span className="font-mono text-emerald-200">GREEN (High)</span>
+            <div className="flex items-center justify-between">
+              <span className="text-emerald-50 font-semibold">Template Quality</span>
+              <span className="font-mono font-bold text-emerald-200">GREEN (High)</span>
             </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-emerald-50 font-medium">Active WABA Nodes</span>
-              <span className="font-mono text-white">24 Tenants</span>
+            <div className="flex items-center justify-between">
+              <span className="text-emerald-50 font-semibold">Active WABA Nodes</span>
+              <span className="font-mono font-bold text-white">24 Tenants</span>
             </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-emerald-50 font-medium">SLA Uptime</span>
-              <span className="font-mono text-emerald-200">99.98% Verified</span>
+            <div className="flex items-center justify-between">
+              <span className="text-emerald-50 font-semibold">SLA Uptime</span>
+              <span className="font-mono font-bold text-emerald-200">99.98% Verified</span>
             </div>
           </div>
         </div>
 
-        {/* Bottom 3 Highlights */}
         <div className="relative z-10 grid grid-cols-3 gap-2">
           <div className="rounded-xl border border-white/20 bg-black/25 p-2.5">
-            <div className="text-[11px] font-bold text-white">📢 Bulk</div>
-            <p className="text-[10px] text-emerald-50/80">Instant repush</p>
+            <div className="text-xs font-extrabold text-white">📢 Bulk</div>
+            <p className="text-[11px] font-medium text-emerald-50/85">Instant repush</p>
           </div>
           <div className="rounded-xl border border-white/20 bg-black/25 p-2.5">
-            <div className="text-[11px] font-bold text-white">🤖 Flows</div>
-            <p className="text-[10px] text-emerald-50/80">AI lead capture</p>
+            <div className="text-xs font-extrabold text-white">🤖 Flows</div>
+            <p className="text-[11px] font-medium text-emerald-50/85">AI lead capture</p>
           </div>
           <div className="rounded-xl border border-white/20 bg-black/25 p-2.5">
-            <div className="text-[11px] font-bold text-white">📊 Reports</div>
-            <p className="text-[10px] text-emerald-50/80">CTA ROI audit</p>
+            <div className="text-xs font-extrabold text-white">📊 Reports</div>
+            <p className="text-[11px] font-medium text-emerald-50/85">CTA ROI audit</p>
           </div>
         </div>
       </div>
@@ -272,7 +269,7 @@ export default function LoginPage() {
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className="h-10 w-10 rounded-xl text-white flex items-center justify-center font-extrabold text-sm shrink-0 border border-white/30 shadow-sm"
+              className="h-11 w-11 rounded-xl text-white flex items-center justify-center font-extrabold text-base shrink-0 border border-white/30 shadow-sm"
               style={{
                 backgroundColor: theme.swatchHex,
                 fontFamily: "var(--font-jakarta), sans-serif",
@@ -282,17 +279,17 @@ export default function LoginPage() {
             </div>
             <div className="min-w-0">
               <div
-                className="text-sm font-extrabold tracking-tight text-white truncate"
+                className="text-base font-extrabold tracking-tight text-white truncate"
                 style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
               >
                 {PORTAL_BRANDING.brandName}
               </div>
-              <div className="text-[11px] font-medium text-emerald-100/85 truncate">
+              <div className="text-xs font-semibold text-emerald-100/90 truncate">
                 WhatsApp Business Suite
               </div>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-black/25 text-emerald-200 border border-white/25 shrink-0">
+          <span className="px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-black/25 text-emerald-200 border border-white/25 shrink-0">
             LIVE API
           </span>
         </div>
@@ -300,10 +297,10 @@ export default function LoginPage() {
         <div className="space-y-2 px-3.5 py-2.5 rounded-2xl bg-black/25 border border-white/20 backdrop-blur-sm">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <span className="text-[11px] font-bold text-white block">
+              <span className="text-xs font-extrabold text-white block">
                 Theme: {theme.name}
               </span>
-              <span className="text-[10px] text-emerald-100/75 block truncate">
+              <span className="text-[11px] font-medium text-emerald-100/80 block truncate">
                 Applies across entire panel
               </span>
             </div>
@@ -311,10 +308,10 @@ export default function LoginPage() {
           </div>
 
           <div className="pt-2 border-t border-white/15 flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-emerald-100/80 shrink-0">
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-emerald-100/85 shrink-0">
               LAYOUT
             </span>
-            <div className="flex items-center gap-1 flex-wrap justify-end">
+            <div className="flex items-center gap-1.5 flex-wrap justify-end">
               {LAYOUT_OPTIONS.map((opt) => {
                 const isActive = designId === opt.id;
                 return (
@@ -331,7 +328,7 @@ export default function LoginPage() {
                           }
                         : undefined
                     }
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition cursor-pointer ${
+                    className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
                       isActive
                         ? "shadow-xs"
                         : "bg-black/25 text-emerald-50 border-white/20 hover:bg-black/35"
@@ -348,25 +345,25 @@ export default function LoginPage() {
         <div className="flex-1 flex flex-col justify-center space-y-4">
           <div className="space-y-0.5">
             <h1
-              className="text-2xl font-extrabold text-white tracking-tight"
+              className="text-2xl sm:text-[26px] font-extrabold text-white tracking-tight"
               style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
             >
               Sign in to workspace
             </h1>
-            <p className="text-xs text-emerald-50/85">
+            <p className="text-[13px] font-medium text-emerald-50/90">
               Launch campaigns, smart bots &amp; live chats.
             </p>
           </div>
 
           {error && (
-            <div className="bg-rose-950/70 border border-rose-300/40 text-rose-100 px-3.5 py-2 rounded-xl text-xs font-medium backdrop-blur-sm">
+            <div className="bg-rose-950/70 border border-rose-300/40 text-rose-100 px-3.5 py-2 rounded-xl text-xs font-bold backdrop-blur-sm">
               {error}
             </div>
           )}
 
           <form onSubmit={handleLogin} className="space-y-3.5">
             <div className="space-y-1">
-              <label className="block text-[11px] font-semibold text-emerald-50">
+              <label className="block text-xs font-bold text-emerald-50">
                 Username or Email
               </label>
               <input
@@ -374,13 +371,13 @@ export default function LoginPage() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Enter your username or email"
-                className="w-full border border-white/25 rounded-xl px-3.5 py-2.5 bg-black/25 focus:outline-none focus:border-emerald-300 text-[13px] text-white placeholder:text-emerald-100/55 transition"
+                className="w-full border border-white/25 rounded-xl px-3.5 py-2.5 bg-black/25 focus:outline-none focus:border-emerald-300 text-sm font-medium text-white placeholder:text-emerald-100/60 transition"
                 required
               />
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[11px] font-semibold text-emerald-50">
+              <label className="block text-xs font-bold text-emerald-50">
                 Password
               </label>
               <div className="relative">
@@ -389,7 +386,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full border border-white/25 rounded-xl px-3.5 py-2.5 pr-14 bg-black/25 focus:outline-none focus:border-emerald-300 text-[13px] tracking-wider text-white placeholder:text-emerald-100/55 transition"
+                  className="w-full border border-white/25 rounded-xl px-3.5 py-2.5 pr-16 bg-black/25 focus:outline-none focus:border-emerald-300 text-sm font-medium tracking-wider text-white placeholder:text-emerald-100/60 transition"
                   style={{ fontFamily: "var(--font-mono), monospace" }}
                   required
                 />
@@ -397,14 +394,14 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-100 hover:text-white cursor-pointer text-[10px] font-bold tracking-wider px-2 py-1 rounded-md bg-white/15"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-100 hover:text-white cursor-pointer text-[11px] font-extrabold tracking-wider px-2.5 py-1 rounded-md bg-white/15"
                 >
                   {showPassword ? "HIDE" : "SHOW"}
                 </button>
               </div>
             </div>
 
-            <div className="rounded-2xl bg-black/20 border border-white/15 p-3 [&_.text-slate-700]:!text-white [&_.text-slate-600]:!text-white [&_.text-slate-500]:!text-emerald-100 [&_label]:!text-white [&_input]:!bg-white [&_input]:!text-slate-900 [&_input]:!placeholder:text-slate-400">
+            <div className="rounded-2xl bg-black/20 border border-white/15 p-3 [&_label]:!text-white [&_label]:!text-xs [&_label]:!font-extrabold [&_.text-slate-700]:!text-white [&_.text-slate-600]:!text-white [&_.text-slate-500]:!text-emerald-100 [&_button]:!text-slate-950 [&_button]:!font-bold [&_button_svg]:!text-slate-950 [&_button_svg]:!stroke-slate-950 [&_input]:!bg-white [&_input]:!text-slate-900 [&_input]:!text-sm [&_input]:!font-medium [&_input]:!placeholder:text-slate-500">
               <CaptchaBox
                 value={captchaInput}
                 onChange={setCaptchaInput}
@@ -413,13 +410,13 @@ export default function LoginPage() {
               />
             </div>
 
-            <div className="flex items-center justify-between text-xs pt-0.5">
-              <label className="flex items-center gap-2 text-emerald-50 cursor-pointer font-medium select-none">
+            <div className="flex items-center justify-between text-[13px] pt-0.5">
+              <label className="flex items-center gap-2 text-emerald-50 cursor-pointer font-semibold select-none">
                 <input
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="rounded border-white/30 h-3.5 w-3.5 cursor-pointer accent-emerald-400"
+                  className="rounded border-white/30 h-4 w-4 cursor-pointer accent-emerald-400"
                 />
                 <span>Keep me signed in</span>
               </label>
@@ -430,7 +427,7 @@ export default function LoginPage() {
                     "Please contact your account administrator or support desk to reset your password."
                   )
                 }
-                className="font-semibold text-emerald-200 hover:text-white hover:underline cursor-pointer"
+                className="font-bold text-emerald-200 hover:text-white hover:underline cursor-pointer"
               >
                 Forgot password?
               </button>
@@ -439,7 +436,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-gradient-to-r from-[#25D366] to-[#0f766e] text-white font-bold py-3 px-5 rounded-xl border border-white/30 shadow-lg hover:brightness-105 cursor-pointer text-[13px] tracking-wide transition disabled:opacity-60 flex items-center justify-center gap-2"
+              className="w-full bg-gradient-to-r from-[#25D366] to-[#0f766e] text-white font-extrabold py-3 px-5 rounded-xl border border-white/30 shadow-lg hover:brightness-105 cursor-pointer text-sm tracking-wide transition disabled:opacity-60 flex items-center justify-center gap-2"
               style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
             >
               {loading ? "Signing In..." : "Sign in to Dashboard →"}
@@ -447,7 +444,7 @@ export default function LoginPage() {
           </form>
         </div>
 
-        <div className="pt-2.5 border-t border-white/15 flex items-center justify-between text-[11px] text-emerald-100/80 font-medium">
+        <div className="pt-2.5 border-t border-white/15 flex items-center justify-between text-xs text-emerald-100/90 font-semibold">
           <span>🔒 Encrypted Portal</span>
           <span>Fortius Infocom</span>
         </div>
@@ -465,19 +462,19 @@ export default function LoginPage() {
         />
 
         <div className="relative z-10 flex items-center justify-between">
-          <span className="px-3 py-1 rounded-full bg-black/45 border border-white/20 backdrop-blur-md text-[10px] font-bold uppercase tracking-wider text-emerald-100">
+          <span className="px-3 py-1 rounded-full bg-black/55 border border-white/25 backdrop-blur-md text-[11px] font-extrabold uppercase tracking-wider text-emerald-100">
             Featured Visual
           </span>
-          <span className="px-3 py-1 rounded-full bg-black/45 border border-white/20 backdrop-blur-md text-[10px] font-mono text-white">
+          <span className="px-3 py-1 rounded-full bg-black/55 border border-white/25 backdrop-blur-md text-[11px] font-mono font-bold text-white">
             WABA Cloud
           </span>
         </div>
 
-        <div className="relative z-10 rounded-2xl bg-black/45 border border-white/20 backdrop-blur-md p-3.5">
-          <div className="text-xs font-bold text-white">
+        <div className="relative z-10 rounded-2xl bg-black/55 border border-white/25 backdrop-blur-md p-3.5">
+          <div className="text-[13px] font-extrabold text-white">
             Omnichannel Customer Engagement
           </div>
-          <p className="text-[11px] text-emerald-50/85 mt-0.5">
+          <p className="text-xs font-semibold text-emerald-50/90 mt-0.5">
             {PORTAL_BRANDING.tagline}
           </p>
         </div>

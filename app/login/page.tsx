@@ -495,29 +495,35 @@ export default function LoginPage() {
         }
         .wa-captcha-wrap :global(label),
         .wa-captcha-wrap :global([class*="text-slate-"]),
-        .wa-captcha-wrap :global(p),
-        .wa-captcha-wrap :global(span):not(button *):not(button) {
+        .wa-captcha-wrap :global(p) {
           color: #ffffff !important;
           font-size: 12px !important;
           font-weight: 800 !important;
         }
         .wa-captcha-wrap :global(input) {
           background-color: #ffffff !important;
-          color: #0f172a !important;
+          color: #020617 !important;
           font-size: 14px !important;
           font-weight: 600 !important;
         }
+        .wa-captcha-wrap :global(.bg-white),
+        .wa-captcha-wrap :global([class*="bg-white"]) {
+          background-color: #ffffff !important;
+          color: #020617 !important;
+        }
+        .wa-captcha-wrap :global(.bg-white *),
+        .wa-captcha-wrap :global([class*="bg-white"] *),
         .wa-captcha-wrap :global(button),
         .wa-captcha-wrap :global(button *) {
           color: #020617 !important;
           stroke: #020617 !important;
           opacity: 1 !important;
-          font-size: 12px !important;
           font-weight: 800 !important;
         }
         .wa-captcha-wrap :global(button:empty)::after {
           content: "↻ Refresh";
           color: #020617 !important;
+          font-size: 12px !important;
         }
       `}</style>
     </div>

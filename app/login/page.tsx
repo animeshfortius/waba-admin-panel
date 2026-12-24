@@ -42,7 +42,7 @@ export default function LoginPage() {
   const [refreshCaptchaKey, setRefreshCaptchaKey] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [heroImageMissing, setHeroImageMissing] = useState(false);
+  const [heroLoaded, setHeroLoaded] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -285,66 +285,124 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* Right Half (50%): Animated Girl + Big WhatsApp Icon + Floating Emojis */}
-      <div className="hidden lg:flex flex-col justify-between p-8 xl:p-12 text-white relative overflow-hidden bg-black/20">
-        <div className="flex items-center justify-between text-xs text-emerald-100/85 relative z-10">
-          <span className="font-semibold tracking-wider uppercase text-[11px] px-3 py-1 rounded-full bg-white/10 border border-white/20">
+      {/* Right Half (50%): Full-Bleed Showcase + Centered WhatsApp Hub */}
+      <div className="hidden lg:flex flex-col justify-between p-8 xl:p-11 text-white relative overflow-hidden bg-[#06120e]">
+        {/* Top Badges */}
+        <div className="flex items-center justify-between text-xs text-emerald-100/90 relative z-20">
+          <span className="inline-flex items-center gap-2 font-semibold tracking-wider uppercase text-[11px] px-3.5 py-1.5 rounded-full bg-white/10 border border-white/20 backdrop-blur-md">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" />
             Official WhatsApp Business API Cloud
           </span>
           <span
-            className="text-emerald-200 px-3 py-1 rounded-full bg-white/10 border border-white/20"
+            className="text-emerald-200 px-3 py-1 rounded-full bg-white/10 border border-white/20 backdrop-blur-md"
             style={{ fontFamily: "var(--font-mono), monospace" }}
           >
             SLA 99.98%
           </span>
         </div>
 
-        <div className="my-auto flex flex-col items-center justify-center relative z-10 py-4">
-          <div className="relative w-full max-w-[460px] h-[410px] flex items-center justify-center">
-            <div className="absolute h-80 w-80 rounded-full bg-emerald-400/20 blur-3xl animate-pulse pointer-events-none" />
+        {/* Center Stage */}
+        <div className="my-auto flex flex-col items-center justify-center relative z-10 py-2">
+          <div className="relative w-full max-w-[540px] h-[390px] flex items-center justify-center">
+            {/* Ambient Aura */}
+            <div
+              className="absolute h-80 w-80 rounded-full blur-3xl opacity-30 pointer-events-none"
+              style={{
+                background: `radial-gradient(circle, ${theme.swatchHex} 0%, #25D366 55%, transparent 75%)`,
+              }}
+            />
 
-            {/* Big Floating Emojis */}
-            <span className="wa-emoji-float absolute top-2 left-3 h-14 w-14 rounded-2xl bg-white/15 border border-white/30 backdrop-blur-md flex items-center justify-center text-3xl shadow-xl z-20 select-none">
+            {/* Floating Nodes (Purani Position) */}
+            <span className="wa-emoji-float absolute top-3 left-6 h-12 w-12 rounded-2xl bg-white/12 border border-white/25 backdrop-blur-md flex items-center justify-center text-2xl shadow-lg z-20 select-none">
               💬
             </span>
-            <span className="wa-emoji-float absolute top-6 right-3 h-14 w-14 rounded-2xl bg-white/15 border border-white/30 backdrop-blur-md flex items-center justify-center text-3xl shadow-xl z-20 select-none [animation-delay:400ms]">
+            <span className="wa-emoji-float absolute top-4 right-6 h-12 w-12 rounded-2xl bg-white/12 border border-white/25 backdrop-blur-md flex items-center justify-center text-2xl shadow-lg z-20 select-none [animation-delay:450ms]">
               🚀
             </span>
-            <span className="wa-emoji-float absolute bottom-8 left-2 h-14 w-14 rounded-2xl bg-white/15 border border-white/30 backdrop-blur-md flex items-center justify-center text-3xl shadow-xl z-20 select-none [animation-delay:800ms]">
+            <span className="wa-emoji-float absolute bottom-8 left-7 h-12 w-12 rounded-2xl bg-amber-400/15 border border-amber-300/30 backdrop-blur-md flex items-center justify-center text-2xl shadow-lg z-20 select-none [animation-delay:850ms]">
               ⚡
             </span>
-            <span className="wa-emoji-float absolute bottom-6 right-3 h-14 w-14 rounded-2xl bg-white/15 border border-white/30 backdrop-blur-md flex items-center justify-center text-3xl shadow-xl z-20 select-none [animation-delay:1200ms]">
+            <span className="wa-emoji-float absolute bottom-8 right-7 h-12 w-12 rounded-2xl bg-white/12 border border-white/25 backdrop-blur-md flex items-center justify-center text-2xl shadow-lg z-20 select-none [animation-delay:1250ms]">
               🎉
             </span>
 
-            {/* Big Glowing WhatsApp Icon */}
-            <div className="wa-hero-float absolute -top-3 left-1/2 -translate-x-1/2 z-30 h-20 w-20 rounded-3xl bg-gradient-to-br from-[#25D366] to-[#0f766e] border-2 border-white/85 shadow-[0_18px_45px_rgba(37,211,102,0.6)] flex items-center justify-center">
+            {/* Center WhatsApp Icon Docked Cleanly at Top-Center of Frame */}
+            <div className="wa-hero-float absolute -top-2 z-30 h-20 w-20 rounded-3xl bg-gradient-to-br from-[#25D366] via-[#16a34a] to-[#0f766e] border-2 border-white/80 shadow-[0_18px_45px_rgba(37,211,102,0.55)] flex items-center justify-center">
               <svg className="w-12 h-12 fill-white" viewBox="0 0 24 24">
                 <path d="M12.04 2c-5.46 0-9.9 4.44-9.9 9.9 0 1.75.46 3.45 1.32 4.95L2 22l5.35-1.4c1.44.79 3.08 1.22 4.69 1.22 5.46 0 9.9-4.44 9.9-9.9 0-2.65-1.03-5.14-2.9-7.01C17.18 3.03 14.69 2 12.04 2M12.04 20.1c-1.42 0-2.81-.38-4.03-1.1l-.29-.17-3.03.79.81-2.95-.19-.31c-.81-1.31-1.24-2.83-1.24-4.38 0-4.56 3.71-8.27 8.27-8.27 2.21 0 4.29.86 5.85 2.42 1.56 1.56 2.42 3.64 2.41 5.85 0 4.56-3.71 8.27-8.27 8.27zm4.53-6.03c-.25-.13-1.47-.72-1.69-.81-.23-.09-.4-.13-.57.13-.18.25-.65.81-.8 1-.15.18-.3.2-.55.08-.25-.13-1.05-.39-2-1.23-.74-.66-1.24-1.48-1.39-1.73-.15-.25-.02-.39.11-.52.11-.11.25-.29.38-.44.13-.15.17-.25.25-.42.08-.17.04-.32-.02-.45-.06-.13-.57-1.38-.78-1.89-.2-.49-.41-.43-.57-.44h-.49c-.17 0-.45.06-.69.32-.24.25-.92.9-.92 2.2 0 1.3 1 2.55 1.14 2.73.14.18 1.97 3.01 4.77 4.22.67.29 1.19.46 1.6.59.67.22 1.28.19 1.76.11.54-.08 1.47-.6 1.68-1.18.21-.58.21-1.08.15-1.18-.06-.1-.23-.16-.48-.29z" />
               </svg>
             </div>
 
-            {/* Girl Sitting on WhatsApp Cube */}
-            <div className="wa-hero-float relative z-10 w-[320px] h-[360px] rounded-3xl overflow-hidden border border-white/25 bg-white/10 backdrop-blur-md shadow-[0_25px_75px_rgba(0,0,0,0.45)] flex items-center justify-center">
-              {!heroImageMissing ? (
-                <img
-                  src="/images/wa-girl-hero.png"
-                  alt="Girl sitting on WhatsApp cube beside phone"
-                  className="w-full h-full object-cover"
-                  onError={() => setHeroImageMissing(true)}
-                />
-              ) : (
-                <svg viewBox="0 0 320 360" fill="none" className="w-full h-full">
-                  <rect width="320" height="360" fill="#0d221c" />
-                  <rect x="165" y="34" width="128" height="236" rx="22" fill="#13382d" stroke="#34d399" strokeWidth="3" />
-                  <rect x="76" y="208" width="126" height="118" rx="18" fill="#fef3c7" />
-                  <circle cx="139" cy="267" r="34" fill="#25D366" />
-                  <path d="M126 269L135 278L154 257" stroke="#ffffff" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-                  <circle cx="134" cy="126" r="36" fill="#fde2c8" />
-                  <circle cx="104" cy="92" r="14" fill="#3f2e26" />
-                  <circle cx="164" cy="92" r="14" fill="#3f2e26" />
-                  <path d="M98 126C98 100 114 88 134 88C154 88 170 100 170 126" fill="#3f2e26" />
-                  <path d="M94 206C102 170 118 160 136 160C154 160 172 170 180 206Z" fill="#e7e5e4" />
+            {/* Full-Size Artwork Container (No Broken Alt Text Ever) */}
+            <div className="wa-hero-float relative z-10 mt-8 w-[360px] h-[330px] rounded-[28px] overflow-hidden border border-white/20 bg-[#0c211b]/95 shadow-[0_28px_80px_rgba(0,0,0,0.6)] flex items-center justify-center">
+              <img
+                src="/images/wa-girl-hero.png"
+                alt=""
+                aria-hidden="true"
+                onLoad={() => setHeroLoaded(true)}
+                onError={() => setHeroLoaded(false)}
+                className={`w-full h-full object-cover transition-opacity duration-300 ${
+                  heroLoaded ? "opacity-100" : "opacity-0 pointer-events-none absolute"
+                }`}
+              />
+
+              {!heroLoaded && (
+                <svg viewBox="0 0 360 330" fill="none" className="w-full h-full">
+                  <rect width="360" height="330" fill="#0b201a" />
+                  <circle cx="180" cy="175" r="128" fill="#10b981" fillOpacity="0.14" />
+                  {/* Phone Mockup Behind */}
+                  <rect
+                    x="184"
+                    y="38"
+                    width="134"
+                    height="226"
+                    rx="24"
+                    fill="#102b23"
+                    stroke="#34d399"
+                    strokeWidth="3"
+                  />
+                  <rect x="200" y="74" width="102" height="44" rx="10" fill="#1b4337" />
+                  <rect x="200" y="130" width="102" height="44" rx="10" fill="#16372d" />
+                  <rect x="200" y="186" width="102" height="44" rx="10" fill="#1b4337" />
+                  {/* WhatsApp Cube */}
+                  <rect
+                    x="86"
+                    y="196"
+                    width="132"
+                    height="112"
+                    rx="20"
+                    fill="#fef3c7"
+                    stroke="#fde68a"
+                    strokeWidth="2"
+                  />
+                  <circle cx="152" cy="252" r="34" fill="#25D366" />
+                  <path
+                    d="M138 254L147 264L168 241"
+                    stroke="#ffffff"
+                    strokeWidth="6.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  {/* Girl */}
+                  <circle cx="148" cy="116" r="38" fill="#fde2c8" />
+                  <circle cx="116" cy="80" r="15" fill="#3f2e26" />
+                  <circle cx="180" cy="80" r="15" fill="#3f2e26" />
+                  <path
+                    d="M110 116C110 88 126 76 148 76C170 76 186 88 186 116"
+                    fill="#3f2e26"
+                  />
+                  <circle cx="136" cy="118" r="4" fill="#0f172a" />
+                  <circle cx="160" cy="118" r="4" fill="#0f172a" />
+                  <path
+                    d="M141 132C146 138 151 138 156 132"
+                    stroke="#0f172a"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M102 198C112 162 128 154 148 154C168 154 184 162 194 198Z"
+                    fill="#e7e5e4"
+                  />
                 </svg>
               )}
             </div>
@@ -364,20 +422,21 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-3 relative z-10">
-          <div className="rounded-2xl border border-white/20 bg-white/10 p-3.5 backdrop-blur-md">
+        {/* Bottom 3 Cards */}
+        <div className="grid grid-cols-3 gap-3 relative z-20">
+          <div className="rounded-2xl border border-white/15 bg-white/[0.06] p-3.5 backdrop-blur-md">
             <div className="text-xs font-bold text-white">📢 Bulk Campaigns</div>
             <p className="text-[11px] text-emerald-50/80 mt-1">
               High reach, template sync &amp; instant repush.
             </p>
           </div>
-          <div className="rounded-2xl border border-white/20 bg-white/10 p-3.5 backdrop-blur-md">
+          <div className="rounded-2xl border border-white/15 bg-white/[0.06] p-3.5 backdrop-blur-md">
             <div className="text-xs font-bold text-white">🤖 Chat Flows &amp; AI</div>
             <p className="text-[11px] text-emerald-50/80 mt-1">
               24/7 smart replies &amp; automated lead capture.
             </p>
           </div>
-          <div className="rounded-2xl border border-white/20 bg-white/10 p-3.5 backdrop-blur-md">
+          <div className="rounded-2xl border border-white/15 bg-white/[0.06] p-3.5 backdrop-blur-md">
             <div className="text-xs font-bold text-white">📊 Live Reports</div>
             <p className="text-[11px] text-emerald-50/80 mt-1">
               Delivery receipts, failure reasons &amp; CTA ROI.
@@ -402,7 +461,7 @@ export default function LoginPage() {
             transform: translateY(0px) scale(1);
           }
           50% {
-            transform: translateY(-7px) scale(1.08);
+            transform: translateY(-7px) scale(1.07);
           }
         }
         .wa-hero-float {

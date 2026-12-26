@@ -27,9 +27,9 @@ const jetbrains = JetBrains_Mono({
 const PORTAL_BRANDING = {
   brandName: "Partner Portal",
   tagline: "OFFICIAL WHATSAPP BUSINESS API CLOUD",
-  omniTitle: "Omni Channel App!",
-  omniSubtitle:
-    "Omni connects WhatsApp, SMS, RCS, Email, Voice & AI — all in one place.",
+  showcaseTitle: "WhatsApp Business Cloud Hub",
+  showcaseSubtitle:
+    "Verified template broadcasts, interactive WhatsApp Flows, product catalogues, and real-time webhook delivery in one dedicated console.",
 };
 
 const LAYOUT_OPTIONS = [
@@ -133,7 +133,7 @@ export default function LoginPage() {
       }}
     >
       {/* Left: Large Professional White Sign-In Card */}
-      <div className="lg:col-span-6 xl:col-span-6 flex justify-center">
+      <div className="lg:col-span-6 flex justify-center">
         <div className="w-full max-w-[560px] rounded-3xl bg-white text-slate-900 p-7 sm:p-10 shadow-[0_28px_70px_rgba(2,32,24,0.34)] border border-white/70 space-y-5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -164,7 +164,7 @@ export default function LoginPage() {
               Sign in
             </h1>
             <p className="text-sm text-slate-600">
-              Access campaigns, smart flows, live chats, and webhook analytics.
+              Manage WhatsApp broadcasts, automated flows, catalogues, and live webhook logs.
             </p>
           </div>
 
@@ -324,91 +324,80 @@ export default function LoginPage() {
           </form>
 
           <div className="flex items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-100">
-            <span>🔒 Encrypted Portal</span>
-            <span>📢 Bulk · 🤖 Flows · 📊 Reports</span>
+            <span>🔒 Encrypted WABA Session</span>
+            <span>📢 Broadcasts · 🤖 Flows · 🛍️ Catalogues</span>
           </div>
         </div>
       </div>
 
-      {/* Right: Omni-Channel Concentric Rings Showcase */}
-      <div className="lg:col-span-6 xl:col-span-6 flex flex-col items-center justify-center text-center py-6">
-        <div className="relative w-[340px] h-[340px] sm:w-[430px] sm:h-[430px] flex items-center justify-center">
+      {/* Right: Dedicated WhatsApp Cloud Rings & Live Console Preview */}
+      <div className="lg:col-span-6 flex flex-col items-center justify-center text-center gap-5 py-4">
+        <div className="relative w-[330px] h-[330px] sm:w-[410px] sm:h-[410px] flex items-center justify-center">
           <svg
             viewBox="0 0 440 440"
             className="w-full h-full overflow-visible"
             aria-hidden="true"
           >
-            <circle
-              cx="220"
-              cy="220"
-              r="205"
-              fill="none"
-              stroke="rgba(255,255,255,0.22)"
-              strokeWidth="1.5"
-            />
-            <circle
-              cx="220"
-              cy="220"
-              r="168"
-              fill="none"
-              stroke="rgba(255,255,255,0.28)"
-              strokeWidth="1.5"
-            />
-            <circle
-              cx="220"
-              cy="220"
-              r="132"
-              fill="none"
-              stroke="rgba(255,255,255,0.34)"
-              strokeWidth="1.5"
-            />
-            <circle
-              cx="220"
-              cy="220"
-              r="96"
-              fill="none"
-              stroke="rgba(255,255,255,0.42)"
-              strokeWidth="1.5"
-            />
+            <circle cx="220" cy="220" r="206" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1.5" />
+            <circle cx="220" cy="220" r="168" fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1.5" />
+            <circle cx="220" cy="220" r="130" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1.5" />
+            <circle cx="220" cy="220" r="94" fill="none" stroke="rgba(255,255,255,0.44)" strokeWidth="1.5" />
           </svg>
 
-          {/* Center Avatar / Hero */}
           <div className="absolute h-40 w-40 sm:h-48 sm:w-48 rounded-full overflow-hidden border-4 border-white/85 shadow-2xl bg-emerald-950">
             <img
               src="/images/wa-girl-hero.png"
-              alt="Omni Channel Cloud"
+              alt="WhatsApp Business Cloud"
               className="w-full h-full object-cover object-top"
             />
           </div>
 
-          {/* Orbit Badges */}
-          <div className="absolute top-3 left-16 h-11 w-11 rounded-full bg-purple-500 text-white flex items-center justify-center shadow-lg border-2 border-white text-base">
-            ✉️
+          <div className="absolute top-3 left-14 px-3 py-1.5 rounded-full bg-black/45 border border-white/30 backdrop-blur-sm text-xs font-bold text-white shadow-lg">
+            📢 Bulk Campaigns
           </div>
-          <div className="absolute top-12 right-10 h-12 w-12 rounded-full bg-sky-500 text-white flex items-center justify-center shadow-lg border-2 border-white text-base">
+          <div className="absolute top-14 right-4 px-3 py-1.5 rounded-full bg-black/45 border border-white/30 backdrop-blur-sm text-xs font-bold text-white shadow-lg">
+            🤖 Smart Flows
+          </div>
+          <div className="absolute bottom-14 left-2 px-3 py-1.5 rounded-full bg-black/45 border border-white/30 backdrop-blur-sm text-xs font-bold text-white shadow-lg">
+            🛍️ Catalogues
+          </div>
+          <div className="absolute bottom-4 right-14 px-3 py-1.5 rounded-full bg-black/45 border border-white/30 backdrop-blur-sm text-xs font-bold text-white shadow-lg">
+            📡 Webhooks
+          </div>
+          <div className="absolute top-1/2 -right-3 -translate-y-1/2 h-11 w-11 rounded-full bg-[#25D366] text-white flex items-center justify-center shadow-lg border-2 border-white text-lg">
             💬
-          </div>
-          <div className="absolute bottom-14 left-6 h-12 w-12 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-lg border-2 border-white text-base">
-            📢
-          </div>
-          <div className="absolute bottom-6 right-16 h-11 w-11 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-lg border-2 border-white text-base">
-            🤖
-          </div>
-          <div className="absolute top-1/2 -right-2 -translate-y-1/2 h-11 w-11 rounded-full bg-rose-500 text-white flex items-center justify-center shadow-lg border-2 border-white text-base">
-            📊
           </div>
         </div>
 
-        <div className="mt-4 space-y-1.5 max-w-md px-4">
+        <div className="space-y-1.5 max-w-lg px-4">
           <h2
             className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white"
             style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
           >
-            {PORTAL_BRANDING.omniTitle}
+            {PORTAL_BRANDING.showcaseTitle}
           </h2>
           <p className="text-sm sm:text-base text-emerald-50/90 font-medium">
-            {PORTAL_BRANDING.omniSubtitle}
+            {PORTAL_BRANDING.showcaseSubtitle}
           </p>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full max-w-xl px-2">
+          <div className="rounded-2xl bg-black/25 border border-white/20 p-3 backdrop-blur-xs">
+            <div className="text-lg font-extrabold font-mono text-white">98.6%</div>
+            <div className="text-[11px] font-semibold text-emerald-100/85">✅ Delivery</div>
+          </div>
+          <div className="rounded-2xl bg-black/25 border border-white/20 p-3 backdrop-blur-xs">
+            <div className="text-lg font-extrabold font-mono text-emerald-200">GREEN</div>
+            <div className="text-[11px] font-semibold text-emerald-100/85">🛡️ Quality</div>
+          </div>
+          <div className="rounded-2xl bg-black/25 border border-white/20 p-3 backdrop-blur-xs">
+            <div className="text-lg font-extrabold font-mono text-white">0.9s</div>
+            <div className="text-[11px] font-semibold text-emerald-100/85">⚡ Bot Reply</div>
+          </div>
+          <div className="rounded-2xl bg-black/25 border border-white/20 p-3 backdrop-blur-xs">
+            <div className="text-lg font-extrabold font-mono text-white">v21.0</div>
+            <div className="text-[11px] font-semibold text-emerald-100/85">🔗 Cloud API</div>
+          </div>
         </div>
       </div>
     </div>

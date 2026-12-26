@@ -129,107 +129,143 @@ export default function LoginPage() {
       className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable} min-h-screen lg:h-screen w-full grid grid-cols-1 lg:grid-cols-12 bg-[#06281f] text-white overflow-x-hidden lg:overflow-hidden`}
       style={{ fontFamily: "var(--font-inter), system-ui, sans-serif" }}
     >
-      {/* Left: Emerald Brand + WhatsApp Icon + Emojis */}
+      {/* Left: Rich Emerald Showcase + Framed Visual + Telemetry */}
       <div
-        className="lg:col-span-6 xl:col-span-7 lg:h-full flex flex-col justify-between gap-4 p-6 sm:p-8 lg:p-10 relative overflow-hidden border-b lg:border-b-0 lg:border-r border-white/10"
+        className="lg:col-span-7 xl:col-span-7 lg:h-full flex flex-col justify-between gap-3 p-5 sm:p-7 relative overflow-hidden border-b lg:border-b-0 lg:border-r border-white/15"
         style={{
-          background: `radial-gradient(circle at 18% 18%, ${theme.swatchHex}45, transparent 48%), linear-gradient(155deg, #0b4a38 0%, #06281f 62%, #041913 100%)`,
+          background: `radial-gradient(circle at 18% 15%, ${theme.swatchHex}55, transparent 48%), linear-gradient(155deg, #0b4a38 0%, #06281f 62%, #041913 100%)`,
         }}
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#25D366] via-[#16a34a] to-[#0f766e] border border-white/40 shadow-md flex items-center justify-center shrink-0">
-              <svg className="w-7 h-7 fill-white" viewBox="0 0 24 24">
+            <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-[#25D366] via-[#16a34a] to-[#0f766e] border border-white/40 shadow-md flex items-center justify-center shrink-0">
+              <svg className="w-6 h-6 fill-white" viewBox="0 0 24 24">
                 <path d="M12.04 2c-5.46 0-9.9 4.44-9.9 9.9 0 1.75.46 3.45 1.32 4.95L2 22l5.35-1.4c1.44.79 3.08 1.22 4.69 1.22 5.46 0 9.9-4.44 9.9-9.9 0-2.65-1.03-5.14-2.9-7.01C17.18 3.03 14.69 2 12.04 2M12.04 20.1c-1.42 0-2.81-.38-4.03-1.1l-.29-.17-3.03.79.81-2.95-.19-.31c-.81-1.31-1.24-2.83-1.24-4.38 0-4.56 3.71-8.27 8.27-8.27 2.21 0 4.29.86 5.85 2.42 1.56 1.56 2.42 3.64 2.41 5.85 0 4.56-3.71 8.27-8.27 8.27zm4.53-6.03c-.25-.13-1.47-.72-1.69-.81-.23-.09-.4-.13-.57.13-.18.25-.65.81-.8 1-.15.18-.3.2-.55.08-.25-.13-1.05-.39-2-1.23-.74-.66-1.24-1.48-1.39-1.73-.15-.25-.02-.39.11-.52.11-.11.25-.29.38-.44.13-.15.17-.25.25-.42.08-.17.04-.32-.02-.45-.06-.13-.57-1.38-.78-1.89-.2-.49-.41-.43-.57-.44h-.49c-.17 0-.45.06-.69.32-.24.25-.92.9-.92 2.2 0 1.3 1 2.55 1.14 2.73.14.18 1.97 3.01 4.77 4.22.67.29 1.19.46 1.6.59.67.22 1.28.19 1.76.11.54-.08 1.47-.6 1.68-1.18.21-.58.21-1.08.15-1.18-.06-.1-.23-.16-.48-.29z" />
               </svg>
             </div>
             <div>
               <div
-                className="text-base font-bold tracking-tight text-white"
+                className="text-base font-extrabold tracking-tight text-white"
                 style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
               >
                 {PORTAL_BRANDING.brandName}
               </div>
-              <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-200/80">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-200/85">
                 {PORTAL_BRANDING.tagline}
               </div>
             </div>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-semibold text-emerald-100">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/25 border border-white/20 text-xs font-semibold text-emerald-100">
             <span>⚡</span>
             <span>Graph v21.0</span>
           </span>
         </div>
 
-        <div className="max-w-xl space-y-4">
-          <h2
-            className="text-3xl xl:text-4xl font-extrabold tracking-tight text-white leading-[1.15]"
-            style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
-          >
-            {PORTAL_BRANDING.headline}
-          </h2>
-          <p className="text-sm sm:text-base text-emerald-100/85 leading-relaxed">
-            {PORTAL_BRANDING.description}
-          </p>
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-3.5 items-stretch flex-1 min-h-0">
+          <div className="xl:col-span-7 flex flex-col justify-between gap-3">
+            <div className="space-y-1.5">
+              <h2
+                className="text-2xl xl:text-3xl font-extrabold tracking-tight text-white leading-tight"
+                style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
+              >
+                {PORTAL_BRANDING.headline}
+              </h2>
+              <p className="text-sm text-emerald-100/90 leading-snug">
+                {PORTAL_BRANDING.description}
+              </p>
+            </div>
 
-          <div className="grid grid-cols-3 gap-3 pt-1">
-            <div className="rounded-xl bg-white/[0.06] border border-white/12 p-3.5">
-              <div
-                className="text-xl font-bold text-white"
-                style={{ fontFamily: "var(--font-mono), monospace" }}
-              >
-                99.98%
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-xl bg-black/25 border border-white/15 p-3">
+                <div
+                  className="text-lg font-extrabold text-white"
+                  style={{ fontFamily: "var(--font-mono), monospace" }}
+                >
+                  99.98%
+                </div>
+                <div className="text-[11px] text-emerald-200/85">✅ Uptime SLA</div>
               </div>
-              <div className="text-xs text-emerald-200/80 mt-0.5">✅ Uptime SLA</div>
+              <div className="rounded-xl bg-black/25 border border-white/15 p-3">
+                <div
+                  className="text-lg font-extrabold text-white"
+                  style={{ fontFamily: "var(--font-mono), monospace" }}
+                >
+                  &lt; 1s
+                </div>
+                <div className="text-[11px] text-emerald-200/85">🔁 Webhook Sync</div>
+              </div>
+              <div className="rounded-xl bg-black/25 border border-white/15 p-3">
+                <div
+                  className="text-lg font-extrabold text-emerald-300"
+                  style={{ fontFamily: "var(--font-mono), monospace" }}
+                >
+                  GREEN
+                </div>
+                <div className="text-[11px] text-emerald-200/85">🛡️ Quality Tier</div>
+              </div>
             </div>
-            <div className="rounded-xl bg-white/[0.06] border border-white/12 p-3.5">
-              <div
-                className="text-xl font-bold text-white"
-                style={{ fontFamily: "var(--font-mono), monospace" }}
-              >
-                &lt; 1s
+
+            <div className="rounded-2xl bg-black/25 border border-white/15 p-3.5 space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span>📈 Campaign Funnel · 48,200</span>
+                <span className="text-emerald-200 font-mono">94% Reach</span>
               </div>
-              <div className="text-xs text-emerald-200/80 mt-0.5">🔁 Webhook Sync</div>
+              <div className="h-2 w-full rounded-full bg-white/15 overflow-hidden flex">
+                <div className="bg-emerald-300 w-[76%]" />
+                <div className="bg-teal-200/80 w-[18%]" />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-emerald-100/85">
+                <span>Read 76%</span>
+                <span>Delivered 18%</span>
+                <span>Queued 6%</span>
+              </div>
             </div>
-            <div className="rounded-xl bg-white/[0.06] border border-white/12 p-3.5">
-              <div
-                className="text-xl font-bold text-emerald-300"
-                style={{ fontFamily: "var(--font-mono), monospace" }}
-              >
-                GREEN
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-xl bg-black/20 border border-white/15 p-2.5">
+                <div className="text-xs font-extrabold text-white">📢 Bulk</div>
+                <p className="text-[11px] text-emerald-100/80">Instant repush</p>
               </div>
-              <div className="text-xs text-emerald-200/80 mt-0.5">🛡️ Quality Tier</div>
+              <div className="rounded-xl bg-black/20 border border-white/15 p-2.5">
+                <div className="text-xs font-extrabold text-white">🤖 Flows</div>
+                <p className="text-[11px] text-emerald-100/80">AI lead capture</p>
+              </div>
+              <div className="rounded-xl bg-black/20 border border-white/15 p-2.5">
+                <div className="text-xs font-extrabold text-white">📊 Reports</div>
+                <p className="text-[11px] text-emerald-100/80">CTA ROI audit</p>
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-xl bg-black/20 border border-white/10 p-3">
-              <div className="text-xs font-bold text-white">📢 Bulk</div>
-              <p className="text-[11px] text-emerald-100/75 mt-0.5">Instant repush</p>
-            </div>
-            <div className="rounded-xl bg-black/20 border border-white/10 p-3">
-              <div className="text-xs font-bold text-white">🤖 Flows</div>
-              <p className="text-[11px] text-emerald-100/75 mt-0.5">AI lead capture</p>
-            </div>
-            <div className="rounded-xl bg-black/20 border border-white/10 p-3">
-              <div className="text-xs font-bold text-white">📊 Reports</div>
-              <p className="text-[11px] text-emerald-100/75 mt-0.5">CTA ROI audit</p>
+          <div className="xl:col-span-5 relative rounded-2xl overflow-hidden border border-white/20 bg-black/30 min-h-[240px]">
+            <img
+              src="/images/wa-girl-hero.png"
+              alt="WhatsApp Cloud Showcase"
+              className="w-full h-full object-cover object-center"
+            />
+            <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/80 via-black/40 to-transparent">
+              <div className="text-xs font-extrabold text-white">
+                💬 Omnichannel Inbox
+              </div>
+              <div className="text-[11px] text-emerald-100/90">
+                Real-time API &amp; Flow Sync
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-4 text-xs text-emerald-200/75 pt-3 border-t border-white/10">
+        <div className="flex items-center justify-between gap-4 text-xs text-emerald-200/80 pt-2 border-t border-white/15">
           <span>🔒 Encrypted Session</span>
-          <span>💬 Cloud API Ready</span>
+          <span>🚀 Multi-Tenant WABA Cloud</span>
         </div>
       </div>
 
       {/* Right: Full-Viewport Compact Sign-In Panel */}
-      <div className="lg:col-span-6 xl:col-span-5 lg:h-full flex flex-col justify-center p-5 sm:p-6 lg:p-7 bg-[#eef4f1] text-slate-900 overflow-y-auto">
-        <div className="w-full max-w-md mx-auto space-y-3.5">
+      <div className="lg:col-span-5 xl:col-span-5 lg:h-full flex flex-col justify-center p-4 sm:p-6 bg-[#e7f2ec] text-slate-900 overflow-y-auto">
+        <div className="w-full max-w-md mx-auto space-y-3">
           <div className="space-y-0.5">
-            <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-700">
+            <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-800">
               💬 {PORTAL_BRANDING.brandName}
             </div>
             <h1
@@ -240,7 +276,7 @@ export default function LoginPage() {
             </h1>
           </div>
 
-          <div className="rounded-xl bg-white border border-slate-200/90 px-3.5 py-2.5 space-y-2 shadow-xs">
+          <div className="rounded-xl bg-white border border-emerald-900/15 px-3.5 py-2 space-y-1.5 shadow-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-700">
                 🎨 Accent: <strong className="text-slate-950">{theme.name}</strong>
@@ -281,7 +317,7 @@ export default function LoginPage() {
 
           <form
             onSubmit={handleLogin}
-            className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 space-y-3 shadow-sm"
+            className="rounded-2xl bg-white border border-emerald-900/15 p-4 sm:p-5 space-y-2.5 shadow-sm"
           >
             <div className="space-y-1">
               <label className="block text-xs font-bold text-slate-700">

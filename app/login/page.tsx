@@ -330,21 +330,22 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* Right: Dedicated WhatsApp Cloud Rings & Live Console Preview */}
-      <div className="lg:col-span-6 flex flex-col items-center justify-center text-center gap-5 py-4">
-        <div className="relative w-[330px] h-[330px] sm:w-[410px] sm:h-[410px] flex items-center justify-center">
+      {/* Right: Extra-Large WhatsApp Cloud Rings & Live Console Showcase */}
+      <div className="lg:col-span-6 flex flex-col items-center justify-center text-center gap-6 py-4 px-2 w-full">
+        <div className="relative w-[400px] h-[400px] sm:w-[540px] sm:h-[540px] xl:w-[580px] xl:h-[580px] flex items-center justify-center">
           <svg
-            viewBox="0 0 440 440"
+            viewBox="0 0 600 600"
             className="w-full h-full overflow-visible"
             aria-hidden="true"
           >
-            <circle cx="220" cy="220" r="206" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1.5" />
-            <circle cx="220" cy="220" r="168" fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1.5" />
-            <circle cx="220" cy="220" r="130" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1.5" />
-            <circle cx="220" cy="220" r="94" fill="none" stroke="rgba(255,255,255,0.44)" strokeWidth="1.5" />
+            <circle cx="300" cy="300" r="286" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1.75" />
+            <circle cx="300" cy="300" r="242" fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1.75" />
+            <circle cx="300" cy="300" r="198" fill="none" stroke="rgba(255,255,255,0.36)" strokeWidth="1.75" />
+            <circle cx="300" cy="300" r="154" fill="none" stroke="rgba(255,255,255,0.46)" strokeWidth="2" />
           </svg>
 
-          <div className="absolute h-40 w-40 sm:h-48 sm:w-48 rounded-full overflow-hidden border-4 border-white/85 shadow-2xl bg-emerald-950">
+          {/* Larger Center Avatar */}
+          <div className="absolute h-52 w-52 sm:h-64 sm:w-64 xl:h-[272px] xl:w-[272px] rounded-full overflow-hidden border-4 border-white/90 shadow-[0_24px_60px_rgba(0,0,0,0.35)] bg-emerald-950">
             <img
               src="/images/wa-girl-hero.png"
               alt="WhatsApp Business Cloud"
@@ -352,51 +353,52 @@ export default function LoginPage() {
             />
           </div>
 
-          <div className="absolute top-3 left-14 px-3 py-1.5 rounded-full bg-black/45 border border-white/30 backdrop-blur-sm text-xs font-bold text-white shadow-lg">
+          {/* Larger Orbit Badges */}
+          <div className="absolute top-5 left-12 sm:left-16 px-4 py-2 rounded-full bg-black/50 border border-white/35 backdrop-blur-md text-sm font-extrabold text-white shadow-xl">
             📢 Bulk Campaigns
           </div>
-          <div className="absolute top-14 right-4 px-3 py-1.5 rounded-full bg-black/45 border border-white/30 backdrop-blur-sm text-xs font-bold text-white shadow-lg">
+          <div className="absolute top-16 right-2 sm:right-6 px-4 py-2 rounded-full bg-black/50 border border-white/35 backdrop-blur-md text-sm font-extrabold text-white shadow-xl">
             🤖 Smart Flows
           </div>
-          <div className="absolute bottom-14 left-2 px-3 py-1.5 rounded-full bg-black/45 border border-white/30 backdrop-blur-sm text-xs font-bold text-white shadow-lg">
+          <div className="absolute bottom-16 left-0 sm:left-2 px-4 py-2 rounded-full bg-black/50 border border-white/35 backdrop-blur-md text-sm font-extrabold text-white shadow-xl">
             🛍️ Catalogues
           </div>
-          <div className="absolute bottom-4 right-14 px-3 py-1.5 rounded-full bg-black/45 border border-white/30 backdrop-blur-sm text-xs font-bold text-white shadow-lg">
+          <div className="absolute bottom-6 right-10 sm:right-16 px-4 py-2 rounded-full bg-black/50 border border-white/35 backdrop-blur-md text-sm font-extrabold text-white shadow-xl">
             📡 Webhooks
           </div>
-          <div className="absolute top-1/2 -right-3 -translate-y-1/2 h-11 w-11 rounded-full bg-[#25D366] text-white flex items-center justify-center shadow-lg border-2 border-white text-lg">
+          <div className="absolute top-1/2 -right-3 sm:-right-4 -translate-y-1/2 h-14 w-14 rounded-full bg-[#25D366] text-white flex items-center justify-center shadow-xl border-2 border-white text-2xl">
             💬
           </div>
         </div>
 
-        <div className="space-y-1.5 max-w-lg px-4">
+        <div className="space-y-2 max-w-2xl px-4">
           <h2
-            className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white"
+            className="text-3xl sm:text-4xl xl:text-[42px] font-extrabold tracking-tight text-white leading-tight"
             style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
           >
             {PORTAL_BRANDING.showcaseTitle}
           </h2>
-          <p className="text-sm sm:text-base text-emerald-50/90 font-medium">
+          <p className="text-base sm:text-lg text-emerald-50/95 font-medium leading-relaxed">
             {PORTAL_BRANDING.showcaseSubtitle}
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full max-w-xl px-2">
-          <div className="rounded-2xl bg-black/25 border border-white/20 p-3 backdrop-blur-xs">
-            <div className="text-lg font-extrabold font-mono text-white">98.6%</div>
-            <div className="text-[11px] font-semibold text-emerald-100/85">✅ Delivery</div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 w-full max-w-2xl px-2">
+          <div className="rounded-2xl bg-black/30 border border-white/25 p-4 backdrop-blur-sm">
+            <div className="text-2xl font-extrabold font-mono text-white">98.6%</div>
+            <div className="text-xs font-semibold text-emerald-100/90 mt-0.5">✅ Delivery</div>
           </div>
-          <div className="rounded-2xl bg-black/25 border border-white/20 p-3 backdrop-blur-xs">
-            <div className="text-lg font-extrabold font-mono text-emerald-200">GREEN</div>
-            <div className="text-[11px] font-semibold text-emerald-100/85">🛡️ Quality</div>
+          <div className="rounded-2xl bg-black/30 border border-white/25 p-4 backdrop-blur-sm">
+            <div className="text-2xl font-extrabold font-mono text-emerald-200">GREEN</div>
+            <div className="text-xs font-semibold text-emerald-100/90 mt-0.5">🛡️ Quality</div>
           </div>
-          <div className="rounded-2xl bg-black/25 border border-white/20 p-3 backdrop-blur-xs">
-            <div className="text-lg font-extrabold font-mono text-white">0.9s</div>
-            <div className="text-[11px] font-semibold text-emerald-100/85">⚡ Bot Reply</div>
+          <div className="rounded-2xl bg-black/30 border border-white/25 p-4 backdrop-blur-sm">
+            <div className="text-2xl font-extrabold font-mono text-white">0.9s</div>
+            <div className="text-xs font-semibold text-emerald-100/90 mt-0.5">⚡ Bot Reply</div>
           </div>
-          <div className="rounded-2xl bg-black/25 border border-white/20 p-3 backdrop-blur-xs">
-            <div className="text-lg font-extrabold font-mono text-white">v21.0</div>
-            <div className="text-[11px] font-semibold text-emerald-100/85">🔗 Cloud API</div>
+          <div className="rounded-2xl bg-black/30 border border-white/25 p-4 backdrop-blur-sm">
+            <div className="text-2xl font-extrabold font-mono text-white">v21.0</div>
+            <div className="text-xs font-semibold text-emerald-100/90 mt-0.5">🔗 Cloud API</div>
           </div>
         </div>
       </div>

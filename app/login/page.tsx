@@ -26,11 +26,10 @@ const jetbrains = JetBrains_Mono({
 
 const PORTAL_BRANDING = {
   brandName: "Partner Portal",
-  company: "Fortius Infocom",
   tagline: "OFFICIAL WHATSAPP BUSINESS API CLOUD",
-  headline: "Enterprise Messaging Infrastructure.",
+  headline: "Turn Every Chat Into Compounding Revenue.",
   description:
-    "Manage WABA tenants, verified templates, automated flows, and real-time delivery webhooks from one workspace.",
+    "Launch instant campaigns, automate smart chat flows, and track live webhook delivery.",
 };
 
 const LAYOUT_OPTIONS = [
@@ -127,33 +126,29 @@ export default function LoginPage() {
 
   return (
     <div
-      className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable} min-h-screen w-full grid grid-cols-1 lg:grid-cols-12 bg-[#06281f] text-white`}
+      className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable} min-h-screen lg:h-screen w-full grid grid-cols-1 lg:grid-cols-12 bg-[#06281f] text-white overflow-x-hidden lg:overflow-hidden`}
       style={{ fontFamily: "var(--font-inter), system-ui, sans-serif" }}
     >
-      {/* Left: Calm Executive Brand Panel */}
+      {/* Left: Emerald Brand + WhatsApp Icon + Emojis */}
       <div
-        className="lg:col-span-6 xl:col-span-7 flex flex-col justify-between p-8 sm:p-12 lg:p-16 relative overflow-hidden border-b lg:border-b-0 lg:border-r border-white/10"
+        className="lg:col-span-6 xl:col-span-7 lg:h-full flex flex-col justify-between gap-4 p-6 sm:p-8 lg:p-10 relative overflow-hidden border-b lg:border-b-0 lg:border-r border-white/10"
         style={{
-          background: `radial-gradient(circle at 15% 20%, ${theme.swatchHex}40, transparent 45%), linear-gradient(160deg, #0b4a38 0%, #06281f 60%, #041913 100%)`,
+          background: `radial-gradient(circle at 18% 18%, ${theme.swatchHex}45, transparent 48%), linear-gradient(155deg, #0b4a38 0%, #06281f 62%, #041913 100%)`,
         }}
       >
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div
-              className="h-11 w-11 rounded-xl flex items-center justify-center font-extrabold text-base text-white border border-white/20 shadow-sm"
-              style={{
-                backgroundColor: theme.swatchHex,
-                fontFamily: "var(--font-jakarta), sans-serif",
-              }}
-            >
-              FI
+            <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#25D366] via-[#16a34a] to-[#0f766e] border border-white/40 shadow-md flex items-center justify-center shrink-0">
+              <svg className="w-7 h-7 fill-white" viewBox="0 0 24 24">
+                <path d="M12.04 2c-5.46 0-9.9 4.44-9.9 9.9 0 1.75.46 3.45 1.32 4.95L2 22l5.35-1.4c1.44.79 3.08 1.22 4.69 1.22 5.46 0 9.9-4.44 9.9-9.9 0-2.65-1.03-5.14-2.9-7.01C17.18 3.03 14.69 2 12.04 2M12.04 20.1c-1.42 0-2.81-.38-4.03-1.1l-.29-.17-3.03.79.81-2.95-.19-.31c-.81-1.31-1.24-2.83-1.24-4.38 0-4.56 3.71-8.27 8.27-8.27 2.21 0 4.29.86 5.85 2.42 1.56 1.56 2.42 3.64 2.41 5.85 0 4.56-3.71 8.27-8.27 8.27zm4.53-6.03c-.25-.13-1.47-.72-1.69-.81-.23-.09-.4-.13-.57.13-.18.25-.65.81-.8 1-.15.18-.3.2-.55.08-.25-.13-1.05-.39-2-1.23-.74-.66-1.24-1.48-1.39-1.73-.15-.25-.02-.39.11-.52.11-.11.25-.29.38-.44.13-.15.17-.25.25-.42.08-.17.04-.32-.02-.45-.06-.13-.57-1.38-.78-1.89-.2-.49-.41-.43-.57-.44h-.49c-.17 0-.45.06-.69.32-.24.25-.92.9-.92 2.2 0 1.3 1 2.55 1.14 2.73.14.18 1.97 3.01 4.77 4.22.67.29 1.19.46 1.6.59.67.22 1.28.19 1.76.11.54-.08 1.47-.6 1.68-1.18.21-.58.21-1.08.15-1.18-.06-.1-.23-.16-.48-.29z" />
+              </svg>
             </div>
             <div>
               <div
                 className="text-base font-bold tracking-tight text-white"
                 style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
               >
-                {PORTAL_BRANDING.company}
+                {PORTAL_BRANDING.brandName}
               </div>
               <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-200/80">
                 {PORTAL_BRANDING.tagline}
@@ -161,87 +156,98 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-semibold text-emerald-100">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
-            Graph v21.0
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-semibold text-emerald-100">
+            <span>⚡</span>
+            <span>Graph v21.0</span>
           </span>
         </div>
 
-        <div className="max-w-xl my-12 lg:my-0 space-y-5">
+        <div className="max-w-xl space-y-4">
           <h2
-            className="text-3xl sm:text-4xl xl:text-5xl font-extrabold tracking-tight text-white leading-[1.12]"
+            className="text-3xl xl:text-4xl font-extrabold tracking-tight text-white leading-[1.15]"
             style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
           >
             {PORTAL_BRANDING.headline}
           </h2>
-          <p className="text-base text-emerald-100/85 leading-relaxed">
+          <p className="text-sm sm:text-base text-emerald-100/85 leading-relaxed">
             {PORTAL_BRANDING.description}
           </p>
 
-          <div className="grid grid-cols-3 gap-4 pt-4">
-            <div className="rounded-xl bg-white/[0.06] border border-white/12 p-4">
+          <div className="grid grid-cols-3 gap-3 pt-1">
+            <div className="rounded-xl bg-white/[0.06] border border-white/12 p-3.5">
               <div
-                className="text-2xl font-bold text-white"
+                className="text-xl font-bold text-white"
                 style={{ fontFamily: "var(--font-mono), monospace" }}
               >
                 99.98%
               </div>
-              <div className="text-xs text-emerald-200/75 mt-1">API Uptime SLA</div>
+              <div className="text-xs text-emerald-200/80 mt-0.5">✅ Uptime SLA</div>
             </div>
-            <div className="rounded-xl bg-white/[0.06] border border-white/12 p-4">
+            <div className="rounded-xl bg-white/[0.06] border border-white/12 p-3.5">
               <div
-                className="text-2xl font-bold text-white"
+                className="text-xl font-bold text-white"
                 style={{ fontFamily: "var(--font-mono), monospace" }}
               >
                 &lt; 1s
               </div>
-              <div className="text-xs text-emerald-200/75 mt-1">Webhook Sync</div>
+              <div className="text-xs text-emerald-200/80 mt-0.5">🔁 Webhook Sync</div>
             </div>
-            <div className="rounded-xl bg-white/[0.06] border border-white/12 p-4">
+            <div className="rounded-xl bg-white/[0.06] border border-white/12 p-3.5">
               <div
-                className="text-2xl font-bold text-emerald-300"
+                className="text-xl font-bold text-emerald-300"
                 style={{ fontFamily: "var(--font-mono), monospace" }}
               >
                 GREEN
               </div>
-              <div className="text-xs text-emerald-200/75 mt-1">Quality Tier</div>
+              <div className="text-xs text-emerald-200/80 mt-0.5">🛡️ Quality Tier</div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-xl bg-black/20 border border-white/10 p-3">
+              <div className="text-xs font-bold text-white">📢 Bulk</div>
+              <p className="text-[11px] text-emerald-100/75 mt-0.5">Instant repush</p>
+            </div>
+            <div className="rounded-xl bg-black/20 border border-white/10 p-3">
+              <div className="text-xs font-bold text-white">🤖 Flows</div>
+              <p className="text-[11px] text-emerald-100/75 mt-0.5">AI lead capture</p>
+            </div>
+            <div className="rounded-xl bg-black/20 border border-white/10 p-3">
+              <div className="text-xs font-bold text-white">📊 Reports</div>
+              <p className="text-[11px] text-emerald-100/75 mt-0.5">CTA ROI audit</p>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-emerald-200/70 pt-6 border-t border-white/10">
-          <span>Multi-Tenant WABA · Embedded Signup · Flows</span>
-          <span>Encrypted Session</span>
+        <div className="flex items-center justify-between gap-4 text-xs text-emerald-200/75 pt-3 border-t border-white/10">
+          <span>🔒 Encrypted Session</span>
+          <span>💬 Cloud API Ready</span>
         </div>
       </div>
 
-      {/* Right: Focused Sign-In Column */}
-      <div className="lg:col-span-6 xl:col-span-5 flex flex-col justify-center p-6 sm:p-10 lg:p-12 bg-[#eef4f1] text-slate-900">
-        <div className="w-full max-w-md mx-auto space-y-6">
-          <div className="space-y-1.5">
-            <div className="text-xs font-bold uppercase tracking-[0.14em] text-emerald-700">
-              {PORTAL_BRANDING.brandName}
+      {/* Right: Full-Viewport Compact Sign-In Panel */}
+      <div className="lg:col-span-6 xl:col-span-5 lg:h-full flex flex-col justify-center p-5 sm:p-6 lg:p-7 bg-[#eef4f1] text-slate-900 overflow-y-auto">
+        <div className="w-full max-w-md mx-auto space-y-3.5">
+          <div className="space-y-0.5">
+            <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-700">
+              💬 {PORTAL_BRANDING.brandName}
             </div>
             <h1
-              className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-950"
+              className="text-2xl font-extrabold tracking-tight text-slate-950"
               style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
             >
               Sign in to workspace
             </h1>
-            <p className="text-sm text-slate-600">
-              Enter your credentials and security code to continue.
-            </p>
           </div>
 
-          {/* Subtle Theme & Layout Preferences */}
-          <div className="rounded-xl bg-white border border-slate-200/90 p-3.5 space-y-2.5 shadow-xs">
+          <div className="rounded-xl bg-white border border-slate-200/90 px-3.5 py-2.5 space-y-2 shadow-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-700">
-                Accent: <strong className="text-slate-950">{theme.name}</strong>
+                🎨 Accent: <strong className="text-slate-950">{theme.name}</strong>
               </span>
               <ThemeSelector value={themeId} compact />
             </div>
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Layout
               </span>
@@ -268,16 +274,16 @@ export default function LoginPage() {
           </div>
 
           {error && (
-            <div className="rounded-xl bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 text-xs font-semibold">
-              {error}
+            <div className="rounded-xl bg-rose-50 border border-rose-200 text-rose-800 px-3.5 py-2 text-xs font-semibold">
+              ⚠️ {error}
             </div>
           )}
 
           <form
             onSubmit={handleLogin}
-            className="rounded-2xl bg-white border border-slate-200/90 p-6 space-y-4 shadow-sm"
+            className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 space-y-3 shadow-sm"
           >
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <label className="block text-xs font-bold text-slate-700">
                 Username or Email
               </label>
@@ -285,13 +291,13 @@ export default function LoginPage() {
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="admin@fortius.in.net"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 transition"
+                placeholder="Enter your username or email"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 transition"
                 required
               />
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <label className="block text-xs font-bold text-slate-700">
                 Password
               </label>
@@ -301,24 +307,24 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-16 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 transition"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 pr-16 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 transition"
                   style={{ fontFamily: "var(--font-mono), monospace" }}
                   required
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-600 hover:text-slate-950 px-2 py-1 rounded-md bg-slate-100 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-600 hover:text-slate-950 px-2 py-0.5 rounded-md bg-slate-100 cursor-pointer"
                 >
                   {showPassword ? "HIDE" : "SHOW"}
                 </button>
               </div>
             </div>
 
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-2.5">
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-bold text-slate-700">
-                  Security Captcha
+                  🛡️ Security Captcha
                 </label>
                 <button
                   type="button"
@@ -331,10 +337,10 @@ export default function LoginPage() {
               </div>
 
               <div
-                className="h-11 rounded-lg bg-white border border-slate-200 flex items-center justify-center select-none"
+                className="h-10 rounded-lg bg-white border border-slate-200 flex items-center justify-center select-none"
                 style={{ fontFamily: "var(--font-mono), monospace" }}
               >
-                <span className="text-xl font-bold tracking-[0.28em] text-slate-900">
+                <span className="text-lg font-bold tracking-[0.28em] text-slate-900">
                   {activeCaptchaCode || "-----"}
                 </span>
               </div>
@@ -389,15 +395,15 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-xl bg-[#06281f] hover:bg-[#0b4a38] text-white font-bold py-3 px-5 text-sm transition disabled:opacity-60 cursor-pointer shadow-sm"
+              className="w-full rounded-xl bg-gradient-to-r from-[#25D366] to-[#0f766e] hover:brightness-105 text-white font-bold py-2.5 px-5 text-sm transition disabled:opacity-60 cursor-pointer shadow-sm"
               style={{ fontFamily: "var(--font-jakarta), sans-serif" }}
             >
               {loading ? "Signing in..." : "Sign in to Dashboard →"}
             </button>
           </form>
 
-          <div className="text-center text-xs text-slate-500">
-            Fortius Infocom · WhatsApp Business API Partner Portal
+          <div className="text-center text-[11px] text-slate-500">
+            🔒 Official WhatsApp Business API Cloud · Partner Portal
           </div>
         </div>
       </div>

@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { Plus_Jakarta_Sans, Inter, JetBrains_Mono } from "next/font/google";
 import CaptchaBox from "@/components/CaptchaBox";
-import ThemeSelector from "@/components/ThemeSelector";
 import { usePanelTheme } from "@/components/PanelThemeProvider";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -32,11 +31,7 @@ const PORTAL_BRANDING = {
     "Verified template broadcasts, interactive WhatsApp Flows, product catalogues, and real-time webhook delivery in one dedicated console.",
 };
 
-const LAYOUT_OPTIONS = [
-  { id: "saas", label: "SaaS" },
-  { id: "corporate", label: "Corporate" },
-  { id: "midnight-pro", label: "Midnight" },
-] as const;
+const LOGIN_EMERALD_SWATCH = "#059669";
 
 function makeFallbackCaptcha() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -48,7 +43,7 @@ function makeFallbackCaptcha() {
 }
 
 export default function LoginPage() {
-  const { themeId, theme, setThemeId, designId, setDesignId } = usePanelTheme();
+  const { setThemeId } = usePanelTheme();
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -60,6 +55,13 @@ export default function LoginPage() {
   const [refreshCaptchaKey, setRefreshCaptchaKey] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    document.body.classList.add("wa-login-route");
+    return () => {
+      document.body.classList.remove("wa-login-route");
+    };
+  }, []);
 
   useEffect(() => {
     setFallbackCaptcha(makeFallbackCaptcha());
@@ -105,8 +107,9 @@ export default function LoginPage() {
 
       const data = await res.json();
       if (res.ok && data.success && data.user) {
-        setThemeId(themeId);
-        setDesignId(designId);
+        setThemeId("emerald");
+        localStorage.setItem("panelThemeId", "emerald");
+        document.documentElement.dataset.panelTheme = "emerald";
         localStorage.removeItem("currentAgent");
         localStorage.setItem("userId", String(data.user.id));
         localStorage.setItem("userRole", String(data.user.role || "USER"));
@@ -128,7 +131,7 @@ export default function LoginPage() {
     <div
       className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable} min-h-screen w-full grid grid-cols-1 lg:grid-cols-12 items-center gap-8 px-5 py-8 sm:px-10 lg:px-14 relative overflow-x-hidden text-white`}
       style={{
-        background: `radial-gradient(circle at 15% 20%, rgba(255,255,255,0.18), transparent 42%), linear-gradient(125deg, #0b8f65 0%, ${theme.swatchHex} 48%, #064e3b 100%)`,
+        background: `radial-gradient(circle at 15% 20%, rgba(255,255,255,0.18), transparent 42%), linear-gradient(125deg, #0b8f65 0%, ${LOGIN_EMERALD_SWATCH} 48%, #064e3b 100%)`,
         fontFamily: "var(--font-inter), system-ui, sans-serif",
       }}
     >
@@ -166,33 +169,6 @@ export default function LoginPage() {
             <p className="text-sm text-slate-600">
               Manage WhatsApp broadcasts, automated flows, catalogues, and live webhook logs.
             </p>
-          </div>
-
-          {/* Theme & Layout Bar */}
-          <div className="rounded-2xl bg-slate-50 border border-slate-200/90 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-slate-700">🎨 Theme:</span>
-              <ThemeSelector value={themeId} compact />
-            </div>
-            <div className="flex items-center gap-1.5">
-              {LAYOUT_OPTIONS.map((opt) => {
-                const active = designId === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setDesignId(opt.id)}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
-                      active
-                        ? "bg-[#064e3b] text-white shadow-xs"
-                        : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-100"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
           </div>
 
           {error && (

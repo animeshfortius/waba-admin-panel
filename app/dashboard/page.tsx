@@ -112,7 +112,6 @@ export default function DashboardPage() {
     fetchDashboardStats();
   }, [fetchDashboardStats]);
 
-  // CSV Report Export Handler
   const exportCSVReport = () => {
     const headers = [
       "Date",
@@ -345,36 +344,54 @@ export default function DashboardPage() {
       ? `?channelId=${selectedChannel}`
       : "";
 
+  const cardBase =
+    "bg-white rounded-2xl border border-slate-200/85 shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+  const headingFont = { fontFamily: "var(--font-jakarta), system-ui, sans-serif" };
+
   return (
-    <div className="w-full min-h-screen bg-gray-50/60 p-6 space-y-6 font-sans text-xs">
+    <div
+      className="w-full min-h-screen bg-[#f3f7f5] p-4 sm:p-6 space-y-5 text-[13px] text-slate-900"
+      style={headingFont}
+    >
       {/* TOP HEADER, QUICK ACTIONS & ACCOUNT SELECTOR */}
-      <div className="flex flex-wrap justify-between items-center bg-white p-4 rounded-2xl shadow-xs border border-gray-100 gap-4">
-        <div>
-          <h1 className="text-base font-extrabold text-gray-900 flex items-center gap-2">
-            <span>📊</span> WABA Campaign Analytics & Performance Dashboard
+      <div
+        className={`${cardBase} p-5 flex flex-wrap justify-between items-center gap-4 relative overflow-hidden`}
+      >
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={{
+            background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+          }}
+        />
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[10px] font-black uppercase tracking-[0.12em]">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            Enterprise Telemetry
+          </div>
+          <h1 className="text-lg sm:text-xl font-black text-slate-950 tracking-tight flex items-center gap-2">
+            <span>📊</span> WABA Campaign Analytics &amp; Performance Dashboard
           </h1>
-          <p className="text-gray-400 text-[11px]">
-            Enterprise analytics, live webhook audit logs, chat/flow/bot history
-            & default channel performance
+          <p className="text-slate-500 text-xs font-medium">
+            Live webhook audit logs, chat/flow/bot history &amp; default channel performance
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
             href={`/dashboard/campaigns${validQueryChannel}`}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-1.5"
+            className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold text-xs tracking-wide px-4 py-2.5 rounded-xl shadow-[0_6px_16px_rgba(4,54,41,0.2)] border border-emerald-400/20 transition flex items-center gap-1.5"
           >
             <span>🚀</span> Launch Broadcast
           </Link>
           <Link
             href={`/dashboard/templates/create${validQueryChannel}`}
-            className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-3.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-1.5"
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs tracking-wide px-4 py-2.5 rounded-xl shadow-xs transition flex items-center gap-1.5"
           >
             <span>➕</span> Add Template
           </Link>
           <button
             onClick={exportCSVReport}
-            className="bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold px-3.5 py-2.5 rounded-xl border border-gray-200 transition cursor-pointer flex items-center gap-1.5"
+            className="bg-slate-50 hover:bg-emerald-50 text-slate-800 hover:text-emerald-900 font-extrabold text-xs px-3.5 py-2.5 rounded-xl border border-slate-200/90 hover:border-emerald-300 transition cursor-pointer flex items-center gap-1.5"
           >
             <span>📥</span> Export CSV
           </button>
@@ -382,7 +399,7 @@ export default function DashboardPage() {
           <select
             value={selectedChannel}
             onChange={(e) => setSelectedChannel(e.target.value)}
-            className="border-2 border-emerald-500 bg-emerald-50/50 font-extrabold px-4 py-2.5 rounded-xl text-emerald-900 focus:outline-none shadow-xs cursor-pointer"
+            className="border-2 border-emerald-600/80 bg-emerald-50/70 font-extrabold text-xs px-3.5 py-2.5 rounded-xl text-[#043629] focus:outline-none shadow-xs cursor-pointer"
           >
             {channels.length === 0 ? (
               <option value="">Loading Accounts...</option>
@@ -403,8 +420,10 @@ export default function DashboardPage() {
       </div>
 
       {/* FILTRATION BAR */}
-      <div className="flex flex-wrap justify-between items-center bg-white p-3 rounded-2xl shadow-xs border border-gray-100 gap-3">
-        <div className="flex bg-gray-100 p-1 rounded-xl font-bold text-[10px] overflow-x-auto">
+      <div
+        className={`${cardBase} px-4 py-3 flex flex-wrap justify-between items-center gap-3`}
+      >
+        <div className="flex bg-[#f3f7f5] p-1 rounded-xl border border-slate-200/70 font-extrabold text-[11px] overflow-x-auto">
           {[
             { id: "TODAY", label: "Today" },
             { id: "7DAYS", label: "Last 7 Days" },
@@ -417,8 +436,8 @@ export default function DashboardPage() {
               onClick={() => setFilter(tab.id)}
               className={`px-3.5 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap ${
                 filter === tab.id
-                  ? "bg-white text-emerald-700 shadow-xs font-extrabold"
-                  : "text-gray-500 hover:text-gray-800"
+                  ? "bg-[#043629] text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-950"
               }`}
             >
               {tab.label}
@@ -433,116 +452,123 @@ export default function DashboardPage() {
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="border px-3 py-1.5 rounded-xl bg-gray-50 font-mono text-[11px]"
+                className="border border-slate-200 px-3 py-1.5 rounded-xl bg-slate-50 font-mono text-xs font-bold"
               />
-              <span className="text-gray-400">to</span>
+              <span className="text-slate-400 font-bold">to</span>
               <input
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="border px-3 py-1.5 rounded-xl bg-gray-50 font-mono text-[11px]"
+                className="border border-slate-200 px-3 py-1.5 rounded-xl bg-slate-50 font-mono text-xs font-bold"
               />
             </>
           )}
-          <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-1 rounded-lg">
-            All-Time Live History: {loading ? "..." : allTimeHistoryTotal.toLocaleString()} (Chat {chatInboundCount} • Flow {flowInboundCount} • Bot {botOutboundCount})
+          <span className="text-[11px] font-extrabold text-[#043629] bg-emerald-50 border border-emerald-200/80 px-3 py-1.5 rounded-xl tabular-nums">
+            All-Time History:{" "}
+            <span className="font-mono">
+              {loading ? "..." : allTimeHistoryTotal.toLocaleString()}
+            </span>{" "}
+            <span className="text-emerald-700/80 font-bold">
+              (Chat {chatInboundCount} • Flow {flowInboundCount} • Bot{" "}
+              {botOutboundCount})
+            </span>
           </span>
         </div>
       </div>
 
       {/* ROW 1: PRIMARY METRICS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="bg-white p-5 rounded-2xl shadow-xs border border-gray-100 flex flex-col justify-between">
+        <div className={`${cardBase} p-5 flex flex-col justify-between`}>
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-gray-400 font-bold uppercase text-[10px]">
+              <p className="text-slate-500 font-black uppercase text-[10px] tracking-[0.1em]">
                 Total Sent
               </p>
-              <h3 className="text-2xl font-black text-gray-900 mt-1 font-mono">
+              <h3 className="text-2xl font-black text-slate-950 mt-1.5 font-mono tabular-nums">
                 {loading ? "..." : stats.totalSent.toLocaleString()}
               </h3>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg font-bold">
+            <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200/70 text-emerald-700 flex items-center justify-center text-lg font-bold">
               📤
             </div>
           </div>
-          <div className="mt-4 text-emerald-600 font-bold text-[11px]">
+          <div className="mt-4 text-emerald-700 font-extrabold text-[11px]">
             <span>Live Broadcast Sync</span>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl shadow-xs border border-gray-100 flex flex-col justify-between">
+        <div className={`${cardBase} p-5 flex flex-col justify-between`}>
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-gray-400 font-bold uppercase text-[10px]">
+              <p className="text-slate-500 font-black uppercase text-[10px] tracking-[0.1em]">
                 Total Delivered
               </p>
-              <h3 className="text-2xl font-black text-gray-900 mt-1 font-mono">
+              <h3 className="text-2xl font-black text-emerald-700 mt-1.5 font-mono tabular-nums">
                 {loading ? "..." : stats.totalDelivered.toLocaleString()}
               </h3>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg font-bold">
+            <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200/70 text-emerald-700 flex items-center justify-center text-lg font-black">
               ✓
             </div>
           </div>
-          <div className="mt-4 text-emerald-600 font-bold text-[11px]">
+          <div className="mt-4 text-emerald-700 font-extrabold text-[11px]">
             <span>Successfully Sent to Device</span>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl shadow-xs border border-gray-100 flex flex-col justify-between">
+        <div className={`${cardBase} p-5 flex flex-col justify-between`}>
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-gray-400 font-bold uppercase text-[10px]">
+              <p className="text-slate-500 font-black uppercase text-[10px] tracking-[0.1em]">
                 Total Read
               </p>
-              <h3 className="text-2xl font-black text-purple-700 mt-1 font-mono">
+              <h3 className="text-2xl font-black text-purple-700 mt-1.5 font-mono tabular-nums">
                 {loading ? "..." : stats.totalRead.toLocaleString()}
               </h3>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg font-bold">
+            <div className="w-11 h-11 rounded-xl bg-purple-50 border border-purple-200/70 text-purple-700 flex items-center justify-center text-lg font-bold">
               👁️
             </div>
           </div>
-          <div className="mt-4 text-purple-600 font-bold text-[11px]">
+          <div className="mt-4 text-purple-700 font-extrabold text-[11px]">
             <span>Webhook Read Status</span>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl shadow-xs border border-gray-100 flex flex-col justify-between">
+        <div className={`${cardBase} p-5 flex flex-col justify-between`}>
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-gray-400 font-bold uppercase text-[10px]">
+              <p className="text-slate-500 font-black uppercase text-[10px] tracking-[0.1em]">
                 Total Unread
               </p>
-              <h3 className="text-2xl font-black text-amber-600 mt-1 font-mono">
+              <h3 className="text-2xl font-black text-amber-600 mt-1.5 font-mono tabular-nums">
                 {loading ? "..." : stats.totalUnread.toLocaleString()}
               </h3>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg font-bold">
+            <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200/70 text-amber-700 flex items-center justify-center text-lg font-bold">
               ⏳
             </div>
           </div>
-          <div className="mt-4 text-amber-600 font-bold text-[11px]">
+          <div className="mt-4 text-amber-700 font-extrabold text-[11px]">
             <span>Delivered but Unopened</span>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl shadow-xs border border-gray-100 flex flex-col justify-between">
+        <div className={`${cardBase} p-5 flex flex-col justify-between`}>
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-gray-400 font-bold uppercase text-[10px]">
+              <p className="text-slate-500 font-black uppercase text-[10px] tracking-[0.1em]">
                 Failed / Undelivered
               </p>
-              <h3 className="text-2xl font-black text-red-600 mt-1 font-mono">
+              <h3 className="text-2xl font-black text-rose-600 mt-1.5 font-mono tabular-nums">
                 {loading ? "..." : stats.totalFailed.toLocaleString()}
               </h3>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center text-lg font-bold">
+            <div className="w-11 h-11 rounded-xl bg-rose-50 border border-rose-200/70 text-rose-700 flex items-center justify-center text-lg font-bold">
               ⚠️
             </div>
           </div>
-          <div className="mt-4 text-red-500 font-bold text-[11px]">
+          <div className="mt-4 text-rose-600 font-extrabold text-[11px]">
             <span>Webhook Error Tracking</span>
           </div>
         </div>
@@ -550,78 +576,90 @@ export default function DashboardPage() {
 
       {/* ROW 2: CATEGORY BREAKDOWN CARDS */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white p-5 rounded-2xl shadow-xs border border-gray-100 space-y-3">
-          <div className="flex justify-between items-center border-b pb-2.5">
-            <span className="font-bold text-gray-800 flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-pink-500"></span>{" "}
+        <div className={`${cardBase} p-5 space-y-3.5`}>
+          <div className="flex justify-between items-center border-b border-slate-100 pb-2.5">
+            <span className="font-extrabold text-slate-900 text-xs uppercase tracking-wide flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-pink-500" />
               Marketing Campaigns
             </span>
-            <span className="bg-pink-50 text-pink-700 px-2 py-0.5 rounded-md font-bold text-[10px]">
+            <span className="bg-pink-50 border border-pink-200/70 text-pink-800 px-2.5 py-0.5 rounded-md font-black text-[10px] font-mono">
               {mktPercent}% Share
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <div className="bg-gray-50 p-2.5 rounded-xl">
-              <span className="text-gray-400 text-[10px]">Total Sent</span>
-              <p className="text-lg font-black font-mono text-gray-900">
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="bg-[#f3f7f5] border border-slate-200/60 p-3 rounded-xl">
+              <span className="text-slate-500 text-[10px] font-extrabold uppercase tracking-wider">
+                Total Sent
+              </span>
+              <p className="text-lg font-black font-mono text-slate-950 mt-0.5 tabular-nums">
                 {stats.marketingTotal}
               </p>
             </div>
-            <div className="bg-gray-50 p-2.5 rounded-xl">
-              <span className="text-gray-400 text-[10px]">Delivered</span>
-              <p className="text-lg font-black font-mono text-emerald-600">
+            <div className="bg-emerald-50/70 border border-emerald-200/60 p-3 rounded-xl">
+              <span className="text-emerald-700 text-[10px] font-extrabold uppercase tracking-wider">
+                Delivered
+              </span>
+              <p className="text-lg font-black font-mono text-emerald-700 mt-0.5 tabular-nums">
                 {stats.marketingDelivered}
               </p>
             </div>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl shadow-xs border border-gray-100 space-y-3">
-          <div className="flex justify-between items-center border-b pb-2.5">
-            <span className="font-bold text-gray-800 flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>{" "}
+        <div className={`${cardBase} p-5 space-y-3.5`}>
+          <div className="flex justify-between items-center border-b border-slate-100 pb-2.5">
+            <span className="font-extrabold text-slate-900 text-xs uppercase tracking-wide flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
               Utility Messages
             </span>
-            <span className="bg-amber-50 text-amber-700 px-2 py-0.5 rounded-md font-bold text-[10px]">
+            <span className="bg-amber-50 border border-amber-200/70 text-amber-800 px-2.5 py-0.5 rounded-md font-black text-[10px] font-mono">
               {utiPercent}% Share
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <div className="bg-gray-50 p-2.5 rounded-xl">
-              <span className="text-gray-400 text-[10px]">Total Sent</span>
-              <p className="text-lg font-black font-mono text-gray-900">
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="bg-[#f3f7f5] border border-slate-200/60 p-3 rounded-xl">
+              <span className="text-slate-500 text-[10px] font-extrabold uppercase tracking-wider">
+                Total Sent
+              </span>
+              <p className="text-lg font-black font-mono text-slate-950 mt-0.5 tabular-nums">
                 {stats.utilityTotal}
               </p>
             </div>
-            <div className="bg-gray-50 p-2.5 rounded-xl">
-              <span className="text-gray-400 text-[10px]">Delivered</span>
-              <p className="text-lg font-black font-mono text-emerald-600">
+            <div className="bg-emerald-50/70 border border-emerald-200/60 p-3 rounded-xl">
+              <span className="text-emerald-700 text-[10px] font-extrabold uppercase tracking-wider">
+                Delivered
+              </span>
+              <p className="text-lg font-black font-mono text-emerald-700 mt-0.5 tabular-nums">
                 {stats.utilityDelivered}
               </p>
             </div>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl shadow-xs border border-gray-100 space-y-3">
-          <div className="flex justify-between items-center border-b pb-2.5">
-            <span className="font-bold text-gray-800 flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>{" "}
+        <div className={`${cardBase} p-5 space-y-3.5`}>
+          <div className="flex justify-between items-center border-b border-slate-100 pb-2.5">
+            <span className="font-extrabold text-slate-900 text-xs uppercase tracking-wide flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
               Authentication (OTPs)
             </span>
-            <span className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded-md font-bold text-[10px]">
+            <span className="bg-emerald-50 border border-emerald-200/70 text-emerald-800 px-2.5 py-0.5 rounded-md font-black text-[10px] font-mono">
               {autPercent}% Share
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <div className="bg-gray-50 p-2.5 rounded-xl">
-              <span className="text-gray-400 text-[10px]">Total Sent</span>
-              <p className="text-lg font-black font-mono text-gray-900">
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="bg-[#f3f7f5] border border-slate-200/60 p-3 rounded-xl">
+              <span className="text-slate-500 text-[10px] font-extrabold uppercase tracking-wider">
+                Total Sent
+              </span>
+              <p className="text-lg font-black font-mono text-slate-950 mt-0.5 tabular-nums">
                 {stats.authTotal}
               </p>
             </div>
-            <div className="bg-gray-50 p-2.5 rounded-xl">
-              <span className="text-gray-400 text-[10px]">Delivered</span>
-              <p className="text-lg font-black font-mono text-emerald-600">
+            <div className="bg-emerald-50/70 border border-emerald-200/60 p-3 rounded-xl">
+              <span className="text-emerald-700 text-[10px] font-extrabold uppercase tracking-wider">
+                Delivered
+              </span>
+              <p className="text-lg font-black font-mono text-emerald-700 mt-0.5 tabular-nums">
                 {stats.authDelivered}
               </p>
             </div>
@@ -630,23 +668,22 @@ export default function DashboardPage() {
       </div>
 
       {/* ROW 2.4: LIVE CHAT REPLIES, REVERTED & 1,000 FREE QUOTA REPORT */}
-      <div className="bg-white p-5 rounded-2xl shadow-xs border border-gray-100 space-y-3.5">
-        <div className="flex flex-wrap justify-between items-center border-b pb-2.5 gap-2">
+      <div className={`${cardBase} p-5 space-y-4`}>
+        <div className="flex flex-wrap justify-between items-center border-b border-slate-100 pb-3 gap-2">
           <div>
-            <span className="font-bold text-gray-800 flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-sky-500"></span>{" "}
-              Live Chat Replies, Revert & 1,000 Free Quota Report
+            <span className="font-black text-slate-950 text-sm tracking-tight flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
+              Live Chat Replies, Revert &amp; 1,000 Free Quota Report
             </span>
-            <p className="text-gray-400 text-[10px]">
-              Chat + Flow + Bot service history, reverted count & free service
-              tier (1,000) vs post-free tracking
+            <p className="text-slate-500 text-[11px] font-medium">
+              Chat + Flow + Bot service history, reverted count &amp; free service tier (1,000) vs post-free tracking
             </p>
           </div>
           <span
-            className={`px-2.5 py-1 rounded-md font-bold text-[10px] border ${
+            className={`px-3 py-1 rounded-lg font-extrabold text-[11px] border font-mono ${
               isOverFreeQuota
-                ? "bg-amber-50 text-amber-800 border-amber-200"
-                : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                ? "bg-amber-50 text-amber-900 border-amber-200"
+                : "bg-emerald-50 text-emerald-800 border-emerald-200"
             }`}
           >
             {isOverFreeQuota
@@ -655,70 +692,70 @@ export default function DashboardPage() {
           </span>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <div className="bg-sky-50/70 p-3 rounded-xl border border-sky-100">
-            <span className="text-sky-700 text-[10px] font-bold block">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="bg-[#f3f7f5] p-3.5 rounded-xl border border-emerald-200/60">
+            <span className="text-emerald-800 text-[10px] font-black uppercase tracking-wider block">
               Customer Replies (Chat + Flow)
             </span>
-            <p className="text-lg font-black font-mono text-sky-900 mt-0.5">
+            <p className="text-xl font-black font-mono text-slate-950 mt-1 tabular-nums">
               {loading ? "..." : inboundReplies.toLocaleString()}
             </p>
-            <span className="text-[9px] font-semibold text-sky-800">
+            <span className="text-[10px] font-bold text-slate-600">
               Chat: {chatInboundCount.toLocaleString()} • Flow:{" "}
               {flowInboundCount.toLocaleString()} • Bot:{" "}
               {botOutboundCount.toLocaleString()}
             </span>
           </div>
 
-          <div className="bg-emerald-50/70 p-3 rounded-xl border border-emerald-100">
-            <span className="text-emerald-700 text-[10px] font-bold block">
+          <div className="bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200/70">
+            <span className="text-emerald-800 text-[10px] font-black uppercase tracking-wider block">
               Reverted / Replied Back
             </span>
-            <p className="text-lg font-black font-mono text-emerald-700 mt-0.5">
+            <p className="text-xl font-black font-mono text-emerald-700 mt-1 tabular-nums">
               {loading ? "..." : revertedCount.toLocaleString()}
             </p>
-            <span className="text-[9px] font-semibold text-emerald-800">
+            <span className="text-[10px] font-bold text-emerald-800">
               {revertRatePct.toFixed(1)}% revert • {unrevertedCount} pending
             </span>
           </div>
 
-          <div className="bg-indigo-50/70 p-3 rounded-xl border border-indigo-100">
-            <span className="text-indigo-700 text-[10px] font-bold block">
+          <div className="bg-indigo-50/60 p-3.5 rounded-xl border border-indigo-200/70">
+            <span className="text-indigo-800 text-[10px] font-black uppercase tracking-wider block">
               Free Quota Used (Out of {freeQuotaLimit.toLocaleString()})
             </span>
-            <p className="text-lg font-black font-mono text-indigo-900 mt-0.5">
+            <p className="text-xl font-black font-mono text-indigo-950 mt-1 tabular-nums">
               {loading
                 ? "..."
                 : `${freeQuotaUsedInTier.toLocaleString()} / ${freeQuotaLimit.toLocaleString()}`}
             </p>
-            <span className="text-[9px] font-semibold text-indigo-700">
+            <span className="text-[10px] font-bold text-indigo-800">
               Remaining: {freeQuotaRemaining.toLocaleString()} • All-Time:{" "}
               {allTimeHistoryTotal.toLocaleString()}
             </span>
           </div>
 
-          <div className="bg-amber-50/70 p-3 rounded-xl border border-amber-100">
-            <span className="text-amber-800 text-[10px] font-bold block">
+          <div className="bg-amber-50/70 p-3.5 rounded-xl border border-amber-200/70">
+            <span className="text-amber-800 text-[10px] font-black uppercase tracking-wider block">
               After 1,000 Free (Post-Free)
             </span>
-            <p className="text-lg font-black font-mono text-amber-900 mt-0.5">
+            <p className="text-xl font-black font-mono text-amber-950 mt-1 tabular-nums">
               {loading ? "..." : postFreeMessages.toLocaleString()}
             </p>
-            <span className="text-[9px] font-semibold text-amber-800">
+            <span className="text-[10px] font-bold text-amber-900">
               Est. Charge: {formatINR(postFreeEstimatedSpend)}
             </span>
           </div>
         </div>
 
-        <div className="space-y-1">
-          <div className="flex justify-between text-[10px] font-semibold text-gray-500">
+        <div className="space-y-1.5">
+          <div className="flex justify-between text-[11px] font-bold text-slate-600">
             <span>Free Service Quota Progress ({freeQuotaPct}%)</span>
-            <span className="font-mono text-gray-700">
+            <span className="font-mono text-slate-900 font-extrabold">
               {freeQuotaUsedInTier.toLocaleString()} /{" "}
               {freeQuotaLimit.toLocaleString()}
             </span>
           </div>
-          <div className="w-full h-2 rounded-full bg-gray-100 overflow-hidden border border-gray-200/70">
+          <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden border border-slate-200/80">
             <div
               className={`h-full transition-all ${
                 isOverFreeQuota ? "bg-amber-500" : "bg-emerald-600"
@@ -731,133 +768,133 @@ export default function DashboardPage() {
 
       {/* ROW 2.5: SERVICE MESSAGES & CHATBOT / FLOW LIVE REPORT */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white p-5 rounded-2xl shadow-xs border border-gray-100 space-y-3">
-          <div className="flex justify-between items-center border-b pb-2.5">
-            <span className="font-bold text-gray-800 flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-teal-500"></span>{" "}
-              Service Messages Report (Webhook & Live Status)
+        <div className={`${cardBase} p-5 space-y-3.5`}>
+          <div className="flex justify-between items-center border-b border-slate-100 pb-2.5">
+            <span className="font-extrabold text-slate-950 text-xs uppercase tracking-wide flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
+              Service Messages Report (Webhook &amp; Live Status)
             </span>
-            <span className="bg-teal-50 text-teal-700 px-2 py-0.5 rounded-md font-bold text-[10px]">
+            <span className="bg-emerald-50 border border-emerald-200/70 text-emerald-800 px-2.5 py-0.5 rounded-md font-black text-[10px] font-mono">
               Sent: {loading ? "..." : serviceSent.toLocaleString()}
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-2 pt-1">
-            <div className="bg-emerald-50/70 p-2.5 rounded-xl border border-emerald-100">
-              <span className="text-emerald-700 text-[10px] font-bold block">
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="bg-emerald-50/70 p-3 rounded-xl border border-emerald-200/60">
+              <span className="text-emerald-700 text-[10px] font-black uppercase block">
                 Delivered
               </span>
-              <p className="text-lg font-black font-mono text-emerald-700">
+              <p className="text-lg font-black font-mono text-emerald-700 mt-0.5 tabular-nums">
                 {loading ? "..." : serviceDelivered.toLocaleString()}
               </p>
             </div>
-            <div className="bg-purple-50/70 p-2.5 rounded-xl border border-purple-100">
-              <span className="text-purple-700 text-[10px] font-bold block">
+            <div className="bg-purple-50/70 p-3 rounded-xl border border-purple-200/60">
+              <span className="text-purple-700 text-[10px] font-black uppercase block">
                 Read
               </span>
-              <p className="text-lg font-black font-mono text-purple-700">
+              <p className="text-lg font-black font-mono text-purple-700 mt-0.5 tabular-nums">
                 {loading ? "..." : serviceRead.toLocaleString()}
               </p>
             </div>
-            <div className="bg-red-50/70 p-2.5 rounded-xl border border-red-100">
-              <span className="text-red-700 text-[10px] font-bold block">
+            <div className="bg-rose-50/70 p-3 rounded-xl border border-rose-200/60">
+              <span className="text-rose-700 text-[10px] font-black uppercase block">
                 Failed
               </span>
-              <p className="text-lg font-black font-mono text-red-600">
+              <p className="text-lg font-black font-mono text-rose-600 mt-0.5 tabular-nums">
                 {loading ? "..." : serviceFailed.toLocaleString()}
               </p>
             </div>
           </div>
-          <div className="flex justify-between items-center text-[10px] text-gray-400 pt-1">
+          <div className="flex justify-between items-center text-[11px] text-slate-500 font-medium pt-1">
             <span>
               Real Webhook Receipts — Del: {webhookDeliveredCount} | Read:{" "}
               {webhookReadCount} | Err: {webhookFailedCount}
             </span>
-            <span className="text-teal-700 font-bold">Live Sync</span>
+            <span className="text-emerald-700 font-extrabold">Live Sync</span>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl shadow-xs border border-gray-100 space-y-3">
-          <div className="flex justify-between items-center border-b pb-2.5">
-            <span className="font-bold text-gray-800 flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>{" "}
-              Chatbot & WhatsApp Flow Report
+        <div className={`${cardBase} p-5 space-y-3.5`}>
+          <div className="flex justify-between items-center border-b border-slate-100 pb-2.5">
+            <span className="font-extrabold text-slate-950 text-xs uppercase tracking-wide flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-indigo-600" />
+              Chatbot &amp; WhatsApp Flow Report
             </span>
             <Link
               href={`/dashboard/flows${validQueryChannel}`}
-              className="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-0.5 rounded-md font-bold text-[10px] transition"
+              className="bg-[#043629] hover:bg-[#064e3b] text-white px-3 py-1 rounded-lg font-extrabold text-[10px] tracking-wide transition"
             >
               Open Flows →
             </Link>
           </div>
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <div className="bg-gray-50 p-2.5 rounded-xl border border-gray-100 space-y-1">
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="bg-[#f3f7f5] p-3 rounded-xl border border-slate-200/70 space-y-1.5">
               <div className="flex justify-between items-center">
-                <span className="text-indigo-700 text-[10px] font-extrabold">
+                <span className="text-indigo-800 text-[11px] font-black uppercase">
                   🤖 Chatbot
                 </span>
-                <span className="text-sm font-black font-mono text-gray-900">
+                <span className="text-base font-black font-mono text-slate-950 tabular-nums">
                   {loading ? "..." : chatbotTotal.toLocaleString()}
                 </span>
               </div>
-              <div className="flex justify-between text-[9px] font-mono text-gray-500">
+              <div className="flex justify-between text-[10px] font-mono font-bold text-slate-600">
                 <span>Del: {chatbotDelivered}</span>
                 <span>Read: {chatbotRead}</span>
-                <span className="text-red-600">Fail: {chatbotFailed}</span>
+                <span className="text-rose-600">Fail: {chatbotFailed}</span>
               </div>
             </div>
 
-            <div className="bg-gray-50 p-2.5 rounded-xl border border-gray-100 space-y-1">
+            <div className="bg-[#f3f7f5] p-3 rounded-xl border border-slate-200/70 space-y-1.5">
               <div className="flex justify-between items-center">
-                <span className="text-emerald-700 text-[10px] font-extrabold">
+                <span className="text-emerald-800 text-[11px] font-black uppercase">
                   🔄 WhatsApp Flow
                 </span>
-                <span className="text-sm font-black font-mono text-gray-900">
+                <span className="text-base font-black font-mono text-slate-950 tabular-nums">
                   {loading ? "..." : flowTotal.toLocaleString()}
                 </span>
               </div>
-              <div className="flex justify-between text-[9px] font-mono text-gray-500">
+              <div className="flex justify-between text-[10px] font-mono font-bold text-slate-600">
                 <span>Del: {flowDelivered}</span>
                 <span>Read: {flowRead}</span>
-                <span className="text-red-600">Fail: {flowFailed}</span>
+                <span className="text-rose-600">Fail: {flowFailed}</span>
               </div>
             </div>
           </div>
-          <div className="flex justify-between items-center text-[10px] text-gray-400 pt-1">
+          <div className="flex justify-between items-center text-[11px] text-slate-500 font-medium pt-1">
             <span>Flow Submissions / Completed: {flowCompleted}</span>
-            <span className="text-indigo-700 font-bold">Webhook + Flow Sync</span>
+            <span className="text-indigo-700 font-extrabold">Webhook + Flow Sync</span>
           </div>
         </div>
       </div>
 
       {/* ROW 3: DATE-WISE GRAPHS & PIE CHART */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white p-6 rounded-2xl shadow-xs border border-gray-100 space-y-4">
-          <div className="flex justify-between items-center">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className={`lg:col-span-2 ${cardBase} p-6 space-y-4`}>
+          <div className="flex flex-wrap justify-between items-center gap-2">
             <div>
-              <h3 className="font-bold text-sm text-gray-900">
+              <h3 className="font-black text-sm text-slate-950 tracking-tight">
                 📈 Date-Wise Campaign Reports ({filter})
               </h3>
-              <p className="text-gray-400 text-[10px]">
+              <p className="text-slate-500 text-[11px] font-medium">
                 Daily performance breakdown across selected timeframe
               </p>
             </div>
-            <div className="flex items-center gap-3 text-[10px] font-bold">
-              <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>{" "}
+            <div className="flex items-center gap-3 text-[11px] font-extrabold">
+              <span className="flex items-center gap-1.5 text-slate-700">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-700" />
                 Sent
               </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>{" "}
+              <span className="flex items-center gap-1.5 text-slate-700">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                 Delivered
               </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-purple-500"></span>{" "}
+              <span className="flex items-center gap-1.5 text-slate-700">
+                <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
                 Read
               </span>
             </div>
           </div>
 
-          <div className="h-64 w-full bg-gray-50/60 rounded-xl border border-dashed border-gray-200 p-4 flex flex-col justify-end overflow-x-auto">
+          <div className="h-64 w-full bg-[#f3f7f5]/80 rounded-xl border border-dashed border-emerald-900/20 p-4 flex flex-col justify-end overflow-x-auto">
             <div className="w-full h-48 flex items-end justify-between gap-2 pt-6 min-w-[400px]">
               {stats.trendData && stats.trendData.length > 0 ? (
                 stats.trendData.map((item: any, i: number) => (
@@ -865,29 +902,29 @@ export default function DashboardPage() {
                     key={i}
                     className="flex-1 flex flex-col items-center gap-1 h-full justify-end group relative"
                   >
-                    <div className="absolute -top-10 bg-gray-900 text-white text-[9px] px-2 py-1 rounded shadow-md opacity-0 group-hover:opacity-100 transition whitespace-nowrap z-10 pointer-events-none">
+                    <div className="absolute -top-10 bg-[#043629] text-white text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-md opacity-0 group-hover:opacity-100 transition whitespace-nowrap z-10 pointer-events-none">
                       {item.day}: Sent {item.sent}, Del {item.del}, Read{" "}
                       {item.read}
                     </div>
                     <div className="w-full flex items-end justify-center gap-1 h-full">
                       <div
-                        className="w-2 bg-blue-500 rounded-t"
+                        className="w-2 bg-emerald-800 rounded-t"
                         style={{
                           height: `${Math.max(
                             8,
                             Math.min(100, (item.sent / maxTrendVal) * 100)
                           )}%`,
                         }}
-                      ></div>
+                      />
                       <div
-                        className="w-2 bg-emerald-500 rounded-t"
+                        className="w-2 bg-emerald-400 rounded-t"
                         style={{
                           height: `${Math.max(
                             8,
                             Math.min(100, (item.del / maxTrendVal) * 100)
                           )}%`,
                         }}
-                      ></div>
+                      />
                       <div
                         className="w-2 bg-purple-500 rounded-t"
                         style={{
@@ -896,15 +933,15 @@ export default function DashboardPage() {
                             Math.min(100, (item.read / maxTrendVal) * 100)
                           )}%`,
                         }}
-                      ></div>
+                      />
                     </div>
-                    <span className="text-[8px] text-gray-500 font-mono mt-2 truncate w-full text-center">
+                    <span className="text-[9px] text-slate-600 font-mono font-bold mt-2 truncate w-full text-center">
                       {item.day}
                     </span>
                   </div>
                 ))
               ) : (
-                <div className="w-full text-center text-gray-400 my-auto">
+                <div className="w-full text-center text-slate-400 font-semibold my-auto">
                   No date-wise data available for this range
                 </div>
               )}
@@ -912,13 +949,13 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <div className="bg-white p-6 rounded-2xl shadow-xs border border-gray-100 flex flex-col justify-between space-y-4">
+        <div className={`${cardBase} p-6 flex flex-col justify-between space-y-4`}>
           <div>
-            <h3 className="font-bold text-sm text-gray-900">
+            <h3 className="font-black text-sm text-slate-950 tracking-tight">
               📊 Category Share (Pie Report)
             </h3>
-            <p className="text-gray-400 text-[10px]">
-              Distribution of Marketing, Utility & Auth
+            <p className="text-slate-500 text-[11px] font-medium">
+              Distribution of Marketing, Utility &amp; Auth
             </p>
           </div>
 
@@ -926,147 +963,153 @@ export default function DashboardPage() {
             <div
               className="w-36 h-36 rounded-full relative flex items-center justify-center shadow-inner"
               style={{
-                background: `conic-gradient(#ec4899 0% ${mktPercent}%, #f59e0b ${mktPercent}% ${mktPercent + utiPercent}%, #3b82f6 ${mktPercent + utiPercent}% 100%)`,
+                background: `conic-gradient(#ec4899 0% ${mktPercent}%, #f59e0b ${mktPercent}% ${mktPercent + utiPercent}%, #059669 ${mktPercent + utiPercent}% 100%)`,
               }}
             >
-              <div className="w-24 h-24 bg-white rounded-full flex flex-col items-center justify-center shadow-xs">
-                <span className="text-[10px] text-gray-400 font-bold uppercase">
+              <div className="w-24 h-24 bg-white rounded-full flex flex-col items-center justify-center shadow-xs border border-slate-100">
+                <span className="text-[10px] text-slate-400 font-black uppercase tracking-wider">
                   Total
                 </span>
-                <span className="text-sm font-black text-gray-900 font-mono">
+                <span className="text-sm font-black text-slate-950 font-mono tabular-nums">
                   {totalCat}
                 </span>
               </div>
             </div>
 
             <div className="grid grid-cols-3 gap-2 w-full mt-5 text-center">
-              <div className="bg-pink-50 p-2 rounded-xl">
-                <span className="text-[9px] text-pink-700 font-bold block">
+              <div className="bg-pink-50 border border-pink-200/60 p-2 rounded-xl">
+                <span className="text-[9px] text-pink-800 font-black uppercase block">
                   Marketing
                 </span>
-                <span className="font-black text-pink-900">{mktPercent}%</span>
+                <span className="font-black text-pink-950 font-mono">
+                  {mktPercent}%
+                </span>
               </div>
-              <div className="bg-amber-50 p-2 rounded-xl">
-                <span className="text-[9px] text-amber-700 font-bold block">
+              <div className="bg-amber-50 border border-amber-200/60 p-2 rounded-xl">
+                <span className="text-[9px] text-amber-800 font-black uppercase block">
                   Utility
                 </span>
-                <span className="font-black text-amber-900">{utiPercent}%</span>
+                <span className="font-black text-amber-950 font-mono">
+                  {utiPercent}%
+                </span>
               </div>
-              <div className="bg-blue-50 p-2 rounded-xl">
-                <span className="text-[9px] text-blue-700 font-bold block">
+              <div className="bg-emerald-50 border border-emerald-200/60 p-2 rounded-xl">
+                <span className="text-[9px] text-emerald-800 font-black uppercase block">
                   Auth
                 </span>
-                <span className="font-black text-blue-900">{autPercent}%</span>
+                <span className="font-black text-emerald-950 font-mono">
+                  {autPercent}%
+                </span>
               </div>
             </div>
           </div>
 
-          <div className="border-t pt-3 flex justify-between items-center text-[11px] text-gray-400">
+          <div className="border-t border-slate-100 pt-3 flex justify-between items-center text-[11px] text-slate-500 font-semibold">
             <span>Webhook Sync</span>
-            <span className="text-emerald-600 font-bold">100% Active</span>
+            <span className="text-emerald-700 font-extrabold">100% Active</span>
           </div>
         </div>
       </div>
 
       {/* ROW 4: HOURLY ACTIVITY SPARKLINE, TOP TEMPLATES & LIVE WEBHOOK FEED */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="bg-white p-6 rounded-2xl shadow-xs border border-gray-100 flex flex-col justify-between space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className={`${cardBase} p-6 flex flex-col justify-between space-y-4`}>
           <div>
-            <h3 className="font-bold text-sm text-gray-900 flex items-center gap-1.5">
+            <h3 className="font-black text-sm text-slate-950 flex items-center gap-1.5">
               <span>⚡</span> Hourly Peak Activity
             </h3>
-            <p className="text-gray-400 text-[10px]">
+            <p className="text-slate-500 text-[11px] font-medium">
               Best messaging hours based on engagement volume
             </p>
           </div>
 
-          <div className="h-44 flex items-end justify-between gap-2 pt-4 bg-gray-50/70 p-3 rounded-xl border border-dashed border-gray-200">
+          <div className="h-44 flex items-end justify-between gap-2 pt-4 bg-[#f3f7f5]/80 p-3 rounded-xl border border-dashed border-emerald-900/20">
             {stats.hourlyActivity && stats.hourlyActivity.length > 0 ? (
               stats.hourlyActivity.map((h: any, idx: number) => (
                 <div
                   key={idx}
                   className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group relative"
                 >
-                  <span className="text-[9px] font-bold text-emerald-700 opacity-0 group-hover:opacity-100 transition">
+                  <span className="text-[9px] font-black text-emerald-800 opacity-0 group-hover:opacity-100 transition font-mono">
                     {h.count}
                   </span>
                   <div
-                    className="w-full max-w-[18px] bg-gradient-to-t from-emerald-600 to-teal-400 rounded-t-md transition-all"
+                    className="w-full max-w-[18px] bg-gradient-to-t from-[#043629] to-emerald-500 rounded-t-md transition-all"
                     style={{
                       height: `${Math.max(
                         12,
                         Math.min(100, (h.count / maxHourVal) * 100)
                       )}%`,
                     }}
-                  ></div>
-                  <span className="text-[8px] text-gray-500 font-mono">
+                  />
+                  <span className="text-[9px] text-slate-600 font-mono font-bold">
                     {h.hour}
                   </span>
                 </div>
               ))
             ) : (
-              <div className="w-full text-center text-gray-400 my-auto">
+              <div className="w-full text-center text-slate-400 font-semibold my-auto">
                 No hourly data recorded yet
               </div>
             )}
           </div>
         </div>
 
-        <div className="bg-white p-6 rounded-2xl shadow-xs border border-gray-100 flex flex-col justify-between space-y-4">
+        <div className={`${cardBase} p-6 flex flex-col justify-between space-y-4`}>
           <div>
-            <h3 className="font-bold text-sm text-gray-900 flex items-center gap-1.5">
+            <h3 className="font-black text-sm text-slate-950 flex items-center gap-1.5">
               <span>🏆</span> Top Performing Templates
             </h3>
-            <p className="text-gray-400 text-[10px]">
-              Templates with highest delivery & open rates
+            <p className="text-slate-500 text-[11px] font-medium">
+              Templates with highest delivery &amp; open rates
             </p>
           </div>
 
-          <div className="space-y-3 my-auto">
+          <div className="space-y-2.5 my-auto">
             {stats.topTemplates && stats.topTemplates.length > 0 ? (
               stats.topTemplates.map((tpl: any, idx: number) => (
                 <div
                   key={idx}
-                  className="bg-gray-50 border border-gray-100 p-3 rounded-xl flex justify-between items-center"
+                  className="bg-[#f3f7f5]/80 border border-slate-200/70 p-3 rounded-xl flex justify-between items-center"
                 >
                   <div className="flex items-center gap-2.5 overflow-hidden">
-                    <span className="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-800 font-black flex items-center justify-center shrink-0">
+                    <span className="w-6 h-6 rounded-lg bg-[#043629] text-emerald-200 font-black text-[11px] flex items-center justify-center shrink-0">
                       #{idx + 1}
                     </span>
                     <div className="truncate">
-                      <p className="font-bold text-gray-900 truncate">
+                      <p className="font-extrabold text-slate-950 truncate">
                         {tpl.name}
                       </p>
-                      <p className="text-[10px] text-gray-400">
+                      <p className="text-[10px] text-slate-500 font-semibold font-mono">
                         {tpl.sent} Messages Sent
                       </p>
                     </div>
                   </div>
-                  <span className="bg-purple-50 text-purple-700 font-black px-2.5 py-1 rounded-lg text-[10px] shrink-0">
+                  <span className="bg-purple-50 border border-purple-200/70 text-purple-800 font-black px-2.5 py-1 rounded-lg text-[10px] font-mono shrink-0">
                     {tpl.readRate}% Read
                   </span>
                 </div>
               ))
             ) : (
-              <div className="text-center py-8 bg-gray-50 rounded-xl border border-dashed text-gray-400">
+              <div className="text-center py-8 bg-[#f3f7f5]/70 rounded-xl border border-dashed border-slate-200 text-slate-400 font-semibold">
                 No template broadcast logs yet
               </div>
             )}
           </div>
         </div>
 
-        <div className="bg-white p-6 rounded-2xl shadow-xs border border-gray-100 flex flex-col justify-between space-y-4">
+        <div className={`${cardBase} p-6 flex flex-col justify-between space-y-4`}>
           <div className="flex justify-between items-center">
             <div>
-              <h3 className="font-bold text-sm text-gray-900 flex items-center gap-1.5">
+              <h3 className="font-black text-sm text-slate-950 flex items-center gap-1.5">
                 <span>📡</span> Live Webhook Status Feed
               </h3>
-              <p className="text-gray-400 text-[10px]">
-                Real-time delivery & read receipts from Meta
+              <p className="text-slate-500 text-[11px] font-medium">
+                Real-time delivery &amp; read receipts from Meta
               </p>
             </div>
-            <span className="flex items-center gap-1 text-[9px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>{" "}
+            <span className="flex items-center gap-1.5 text-[10px] font-black text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
               LIVE
             </span>
           </div>
@@ -1076,38 +1119,38 @@ export default function DashboardPage() {
               stats.recentWebhooks.map((log: any, idx: number) => (
                 <div
                   key={idx}
-                  className="flex justify-between items-center text-[11px] p-2 rounded-lg bg-gray-50/80 border border-gray-100"
+                  className="flex justify-between items-center text-[11px] p-2.5 rounded-xl bg-[#f3f7f5]/80 border border-slate-200/60"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-gray-800">
+                    <span className="font-mono font-extrabold text-slate-900">
                       {log.phone}
                     </span>
-                    <span className="text-[9px] text-gray-400 uppercase">
+                    <span className="text-[9px] text-slate-500 font-bold uppercase">
                       ({log.type})
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span
-                      className={`px-2 py-0.5 rounded font-bold text-[9px] ${
+                      className={`px-2 py-0.5 rounded font-black text-[9px] uppercase ${
                         log.status === "READ"
                           ? "bg-purple-100 text-purple-800"
                           : log.status === "DELIVERED"
                           ? "bg-emerald-100 text-emerald-800"
                           : log.status === "FAILED"
-                          ? "bg-red-100 text-red-800"
-                          : "bg-blue-100 text-blue-800"
+                          ? "bg-rose-100 text-rose-800"
+                          : "bg-slate-200 text-slate-800"
                       }`}
                     >
                       {log.status}
                     </span>
-                    <span className="text-[9px] text-gray-400 font-mono">
+                    <span className="text-[9px] text-slate-500 font-mono font-bold">
                       {log.time}
                     </span>
                   </div>
                 </div>
               ))
             ) : (
-              <div className="text-center py-8 bg-gray-50 rounded-xl border border-dashed text-gray-400">
+              <div className="text-center py-8 bg-[#f3f7f5]/70 rounded-xl border border-dashed border-slate-200 text-slate-400 font-semibold">
                 Waiting for incoming webhook events...
               </div>
             )}
@@ -1116,37 +1159,37 @@ export default function DashboardPage() {
       </div>
 
       {/* ROW 5: META WABA ACCOUNT HEALTH */}
-      <div className="bg-white p-6 rounded-2xl shadow-xs border border-gray-100 flex flex-wrap items-center justify-between gap-4">
+      <div className={`${cardBase} p-6 flex flex-wrap items-center justify-between gap-4`}>
         <div>
-          <h3 className="font-bold text-sm text-gray-900 flex items-center gap-1.5">
-            <span>🛡️</span> Meta WABA Account & Quality Status
+          <h3 className="font-black text-sm text-slate-950 flex items-center gap-1.5">
+            <span>🛡️</span> Meta WABA Account &amp; Quality Status
           </h3>
-          <p className="text-gray-400 text-[10px]">
+          <p className="text-slate-500 text-[11px] font-medium">
             Real-time status fetched from Meta Graph API for{" "}
-            {stats.verifiedName}
+            <span className="font-bold text-slate-800">{stats.verifiedName}</span>
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="bg-gray-50 border px-4 py-2.5 rounded-xl flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="bg-[#f3f7f5] border border-slate-200/80 px-4 py-2.5 rounded-xl flex items-center gap-3">
             <span className="text-xl">🏢</span>
             <div>
-              <span className="text-[9px] text-gray-400 block uppercase font-bold">
+              <span className="text-[9px] text-slate-500 block uppercase font-black tracking-wider">
                 Active Account
               </span>
-              <span className="font-bold text-gray-900">
+              <span className="font-extrabold text-slate-950">
                 {stats.verifiedName}
               </span>
             </div>
           </div>
 
-          <div className="bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-xl flex items-center gap-3">
+          <div className="bg-emerald-50/80 border border-emerald-200/90 px-4 py-2.5 rounded-xl flex items-center gap-3">
             <span className="text-xl">✨</span>
             <div>
-              <span className="text-[9px] text-emerald-700 block uppercase font-bold">
+              <span className="text-[9px] text-emerald-700 block uppercase font-black tracking-wider">
                 Quality Rating
               </span>
-              <span className="font-bold text-emerald-900 font-mono">
+              <span className="font-extrabold text-emerald-950 font-mono">
                 {stats.qualityRating === "GREEN" ||
                 stats.qualityRating === "HIGH"
                   ? "🟢 HIGH (GREEN)"
@@ -1161,13 +1204,13 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="bg-blue-50 border border-blue-200 px-4 py-2.5 rounded-xl flex items-center gap-3">
+          <div className="bg-[#f3f7f5] border border-emerald-900/15 px-4 py-2.5 rounded-xl flex items-center gap-3">
             <span className="text-xl">🚀</span>
             <div>
-              <span className="text-[9px] text-blue-700 block uppercase font-bold">
+              <span className="text-[9px] text-slate-500 block uppercase font-black tracking-wider">
                 Messaging Tier
               </span>
-              <span className="font-bold text-blue-900 font-mono">
+              <span className="font-extrabold text-[#043629] font-mono">
                 {stats.messagingLimit}
               </span>
             </div>
@@ -1175,7 +1218,7 @@ export default function DashboardPage() {
 
           <button
             onClick={fetchDashboardStats}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 rounded-xl transition cursor-pointer shadow-xs"
+            className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold text-xs px-4 py-2.5 rounded-xl transition cursor-pointer shadow-xs"
           >
             🔄 Refresh Stats
           </button>

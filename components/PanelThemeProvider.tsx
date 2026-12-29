@@ -36,6 +36,10 @@ const THEME_CSS_VARS: Record<
     softBg: string;
     border: string;
     text: string;
+    swatch: string;
+    mid: string;
+    core: string;
+    tint: string;
   }
 > = {
   emerald: {
@@ -44,13 +48,21 @@ const THEME_CSS_VARS: Record<
     softBg: "#ecfdf5",
     border: "#a7f3d0",
     text: "#047857",
+    swatch: "#059669",
+    mid: "#0b6e4f",
+    core: "#064e3b",
+    tint: "#ecfdf5",
   },
   midnight: {
-    primary: "#10b981",
-    primaryHover: "#34d399",
-    softBg: "rgba(16, 185, 129, 0.14)",
-    border: "rgba(52, 211, 153, 0.35)",
-    text: "#34d399",
+    primary: "#0f766e",
+    primaryHover: "#115e59",
+    softBg: "#f0fdfa",
+    border: "#99f6e4",
+    text: "#115e59",
+    swatch: "#0f766e",
+    mid: "#115e59",
+    core: "#134e4a",
+    tint: "#f0fdfa",
   },
   indigo: {
     primary: "#4f46e5",
@@ -58,6 +70,10 @@ const THEME_CSS_VARS: Record<
     softBg: "#eef2ff",
     border: "#c7d2fe",
     text: "#4338ca",
+    swatch: "#4f46e5",
+    mid: "#3730a3",
+    core: "#312e81",
+    tint: "#eef2ff",
   },
   ocean: {
     primary: "#0284c7",
@@ -65,13 +81,21 @@ const THEME_CSS_VARS: Record<
     softBg: "#f0f9ff",
     border: "#bae6fd",
     text: "#0369a1",
+    swatch: "#0284c7",
+    mid: "#0369a1",
+    core: "#0c4a6e",
+    tint: "#f0f9ff",
   },
   amber: {
-    primary: "#f59e0b",
-    primaryHover: "#fbbf24",
-    softBg: "rgba(245, 158, 11, 0.14)",
-    border: "rgba(251, 191, 36, 0.35)",
-    text: "#fbbf24",
+    primary: "#d97706",
+    primaryHover: "#b45309",
+    softBg: "#fffbeb",
+    border: "#fde68a",
+    text: "#b45309",
+    swatch: "#d97706",
+    mid: "#b45309",
+    core: "#78350f",
+    tint: "#fffbeb",
   },
 };
 
@@ -84,8 +108,8 @@ interface PanelThemeContextValue {
 }
 
 const PanelThemeContext = createContext<PanelThemeContextValue>({
-  themeId: "midnight",
-  theme: PANEL_THEMES.midnight,
+  themeId: "emerald",
+  theme: PANEL_THEMES.emerald,
   setThemeId: () => {},
   designId: "saas",
   setDesignId: () => {},
@@ -97,15 +121,19 @@ function applyThemeToDocument(id: PanelThemeId) {
   const vars = THEME_CSS_VARS[id];
 
   root.dataset.panelTheme = id;
-
-  const isDark = id === "midnight" || id === "amber";
-  root.classList.toggle("dark", isDark);
+  // Keep light/front-white card contrast consistent across all selected themes
+  root.classList.remove("dark");
 
   root.style.setProperty("--panel-primary", vars.primary);
   root.style.setProperty("--panel-primary-hover", vars.primaryHover);
   root.style.setProperty("--panel-soft-bg", vars.softBg);
   root.style.setProperty("--panel-border", vars.border);
   root.style.setProperty("--panel-text", vars.text);
+
+  root.style.setProperty("--wa-swatch", vars.swatch);
+  root.style.setProperty("--wa-mid", vars.mid);
+  root.style.setProperty("--wa-core", vars.core);
+  root.style.setProperty("--wa-tint", vars.tint);
 }
 
 function applyDesignToDocument(design: PanelDesignId) {
@@ -114,24 +142,30 @@ function applyDesignToDocument(design: PanelDesignId) {
 }
 
 export function PanelThemeProvider({ children }: { children: React.ReactNode }) {
-  const [themeId, setThemeState] = useState<PanelThemeId>("midnight");
+  const [themeId, setThemeState] = useState<PanelThemeId>("emerald");
   const [designId, setDesignState] = useState<PanelDesignId>("saas");
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
+      const saved =
+        window.localStorage.getItem(STORAGE_KEY) ||
+        window.localStorage.getItem("panelThemeId");
       const initial = normalizePanelTheme(saved);
       setThemeState(initial);
       applyThemeToDocument(initial);
+      window.localStorage.setItem(STORAGE_KEY, initial);
     } catch {
-      applyThemeToDocument("midnight");
+      applyThemeToDocument("emerald");
     }
 
     try {
-      const savedDesign = window.localStorage.getItem(DESIGN_STORAGE_KEY);
+      const savedDesign =
+        window.localStorage.getItem(DESIGN_STORAGE_KEY) ||
+        window.localStorage.getItem("panelDesignId");
       const initialDesign = normalizePanelDesign(savedDesign);
       setDesignState(initialDesign);
       applyDesignToDocument(initialDesign);
+      window.localStorage.setItem(DESIGN_STORAGE_KEY, initialDesign);
     } catch {
       applyDesignToDocument("saas");
     }
@@ -151,12 +185,12 @@ export function PanelThemeProvider({ children }: { children: React.ReactNode }) 
     };
 
     const handleStorageEvent = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEY) {
+      if (e.key === STORAGE_KEY || e.key === "panelThemeId") {
         const next = normalizePanelTheme(e.newValue);
         setThemeState(next);
         applyThemeToDocument(next);
       }
-      if (e.key === DESIGN_STORAGE_KEY) {
+      if (e.key === DESIGN_STORAGE_KEY || e.key === "panelDesignId") {
         const next = normalizePanelDesign(e.newValue);
         setDesignState(next);
         applyDesignToDocument(next);
@@ -181,6 +215,7 @@ export function PanelThemeProvider({ children }: { children: React.ReactNode }) 
 
     try {
       window.localStorage.setItem(STORAGE_KEY, normalized);
+      window.localStorage.setItem("panelThemeId", normalized);
       window.dispatchEvent(
         new CustomEvent(THEME_EVENT_NAME, { detail: { themeId: normalized } })
       );
@@ -196,6 +231,7 @@ export function PanelThemeProvider({ children }: { children: React.ReactNode }) 
 
     try {
       window.localStorage.setItem(DESIGN_STORAGE_KEY, normalized);
+      window.localStorage.setItem("panelDesignId", normalized);
       window.dispatchEvent(
         new CustomEvent(DESIGN_EVENT_NAME, { detail: { designId: normalized } })
       );

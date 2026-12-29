@@ -207,9 +207,9 @@ export default function CreateWhatsAppTemplateModule() {
 
   const [previewSheetOpen, setPreviewSheetOpen] = useState(true);
 
-  const [catalogueFormat, setCatalogueFormat] = useState<"catalogue_message" | "multi_product_message">(
-    "catalogue_message"
-  );
+  const [catalogueFormat, setCatalogueFormat] = useState<
+    "catalogue_message" | "multi_product_message"
+  >("catalogue_message");
   const [catalogsList, setCatalogsList] = useState<ConnectedCatalog[]>([]);
   const [loadingCatalogs, setLoadingCatalogs] = useState(false);
   const [selectedCatalogId, setSelectedCatalogId] = useState("");
@@ -352,7 +352,7 @@ export default function CreateWhatsAppTemplateModule() {
             c.metaCatalogId || c.meta_catalog_id || c.catalogId || c.catalog_id || c.id || idx + 1
           ).trim();
           const resolvedName = String(
-            c.name || c.title || c.catalogName || `Catalog #${idx + 1}` ).trim(); const resolvedCount = typeof c.productCount === "number" ? c.productCount : typeof c.product_count === "number" ? c.product_count : Array.isArray(c.items) ? c.items.length : undefined;  return { id: String(c.id \vert{}\vert{} metaCatId), metaCatalogId: metaCatId, name: resolvedName, productCount: resolvedCount, wabaId: String(c.wabaId \vert{}\vert{} c.waba_id \vert{}\vert{} activeWabaId \vert{}\vert{} ""), }; });  setCatalogsList(normalized); if (normalized.length > 0) { const currentSelected = selectedCatalogIdRef.current; const stillExists = normalized.some((item) => item.metaCatalogId === currentSelected); if (!currentSelected \vert{}\vert{} !stillExists) { setSelectedCatalogId(normalized[0].metaCatalogId); setSelectedCatalogName(normalized[0].name); } } } catch (err) { console.error("Error fetching connected catalogs:", err); setCatalogsList([]); } finally { setLoadingCatalogs(false); } }, [userId] );  const fetchPublishedFlows = useCallback( async (activeWabaId: string) => { if (!activeWabaId) { setFlowsList([]); setSelectedFlowId(""); setSelectedFlowName(""); return; }  setLoadingFlows(true); try { const query = new URLSearchParams({ wabaId: activeWabaId, publishedOnly: "true" }); if (userId) query.set("userId", userId);  let res = await fetch(`/api/flows?${query.toString()}`, {
+            c.name || c.title || c.catalogName || `Catalog #${idx + 1}` ).trim(); const resolvedCount = typeof c.productCount === "number" ? c.productCount : typeof c.product_count === "number" ? c.product_count : Array.isArray(c.items) ? c.items.length : undefined; return { id: String(c.id \vert{}\vert{} metaCatId), metaCatalogId: metaCatId, name: resolvedName, productCount: resolvedCount, wabaId: String(c.wabaId \vert{}\vert{} c.waba_id \vert{}\vert{} activeWabaId \vert{}\vert{} ""), }; });  setCatalogsList(normalized); if (normalized.length > 0) { const currentSelected = selectedCatalogIdRef.current; const stillExists = normalized.some((item) => item.metaCatalogId === currentSelected); if (!currentSelected \vert{}\vert{} !stillExists) { setSelectedCatalogId(normalized[0].metaCatalogId); setSelectedCatalogName(normalized[0].name); } } } catch (err) { console.error("Error fetching connected catalogs:", err); setCatalogsList([]); } finally { setLoadingCatalogs(false); } }, [userId] );  const fetchPublishedFlows = useCallback( async (activeWabaId: string) => { if (!activeWabaId) { setFlowsList([]); setSelectedFlowId(""); setSelectedFlowName(""); return; }  setLoadingFlows(true); try { const query = new URLSearchParams({ wabaId: activeWabaId, publishedOnly: "true" }); if (userId) query.set("userId", userId);  let res = await fetch(`/api/flows?${query.toString()}`, {
           cache: "no-store",
           credentials: "include",
         });
@@ -982,7 +982,8 @@ export default function CreateWhatsAppTemplateModule() {
               </div>
               <div className="p-3 space-y-1">
                 <div className="text-xs text-slate-800 leading-relaxed">
-                  Join our upcoming session with {onboardedDisplayName}! Sign up today to reserve your spot.
+                  Join our upcoming session with {onboardedDisplayName}! Sign up today to reserve your
+                  spot.
                 </div>
                 <div className="text-[10px] text-slate-400 text-right tabular-nums">1:48 PM</div>
               </div>
@@ -1144,7 +1145,8 @@ export default function CreateWhatsAppTemplateModule() {
               Hey there! Check out our latest updates and fresh offers available now.
             </div>
             <div className="text-xs text-slate-800 leading-relaxed">
-              Use code <strong className="text-slate-900">SAVE10</strong> to claim your special benefit.
+              Use code <strong className="text-slate-900">SAVE10</strong> to claim your special
+              benefit.
             </div>
             <div className="text-[10px] text-slate-400 text-right tabular-nums">1:48 PM</div>
           </div>

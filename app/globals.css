@@ -33,6 +33,7 @@
   --wa-swatch: #059669;
   --wa-mid: #0b6e4f;
   --wa-core: #064e3b;
+  --wa-dark-rail: #043629;
   --panel-font-scale: 15px;
 
   --background: #f3f7f5;
@@ -55,32 +56,39 @@
   --ring: #059669;
 }
 
-html[data-panel-theme="emerald"] { --wa-swatch: #059669; }
-html[data-panel-theme="ocean"]   { --wa-swatch: #0284c7; }
-html[data-panel-theme="indigo"]  { --wa-swatch: #4f46e5; }
-html[data-panel-theme="midnight"]{ --wa-swatch: #0f766e; }
-html[data-panel-theme="amber"]   { --wa-swatch: #d97706; }
-
 html {
   font-size: var(--panel-font-scale);
 }
 
-/* Main dashboard area: clean front-white */
+/* Front-white dashboard canvas */
 body:not(.wa-login-route) {
   background-color: #f3f7f5;
   color: #0f172a;
-  font-family: var(--font-inter), var(--font-jakarta), system-ui, sans-serif;
+  font-family: var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
   font-size: 0.9375rem;
   line-height: 1.5;
 }
 
-/* Left sidebar menu: emerald gradient */
+/* Dark emerald sidebar matching login palette */
 body:not(.wa-login-route) aside,
 body:not(.wa-login-route) [data-panel-sidebar="true"] {
-  background-color: #064e3b;
-  background-image: linear-gradient(165deg, #0b8f65 0%, #059669 52%, #064e3b 100%);
-  border-color: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
+  background-color: var(--wa-dark-rail);
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.22), transparent 55%),
+    linear-gradient(180deg, #043a2c 0%, #064e3b 56%, #032d22 100%);
+  border-right: 1px solid rgba(167, 243, 208, 0.16);
+  color: #ecfdf5;
+  box-shadow: 6px 0 28px rgba(2, 24, 18, 0.22);
+}
+
+/* Bold, unique menu typography */
+.wa-rail-label {
+  font-family: var(--font-jakarta), system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  line-height: 1.15;
 }
 
 body:not(.wa-login-route) main h1,
@@ -90,7 +98,7 @@ body:not(.wa-login-route) main h4 {
   font-family: var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
   color: #0f172a;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
 body:not(.wa-login-route) .panel-card {
@@ -98,18 +106,6 @@ body:not(.wa-login-route) .panel-card {
   border: 1px solid #e2e8f0;
   border-radius: 16px;
   color: #0f172a;
-}
-
-body:not(.wa-login-route) main button,
-body:not(.wa-login-route) main input,
-body:not(.wa-login-route) main select,
-body:not(.wa-login-route) main textarea {
-  font-family: inherit;
-}
-
-body:not(.wa-login-route) main table th,
-body:not(.wa-login-route) main table td {
-  font-variant-numeric: tabular-nums;
 }
 
 .tabular-nums {

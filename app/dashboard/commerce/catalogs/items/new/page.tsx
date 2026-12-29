@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Plus, Upload } from "lucide-react";
+import { ArrowLeft, Plus, Upload, Trash2 } from "lucide-react";
 
 interface CatalogOption {
   id: string;
@@ -76,6 +76,10 @@ export default function AddCatalogItemsGridPage() {
     setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   };
 
+  const removeRow = (idx: number) => {
+    setRows((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
+  };
+
   const handleUpload = async () => {
     const cat = catalogs.find((c) => c.id === selectedCatalogId);
     if (!cat) {
@@ -131,26 +135,50 @@ export default function AddCatalogItemsGridPage() {
     }
   };
 
+  const cardBase =
+    "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+  const headingFont = {
+    fontFamily: "var(--font-jakarta), system-ui, sans-serif",
+  };
+  const cellInput =
+    "w-full border border-slate-200 rounded-lg px-2 py-1.5 bg-[#f3f7f5]/70 text-slate-900 focus:bg-white focus:outline-none focus:border-emerald-600";
+
   return (
-    <div className="min-h-screen bg-[#f4f7f6] p-5 space-y-4">
-      <div className="bg-white border border-slate-200 rounded-xl px-5 py-3.5 flex items-center justify-between gap-3">
-        <div>
+    <div
+      className="min-h-screen bg-[#f3f7f5] p-4 md:p-6 space-y-4 text-xs text-slate-900"
+      style={headingFont}
+    >
+      <div
+        className={`${cardBase} px-5 py-4 flex flex-wrap items-center justify-between gap-3 relative overflow-hidden`}
+      >
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={{
+            background:
+              "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+          }}
+        />
+        <div className="flex items-center gap-3 pt-0.5">
           <Link
             href="/dashboard/commerce/catalogs"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900"
+            className="w-8 h-8 rounded-xl bg-[#f3f7f5] border border-slate-200 flex items-center justify-center text-[#043629] hover:bg-emerald-50 transition"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Add Catalog Item</span>
           </Link>
-          <div className="text-[11px] text-slate-400 mt-0.5">
-            WA Catalogue › Add Catalog Item
+          <div>
+            <h1 className="text-base font-black text-slate-950 tracking-tight">
+              Add Catalog Item
+            </h1>
+            <div className="text-[11px] text-slate-500">
+              WA Catalogue › Add Catalog Item
+            </div>
           </div>
         </div>
 
         <select
           value={selectedCatalogId}
           onChange={(e) => setSelectedCatalogId(e.target.value)}
-          className="text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white min-w-[200px]"
+          className="text-xs font-semibold border border-slate-200 rounded-xl px-3.5 py-2 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 min-w-[220px] pt-2"
         >
           <option value="">Select catalog</option>
           {catalogs.map((c) => (
@@ -161,63 +189,100 @@ export default function AddCatalogItemsGridPage() {
         </select>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setMode("items")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-              mode === "items"
-                ? "bg-blue-50 text-blue-700 border border-blue-200"
-                : "text-slate-600 border border-slate-200"
-            }`}
-          >
-            Items ({rows.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("variants")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-              mode === "variants"
-                ? "bg-blue-50 text-blue-700 border border-blue-200"
-                : "text-slate-600 border border-slate-200"
-            }`}
-          >
-            Variants (0)
-          </button>
+      <div className={`${cardBase} p-4 space-y-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMode("items")}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition ${
+                mode === "items"
+                  ? "bg-[#043629] text-white"
+                  : "bg-[#f3f7f5] text-slate-700 border border-slate-200 hover:bg-emerald-50"
+              }`}
+            >
+              Items ({rows.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("variants")}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition ${
+                mode === "variants"
+                  ? "bg-[#043629] text-white"
+                  : "bg-[#f3f7f5] text-slate-700 border border-slate-200 hover:bg-emerald-50"
+              }`}
+            >
+              Variants (0)
+            </button>
+          </div>
+          <span className="text-[11px] text-slate-500">
+            Scroll horizontally to fill optional attributes
+          </span>
         </div>
 
-        <div className="overflow-x-auto border border-slate-200 rounded-lg">
+        <div className="overflow-x-auto border border-slate-200 rounded-xl">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-slate-50 border-b text-slate-600">
+            <thead className="bg-[#f3f7f5] border-b border-slate-200 text-[#043629]">
               <tr>
-                <th className="p-2.5 min-w-[140px]">Media</th>
-                <th className="p-2.5 min-w-[160px]">Title</th>
-                <th className="p-2.5 min-w-[180px]">Description</th>
-                <th className="p-2.5 min-w-[160px]">Link</th>
-                <th className="p-2.5 min-w-[130px]">Price</th>
-                <th className="p-2.5 min-w-[110px]">Sale price <span className="text-slate-400">Optional</span></th>
-                <th className="p-2.5 min-w-[100px]">Condition</th>
-                <th className="p-2.5 min-w-[100px]">Availability</th>
-                <th className="p-2.5 min-w-[90px]">Status</th>
-                <th className="p-2.5 min-w-[110px]">Brand <span className="text-slate-400">Opt</span></th>
-                <th className="p-2.5 min-w-[120px]">Content ID <span className="text-slate-400">Opt</span></th>
-                <th className="p-2.5 min-w-[100px]">Colour <span className="text-slate-400">Optional</span></th>
-                <th className="p-2.5 min-w-[110px]">Gender <span className="text-slate-400">Optional</span></th>
-                <th className="p-2.5 min-w-[100px]">Material <span className="text-slate-400">Optional</span></th>
-                <th className="p-2.5 min-w-[100px]">Pattern <span className="text-slate-400">Optional</span></th>
-                <th className="p-2.5 min-w-[95px]">Size <span className="text-slate-400">Optional</span></th>
+                <th className="p-2.5 font-extrabold min-w-[145px]">Media</th>
+                <th className="p-2.5 font-extrabold min-w-[165px]">Title</th>
+                <th className="p-2.5 font-extrabold min-w-[185px]">
+                  Description
+                </th>
+                <th className="p-2.5 font-extrabold min-w-[165px]">Link</th>
+                <th className="p-2.5 font-extrabold min-w-[135px]">Price</th>
+                <th className="p-2.5 font-extrabold min-w-[115px]">
+                  Sale price{" "}
+                  <span className="text-slate-400 font-normal">Optional</span>
+                </th>
+                <th className="p-2.5 font-extrabold min-w-[105px]">
+                  Condition
+                </th>
+                <th className="p-2.5 font-extrabold min-w-[105px]">
+                  Availability
+                </th>
+                <th className="p-2.5 font-extrabold min-w-[95px]">Status</th>
+                <th className="p-2.5 font-extrabold min-w-[115px]">
+                  Brand <span className="text-slate-400 font-normal">Opt</span>
+                </th>
+                <th className="p-2.5 font-extrabold min-w-[125px]">
+                  Content ID{" "}
+                  <span className="text-slate-400 font-normal">Opt</span>
+                </th>
+                <th className="p-2.5 font-extrabold min-w-[105px]">
+                  Colour{" "}
+                  <span className="text-slate-400 font-normal">Optional</span>
+                </th>
+                <th className="p-2.5 font-extrabold min-w-[115px]">
+                  Gender{" "}
+                  <span className="text-slate-400 font-normal">Optional</span>
+                </th>
+                <th className="p-2.5 font-extrabold min-w-[105px]">
+                  Material{" "}
+                  <span className="text-slate-400 font-normal">Optional</span>
+                </th>
+                <th className="p-2.5 font-extrabold min-w-[105px]">
+                  Pattern{" "}
+                  <span className="text-slate-400 font-normal">Optional</span>
+                </th>
+                <th className="p-2.5 font-extrabold min-w-[95px]">
+                  Size{" "}
+                  <span className="text-slate-400 font-normal">Optional</span>
+                </th>
+                <th className="p-2.5 font-extrabold w-10 text-center"></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 bg-white">
               {rows.map((r, i) => (
-                <tr key={r.id}>
+                <tr key={r.id} className="hover:bg-[#f3f7f5]/40">
                   <td className="p-2">
                     <input
                       value={r.mediaUrl}
-                      onChange={(e) => updateRow(i, { mediaUrl: e.target.value })}
+                      onChange={(e) =>
+                        updateRow(i, { mediaUrl: e.target.value })
+                      }
                       placeholder="https://...jpg"
-                      className="w-full border border-dashed border-rose-300 rounded px-2 py-1.5"
+                      className="w-full border border-dashed border-rose-300 rounded-lg px-2 py-1.5 bg-rose-50/30 focus:bg-white focus:outline-none focus:border-emerald-600"
                     />
                   </td>
                   <td className="p-2">
@@ -225,15 +290,17 @@ export default function AddCatalogItemsGridPage() {
                       value={r.title}
                       onChange={(e) => updateRow(i, { title: e.target.value })}
                       placeholder="Enter a short title"
-                      className="w-full border rounded px-2 py-1.5"
+                      className={cellInput}
                     />
                   </td>
                   <td className="p-2">
                     <input
                       value={r.description}
-                      onChange={(e) => updateRow(i, { description: e.target.value })}
+                      onChange={(e) =>
+                        updateRow(i, { description: e.target.value })
+                      }
                       placeholder="Describe features"
-                      className="w-full border rounded px-2 py-1.5"
+                      className={cellInput}
                     />
                   </td>
                   <td className="p-2">
@@ -241,18 +308,22 @@ export default function AddCatalogItemsGridPage() {
                       value={r.link}
                       onChange={(e) => updateRow(i, { link: e.target.value })}
                       placeholder="https://example.com/item"
-                      className="w-full border rounded px-2 py-1.5"
+                      className={cellInput}
                     />
                   </td>
                   <td className="p-2">
-                    <div className="flex border rounded overflow-hidden">
-                      <span className="px-2 py-1.5 bg-slate-50 border-r text-slate-500">INR</span>
+                    <div className="flex border border-slate-200 rounded-lg overflow-hidden bg-[#f3f7f5]/70 focus-within:border-emerald-600 focus-within:bg-white">
+                      <span className="px-2 py-1.5 bg-[#f3f7f5] border-r border-slate-200 text-[#043629] font-bold">
+                        INR
+                      </span>
                       <input
                         type="number"
                         value={r.price}
-                        onChange={(e) => updateRow(i, { price: e.target.value })}
+                        onChange={(e) =>
+                          updateRow(i, { price: e.target.value })
+                        }
                         placeholder="0.00"
-                        className="w-full px-2 py-1.5 outline-none"
+                        className="w-full px-2 py-1.5 outline-none bg-transparent tabular-nums"
                       />
                     </div>
                   </td>
@@ -260,16 +331,20 @@ export default function AddCatalogItemsGridPage() {
                     <input
                       type="number"
                       value={r.salePrice}
-                      onChange={(e) => updateRow(i, { salePrice: e.target.value })}
+                      onChange={(e) =>
+                        updateRow(i, { salePrice: e.target.value })
+                      }
                       placeholder="0.00"
-                      className="w-full border rounded px-2 py-1.5"
+                      className={`${cellInput} tabular-nums`}
                     />
                   </td>
                   <td className="p-2">
                     <select
                       value={r.condition}
-                      onChange={(e) => updateRow(i, { condition: e.target.value })}
-                      className="w-full border rounded px-2 py-1.5 bg-white"
+                      onChange={(e) =>
+                        updateRow(i, { condition: e.target.value })
+                      }
+                      className={`${cellInput} bg-white`}
                     >
                       <option>New</option>
                       <option>Refurbished</option>
@@ -280,8 +355,10 @@ export default function AddCatalogItemsGridPage() {
                     <button
                       type="button"
                       onClick={() => updateRow(i, { inStock: !r.inStock })}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer ${
-                        r.inStock ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-700"
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer transition ${
+                        r.inStock
+                          ? "bg-emerald-600 text-white"
+                          : "bg-slate-200 text-slate-700"
                       }`}
                     >
                       {r.inStock ? "In stock" : "Out"}
@@ -291,8 +368,10 @@ export default function AddCatalogItemsGridPage() {
                     <button
                       type="button"
                       onClick={() => updateRow(i, { active: !r.active })}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer ${
-                        r.active ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-700"
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer transition ${
+                        r.active
+                          ? "bg-[#043629] text-white"
+                          : "bg-slate-200 text-slate-700"
                       }`}
                     >
                       {r.active ? "Active" : "Hidden"}
@@ -303,14 +382,16 @@ export default function AddCatalogItemsGridPage() {
                       value={r.brand}
                       onChange={(e) => updateRow(i, { brand: e.target.value })}
                       placeholder="Brand"
-                      className="w-full border rounded px-2 py-1.5"
+                      className={cellInput}
                     />
                   </td>
                   <td className="p-2">
                     <input
                       value={r.retailerId}
-                      onChange={(e) => updateRow(i, { retailerId: e.target.value })}
-                      className="w-full border rounded px-2 py-1.5 font-mono"
+                      onChange={(e) =>
+                        updateRow(i, { retailerId: e.target.value })
+                      }
+                      className={`${cellInput} font-mono`}
                     />
                   </td>
                   <td className="p-2">
@@ -318,14 +399,16 @@ export default function AddCatalogItemsGridPage() {
                       value={r.color}
                       onChange={(e) => updateRow(i, { color: e.target.value })}
                       placeholder="Colour"
-                      className="w-full border rounded px-2 py-1.5"
+                      className={cellInput}
                     />
                   </td>
                   <td className="p-2">
                     <select
                       value={r.gender}
-                      onChange={(e) => updateRow(i, { gender: e.target.value })}
-                      className="w-full border rounded px-2 py-1.5 bg-white"
+                      onChange={(e) =>
+                        updateRow(i, { gender: e.target.value })
+                      }
+                      className={`${cellInput} bg-white`}
                     >
                       <option value="">Select Gender</option>
                       <option value="Male">Male</option>
@@ -336,17 +419,21 @@ export default function AddCatalogItemsGridPage() {
                   <td className="p-2">
                     <input
                       value={r.material}
-                      onChange={(e) => updateRow(i, { material: e.target.value })}
+                      onChange={(e) =>
+                        updateRow(i, { material: e.target.value })
+                      }
                       placeholder="Material"
-                      className="w-full border rounded px-2 py-1.5"
+                      className={cellInput}
                     />
                   </td>
                   <td className="p-2">
                     <input
                       value={r.pattern}
-                      onChange={(e) => updateRow(i, { pattern: e.target.value })}
+                      onChange={(e) =>
+                        updateRow(i, { pattern: e.target.value })
+                      }
                       placeholder="Pattern"
-                      className="w-full border rounded px-2 py-1.5"
+                      className={cellInput}
                     />
                   </td>
                   <td className="p-2">
@@ -354,8 +441,19 @@ export default function AddCatalogItemsGridPage() {
                       value={r.size}
                       onChange={(e) => updateRow(i, { size: e.target.value })}
                       placeholder="Size"
-                      className="w-full border rounded px-2 py-1.5"
+                      className={cellInput}
                     />
+                  </td>
+                  <td className="p-2 text-center">
+                    <button
+                      type="button"
+                      onClick={() => removeRow(i)}
+                      disabled={rows.length <= 1}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 cursor-pointer"
+                      title="Remove row"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -363,13 +461,17 @@ export default function AddCatalogItemsGridPage() {
           </table>
         </div>
 
-        {error && <div className="text-xs text-red-600">{error}</div>}
+        {error && (
+          <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2 text-xs font-bold text-rose-700">
+            {error}
+          </div>
+        )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <button
             type="button"
             onClick={() => setRows((r) => [...r, newRow()])}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 text-[#043629] border border-emerald-200 hover:bg-emerald-100 text-xs font-extrabold cursor-pointer transition"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>New item</span>
@@ -378,7 +480,7 @@ export default function AddCatalogItemsGridPage() {
           <div className="flex items-center gap-2">
             <Link
               href="/dashboard/commerce/catalogs"
-              className="px-4 py-2 text-xs border rounded-lg text-slate-700"
+              className="px-4 py-2 text-xs font-bold border border-slate-200 bg-[#f3f7f5] rounded-xl text-slate-700 hover:bg-emerald-50 transition"
             >
               Cancel
             </Link>
@@ -386,7 +488,7 @@ export default function AddCatalogItemsGridPage() {
               type="button"
               onClick={handleUpload}
               disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#10b981] text-white hover:bg-[#059669] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold rounded-xl bg-[#043629] text-white hover:bg-[#064e3b] disabled:opacity-50 cursor-pointer transition"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>{saving ? "Uploading..." : "Upload items"}</span>

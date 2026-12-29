@@ -288,7 +288,10 @@ function getChannelDisplayValue(acc: Partial<WabaOption>): string {
 
 function getChannelOptionLabel(acc: Partial<WabaOption>): string {
   const main = getChannelDisplayValue(acc);
-  const extra = [acc.displayName, acc.phoneNumberId && acc.displayPhone ? `ID: ${acc.phoneNumberId}` : ""]
+  const extra = [
+    acc.displayName,
+    acc.phoneNumberId && acc.displayPhone ? `ID: ${acc.phoneNumberId}` : "",
+  ]
     .filter(Boolean)
     .join(" • ");
   return extra ? `${main} (${extra})` : main;
@@ -693,7 +696,9 @@ export default function ChatbotBuilderPage() {
   } | null>(null);
 
   const [accountTemplates, setAccountTemplates] = useState<AccountTemplateOption[]>([]);
-  const [accountWhatsAppFlows, setAccountWhatsAppFlows] = useState<AccountWhatsAppFlowOption[]>([]);
+  const [accountWhatsAppFlows, setAccountWhatsAppFlows] = useState<
+    AccountWhatsAppFlowOption[]
+  >([]);
   const [accountCatalogs, setAccountCatalogs] = useState<AccountCatalogOption[]>([]);
   const [accountSenderEmails, setAccountSenderEmails] = useState<string[]>([]);
   const [loadingBuilderOptions, setLoadingBuilderOptions] = useState<boolean>(false);
@@ -711,7 +716,9 @@ export default function ChatbotBuilderPage() {
   const [modalPhoneNumberId, setModalPhoneNumberId] = useState<string>("");
   const [modalActive, setModalActive] = useState<boolean>(true);
 
-  const [relaunchTargetFlow, setRelaunchTargetFlow] = useState<ChatbotFlowItem | null>(null);
+  const [relaunchTargetFlow, setRelaunchTargetFlow] = useState<ChatbotFlowItem | null>(
+    null
+  );
   const [deleteTargetFlow, setDeleteTargetFlow] = useState<ChatbotFlowItem | null>(null);
 
   const [triggerDrawerOpen, setTriggerDrawerOpen] = useState<boolean>(false);
@@ -745,7 +752,9 @@ export default function ChatbotBuilderPage() {
   const [defaultTimeoutMins, setDefaultTimeoutMins] = useState<number>(30);
   const [testPhoneNumber, setTestPhoneNumber] = useState<string>("");
 
-  const [triggerPos, setTriggerPos] = useState<{ x: number; y: number }>(INITIAL_TRIGGER_POS);
+  const [triggerPos, setTriggerPos] = useState<{ x: number; y: number }>(
+    INITIAL_TRIGGER_POS
+  );
   const [nodes, setNodes] = useState<BuilderNodeItem[]>([]);
   const [edges, setEdges] = useState<FlowEdgeConnection[]>([]);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
@@ -763,7 +772,9 @@ export default function ChatbotBuilderPage() {
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
 
   const [connectingFromKey, setConnectingFromKey] = useState<string | null>(null);
-  const [pointerCanvasPos, setPointerCanvasPos] = useState<{ x: number; y: number } | null>(null);
+  const [pointerCanvasPos, setPointerCanvasPos] = useState<{ x: number; y: number } | null>(
+    null
+  );
   const [hoverTargetKey, setHoverTargetKey] = useState<string | null>(null);
   const hoverTargetRef = useRef<string | null>(null);
   const connectStartClientRef = useRef<{ x: number; y: number } | null>(null);
@@ -779,8 +790,18 @@ export default function ChatbotBuilderPage() {
     JSON.stringify(
       {
         api_response: [
-          { id: "opt_1", section_title: "Options", title: "Starter Plan", description: "1000 msgs/mo" },
-          { id: "opt_2", section_title: "Options", title: "Growth Plan", description: "10000 msgs/mo" },
+          {
+            id: "opt_1",
+            section_title: "Options",
+            title: "Starter Plan",
+            description: "1000 msgs/mo",
+          },
+          {
+            id: "opt_2",
+            section_title: "Options",
+            title: "Growth Plan",
+            description: "10000 msgs/mo",
+          },
         ],
       },
       null,
@@ -792,6 +813,12 @@ export default function ChatbotBuilderPage() {
   const [executionLogs, setExecutionLogs] = useState<any[]>([]);
 
   const didInitialLoad = useRef(false);
+
+  const cardBase =
+    "bg-white rounded-2xl border border-slate-200/85 shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+  const headingFont = {
+    fontFamily: "var(--font-jakarta), system-ui, sans-serif",
+  };
 
   const fetchLogs = useCallback(async (flowId: string) => {
     if (!flowId) return;
@@ -899,7 +926,10 @@ export default function ChatbotBuilderPage() {
         typeof parsedCanvas.triggerPos.x === "number" &&
         typeof parsedCanvas.triggerPos.y === "number"
       ) {
-        setTriggerPos({ x: parsedCanvas.triggerPos.x, y: parsedCanvas.triggerPos.y });
+        setTriggerPos({
+          x: parsedCanvas.triggerPos.x,
+          y: parsedCanvas.triggerPos.y,
+        });
       } else {
         setTriggerPos(INITIAL_TRIGGER_POS);
       }
@@ -1226,7 +1256,8 @@ export default function ChatbotBuilderPage() {
     const newNode = createDefaultNode(type, nodes.length, sourceKey);
     const baseX = sourceNode ? sourceNode.posX + 275 : triggerPos.x + 350;
     const baseY = sourceNode
-      ? sourceNode.posY + (outgoingCount === 0 ? 0 : outgoingCount % 2 === 1 ? 155 : -155)
+      ? sourceNode.posY +
+        (outgoingCount === 0 ? 0 : outgoingCount % 2 === 1 ? 155 : -155)
       : triggerPos.y + nodes.length * 120;
 
     newNode.posX = Math.max(40, baseX);
@@ -1333,7 +1364,8 @@ export default function ChatbotBuilderPage() {
       {}
     );
 
-    const resolvedActive = options.nextActive !== undefined ? options.nextActive : isActive;
+    const resolvedActive =
+      options.nextActive !== undefined ? options.nextActive : isActive;
     const resolvedPublished = resolvedActive
       ? options.nextPublished !== undefined
         ? options.nextPublished
@@ -1766,7 +1798,10 @@ export default function ChatbotBuilderPage() {
         setStatusBanner({ type: "error", text: data?.error || "Live test failed." });
       }
     } catch (err: any) {
-      setStatusBanner({ type: "error", text: err?.message || "Error running live test." });
+      setStatusBanner({
+        type: "error",
+        text: err?.message || "Error running live test.",
+      });
     } finally {
       setTestingNow(false);
     }
@@ -1806,7 +1841,11 @@ export default function ChatbotBuilderPage() {
     if (!activeEditNode || !token) return;
     const cur = activeEditNode.bodyText || "";
     const ta = bodyTextareaRef.current;
-    if (ta && typeof ta.selectionStart === "number" && typeof ta.selectionEnd === "number") {
+    if (
+      ta &&
+      typeof ta.selectionStart === "number" &&
+      typeof ta.selectionEnd === "number"
+    ) {
       const start = ta.selectionStart;
       const end = ta.selectionEnd;
       const updated = `${cur.slice(0, start)}${token}${cur.slice(end)}`.slice(0, 1024);
@@ -1821,7 +1860,11 @@ export default function ChatbotBuilderPage() {
     if (!activeEditNode) return;
     const cur = activeEditNode.bodyText || "";
     const ta = bodyTextareaRef.current;
-    if (ta && typeof ta.selectionStart === "number" && typeof ta.selectionEnd === "number") {
+    if (
+      ta &&
+      typeof ta.selectionStart === "number" &&
+      typeof ta.selectionEnd === "number"
+    ) {
       const start = ta.selectionStart;
       const end = ta.selectionEnd;
       const selected = cur.slice(start, end) || "text";
@@ -1838,7 +1881,11 @@ export default function ChatbotBuilderPage() {
     if (!activeEditNode || !token) return;
     const cur = selectedAction.emailBody || "";
     const ta = agentBodyTextareaRef.current;
-    if (ta && typeof ta.selectionStart === "number" && typeof ta.selectionEnd === "number") {
+    if (
+      ta &&
+      typeof ta.selectionStart === "number" &&
+      typeof ta.selectionEnd === "number"
+    ) {
       const start = ta.selectionStart;
       const end = ta.selectionEnd;
       const updated = `${cur.slice(0, start)}${token}${cur.slice(end)}`.slice(0, 2000);
@@ -1852,11 +1899,17 @@ export default function ChatbotBuilderPage() {
     if (!activeEditNode) return;
     const cur = selectedAction.emailBody || "";
     const ta = agentBodyTextareaRef.current;
-    if (ta && typeof ta.selectionStart === "number" && typeof ta.selectionEnd === "number") {
+    if (
+      ta &&
+      typeof ta.selectionStart === "number" &&
+      typeof ta.selectionEnd === "number"
+    ) {
       const start = ta.selectionStart;
       const end = ta.selectionEnd;
       const selected = cur.slice(start, end) || "text";
-      const updated = `${cur.slice(0, start)}${prefix}${selected}${suffix}${cur.slice(end)}`.slice(0, 2000);
+      const updated = `${cur.slice(0, start)}${prefix}${selected}${suffix}${cur.slice(
+        end
+      )}`.slice(0, 2000);
       updateSelectedAction({ emailBody: updated });
       return;
     }
@@ -1934,7 +1987,13 @@ export default function ChatbotBuilderPage() {
         wabaId: selectedWabaId,
         phoneNumberId: selectedPhoneNumberId,
       }),
-    [testPhoneNumber, selectedChannelNumber, testCustomerName, selectedWabaId, selectedPhoneNumberId]
+    [
+      testPhoneNumber,
+      selectedChannelNumber,
+      testCustomerName,
+      selectedWabaId,
+      selectedPhoneNumberId,
+    ]
   );
 
   const showsVariableValidator =
@@ -1947,7 +2006,10 @@ export default function ChatbotBuilderPage() {
     activeEditNode?.messageType === "SEND_FLOW_MESSAGE";
 
   const multiListSections: ListSectionOption[] = useMemo(() => {
-    if (Array.isArray(selectedOptions.sections) && selectedOptions.sections.length > 0) {
+    if (
+      Array.isArray(selectedOptions.sections) &&
+      selectedOptions.sections.length > 0
+    ) {
       return selectedOptions.sections;
     }
     return [
@@ -1973,7 +2035,10 @@ export default function ChatbotBuilderPage() {
   const multiListQuickRows = useMemo(() => {
     const mNode = nodes.find((n) => n.messageType === "MULTI_LIST");
     if (!mNode) return [];
-    const opts = parseJsonObject<{ sections?: ListSectionOption[] }>(mNode.optionsJson, {});
+    const opts = parseJsonObject<{ sections?: ListSectionOption[] }>(
+      mNode.optionsJson,
+      {}
+    );
     const secs = Array.isArray(opts.sections) ? opts.sections : [];
     const list: { id: string; title: string; nextNodeKey?: string }[] = [];
     for (const s of secs) {
@@ -2010,13 +2075,13 @@ export default function ChatbotBuilderPage() {
 
   const selectedTemplateObj = useMemo(() => {
     if (activeEditNode?.messageType !== "WHATSAPP_TEMPLATE") return null;
-    const tplId = String(selectedAction.templateId || activeEditNode.flowId || "").trim();
+    const tplId = String(
+      selectedAction.templateId || activeEditNode.flowId || ""
+    ).trim();
     const tplName = String(selectedAction.templateName || "").trim();
     return (
       accountTemplates.find(
-        (t) =>
-          (tplId && t.id === tplId) ||
-          (tplName && t.name === tplName)
+        (t) => (tplId && t.id === tplId) || (tplName && t.name === tplName)
       ) || null
     );
   }, [activeEditNode, selectedAction, accountTemplates]);
@@ -2038,14 +2103,15 @@ export default function ChatbotBuilderPage() {
       selectedAction.metaFlowId || selectedAction.flowId || activeEditNode.flowId || ""
     ).trim();
     return (
-      accountWhatsAppFlows.find(
-        (f) => f.metaFlowId === fid || f.id === fid
-      ) || null
+      accountWhatsAppFlows.find((f) => f.metaFlowId === fid || f.id === fid) || null
     );
   }, [activeEditNode, selectedAction, accountWhatsAppFlows]);
 
   const questionButtons: ButtonOption[] = useMemo(() => {
-    if (Array.isArray(selectedOptions.buttons) && selectedOptions.buttons.length > 0) {
+    if (
+      Array.isArray(selectedOptions.buttons) &&
+      selectedOptions.buttons.length > 0
+    ) {
       return selectedOptions.buttons.slice(0, 3);
     }
     return [
@@ -2072,12 +2138,15 @@ export default function ChatbotBuilderPage() {
   }, [selectedOptions.cards]);
 
   return (
-    <div className="w-full max-w-none min-w-0 space-y-3 text-xs font-sans">
+    <div
+      className="w-full max-w-none min-w-0 min-h-screen bg-[#f3f7f5] p-4 sm:p-6 space-y-4 text-xs text-slate-900"
+      style={headingFont}
+    >
       {statusBanner && (
         <div
-          className={`w-full rounded-xl px-4 py-2.5 font-semibold border flex items-center justify-between ${
+          className={`w-full rounded-xl px-4 py-2.5 font-bold border flex items-center justify-between ${
             statusBanner.type === "success"
-              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+              ? "bg-emerald-50 text-emerald-900 border-emerald-200"
               : "bg-rose-50 text-rose-800 border-rose-200"
           }`}
         >
@@ -2085,7 +2154,7 @@ export default function ChatbotBuilderPage() {
           <button
             type="button"
             onClick={() => setStatusBanner(null)}
-            className="text-xs font-bold cursor-pointer ml-4"
+            className="text-xs font-black cursor-pointer ml-4"
           >
             ✕
           </button>
@@ -2093,34 +2162,42 @@ export default function ChatbotBuilderPage() {
       )}
 
       {screenView === "LIST" ? (
-        <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-5">
+        <div className={`w-full ${cardBase} p-5 space-y-5 relative overflow-hidden`}>
+          <div
+            className="absolute inset-x-0 top-0 h-1"
+            style={{
+              background:
+                "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+            }}
+          />
+
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
-              <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
-                <Link href="/dashboard" className="hover:text-emerald-600">
+              <div className="text-[10px] font-black uppercase tracking-[0.12em] text-emerald-700 flex items-center gap-1.5">
+                <Link href="/dashboard" className="hover:text-[#043629]">
                   🏠 Home
                 </Link>
                 <span>›</span>
-                <Link href="/dashboard/automation" className="hover:text-emerald-600">
+                <Link href="/dashboard/automation" className="hover:text-[#043629]">
                   Whatsapp
                 </Link>
                 <span>›</span>
-                <span className="text-emerald-600 font-semibold">Chatbot Flows</span>
+                <span className="text-[#043629]">Chatbot Flows</span>
               </div>
-              <h1 className="text-base font-bold text-slate-800">
+              <h1 className="text-lg sm:text-xl font-black text-slate-950 tracking-tight">
                 WhatsApp Chatbot Flows
               </h1>
             </div>
 
             <Link
               href="/dashboard/automation"
-              className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold px-3 py-1.5 rounded-lg bg-white"
+              className="border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50 text-slate-800 font-extrabold px-3.5 py-2 rounded-xl bg-white transition"
             >
               ⬅ Back
             </Link>
           </div>
 
-          <div className="w-full bg-emerald-600 text-white font-bold text-center py-2.5 px-4 rounded-xl shadow-2xs">
+          <div className="w-full bg-[#043629] text-white font-black text-center py-2.5 px-4 rounded-xl border border-emerald-400/20 shadow-[0_6px_16px_rgba(4,54,41,0.16)]">
             Chatbot
           </div>
 
@@ -2128,27 +2205,29 @@ export default function ChatbotBuilderPage() {
             <button
               type="button"
               onClick={openCreateFlowModal}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg cursor-pointer transition inline-flex items-center gap-1.5"
+              className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2.5 rounded-xl cursor-pointer transition inline-flex items-center gap-1.5 shadow-xs"
             >
               <span>+</span>
               <span>Add Chatbot Flow</span>
             </button>
           </div>
 
-          <div className="w-full border border-slate-200 rounded-xl p-4 space-y-3 bg-slate-50/40">
-            <div className="text-xs font-bold text-slate-700">Name</div>
+          <div className="w-full border border-slate-200/90 rounded-2xl p-4 space-y-3 bg-[#f3f7f5]">
+            <div className="text-[10px] font-black uppercase tracking-wider text-slate-600">
+              Name
+            </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Enter Flow Name"
-                className="flex-1 min-w-[220px] border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800 focus:outline-none focus:border-emerald-500"
+                className="flex-1 min-w-[220px] border border-slate-200 rounded-xl px-3.5 py-2 bg-white text-slate-900 font-semibold focus:outline-none focus:border-emerald-600"
               />
               <button
                 type="button"
                 onClick={() => setAppliedSearch(searchQuery)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer inline-flex items-center gap-1.5"
               >
                 <span>▽</span>
                 <span>Filter</span>
@@ -2159,7 +2238,7 @@ export default function ChatbotBuilderPage() {
                   setSearchQuery("");
                   setAppliedSearch("");
                 }}
-                className="border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-bold px-4 py-2 rounded-lg cursor-pointer bg-white inline-flex items-center gap-1.5"
+                className="border border-emerald-300 text-[#043629] hover:bg-emerald-50 font-extrabold px-4 py-2 rounded-xl cursor-pointer bg-white inline-flex items-center gap-1.5"
               >
                 <span>↺</span>
                 <span>Clear</span>
@@ -2168,12 +2247,16 @@ export default function ChatbotBuilderPage() {
           </div>
 
           {loading ? (
-            <div className="py-12 text-center text-slate-400">Loading chatbot flows...</div>
+            <div className="py-12 text-center font-semibold text-slate-400">
+              Loading chatbot flows...
+            </div>
           ) : filteredFlows.length === 0 ? (
-            <div className="py-14 text-center space-y-2 border border-dashed border-slate-200 rounded-2xl">
+            <div className="py-14 text-center space-y-2 border border-dashed border-slate-200 rounded-2xl bg-[#f3f7f5]/60">
               <div className="text-3xl">🤖</div>
-              <div className="text-sm font-bold text-slate-700">No Chatbot Flows Found</div>
-              <div className="text-xs text-slate-400">
+              <div className="text-sm font-black text-slate-800">
+                No Chatbot Flows Found
+              </div>
+              <div className="text-xs font-medium text-slate-500">
                 Click &quot;+ Add Chatbot Flow&quot; to create your first flow.
               </div>
             </div>
@@ -2182,14 +2265,14 @@ export default function ChatbotBuilderPage() {
               {filteredFlows.map((flow) => (
                 <div
                   key={flow.id}
-                  className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs flex flex-col justify-between gap-4 hover:border-emerald-300 transition"
+                  className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-[0_6px_22px_rgba(4,54,41,0.04)] flex flex-col justify-between gap-4 hover:border-emerald-300 transition"
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => applyFlowToEditor(flow, true)}
-                        className="text-sm font-bold text-emerald-700 hover:underline text-left truncate cursor-pointer"
+                        className="text-sm font-black text-[#043629] hover:text-emerald-700 hover:underline text-left truncate cursor-pointer"
                       >
                         {flow.name}
                       </button>
@@ -2199,7 +2282,7 @@ export default function ChatbotBuilderPage() {
                         onClick={() => handleToggleFlowCardActive(flow)}
                         aria-label="Toggle Active"
                         className={`w-10 h-5 rounded-full transition p-0.5 cursor-pointer shrink-0 ${
-                          flow.isActive ? "bg-emerald-500" : "bg-slate-300"
+                          flow.isActive ? "bg-emerald-600" : "bg-slate-300"
                         }`}
                       >
                         <div
@@ -2213,13 +2296,13 @@ export default function ChatbotBuilderPage() {
                     <div className="space-y-1 text-[11px] text-slate-600">
                       <div className="flex items-center gap-1.5">
                         <span>📞</span>
-                        <span className="font-mono">
+                        <span className="font-mono font-bold text-slate-800">
                           {flow.channelNumber || flow.phoneNumberId || "All Channels"}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5 text-slate-400">
+                      <div className="flex items-center gap-1.5 text-slate-500 font-semibold">
                         <span>🕒</span>
-                        <span>
+                        <span className="tabular-nums">
                           {flow.nodes?.length || 0} steps •{" "}
                           {flow.isPublished ? "Published" : "Draft"}
                         </span>
@@ -2227,12 +2310,12 @@ export default function ChatbotBuilderPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                  <div className="flex items-center gap-2 pt-2.5 border-t border-slate-100">
                     <button
                       type="button"
                       onClick={() => openEditFlowModal(flow)}
                       title="Edit Bot Info"
-                      className="w-7 h-7 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center cursor-pointer"
+                      className="w-7 h-7 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center cursor-pointer"
                     >
                       ✎
                     </button>
@@ -2240,7 +2323,7 @@ export default function ChatbotBuilderPage() {
                       type="button"
                       onClick={() => applyFlowToEditor(flow, true)}
                       title="Open Flow Builder"
-                      className="w-7 h-7 rounded-md bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold flex items-center justify-center cursor-pointer"
+                      className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-emerald-50 text-slate-800 font-bold flex items-center justify-center cursor-pointer"
                     >
                       ⚙
                     </button>
@@ -2248,7 +2331,7 @@ export default function ChatbotBuilderPage() {
                       type="button"
                       onClick={() => setRelaunchTargetFlow(flow)}
                       title="Relaunch Chatbot Flow"
-                      className="w-7 h-7 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold flex items-center justify-center cursor-pointer"
+                      className="w-7 h-7 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold flex items-center justify-center cursor-pointer"
                     >
                       ↻
                     </button>
@@ -2256,7 +2339,7 @@ export default function ChatbotBuilderPage() {
                       type="button"
                       onClick={() => setDeleteTargetFlow(flow)}
                       title="Delete Flow"
-                      className="w-7 h-7 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold flex items-center justify-center cursor-pointer"
+                      className="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold flex items-center justify-center cursor-pointer"
                     >
                       🗑
                     </button>
@@ -2268,31 +2351,38 @@ export default function ChatbotBuilderPage() {
         </div>
       ) : (
         <div
-          className={`relative w-full min-h-[680px] bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden ${
+          className={`relative w-full min-h-[680px] ${cardBase} overflow-hidden ${
             draggingKey || connectingFromKey ? "select-none" : ""
           } ${connectingFromKey ? "cursor-crosshair" : ""}`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-200 bg-white z-20">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-200 bg-white z-20 relative">
+            <div
+              className="absolute inset-x-0 top-0 h-1"
+              style={{
+                background:
+                  "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+              }}
+            />
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
               <button
                 type="button"
                 onClick={() => {
                   syncFlowIdToUrlAndStorage("");
                   setScreenView("LIST");
                 }}
-                className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold px-2.5 py-1.5 rounded-lg cursor-pointer"
+                className="border border-slate-200 hover:bg-[#f3f7f5] text-slate-800 font-extrabold px-2.5 py-1.5 rounded-xl cursor-pointer"
               >
                 ← Flows
               </button>
 
-              <div className="border border-emerald-500 text-emerald-700 bg-emerald-50/40 font-bold px-3 py-1 rounded-lg">
+              <div className="border border-emerald-300 text-[#043629] bg-emerald-50 font-black px-3 py-1 rounded-xl">
                 {flowName || "Untitled Flow"}
               </div>
 
               <button
                 type="button"
                 onClick={() => setTestDrawerOpen((prev) => !prev)}
-                className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+                className="border border-slate-200 hover:bg-[#f3f7f5] text-slate-800 font-extrabold px-3 py-1.5 rounded-xl cursor-pointer"
               >
                 🧪 Live Test
               </button>
@@ -2307,15 +2397,16 @@ export default function ChatbotBuilderPage() {
                   })
                 }
                 title="Refresh account templates, published flows & catalogs"
-                className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold px-2.5 py-1.5 rounded-lg cursor-pointer disabled:opacity-50"
+                className="border border-slate-200 hover:bg-[#f3f7f5] text-slate-700 font-bold px-2.5 py-1.5 rounded-xl cursor-pointer disabled:opacity-50"
               >
                 {loadingBuilderOptions ? "Syncing..." : "↻ Sync Meta Assets"}
               </button>
 
               {connectingFromKey && (
-                <div className="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-300 text-emerald-800 px-2.5 py-1 rounded-lg">
+                <div className="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-300 text-emerald-900 px-2.5 py-1 rounded-xl">
                   <span className="font-semibold text-[11px]">
-                    Connecting from <strong>{getNodeLabelByKey(connectingFromKey)}</strong> — click or drop on target node
+                    Connecting from <strong>{getNodeLabelByKey(connectingFromKey)}</strong>{" "}
+                    — click or drop on target node
                   </span>
                   <button
                     type="button"
@@ -2333,8 +2424,8 @@ export default function ChatbotBuilderPage() {
               )}
 
               {selectedEdgeObj && (
-                <div className="inline-flex items-center gap-2 bg-sky-50 border border-sky-200 text-sky-800 px-2.5 py-1 rounded-lg">
-                  <span className="font-semibold text-[11px]">
+                <div className="inline-flex items-center gap-2 bg-emerald-50/70 border border-emerald-200 text-[#043629] px-2.5 py-1 rounded-xl">
+                  <span className="font-bold text-[11px]">
                     {getNodeLabelByKey(selectedEdgeObj.fromKey)} →{" "}
                     {getNodeLabelByKey(selectedEdgeObj.toKey)}
                   </span>
@@ -2350,9 +2441,10 @@ export default function ChatbotBuilderPage() {
               )}
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="hidden md:inline text-[11px] text-slate-400">
-                Drag or click <strong className="text-emerald-600">●</strong> dot to connect arrows • Click arrow to remove
+            <div className="flex items-center gap-2 pt-0.5">
+              <span className="hidden md:inline text-[11px] text-slate-500 font-medium">
+                Drag or click <strong className="text-emerald-700">●</strong> dot to
+                connect arrows • Click arrow to remove
               </span>
               <button
                 type="button"
@@ -2364,7 +2456,7 @@ export default function ChatbotBuilderPage() {
                     actionLabel: "Flow set live & published",
                   })
                 }
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-1.5 rounded-lg cursor-pointer disabled:opacity-50"
+                className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-1.5 rounded-xl cursor-pointer disabled:opacity-50"
               >
                 {saving ? "Saving..." : "Set Live"}
               </button>
@@ -2383,9 +2475,9 @@ export default function ChatbotBuilderPage() {
                 hoverTargetRef.current = null;
               }
             }}
-            className="relative w-full h-[620px] overflow-auto"
+            className="relative w-full h-[620px] overflow-auto bg-[#f3f7f5]"
             style={{
-              backgroundImage: "radial-gradient(#cbd5e1 1.15px, transparent 1.15px)",
+              backgroundImage: "radial-gradient(#b7c9c2 1.15px, transparent 1.15px)",
               backgroundSize: "18px 18px",
             }}
           >
@@ -2424,7 +2516,7 @@ export default function ChatbotBuilderPage() {
                     markerHeight="6"
                     orient="auto-start-reverse"
                   >
-                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#7c8798" />
+                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#64748b" />
                   </marker>
                   <marker
                     id="curve-arrow-selected"
@@ -2435,7 +2527,7 @@ export default function ChatbotBuilderPage() {
                     markerHeight="7"
                     orient="auto-start-reverse"
                   >
-                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb" />
+                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#043629" />
                   </marker>
                   <marker
                     id="curve-arrow-draft"
@@ -2471,14 +2563,16 @@ export default function ChatbotBuilderPage() {
                         className="pointer-events-auto cursor-pointer"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setSelectedEdgeId((prev) => (prev === edge.id ? null : edge.id));
+                          setSelectedEdgeId((prev) =>
+                            prev === edge.id ? null : edge.id
+                          );
                         }}
                       />
                       <path
                         d={pathD}
                         fill="none"
-                        stroke={isSelected ? "#2563eb" : "#7c8798"}
-                        strokeWidth={isSelected ? 2.4 : 1.8}
+                        stroke={isSelected ? "#043629" : "#64748b"}
+                        strokeWidth={isSelected ? 2.5 : 1.8}
                         strokeDasharray="4 4"
                         markerEnd={
                           isSelected
@@ -2488,7 +2582,9 @@ export default function ChatbotBuilderPage() {
                         className="pointer-events-auto cursor-pointer"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setSelectedEdgeId((prev) => (prev === edge.id ? null : edge.id));
+                          setSelectedEdgeId((prev) =>
+                            prev === edge.id ? null : edge.id
+                          );
                         }}
                       />
                       {isSelected && (
@@ -2521,27 +2617,29 @@ export default function ChatbotBuilderPage() {
                   );
                 })}
 
-                {connectingFromKey && pointerCanvasPos && (() => {
-                  const start = getOutputAnchor(connectingFromKey);
-                  const targetPt =
-                    hoverTargetKey && hoverTargetKey !== connectingFromKey
-                      ? getInputAnchor(hoverTargetKey)
-                      : pointerCanvasPos;
-                  const dx = Math.max(45, Math.abs(targetPt.x - start.x) * 0.45);
-                  const previewD = `M ${start.x} ${start.y} C ${start.x + dx} ${
-                    start.y
-                  }, ${targetPt.x - dx} ${targetPt.y}, ${targetPt.x} ${targetPt.y}`;
-                  return (
-                    <path
-                      d={previewD}
-                      fill="none"
-                      stroke="#059669"
-                      strokeWidth={2.4}
-                      strokeDasharray="4 3"
-                      markerEnd="url(#curve-arrow-draft)"
-                    />
-                  );
-                })()}
+                {connectingFromKey &&
+                  pointerCanvasPos &&
+                  (() => {
+                    const start = getOutputAnchor(connectingFromKey);
+                    const targetPt =
+                      hoverTargetKey && hoverTargetKey !== connectingFromKey
+                        ? getInputAnchor(hoverTargetKey)
+                        : pointerCanvasPos;
+                    const dx = Math.max(45, Math.abs(targetPt.x - start.x) * 0.45);
+                    const previewD = `M ${start.x} ${start.y} C ${start.x + dx} ${
+                      start.y
+                    }, ${targetPt.x - dx} ${targetPt.y}, ${targetPt.x} ${targetPt.y}`;
+                    return (
+                      <path
+                        d={previewD}
+                        fill="none"
+                        stroke="#059669"
+                        strokeWidth={2.4}
+                        strokeDasharray="4 3"
+                        markerEnd="url(#curve-arrow-draft)"
+                      />
+                    );
+                  })()}
               </svg>
 
               <div
@@ -2583,20 +2681,20 @@ export default function ChatbotBuilderPage() {
                     hoverTargetRef.current = null;
                   }
                 }}
-                className={`absolute z-20 bg-white rounded-xl border-2 shadow-sm overflow-visible cursor-grab active:cursor-grabbing ${
+                className={`absolute z-20 bg-white rounded-2xl border-2 shadow-[0_6px_22px_rgba(4,54,41,0.08)] overflow-visible cursor-grab active:cursor-grabbing ${
                   hoverTargetKey === "trigger"
                     ? "border-emerald-600 ring-4 ring-emerald-400/35"
                     : draggingKey === "trigger"
                     ? "border-emerald-500 ring-4 ring-emerald-400/25"
-                    : "border-emerald-500"
+                    : "border-[#043629]"
                 }`}
               >
-                <div className="bg-emerald-600 text-white font-bold px-3 py-2 rounded-t-[9px] flex items-center gap-2">
+                <div className="bg-[#043629] text-white font-black px-3 py-2 rounded-t-[13px] flex items-center gap-2">
                   <span>⚡</span>
                   <span>Start Trigger</span>
                 </div>
                 <div className="p-3 space-y-2.5">
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[11px] text-slate-500 font-medium">
                     Tap below to add or edit keywords.
                   </div>
                   <button
@@ -2607,7 +2705,7 @@ export default function ChatbotBuilderPage() {
                       setQuickRowStepTarget(null);
                       setTriggerDrawerOpen(true);
                     }}
-                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded-lg cursor-pointer"
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-1.5 px-3 rounded-xl cursor-pointer"
                   >
                     + Keyword
                   </button>
@@ -2616,7 +2714,7 @@ export default function ChatbotBuilderPage() {
                       {keywordList.map((kw) => (
                         <span
                           key={kw}
-                          className="text-[10px] font-mono bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md"
+                          className="text-[10px] font-mono font-bold bg-emerald-50 text-emerald-900 border border-emerald-200 px-2 py-0.5 rounded-md"
                         >
                           {kw}
                         </span>
@@ -2656,7 +2754,7 @@ export default function ChatbotBuilderPage() {
                         prev === "trigger" ? null : "trigger"
                       );
                     }}
-                    className="w-5 h-5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center shadow-xs cursor-pointer"
+                    className="w-5 h-5 rounded-full bg-[#043629] hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center shadow-xs cursor-pointer"
                   >
                     +
                   </button>
@@ -2683,12 +2781,15 @@ export default function ChatbotBuilderPage() {
 
               {nodes.map((node, index) => {
                 const isSelected =
-                  editNodeDrawerKey === node.nodeKey || selectedNodeKey === node.nodeKey;
+                  editNodeDrawerKey === node.nodeKey ||
+                  selectedNodeKey === node.nodeKey;
                 const isDropTarget =
                   connectingFromKey &&
                   connectingFromKey !== node.nodeKey &&
                   hoverTargetKey === node.nodeKey;
-                const modMeta = MODULE_CATALOG.find((m) => m.type === node.messageType);
+                const modMeta = MODULE_CATALOG.find(
+                  (m) => m.type === node.messageType
+                );
 
                 return (
                   <div
@@ -2737,12 +2838,12 @@ export default function ChatbotBuilderPage() {
                       setQuickRowStepTarget(null);
                       setEditNodeDrawerKey(node.nodeKey);
                     }}
-                    className={`absolute z-20 bg-white rounded-xl border shadow-sm cursor-grab active:cursor-grabbing transition overflow-visible ${
+                    className={`absolute z-20 bg-white rounded-2xl border shadow-[0_6px_18px_rgba(4,54,41,0.05)] cursor-grab active:cursor-grabbing transition overflow-visible ${
                       isDropTarget
                         ? "border-emerald-600 ring-4 ring-emerald-400/40"
                         : isSelected
-                        ? "border-sky-500 ring-2 ring-sky-400/25"
-                        : "border-slate-200 hover:border-emerald-300"
+                        ? "border-emerald-600 ring-2 ring-emerald-500/25 bg-emerald-50/20"
+                        : "border-slate-200/90 hover:border-emerald-300"
                     }`}
                   >
                     <div
@@ -2754,10 +2855,10 @@ export default function ChatbotBuilderPage() {
 
                     <div className="px-3.5 py-3.5 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-emerald-600 text-sm">
+                        <span className="text-emerald-700 text-sm">
                           {modMeta?.icon || "💬"}
                         </span>
-                        <span className="font-bold text-slate-800 text-xs truncate">
+                        <span className="font-extrabold text-slate-900 text-xs truncate">
                           {node.title || modMeta?.label || `Step ${index + 1}`}
                         </span>
                       </div>
@@ -2809,7 +2910,7 @@ export default function ChatbotBuilderPage() {
                             prev === node.nodeKey ? null : node.nodeKey
                           );
                         }}
-                        className="w-5 h-5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center shadow-xs cursor-pointer"
+                        className="w-5 h-5 rounded-full bg-[#043629] hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center shadow-xs cursor-pointer"
                       >
                         +
                       </button>
@@ -2842,21 +2943,21 @@ export default function ChatbotBuilderPage() {
             <button
               type="button"
               onClick={() => setZoomPercent((z) => Math.max(70, z - 10))}
-              className="w-7 h-7 rounded-lg hover:bg-slate-100 font-bold cursor-pointer"
+              className="w-7 h-7 rounded-lg hover:bg-[#f3f7f5] font-bold cursor-pointer"
             >
               −
             </button>
             <button
               type="button"
               onClick={() => setZoomPercent((z) => Math.min(130, z + 10))}
-              className="w-7 h-7 rounded-lg hover:bg-slate-100 font-bold cursor-pointer"
+              className="w-7 h-7 rounded-lg hover:bg-[#f3f7f5] font-bold cursor-pointer"
             >
               +
             </button>
             <button
               type="button"
               onClick={() => setZoomPercent(100)}
-              className="px-2 h-7 rounded-lg hover:bg-slate-100 font-mono text-[11px] font-semibold cursor-pointer"
+              className="px-2 h-7 rounded-lg hover:bg-[#f3f7f5] font-mono text-[11px] font-bold cursor-pointer tabular-nums"
             >
               {zoomPercent}%
             </button>
@@ -2874,8 +2975,15 @@ export default function ChatbotBuilderPage() {
 
           {triggerDrawerOpen && (
             <div className="fixed inset-y-0 right-0 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl z-50 flex flex-col justify-between">
-              <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-800">
+              <div className="p-4 border-b border-slate-100 flex items-center justify-between relative">
+                <div
+                  className="absolute inset-x-0 top-0 h-1"
+                  style={{
+                    background:
+                      "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+                  }}
+                />
+                <h3 className="text-sm font-black text-slate-950 pt-0.5">
                   Whatsapp Event Keyword
                 </h3>
                 <button
@@ -2889,13 +2997,13 @@ export default function ChatbotBuilderPage() {
 
               <div className="p-4 space-y-4 overflow-y-auto flex-1">
                 <div className="space-y-1">
-                  <label className="block text-[11px] font-semibold text-slate-600">
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600">
                     Trigger Match Mode
                   </label>
                   <select
                     value={triggerType}
                     onChange={(e) => setTriggerType(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-slate-50 font-semibold text-slate-800"
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] font-bold text-slate-900"
                   >
                     <option value="CONTAINS">Message contains</option>
                     <option value="KEYWORD">Exact keyword match</option>
@@ -2905,7 +3013,7 @@ export default function ChatbotBuilderPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="block text-[11px] font-semibold text-slate-600">
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600">
                     Keywords
                   </label>
                   <div className="flex gap-2">
@@ -2920,14 +3028,14 @@ export default function ChatbotBuilderPage() {
                         }
                       }}
                       placeholder="Type keyword (e.g. hi, price)"
-                      className="flex-1 border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                      className="flex-1 border border-slate-200 rounded-xl px-3 py-2 bg-white font-semibold"
                     />
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={handleAddKeyword}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1.5 rounded-xl cursor-pointer"
                     >
                       + Add Keyword
                     </button>
@@ -2942,7 +3050,9 @@ export default function ChatbotBuilderPage() {
                           .filter(Boolean);
                         const mergedKeywords =
                           cleanDraft &&
-                          !current.some((k) => k.toLowerCase() === cleanDraft.toLowerCase())
+                          !current.some(
+                            (k) => k.toLowerCase() === cleanDraft.toLowerCase()
+                          )
                             ? [...current, cleanDraft].join(", ")
                             : current.join(", ");
                         setKeywords(mergedKeywords);
@@ -2953,7 +3063,7 @@ export default function ChatbotBuilderPage() {
                           closeTriggerDrawerOnSuccess: true,
                         });
                       }}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-1.5 rounded-lg cursor-pointer disabled:opacity-50"
+                      className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-1.5 rounded-xl cursor-pointer disabled:opacity-50"
                     >
                       {saving ? "Saving..." : "Save"}
                     </button>
@@ -2961,7 +3071,7 @@ export default function ChatbotBuilderPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold text-slate-500">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-slate-500">
                     Active Keywords ({keywordList.length})
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -2973,7 +3083,7 @@ export default function ChatbotBuilderPage() {
                       keywordList.map((kw) => (
                         <span
                           key={kw}
-                          className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-lg font-semibold"
+                          className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-900 border border-emerald-200 px-2.5 py-1 rounded-lg font-bold"
                         >
                           <span>{kw}</span>
                           <button
@@ -2995,8 +3105,15 @@ export default function ChatbotBuilderPage() {
 
           {activeEditNode && (
             <div className="fixed inset-y-0 right-0 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl z-50 flex flex-col justify-between">
-              <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-800">
+              <div className="p-4 border-b border-slate-100 flex items-center justify-between relative">
+                <div
+                  className="absolute inset-x-0 top-0 h-1"
+                  style={{
+                    background:
+                      "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+                  }}
+                />
+                <h3 className="text-sm font-black text-slate-950 pt-0.5">
                   {activeEditNode.messageType === "GOOGLE_SHEET_REPORT"
                     ? "Export To Google Sheet"
                     : activeEditNode.messageType === "GOOGLE_CALENDAR_BOOKING"
@@ -3030,23 +3147,23 @@ export default function ChatbotBuilderPage() {
               <div className="p-4 space-y-3.5 overflow-y-auto flex-1">
                 {activeEditNode.messageType === "WHATSAPP_TEMPLATE" ? (
                   <div className="space-y-3">
-                    <div className="border border-slate-200 rounded-2xl p-4 bg-white shadow-2xs text-center space-y-2.5">
-                      <div className="text-emerald-600 font-bold text-sm flex items-center justify-center gap-1.5">
+                    <div className="border border-slate-200 rounded-2xl p-4 bg-[#f3f7f5]/60 text-center space-y-2.5">
+                      <div className="text-[#043629] font-black text-sm flex items-center justify-center gap-1.5">
                         <span>💬</span>
                         <span>Configure WhatsApp Template Message</span>
                       </div>
                       <Link
                         href="/dashboard/templates"
                         target="_blank"
-                        className="inline-flex items-center justify-center gap-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold px-4 py-1.5 rounded-lg text-[11px]"
+                        className="inline-flex items-center justify-center gap-1.5 border border-slate-200 hover:bg-emerald-50 text-slate-800 font-bold px-4 py-1.5 rounded-xl bg-white text-[11px]"
                       >
                         <span>⚙</span>
                         <span>Manage WhatsApp Template</span>
                       </Link>
                     </div>
 
-                    <div className="space-y-1.5 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
-                      <div className="text-[11px] font-semibold text-slate-700">
+                    <div className="space-y-1.5 bg-[#f3f7f5] border border-slate-200 rounded-xl p-2.5">
+                      <div className="text-[11px] font-bold text-slate-800">
                         Chatbot Template Type:
                       </div>
                       <div className="grid grid-cols-2 gap-1.5">
@@ -3055,10 +3172,10 @@ export default function ChatbotBuilderPage() {
                           onClick={() =>
                             updateSelectedAction({ templateFilterMode: "WITH_VARIABLES" })
                           }
-                          className={`py-1.5 px-2.5 rounded-lg font-bold border text-[11px] cursor-pointer transition ${
+                          className={`py-1.5 px-2.5 rounded-xl font-extrabold border text-[11px] cursor-pointer transition ${
                             templateFilterMode === "WITH_VARIABLES"
-                              ? "bg-emerald-600 text-white border-emerald-600"
-                              : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+                              ? "bg-[#043629] text-white border-[#043629]"
+                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                           }`}
                         >
                           Variable Templates
@@ -3066,12 +3183,14 @@ export default function ChatbotBuilderPage() {
                         <button
                           type="button"
                           onClick={() =>
-                            updateSelectedAction({ templateFilterMode: "WITHOUT_VARIABLES" })
+                            updateSelectedAction({
+                              templateFilterMode: "WITHOUT_VARIABLES",
+                            })
                           }
-                          className={`py-1.5 px-2.5 rounded-lg font-bold border text-[11px] cursor-pointer transition ${
+                          className={`py-1.5 px-2.5 rounded-xl font-extrabold border text-[11px] cursor-pointer transition ${
                             templateFilterMode === "WITHOUT_VARIABLES"
-                              ? "bg-emerald-600 text-white border-emerald-600"
-                              : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+                              ? "bg-[#043629] text-white border-[#043629]"
+                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                           }`}
                         >
                           No Variable Templates
@@ -3086,7 +3205,7 @@ export default function ChatbotBuilderPage() {
 
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
-                        <label className="block font-semibold text-slate-700">
+                        <label className="block font-bold text-slate-700">
                           Approved Template <span className="text-rose-500">*</span>
                         </label>
                         <button
@@ -3097,7 +3216,7 @@ export default function ChatbotBuilderPage() {
                               phoneNumberId: selectedPhoneNumberId,
                             })
                           }
-                          className="text-[10px] font-semibold text-emerald-700 underline cursor-pointer"
+                          className="text-[10px] font-bold text-emerald-700 underline cursor-pointer"
                         >
                           Refresh Templates
                         </button>
@@ -3125,7 +3244,7 @@ export default function ChatbotBuilderPage() {
                             footerText: tpl?.footerText || "",
                           });
                         }}
-                        className="w-full border border-emerald-400 rounded-lg px-3 py-2 bg-white font-semibold"
+                        className="w-full border border-emerald-400 rounded-xl px-3 py-2 bg-white font-bold"
                       >
                         <option value="">
                           {loadingBuilderOptions
@@ -3146,7 +3265,8 @@ export default function ChatbotBuilderPage() {
                             (t) => t.id === selectedTemplateObj.id
                           ) && (
                             <option value={selectedTemplateObj.id}>
-                              {selectedTemplateObj.name} ({selectedTemplateObj.language}) • Selected
+                              {selectedTemplateObj.name} ({selectedTemplateObj.language}) •
+                              Selected
                             </option>
                           )}
                       </select>
@@ -3154,12 +3274,12 @@ export default function ChatbotBuilderPage() {
 
                     {selectedTemplateObj && (
                       <>
-                        <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3 space-y-1.5 text-[11px]">
+                        <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-1.5 text-[11px]">
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-emerald-900">
+                            <span className="font-black text-emerald-950">
                               {selectedTemplateObj.name}
                             </span>
-                            <span className="bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded">
+                            <span className="bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">
                               {selectedTemplateObj.status}
                             </span>
                           </div>
@@ -3182,7 +3302,7 @@ export default function ChatbotBuilderPage() {
                           String(selectedTemplateObj.headerType || "").toUpperCase()
                         ) && (
                           <div className="space-y-1">
-                            <label className="block font-semibold text-slate-700">
+                            <label className="block font-bold text-slate-700">
                               Header Media URL / Media ID ({selectedTemplateObj.headerType})
                             </label>
                             <input
@@ -3202,13 +3322,13 @@ export default function ChatbotBuilderPage() {
                                 });
                               }}
                               placeholder="Enter HTTPS media URL or Meta Media ID"
-                              className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white font-mono text-[11px]"
+                              className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white font-mono text-[11px]"
                             />
                           </div>
                         )}
 
-                        <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                          <div className="font-bold text-slate-700 text-[11px]">
+                        <div className="space-y-2 bg-[#f3f7f5] p-3 rounded-xl border border-slate-200">
+                          <div className="font-black text-slate-800 text-[11px]">
                             Template Variables Mapping ({templateVariableKeys.length})
                           </div>
 
@@ -3222,7 +3342,7 @@ export default function ChatbotBuilderPage() {
                                 key={vKey}
                                 className="grid grid-cols-12 gap-1.5 items-center"
                               >
-                                <span className="col-span-4 font-mono text-[10px] font-bold text-slate-700 bg-white border border-slate-200 rounded px-2 py-1.5 text-center truncate">
+                                <span className="col-span-4 font-mono text-[10px] font-bold text-slate-700 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-center truncate">
                                   {`{{${vKey}}}`}
                                 </span>
                                 <input
@@ -3239,7 +3359,7 @@ export default function ChatbotBuilderPage() {
                                     });
                                   }}
                                   placeholder="{{name}} or value"
-                                  className="col-span-6 border border-slate-300 rounded-lg px-2 py-1.5 bg-white font-mono text-[11px]"
+                                  className="col-span-6 border border-slate-200 rounded-lg px-2 py-1.5 bg-white font-mono text-[11px]"
                                 />
                                 <button
                                   type="button"
@@ -3271,14 +3391,14 @@ export default function ChatbotBuilderPage() {
                                 )
                               }
                               placeholder="var_name"
-                              className="col-span-4 border border-slate-300 rounded-lg px-2 py-1.5 bg-white font-mono text-[11px]"
+                              className="col-span-4 border border-slate-200 rounded-lg px-2 py-1.5 bg-white font-mono text-[11px]"
                             />
                             <input
                               type="text"
                               value={newCustomVarVal}
                               onChange={(e) => setNewCustomVarVal(e.target.value)}
                               placeholder="{{token}} or static"
-                              className="col-span-5 border border-slate-300 rounded-lg px-2 py-1.5 bg-white font-mono text-[11px]"
+                              className="col-span-5 border border-slate-200 rounded-lg px-2 py-1.5 bg-white font-mono text-[11px]"
                             />
                             <button
                               type="button"
@@ -3304,12 +3424,13 @@ export default function ChatbotBuilderPage() {
                   </div>
                 ) : activeEditNode.messageType === "DELAY" ? (
                   <div className="space-y-3">
-                    <div className="bg-indigo-50/70 border border-indigo-200/80 rounded-xl p-3 text-[11px] text-indigo-950 leading-relaxed">
-                      This node pauses the chatbot flow for a specified number of seconds before proceeding.
+                    <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-950 leading-relaxed">
+                      This node pauses the chatbot flow for a specified number of seconds
+                      before proceeding.
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
+                      <label className="block font-bold text-slate-700">
                         Node Title (optional)
                       </label>
                       <input
@@ -3319,15 +3440,15 @@ export default function ChatbotBuilderPage() {
                           updateNodeByKey(activeEditNode.nodeKey, { title: e.target.value })
                         }
                         placeholder="e.g., Wait 5 seconds"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
+                      <label className="block font-bold text-slate-700">
                         Delay Duration <span className="text-rose-500">*</span>
                       </label>
-                      <div className="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden">
+                      <div className="flex items-center border border-slate-200 rounded-xl bg-white overflow-hidden">
                         <input
                           type="number"
                           min={1}
@@ -3341,22 +3462,23 @@ export default function ChatbotBuilderPage() {
                               delayUnit: "SECONDS",
                             });
                           }}
-                          className="flex-1 px-3 py-2 bg-white font-mono text-slate-800 focus:outline-none"
+                          className="flex-1 px-3 py-2 bg-white font-mono text-slate-900 focus:outline-none tabular-nums"
                         />
-                        <span className="px-3 py-2 bg-slate-50 border-l border-slate-200 font-semibold text-slate-600">
+                        <span className="px-3 py-2 bg-[#f3f7f5] border-l border-slate-200 font-bold text-slate-600">
                           Seconds
                         </span>
                       </div>
                     </div>
                   </div>
                 ) : activeEditNode.messageType === "GOOGLE_SHEET_REPORT" ? (
-                  <div className="space-y-3 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200">
-                    <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed">
-                      Direct sheet/webhook export configuration—no extra OAuth account setup required.
+                  <div className="space-y-3 bg-[#f3f7f5] p-3.5 rounded-xl border border-slate-200">
+                    <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-950 leading-relaxed">
+                      Direct sheet/webhook export configuration—no extra OAuth account
+                      setup required.
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-700">
+                      <label className="block text-[11px] font-bold text-slate-700">
                         Node Title
                       </label>
                       <input
@@ -3366,12 +3488,12 @@ export default function ChatbotBuilderPage() {
                           updateNodeByKey(activeEditNode.nodeKey, { title: e.target.value })
                         }
                         placeholder="Google Sheet"
-                        className="w-full border border-slate-300 rounded-lg p-2 bg-white text-[11px]"
+                        className="w-full border border-slate-200 rounded-xl p-2 bg-white text-[11px]"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-700">
+                      <label className="block text-[11px] font-bold text-slate-700">
                         Spreadsheet ID / URL
                       </label>
                       <input
@@ -3381,13 +3503,13 @@ export default function ChatbotBuilderPage() {
                           updateSelectedAction({ spreadsheetId: e.target.value })
                         }
                         placeholder="Enter Google Sheet ID or URL"
-                        className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                        className="w-full border border-slate-200 rounded-xl p-2 bg-white font-mono text-[11px]"
                       />
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-700">
+                        <label className="block text-[11px] font-bold text-slate-700">
                           Sheet / Tab Name
                         </label>
                         <input
@@ -3397,11 +3519,11 @@ export default function ChatbotBuilderPage() {
                             updateSelectedAction({ sheetName: e.target.value })
                           }
                           placeholder="Sheet1"
-                          className="w-full border border-slate-300 rounded-lg p-2 bg-white text-[11px]"
+                          className="w-full border border-slate-200 rounded-xl p-2 bg-white text-[11px]"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-700">
+                        <label className="block text-[11px] font-bold text-slate-700">
                           Columns (comma separated)
                         </label>
                         <input
@@ -3414,13 +3536,13 @@ export default function ChatbotBuilderPage() {
                             updateSelectedAction({ columnsCsv: e.target.value })
                           }
                           placeholder="name, phone, service"
-                          className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                          className="w-full border border-slate-200 rounded-xl p-2 bg-white font-mono text-[11px]"
                         />
                       </div>
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-700">
+                      <label className="block text-[11px] font-bold text-slate-700">
                         Apps Script / Webhook URL
                       </label>
                       <input
@@ -3430,23 +3552,24 @@ export default function ChatbotBuilderPage() {
                           updateSelectedAction({ webhookUrl: e.target.value })
                         }
                         placeholder="https://script.google.com/macros/s/..."
-                        className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                        className="w-full border border-slate-200 rounded-xl p-2 bg-white font-mono text-[11px]"
                       />
                     </div>
                   </div>
                 ) : activeEditNode.messageType === "GOOGLE_CALENDAR_BOOKING" ? (
-                  <div className="space-y-3 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200">
-                    <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed">
-                      Direct event / appointment booking setup using flow variables and webhook endpoint.
+                  <div className="space-y-3 bg-[#f3f7f5] p-3.5 rounded-xl border border-slate-200">
+                    <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-950 leading-relaxed">
+                      Direct event / appointment booking setup using flow variables and
+                      webhook endpoint.
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => updateSelectedAction({ bookingMode: "EVENT" })}
-                        className={`py-2 px-3 rounded-lg font-bold border text-[11px] cursor-pointer transition ${
+                        className={`py-2 px-3 rounded-xl font-extrabold border text-[11px] cursor-pointer transition ${
                           (selectedAction.bookingMode || "EVENT") === "EVENT"
-                            ? "bg-blue-50 text-blue-700 border-blue-400"
+                            ? "bg-[#043629] text-white border-[#043629]"
                             : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                         }`}
                       >
@@ -3457,9 +3580,9 @@ export default function ChatbotBuilderPage() {
                         onClick={() =>
                           updateSelectedAction({ bookingMode: "APPOINTMENT_SCHEDULE" })
                         }
-                        className={`py-2 px-3 rounded-lg font-bold border text-[11px] cursor-pointer transition ${
+                        className={`py-2 px-3 rounded-xl font-extrabold border text-[11px] cursor-pointer transition ${
                           selectedAction.bookingMode === "APPOINTMENT_SCHEDULE"
-                            ? "bg-blue-50 text-blue-700 border-blue-400"
+                            ? "bg-[#043629] text-white border-[#043629]"
                             : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                         }`}
                       >
@@ -3469,7 +3592,7 @@ export default function ChatbotBuilderPage() {
 
                     <div className="space-y-2 pt-1">
                       <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-700">
+                        <label className="block text-[11px] font-bold text-slate-700">
                           Node Title
                         </label>
                         <input
@@ -3479,12 +3602,12 @@ export default function ChatbotBuilderPage() {
                             updateNodeByKey(activeEditNode.nodeKey, { title: e.target.value })
                           }
                           placeholder="Google Calendar"
-                          className="w-full border border-slate-300 rounded-lg p-2 bg-white text-[11px]"
+                          className="w-full border border-slate-200 rounded-xl p-2 bg-white text-[11px]"
                         />
                       </div>
 
                       <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-700">
+                        <label className="block text-[11px] font-bold text-slate-700">
                           {selectedAction.bookingMode === "APPOINTMENT_SCHEDULE"
                             ? "Appointment Title"
                             : "Event Title"}
@@ -3496,13 +3619,13 @@ export default function ChatbotBuilderPage() {
                             updateSelectedAction({ eventTitle: e.target.value })
                           }
                           placeholder="e.g. Demo Call with {{customer_name}}"
-                          className="w-full border border-slate-300 rounded-lg p-2 bg-white text-[11px]"
+                          className="w-full border border-slate-200 rounded-xl p-2 bg-white text-[11px]"
                         />
                       </div>
 
                       <div className="grid grid-cols-2 gap-2">
                         <div className="space-y-1">
-                          <label className="block text-[11px] font-semibold text-slate-700">
+                          <label className="block text-[11px] font-bold text-slate-700">
                             Date Variable / Value
                           </label>
                           <input
@@ -3512,11 +3635,11 @@ export default function ChatbotBuilderPage() {
                               updateSelectedAction({ dateValue: e.target.value })
                             }
                             placeholder="{{current_date}}"
-                            className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                            className="w-full border border-slate-200 rounded-xl p-2 bg-white font-mono text-[11px]"
                           />
                         </div>
                         <div className="space-y-1">
-                          <label className="block text-[11px] font-semibold text-slate-700">
+                          <label className="block text-[11px] font-bold text-slate-700">
                             Time / Slot Variable
                           </label>
                           <input
@@ -3526,13 +3649,13 @@ export default function ChatbotBuilderPage() {
                               updateSelectedAction({ timeValue: e.target.value })
                             }
                             placeholder="{{booking_time}}"
-                            className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                            className="w-full border border-slate-200 rounded-xl p-2 bg-white font-mono text-[11px]"
                           />
                         </div>
                       </div>
 
                       <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-700">
+                        <label className="block text-[11px] font-bold text-slate-700">
                           Attendee Email / Phone Variable
                         </label>
                         <input
@@ -3542,12 +3665,12 @@ export default function ChatbotBuilderPage() {
                             updateSelectedAction({ attendeeValue: e.target.value })
                           }
                           placeholder="{{customer_phone}} or {{customer_email}}"
-                          className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                          className="w-full border border-slate-200 rounded-xl p-2 bg-white font-mono text-[11px]"
                         />
                       </div>
 
                       <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-700">
+                        <label className="block text-[11px] font-bold text-slate-700">
                           Booking Webhook URL
                         </label>
                         <input
@@ -3557,23 +3680,23 @@ export default function ChatbotBuilderPage() {
                             updateSelectedAction({ webhookUrl: e.target.value })
                           }
                           placeholder="https://api.example.com/calendar/book"
-                          className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                          className="w-full border border-slate-200 rounded-xl p-2 bg-white font-mono text-[11px]"
                         />
                       </div>
                     </div>
                   </div>
                 ) : activeEditNode.messageType === "AGENT_NOTIFICATION" ? (
                   <div className="space-y-3">
-                    <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed flex items-start gap-2">
-                      <span className="text-sky-600 font-bold mt-0.5">ⓘ</span>
+                    <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-950 leading-relaxed flex items-start gap-2">
+                      <span className="text-emerald-700 font-bold mt-0.5">ⓘ</span>
                       <span>
-                        This node allows the chatbot to <strong>send notifications</strong> to
-                        agents via different channels like WhatsApp and Email.
+                        This node allows the chatbot to <strong>send notifications</strong>{" "}
+                        to agents via different channels like WhatsApp and Email.
                       </span>
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
+                      <label className="block font-bold text-slate-700">
                         Provider Type:
                       </label>
                       <select
@@ -3581,7 +3704,7 @@ export default function ChatbotBuilderPage() {
                         onChange={(e) =>
                           updateSelectedAction({ providerType: e.target.value })
                         }
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white font-semibold"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] font-bold"
                       >
                         <option value="EMAIL">Select Email Provider / Email</option>
                         <option value="SMTP">SMTP Mailer</option>
@@ -3593,7 +3716,7 @@ export default function ChatbotBuilderPage() {
                     {(selectedAction.providerType === "WHATSAPP" ||
                       selectedAction.providerType === "BOTH") && (
                       <div className="space-y-1">
-                        <label className="block font-semibold text-slate-700">
+                        <label className="block font-bold text-slate-700">
                           Agent WhatsApp Number:
                         </label>
                         <input
@@ -3603,14 +3726,14 @@ export default function ChatbotBuilderPage() {
                             updateSelectedAction({ agentPhone: e.target.value })
                           }
                           placeholder="e.g. 919876543210"
-                          className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white font-mono"
+                          className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white font-mono"
                         />
                       </div>
                     )}
 
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
-                        <label className="block font-semibold text-slate-700">
+                        <label className="block font-bold text-slate-700">
                           From Email ID:
                         </label>
                         <button
@@ -3620,7 +3743,7 @@ export default function ChatbotBuilderPage() {
                               customFromEmailMode: !selectedAction.customFromEmailMode,
                             })
                           }
-                          className="text-[10px] font-semibold text-emerald-700 underline cursor-pointer"
+                          className="text-[10px] font-bold text-emerald-700 underline cursor-pointer"
                         >
                           {selectedAction.customFromEmailMode
                             ? "Select Account Email"
@@ -3637,7 +3760,7 @@ export default function ChatbotBuilderPage() {
                             updateSelectedAction({ fromEmail: e.target.value })
                           }
                           placeholder="Enter sender email (configured in SMTP/Account)"
-                          className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                          className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white"
                         />
                       ) : (
                         <select
@@ -3645,7 +3768,7 @@ export default function ChatbotBuilderPage() {
                           onChange={(e) =>
                             updateSelectedAction({ fromEmail: e.target.value })
                           }
-                          className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                          className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white"
                         >
                           <option value="">-- Select Account Email --</option>
                           {accountSenderEmails.map((em) => (
@@ -3664,7 +3787,7 @@ export default function ChatbotBuilderPage() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
+                      <label className="block font-bold text-slate-700">
                         Recipient Email:
                       </label>
                       <input
@@ -3674,7 +3797,7 @@ export default function ChatbotBuilderPage() {
                           updateSelectedAction({ recipientEmail: e.target.value })
                         }
                         placeholder="e.g. agent@yourcompany.com"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white"
                       />
                       <div className="text-[10px] text-slate-400">
                         Comma separated for multiple recipients.
@@ -3682,7 +3805,7 @@ export default function ChatbotBuilderPage() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
+                      <label className="block font-bold text-slate-700">
                         CC Email:
                       </label>
                       <input
@@ -3692,7 +3815,7 @@ export default function ChatbotBuilderPage() {
                           updateSelectedAction({ ccEmail: e.target.value })
                         }
                         placeholder="e.g. manager@yourcompany.com"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white"
                       />
                       <div className="text-[10px] text-slate-400">
                         Comma separated for multiple CC emails.
@@ -3700,7 +3823,7 @@ export default function ChatbotBuilderPage() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
+                      <label className="block font-bold text-slate-700">
                         Email Subject:
                       </label>
                       <input
@@ -3710,13 +3833,13 @@ export default function ChatbotBuilderPage() {
                           updateSelectedAction({ emailSubject: e.target.value })
                         }
                         placeholder="Enter email subject"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white"
                       />
                     </div>
 
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <label className="block font-semibold text-slate-700">
+                        <label className="block font-bold text-slate-700">
                           Email Body:
                         </label>
                         <select
@@ -3727,7 +3850,7 @@ export default function ChatbotBuilderPage() {
                               e.target.value = "";
                             }
                           }}
-                          className="border border-slate-300 text-slate-700 rounded-lg px-2 py-1 text-[11px] font-semibold bg-white cursor-pointer"
+                          className="border border-slate-200 text-slate-700 rounded-lg px-2 py-1 text-[11px] font-bold bg-white cursor-pointer"
                         >
                           <option value="">Select Variable</option>
                           {SYSTEM_VARIABLES.map((v) => (
@@ -3738,7 +3861,7 @@ export default function ChatbotBuilderPage() {
                         </select>
                       </div>
 
-                      <div className="flex items-center gap-2 border border-slate-200 rounded-t-lg px-2.5 py-1.5 bg-slate-50/70 font-bold text-slate-700">
+                      <div className="flex items-center gap-2 border border-slate-200 rounded-t-xl px-2.5 py-1.5 bg-[#f3f7f5] font-bold text-slate-700">
                         <button
                           type="button"
                           onClick={() => wrapAgentBodySelection("*", "*")}
@@ -3784,21 +3907,22 @@ export default function ChatbotBuilderPage() {
                           updateSelectedAction({ emailBody: e.target.value })
                         }
                         placeholder="Enter email content"
-                        className="w-full border border-t-0 border-slate-300 rounded-b-lg p-2.5 bg-white"
+                        className="w-full border border-t-0 border-slate-200 rounded-b-xl p-2.5 bg-white"
                       />
                     </div>
                   </div>
                 ) : activeEditNode.messageType === "SEND_FLOW_MESSAGE" ? (
                   <div className="space-y-3">
-                    <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed flex items-start gap-2">
-                      <span className="text-sky-600 font-bold mt-0.5">ⓘ</span>
+                    <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-950 leading-relaxed flex items-start gap-2">
+                      <span className="text-emerald-700 font-bold mt-0.5">ⓘ</span>
                       <span>
-                        This node sends a published Meta WhatsApp Flow form from your selected WABA account and captures user responses.
+                        This node sends a published Meta WhatsApp Flow form from your
+                        selected WABA account and captures user responses.
                       </span>
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
+                      <label className="block font-bold text-slate-700">
                         Flow Header Text
                       </label>
                       <input
@@ -3811,16 +3935,16 @@ export default function ChatbotBuilderPage() {
                           })
                         }
                         placeholder="Enter flow header text"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white"
                       />
-                      <div className="text-right text-[10px] text-slate-400 font-mono">
+                      <div className="text-right text-[10px] text-slate-400 font-mono tabular-nums">
                         {(activeEditNode.headerText || "").length}/60
                       </div>
                     </div>
 
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <label className="block font-semibold text-slate-700">
+                        <label className="block font-bold text-slate-700">
                           Flow Body Text
                         </label>
                         <select
@@ -3831,7 +3955,7 @@ export default function ChatbotBuilderPage() {
                               e.target.value = "";
                             }
                           }}
-                          className="border border-slate-300 text-slate-700 rounded-lg px-2 py-1 text-[11px] font-semibold bg-white cursor-pointer"
+                          className="border border-slate-200 text-slate-700 rounded-lg px-2 py-1 text-[11px] font-bold bg-white cursor-pointer"
                         >
                           <option value="">Select Variable</option>
                           {SYSTEM_VARIABLES.map((v) => (
@@ -3852,15 +3976,15 @@ export default function ChatbotBuilderPage() {
                           })
                         }
                         placeholder="Enter flow body text"
-                        className="w-full border border-slate-300 rounded-lg p-2.5 bg-white"
+                        className="w-full border border-slate-200 rounded-xl p-2.5 bg-white"
                       />
-                      <div className="text-right text-[10px] text-slate-400 font-mono">
+                      <div className="text-right text-[10px] text-slate-400 font-mono tabular-nums">
                         {(activeEditNode.bodyText || "").length}/1024
                       </div>
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
+                      <label className="block font-bold text-slate-700">
                         Flow Footer Text
                       </label>
                       <input
@@ -3873,17 +3997,17 @@ export default function ChatbotBuilderPage() {
                           })
                         }
                         placeholder="Enter flow footer text"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white"
                       />
-                      <div className="text-right text-[10px] text-slate-400 font-mono">
+                      <div className="text-right text-[10px] text-slate-400 font-mono tabular-nums">
                         {(activeEditNode.footerText || "").length}/60
                       </div>
                     </div>
 
-                    <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <div className="space-y-2 bg-[#f3f7f5] p-3 rounded-xl border border-slate-200">
                       <div className="space-y-1">
                         <div className="flex items-center justify-between">
-                          <label className="block text-[11px] font-semibold text-slate-700">
+                          <label className="block text-[11px] font-bold text-slate-700">
                             Select Published Flow (Account WABA)
                           </label>
                           <button
@@ -3894,7 +4018,7 @@ export default function ChatbotBuilderPage() {
                                 phoneNumberId: selectedPhoneNumberId,
                               })
                             }
-                            className="text-[10px] font-semibold text-emerald-700 underline cursor-pointer"
+                            className="text-[10px] font-bold text-emerald-700 underline cursor-pointer"
                           >
                             Refresh
                           </button>
@@ -3909,12 +4033,10 @@ export default function ChatbotBuilderPage() {
                           onChange={(e) => {
                             const nextFlowVal = e.target.value;
                             const matched = accountWhatsAppFlows.find(
-                              (f) =>
-                                f.metaFlowId === nextFlowVal || f.id === nextFlowVal
+                              (f) => f.metaFlowId === nextFlowVal || f.id === nextFlowVal
                             );
                             const firstScreen =
-                              (matched?.screens && matched.screens[0]) ||
-                              "FIRST_SCREEN";
+                              (matched?.screens && matched.screens[0]) || "FIRST_SCREEN";
                             updateSelectedAction({
                               flowId: matched?.id || nextFlowVal,
                               metaFlowId: matched?.metaFlowId || nextFlowVal,
@@ -3924,7 +4046,7 @@ export default function ChatbotBuilderPage() {
                               flowId: matched?.metaFlowId || nextFlowVal,
                             });
                           }}
-                          className="w-full border border-emerald-400 rounded-lg p-2 bg-white font-semibold"
+                          className="w-full border border-emerald-400 rounded-xl p-2 bg-white font-bold"
                         >
                           <option value="">
                             {loadingBuilderOptions
@@ -3962,7 +4084,7 @@ export default function ChatbotBuilderPage() {
                       </div>
 
                       <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-700">
+                        <label className="block text-[11px] font-bold text-slate-700">
                           First Screen Name
                         </label>
                         <input
@@ -3972,12 +4094,12 @@ export default function ChatbotBuilderPage() {
                             updateSelectedAction({ screenId: e.target.value })
                           }
                           placeholder="e.g. FIRST_SCREEN"
-                          className="w-full border border-emerald-500 rounded-lg p-2 bg-white font-mono font-semibold"
+                          className="w-full border border-emerald-500 rounded-xl p-2 bg-white font-mono font-bold"
                         />
                       </div>
 
                       <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-700">
+                        <label className="block text-[11px] font-bold text-slate-700">
                           Button Text
                         </label>
                         <input
@@ -3990,11 +4112,11 @@ export default function ChatbotBuilderPage() {
                             })
                           }
                           placeholder="Enter button text"
-                          className="w-full border border-slate-300 rounded-lg p-2 bg-white"
+                          className="w-full border border-slate-200 rounded-xl p-2 bg-white"
                         />
                         <div className="flex items-center justify-between text-[10px] text-slate-400">
                           <span>Please Enter Button Text.</span>
-                          <span className="font-mono">
+                          <span className="font-mono tabular-nums">
                             {(selectedAction.ctaText || "").length}/20
                           </span>
                         </div>
@@ -4008,14 +4130,13 @@ export default function ChatbotBuilderPage() {
                         ⚠ WhatsApp Limits: Max 10 sections | Max 10 rows total
                       </div>
                       <div>
-                        Section title: 24 chars | Row title: 24 chars | Description: 72 chars
+                        Section title: 24 chars | Row title: 24 chars | Description: 72
+                        chars
                       </div>
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
-                        Bot Title
-                      </label>
+                      <label className="block font-bold text-slate-700">Bot Title</label>
                       <input
                         type="text"
                         maxLength={120}
@@ -4024,14 +4145,12 @@ export default function ChatbotBuilderPage() {
                           updateNodeByKey(activeEditNode.nodeKey, { title: e.target.value })
                         }
                         placeholder="Enter bot title"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
-                        Header
-                      </label>
+                      <label className="block font-bold text-slate-700">Header</label>
                       <input
                         type="text"
                         maxLength={60}
@@ -4042,13 +4161,13 @@ export default function ChatbotBuilderPage() {
                           })
                         }
                         placeholder="Enter header"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white"
                       />
                     </div>
 
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <label className="block font-semibold text-slate-700">
+                        <label className="block font-bold text-slate-700">
                           Body <span className="text-rose-500">*</span>
                         </label>
                         <select
@@ -4059,7 +4178,7 @@ export default function ChatbotBuilderPage() {
                               e.target.value = "";
                             }
                           }}
-                          className="border border-slate-300 text-slate-700 rounded-lg px-2 py-1 text-[11px] font-semibold bg-white cursor-pointer"
+                          className="border border-slate-200 text-slate-700 rounded-lg px-2 py-1 text-[11px] font-bold bg-white cursor-pointer"
                         >
                           <option value="">Select Variable</option>
                           {SYSTEM_VARIABLES.map((v) => (
@@ -4080,12 +4199,12 @@ export default function ChatbotBuilderPage() {
                           })
                         }
                         placeholder="Enter the main message for this message type"
-                        className="w-full border border-slate-300 rounded-lg p-2.5 bg-white"
+                        className="w-full border border-slate-200 rounded-xl p-2.5 bg-white"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
+                      <label className="block font-bold text-slate-700">
                         Footer <span className="text-slate-400 font-normal">(Optional)</span>
                       </label>
                       <input
@@ -4098,30 +4217,32 @@ export default function ChatbotBuilderPage() {
                           })
                         }
                         placeholder="Enter footer text"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
+                      <label className="block font-bold text-slate-700">
                         Menu Label Text <span className="text-rose-500">*</span>
                       </label>
                       <input
                         type="text"
                         maxLength={20}
-                        value={selectedAction.buttonText || selectedOptions.buttonText || ""}
+                        value={
+                          selectedAction.buttonText || selectedOptions.buttonText || ""
+                        }
                         onChange={(e) => {
                           const val = e.target.value.slice(0, 20);
                           updateSelectedAction({ buttonText: val });
                           updateSelectedOptions({ buttonText: val });
                         }}
                         placeholder="e.g. View Options"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white"
                       />
                     </div>
 
-                    <div className="space-y-2.5 bg-sky-50/50 border border-sky-200 rounded-xl p-3">
-                      <div className="font-bold text-slate-800 text-[11px]">
+                    <div className="space-y-2.5 bg-[#f3f7f5] border border-emerald-200 rounded-xl p-3">
+                      <div className="font-black text-slate-900 text-[11px]">
                         ⚡ Dynamic List Configuration
                       </div>
 
@@ -4132,7 +4253,7 @@ export default function ChatbotBuilderPage() {
                           onChange={(e) =>
                             updateSelectedAction({ enablePagination: e.target.checked })
                           }
-                          className="mt-0.5"
+                          className="mt-0.5 accent-emerald-600"
                         />
                         <span>
                           <strong>Enable Pagination / more than 10 records</strong>
@@ -4144,7 +4265,7 @@ export default function ChatbotBuilderPage() {
 
                       <div className="flex items-center justify-between gap-2">
                         <div className="space-y-1 flex-1">
-                          <label className="block text-[10px] font-semibold text-slate-600">
+                          <label className="block text-[10px] font-bold text-slate-600">
                             Number of Sections [1-10]
                           </label>
                           <input
@@ -4160,16 +4281,16 @@ export default function ChatbotBuilderPage() {
                                 ),
                               })
                             }
-                            className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-mono"
+                            className="w-full border border-slate-200 rounded-xl px-2.5 py-1.5 bg-white font-mono tabular-nums"
                           />
                         </div>
-                        <div className="bg-blue-600 text-white font-bold px-3 py-1.5 rounded-lg text-[11px] shrink-0">
+                        <div className="bg-[#043629] text-white font-bold px-3 py-1.5 rounded-xl text-[11px] shrink-0 tabular-nums">
                           Total rows: {dynamicTotalRows}
                         </div>
                       </div>
 
-                      <div className="space-y-1.5 bg-white border border-slate-200 rounded-lg p-2.5">
-                        <div className="text-[10px] font-semibold text-slate-600">
+                      <div className="space-y-1.5 bg-white border border-slate-200 rounded-xl p-2.5">
+                        <div className="text-[10px] font-bold text-slate-600">
                           Rows per Section (total cannot exceed 10)
                         </div>
                         {Array.from({ length: dynamicSectionsCount }).map((_, sIdx) => (
@@ -4177,7 +4298,7 @@ export default function ChatbotBuilderPage() {
                             key={sIdx}
                             className="flex items-center justify-between gap-2 text-[11px]"
                           >
-                            <span className="font-semibold text-slate-700">
+                            <span className="font-bold text-slate-700">
                               Section {sIdx + 1}
                             </span>
                             <div className="flex items-center gap-1.5">
@@ -4194,7 +4315,7 @@ export default function ChatbotBuilderPage() {
                                     ),
                                   })
                                 }
-                                className="w-16 border border-slate-300 rounded px-2 py-1 bg-white font-mono text-center"
+                                className="w-16 border border-slate-200 rounded-lg px-2 py-1 bg-white font-mono text-center tabular-nums"
                               />
                               <span className="text-slate-500 text-[10px]">rows</span>
                             </div>
@@ -4214,7 +4335,7 @@ export default function ChatbotBuilderPage() {
                               updateSelectedAction({ sectionTitleKey: e.target.value })
                             }
                             placeholder="section_title"
-                            className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono text-[10px]"
+                            className="border border-slate-200 rounded-lg p-1.5 bg-white font-mono text-[10px]"
                           />
                           <input
                             type="text"
@@ -4223,7 +4344,7 @@ export default function ChatbotBuilderPage() {
                               updateSelectedAction({ titleKey: e.target.value })
                             }
                             placeholder="item_title *"
-                            className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono text-[10px]"
+                            className="border border-slate-200 rounded-lg p-1.5 bg-white font-mono text-[10px]"
                           />
                           <input
                             type="text"
@@ -4232,13 +4353,13 @@ export default function ChatbotBuilderPage() {
                               updateSelectedAction({ descKey: e.target.value })
                             }
                             placeholder="item_desc"
-                            className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono text-[10px]"
+                            className="border border-slate-200 rounded-lg p-1.5 bg-white font-mono text-[10px]"
                           />
                         </div>
                       </div>
 
                       <div className="space-y-1">
-                        <label className="block text-[10px] font-semibold text-slate-700">
+                        <label className="block text-[10px] font-bold text-slate-700">
                           Fetch Data From Variable:
                         </label>
                         <input
@@ -4248,14 +4369,14 @@ export default function ChatbotBuilderPage() {
                             updateSelectedAction({ sourcePath: e.target.value })
                           }
                           placeholder="api_response or api_response.items"
-                          className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono text-[11px]"
+                          className="w-full border border-slate-200 rounded-lg p-1.5 bg-white font-mono text-[11px]"
                         />
                       </div>
 
-                      <div className="bg-white border border-slate-200 rounded-lg p-2 space-y-1">
+                      <div className="bg-white border border-slate-200 rounded-xl p-2 space-y-1">
                         <div className="flex items-center justify-between text-[10px] font-bold text-slate-700">
                           <span>Output Ports Preview</span>
-                          <span className="bg-slate-100 px-1.5 py-0.5 rounded font-mono">
+                          <span className="bg-[#f3f7f5] px-1.5 py-0.5 rounded font-mono tabular-nums">
                             {dynamicTotalRows} row{dynamicTotalRows === 1 ? "" : "s"}
                           </span>
                         </div>
@@ -4269,8 +4390,8 @@ export default function ChatbotBuilderPage() {
                   </div>
                 ) : (
                   <>
-                    <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl p-3 text-[11px] text-sky-950 leading-relaxed flex items-start gap-2">
-                      <span className="text-sky-600 font-bold mt-0.5">ⓘ</span>
+                    <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-950 leading-relaxed flex items-start gap-2">
+                      <span className="text-emerald-700 font-bold mt-0.5">ⓘ</span>
                       <span>
                         Configure <strong>{activeEditNode.title || "Node"}</strong> for
                         WhatsApp Cloud API. Supports variables, validation rules, API
@@ -4279,9 +4400,7 @@ export default function ChatbotBuilderPage() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
-                        Node Title:
-                      </label>
+                      <label className="block font-bold text-slate-700">Node Title:</label>
                       <input
                         type="text"
                         value={activeEditNode.title}
@@ -4289,12 +4408,12 @@ export default function ChatbotBuilderPage() {
                           updateNodeByKey(activeEditNode.nodeKey, { title: e.target.value })
                         }
                         placeholder="Enter node title"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
+                      <label className="block font-bold text-slate-700">
                         Header Text{" "}
                         <span className="text-slate-400 font-normal">(Optional)</span>
                       </label>
@@ -4307,14 +4426,14 @@ export default function ChatbotBuilderPage() {
                           })
                         }
                         placeholder="The header name of the node."
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-[11px]"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white text-[11px]"
                       />
                     </div>
 
                     {activeMediaKind !== "none" && (
-                      <div className="space-y-2 border border-slate-200 rounded-xl p-3 bg-slate-50/70">
+                      <div className="space-y-2 border border-slate-200 rounded-xl p-3 bg-[#f3f7f5]">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-semibold text-slate-600 capitalize">
+                          <span className="text-[11px] font-bold text-slate-700 capitalize">
                             {activeMediaKind} Preview
                           </span>
                           <button
@@ -4328,7 +4447,7 @@ export default function ChatbotBuilderPage() {
                                 mediaName: "",
                               });
                             }}
-                            className="border border-rose-300 text-rose-600 hover:bg-rose-50 px-2 py-0.5 rounded font-bold text-[11px] cursor-pointer"
+                            className="border border-rose-300 text-rose-600 hover:bg-rose-50 px-2 py-0.5 rounded-lg font-bold text-[11px] cursor-pointer bg-white"
                           >
                             ✕
                           </button>
@@ -4347,7 +4466,7 @@ export default function ChatbotBuilderPage() {
                             type="button"
                             disabled={uploadingMedia}
                             onClick={() => fileInputRef.current?.click()}
-                            className="border border-slate-300 hover:bg-white bg-slate-100 text-slate-800 font-semibold px-3 py-1.5 rounded-lg cursor-pointer shrink-0"
+                            className="border border-slate-200 hover:bg-emerald-50 bg-white text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer shrink-0"
                           >
                             {uploadingMedia ? "Uploading..." : "Choose File"}
                           </button>
@@ -4367,13 +4486,13 @@ export default function ChatbotBuilderPage() {
                             });
                           }}
                           placeholder="Paste media link, Meta media ID, or {{variable}}"
-                          className="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"
+                          className="w-full border border-slate-200 rounded-xl p-2 bg-white font-mono text-[11px]"
                         />
                       </div>
                     )}
 
                     <div className="space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50/60">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border border-slate-200 rounded-xl px-2.5 py-1.5 bg-[#f3f7f5]">
                         <div className="flex items-center gap-2 font-bold text-slate-700">
                           <button
                             type="button"
@@ -4425,7 +4544,7 @@ export default function ChatbotBuilderPage() {
                               e.target.value = "";
                             }
                           }}
-                          className="border border-emerald-500 text-emerald-700 rounded-lg px-2 py-1 text-[11px] font-semibold bg-white cursor-pointer"
+                          className="border border-emerald-400 text-[#043629] rounded-lg px-2 py-1 text-[11px] font-bold bg-white cursor-pointer"
                         >
                           <option value="">Select Variable</option>
                           {SYSTEM_VARIABLES.map((v) => (
@@ -4447,27 +4566,33 @@ export default function ChatbotBuilderPage() {
                           })
                         }
                         placeholder="Enter question or message text"
-                        className="w-full border border-slate-300 rounded-lg p-2.5 bg-white"
+                        className="w-full border border-slate-200 rounded-xl p-2.5 bg-white"
                       />
 
                       <div className="flex items-center justify-between text-[10px] text-slate-400">
                         <span>Supports {"{{variables}}"} and formatting.</span>
-                        <span className="font-mono">
+                        <span className="font-mono tabular-nums">
                           {(activeEditNode.bodyText || "").length}/1024
                         </span>
                       </div>
 
                       {(activeEditNode.bodyText || activeEditNode.footerText) && (
-                        <div className="bg-emerald-50/50 border border-emerald-200/70 rounded-lg p-2 text-[11px] text-slate-700 space-y-1">
-                          <div className="text-[10px] font-semibold text-emerald-800">
+                        <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 text-[11px] text-slate-700 space-y-1">
+                          <div className="text-[10px] font-bold text-emerald-900">
                             Resolved Preview ({livePreviewVars.profilename}):
                           </div>
                           <div className="whitespace-pre-wrap">
-                            {renderTemplateText(activeEditNode.bodyText || "", livePreviewVars)}
+                            {renderTemplateText(
+                              activeEditNode.bodyText || "",
+                              livePreviewVars
+                            )}
                           </div>
                           {activeEditNode.footerText && (
-                            <div className="text-[10px] text-slate-500 pt-0.5 border-t border-emerald-200/50">
-                              {renderTemplateText(activeEditNode.footerText, livePreviewVars)}
+                            <div className="text-[10px] text-slate-500 pt-0.5 border-t border-emerald-200/70">
+                              {renderTemplateText(
+                                activeEditNode.footerText,
+                                livePreviewVars
+                              )}
                             </div>
                           )}
                         </div>
@@ -4489,12 +4614,14 @@ export default function ChatbotBuilderPage() {
                           onClick={() => {
                             updateSelectedAction({ mediaKind: item.kind });
                             if (item.kind !== "none") {
-                              updateNodeByKey(activeEditNode.nodeKey, { mediaType: item.kind });
+                              updateNodeByKey(activeEditNode.nodeKey, {
+                                mediaType: item.kind,
+                              });
                             }
                           }}
-                          className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
+                          className={`w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer ${
                             activeMediaKind === item.kind
-                              ? "bg-emerald-50 border-emerald-500 text-emerald-700"
+                              ? "bg-emerald-50 border-emerald-500 text-emerald-800"
                               : "bg-white border-slate-200 text-slate-600"
                           }`}
                         >
@@ -4504,7 +4631,7 @@ export default function ChatbotBuilderPage() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block font-semibold text-slate-700">
+                      <label className="block font-bold text-slate-700">
                         Footer{" "}
                         <span className="text-slate-400 font-normal">(Optional)</span>
                       </label>
@@ -4517,7 +4644,7 @@ export default function ChatbotBuilderPage() {
                           })
                         }
                         placeholder="Enter footer text (max 60 chars)"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white"
                       />
                     </div>
                   </>
@@ -4529,10 +4656,10 @@ export default function ChatbotBuilderPage() {
                       <button
                         type="button"
                         onClick={() => updateSelectedAction({ ctaType: "URL" })}
-                        className={`px-3 py-1.5 rounded-lg font-bold border cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-xl font-extrabold border cursor-pointer ${
                           (selectedAction.ctaType || "URL") === "URL"
-                            ? "bg-emerald-600 text-white border-emerald-600"
-                            : "bg-white text-slate-700 border-slate-300"
+                            ? "bg-[#043629] text-white border-[#043629]"
+                            : "bg-white text-slate-700 border-slate-200"
                         }`}
                       >
                         🔗 URL Button
@@ -4540,10 +4667,10 @@ export default function ChatbotBuilderPage() {
                       <button
                         type="button"
                         onClick={() => updateSelectedAction({ ctaType: "CALL" })}
-                        className={`px-3 py-1.5 rounded-lg font-bold border cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-xl font-extrabold border cursor-pointer ${
                           selectedAction.ctaType === "CALL"
-                            ? "bg-emerald-600 text-white border-emerald-600"
-                            : "bg-white text-slate-700 border-slate-300"
+                            ? "bg-[#043629] text-white border-[#043629]"
+                            : "bg-white text-slate-700 border-slate-200"
                         }`}
                       >
                         📞 Call Button
@@ -4551,7 +4678,7 @@ export default function ChatbotBuilderPage() {
                     </div>
 
                     {(selectedAction.ctaType || "URL") === "URL" ? (
-                      <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                      <div className="space-y-2 bg-[#f3f7f5] p-3 rounded-xl border border-slate-200">
                         <input
                           type="text"
                           value={selectedAction.urlButtonText || ""}
@@ -4559,7 +4686,7 @@ export default function ChatbotBuilderPage() {
                             updateSelectedAction({ urlButtonText: e.target.value })
                           }
                           placeholder="Button text (e.g. Visit Website)"
-                          className="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white"
+                          className="w-full border border-slate-200 rounded-xl px-3 py-1.5 bg-white"
                         />
                         <input
                           type="text"
@@ -4568,11 +4695,11 @@ export default function ChatbotBuilderPage() {
                             updateSelectedAction({ urlButtonLink: e.target.value })
                           }
                           placeholder="https://example.com"
-                          className="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white font-mono"
+                          className="w-full border border-slate-200 rounded-xl px-3 py-1.5 bg-white font-mono"
                         />
                       </div>
                     ) : (
-                      <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                      <div className="space-y-2 bg-[#f3f7f5] p-3 rounded-xl border border-slate-200">
                         <input
                           type="text"
                           value={selectedAction.callButtonText || ""}
@@ -4580,7 +4707,7 @@ export default function ChatbotBuilderPage() {
                             updateSelectedAction({ callButtonText: e.target.value })
                           }
                           placeholder="Button text (e.g. Call Now)"
-                          className="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white"
+                          className="w-full border border-slate-200 rounded-xl px-3 py-1.5 bg-white"
                         />
                         <input
                           type="text"
@@ -4589,7 +4716,7 @@ export default function ChatbotBuilderPage() {
                             updateSelectedAction({ callPhoneNumber: e.target.value })
                           }
                           placeholder="+919876543210"
-                          className="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white font-mono"
+                          className="w-full border border-slate-200 rounded-xl px-3 py-1.5 bg-white font-mono"
                         />
                       </div>
                     )}
@@ -4597,9 +4724,9 @@ export default function ChatbotBuilderPage() {
                 )}
 
                 {activeEditNode.messageType === "MULTI_LIST" && (
-                  <div className="space-y-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                  <div className="space-y-2.5 bg-[#f3f7f5] p-3 rounded-xl border border-slate-200">
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-700">
+                      <label className="block text-[11px] font-bold text-slate-700">
                         Menu Label Text (max 20 chars):
                       </label>
                       <input
@@ -4612,13 +4739,14 @@ export default function ChatbotBuilderPage() {
                           })
                         }
                         placeholder="e.g. Select Option"
-                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white"
+                        className="w-full border border-slate-200 rounded-xl p-1.5 bg-white"
                       />
                     </div>
 
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-700 text-[11px]">
-                        Sections ({multiListSections.length}/10) • Rows ({totalMultiListRows}/10)
+                      <span className="font-bold text-slate-700 text-[11px] tabular-nums">
+                        Sections ({multiListSections.length}/10) • Rows (
+                        {totalMultiListRows}/10)
                       </span>
                       {multiListSections.length < 10 && totalMultiListRows < 10 && (
                         <button
@@ -4640,7 +4768,7 @@ export default function ChatbotBuilderPage() {
                             ];
                             updateSelectedOptions({ sections: nextSecs });
                           }}
-                          className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] cursor-pointer"
+                          className="bg-[#043629] hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] cursor-pointer"
                         >
                           + Section
                         </button>
@@ -4650,7 +4778,7 @@ export default function ChatbotBuilderPage() {
                     {multiListSections.map((sec, sIdx) => (
                       <div
                         key={sIdx}
-                        className="space-y-2 bg-white p-2.5 rounded-lg border border-slate-200"
+                        className="space-y-2 bg-white p-2.5 rounded-xl border border-slate-200"
                       >
                         <div className="flex items-center gap-1.5">
                           <input
@@ -4666,7 +4794,7 @@ export default function ChatbotBuilderPage() {
                               updateSelectedOptions({ sections: nextSecs });
                             }}
                             placeholder={`Section ${sIdx + 1} Title`}
-                            className="flex-1 border border-slate-300 rounded px-2 py-1 text-[11px] font-semibold"
+                            className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-semibold"
                           />
                           <button
                             type="button"
@@ -4689,7 +4817,7 @@ export default function ChatbotBuilderPage() {
                               };
                               updateSelectedOptions({ sections: nextSecs });
                             }}
-                            className="w-6 h-6 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold cursor-pointer"
+                            className="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold cursor-pointer"
                           >
                             +
                           </button>
@@ -4703,7 +4831,7 @@ export default function ChatbotBuilderPage() {
                                 );
                                 updateSelectedOptions({ sections: nextSecs });
                               }}
-                              className="w-6 h-6 rounded bg-rose-50 text-rose-600 border border-rose-200 font-bold cursor-pointer"
+                              className="w-6 h-6 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 font-bold cursor-pointer"
                             >
                               🗑
                             </button>
@@ -4713,7 +4841,7 @@ export default function ChatbotBuilderPage() {
                         {(sec.rows || []).map((row, rIdx) => (
                           <div
                             key={row.id || rIdx}
-                            className="space-y-1 bg-slate-50 p-2 rounded border border-slate-100"
+                            className="space-y-1 bg-[#f3f7f5] p-2 rounded-lg border border-slate-200/70"
                           >
                             <div className="flex items-center gap-1.5">
                               <input
@@ -4731,7 +4859,7 @@ export default function ChatbotBuilderPage() {
                                   updateSelectedOptions({ sections: nextSecs });
                                 }}
                                 placeholder="Row title (max 24)"
-                                className="flex-1 border border-slate-300 rounded px-2 py-1 bg-white text-[11px]"
+                                className="flex-1 border border-slate-200 rounded-lg px-2 py-1 bg-white text-[11px]"
                               />
                               {(sec.rows || []).length > 1 && (
                                 <button
@@ -4769,7 +4897,7 @@ export default function ChatbotBuilderPage() {
                                   updateSelectedOptions({ sections: nextSecs });
                                 }}
                                 placeholder="Description (optional)"
-                                className="border border-slate-300 rounded px-2 py-1 bg-white text-[10px]"
+                                className="border border-slate-200 rounded-lg px-2 py-1 bg-white text-[10px]"
                               />
                               <div className="flex items-center gap-1">
                                 <select
@@ -4778,9 +4906,13 @@ export default function ChatbotBuilderPage() {
                                     const val = e.target.value;
                                     if (val === "__CREATE_NEW__") {
                                       setQuickRowStepTarget({ sIdx, rIdx });
-                                      setQuickRowStepTitle(`${row.title || "Option"} Reply`);
+                                      setQuickRowStepTitle(
+                                        `${row.title || "Option"} Reply`
+                                      );
                                       setQuickRowStepBody(
-                                        `You selected "${row.title || "{{user_answer}}"}".`
+                                        `You selected "${
+                                          row.title || "{{user_answer}}"
+                                        }".`
                                       );
                                       return;
                                     }
@@ -4796,7 +4928,7 @@ export default function ChatbotBuilderPage() {
                                       addConnectionEdge(activeEditNode.nodeKey, val);
                                     }
                                   }}
-                                  className="flex-1 border border-slate-300 rounded px-2 py-1 bg-white text-[10px]"
+                                  className="flex-1 border border-slate-200 rounded-lg px-2 py-1 bg-white text-[10px]"
                                 >
                                   <option value="">Next Step</option>
                                   {nodes
@@ -4820,7 +4952,7 @@ export default function ChatbotBuilderPage() {
                                       `You selected "${row.title || "{{user_answer}}"}".`
                                     );
                                   }}
-                                  className="px-1.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] cursor-pointer shrink-0"
+                                  className="px-1.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] cursor-pointer shrink-0"
                                 >
                                   +
                                 </button>
@@ -4829,8 +4961,8 @@ export default function ChatbotBuilderPage() {
 
                             {quickRowStepTarget?.sIdx === sIdx &&
                               quickRowStepTarget?.rIdx === rIdx && (
-                                <div className="mt-1.5 p-2 rounded-lg bg-emerald-50/70 border border-emerald-200 space-y-1.5">
-                                  <div className="flex items-center justify-between text-[10px] font-bold text-emerald-900">
+                                <div className="mt-1.5 p-2 rounded-lg bg-emerald-50/80 border border-emerald-200 space-y-1.5">
+                                  <div className="flex items-center justify-between text-[10px] font-bold text-emerald-950">
                                     <span>New Next Step for &quot;{row.title}&quot;</span>
                                     <button
                                       type="button"
@@ -4845,20 +4977,20 @@ export default function ChatbotBuilderPage() {
                                     value={quickRowStepTitle}
                                     onChange={(e) => setQuickRowStepTitle(e.target.value)}
                                     placeholder="Step / Button Name"
-                                    className="w-full border border-slate-300 rounded px-2 py-1 bg-white text-[10px]"
+                                    className="w-full border border-slate-200 rounded px-2 py-1 bg-white text-[10px]"
                                   />
                                   <textarea
                                     rows={2}
                                     value={quickRowStepBody}
                                     onChange={(e) => setQuickRowStepBody(e.target.value)}
                                     placeholder="Reply message when user clicks this option"
-                                    className="w-full border border-slate-300 rounded p-1.5 bg-white text-[10px]"
+                                    className="w-full border border-slate-200 rounded p-1.5 bg-white text-[10px]"
                                   />
                                   <div className="flex justify-end gap-1.5">
                                     <button
                                       type="button"
                                       onClick={() => setQuickRowStepTarget(null)}
-                                      className="px-2 py-1 rounded border border-slate-300 bg-white text-[10px] font-semibold cursor-pointer"
+                                      className="px-2 py-1 rounded border border-slate-200 bg-white text-[10px] font-semibold cursor-pointer"
                                     >
                                       Cancel
                                     </button>
@@ -4882,9 +5014,7 @@ export default function ChatbotBuilderPage() {
                                           (sIdx * 3 + rIdx) * 95;
 
                                         const nextSecs = [...multiListSections];
-                                        const nextRows = [
-                                          ...(nextSecs[sIdx].rows || []),
-                                        ];
+                                        const nextRows = [...(nextSecs[sIdx].rows || [])];
                                         nextRows[rIdx] = {
                                           ...nextRows[rIdx],
                                           nextNodeKey: created.nodeKey,
@@ -4940,9 +5070,9 @@ export default function ChatbotBuilderPage() {
                 )}
 
                 {showsVariableValidator && (
-                  <div className="space-y-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                  <div className="space-y-2.5 bg-[#f3f7f5] p-3 rounded-xl border border-slate-200">
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-700">
+                      <label className="block text-[11px] font-bold text-slate-700">
                         Save answer in a variable:
                       </label>
                       <input
@@ -4955,16 +5085,19 @@ export default function ChatbotBuilderPage() {
                         }
                         onChange={(e) =>
                           updateSelectedAction({
-                            saveAsVariable: e.target.value.replace(/[^a-zA-Z0-9_]/g, ""),
+                            saveAsVariable: e.target.value.replace(
+                              /[^a-zA-Z0-9_]/g,
+                              ""
+                            ),
                           })
                         }
                         placeholder="e.g. customer_name (letters, numbers, _)"
-                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                        className="w-full border border-slate-200 rounded-xl p-1.5 bg-white font-mono"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-700">
+                      <label className="block text-[11px] font-bold text-slate-700">
                         Variable validator:
                       </label>
                       <select
@@ -4977,7 +5110,7 @@ export default function ChatbotBuilderPage() {
                         onChange={(e) =>
                           updateSelectedAction({ validationType: e.target.value })
                         }
-                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-semibold"
+                        className="w-full border border-slate-200 rounded-xl p-1.5 bg-white font-bold"
                       >
                         <option value="TEXT">Text</option>
                         <option value="NUMBER">Number</option>
@@ -4995,7 +5128,7 @@ export default function ChatbotBuilderPage() {
 
                     {selectedAction.validationType === "CUSTOM_RANGE" && (
                       <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-700">
+                        <label className="block text-[11px] font-bold text-slate-700">
                           Range (e.g. 1:100)
                         </label>
                         <input
@@ -5005,13 +5138,13 @@ export default function ChatbotBuilderPage() {
                             updateSelectedAction({ customRange: e.target.value })
                           }
                           placeholder="1:100"
-                          className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                          className="w-full border border-slate-200 rounded-xl p-1.5 bg-white font-mono"
                         />
                       </div>
                     )}
 
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-700">
+                      <label className="block text-[11px] font-bold text-slate-700">
                         Error Message:
                       </label>
                       <input
@@ -5021,16 +5154,16 @@ export default function ChatbotBuilderPage() {
                           updateSelectedAction({ retryMessage: e.target.value })
                         }
                         placeholder="Please enter a valid response."
-                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white"
+                        className="w-full border border-slate-200 rounded-xl p-1.5 bg-white"
                       />
                     </div>
                   </div>
                 )}
 
                 {activeEditNode.messageType === "QUESTION_BUTTON" && (
-                  <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                  <div className="space-y-2 bg-[#f3f7f5] p-3 rounded-xl border border-slate-200">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-700">
+                      <span className="font-bold text-slate-700 tabular-nums">
                         Buttons ({questionButtons.length}/3)
                       </span>
                       {questionButtons.length < 3 && (
@@ -5073,7 +5206,7 @@ export default function ChatbotBuilderPage() {
                             updateSelectedOptions({ buttons: nextBtns });
                           }}
                           placeholder={`Option ${idx + 1}`}
-                          className="col-span-5 border border-slate-300 rounded-lg p-1.5 bg-white text-[11px]"
+                          className="col-span-5 border border-slate-200 rounded-lg p-1.5 bg-white text-[11px]"
                         />
                         <select
                           value={btn.nextNodeKey || ""}
@@ -5089,7 +5222,7 @@ export default function ChatbotBuilderPage() {
                               addConnectionEdge(activeEditNode.nodeKey, val);
                             }
                           }}
-                          className="col-span-5 border border-slate-300 rounded-lg p-1.5 bg-white text-[11px]"
+                          className="col-span-5 border border-slate-200 rounded-lg p-1.5 bg-white text-[11px]"
                         >
                           <option value="">Next Step</option>
                           {nodes
@@ -5119,9 +5252,9 @@ export default function ChatbotBuilderPage() {
                 )}
 
                 {activeEditNode.messageType === "SEND_CAROUSEL" && (
-                  <div className="space-y-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                  <div className="space-y-2.5 bg-[#f3f7f5] p-3 rounded-xl border border-slate-200">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-700 text-[11px]">
+                      <span className="font-bold text-slate-700 text-[11px] tabular-nums">
                         Carousel Cards ({carouselCards.length}/10)
                       </span>
                       {carouselCards.length < 10 && (
@@ -5157,7 +5290,7 @@ export default function ChatbotBuilderPage() {
                         onChange={(e) =>
                           updateSelectedAction({ headerMediaType: e.target.value })
                         }
-                        className="border border-slate-300 rounded-lg p-1.5 bg-white"
+                        className="border border-slate-200 rounded-xl p-1.5 bg-white"
                       >
                         <option value="image">Image Cards</option>
                         <option value="video">Video Cards</option>
@@ -5167,7 +5300,7 @@ export default function ChatbotBuilderPage() {
                         onChange={(e) =>
                           updateSelectedAction({ buttonType: e.target.value })
                         }
-                        className="border border-slate-300 rounded-lg p-1.5 bg-white"
+                        className="border border-slate-200 rounded-xl p-1.5 bg-white"
                       >
                         <option value="1 Quick Reply">1 Quick Reply</option>
                         <option value="1 URL Button">1 URL Button</option>
@@ -5177,7 +5310,7 @@ export default function ChatbotBuilderPage() {
                     {carouselCards.map((card, idx) => (
                       <div
                         key={card.id || idx}
-                        className="space-y-1.5 bg-white p-2.5 rounded-lg border border-slate-200"
+                        className="space-y-1.5 bg-white p-2.5 rounded-xl border border-slate-200"
                       >
                         <div className="flex items-center justify-between text-[10px] font-bold text-slate-600">
                           <span>Card #{idx + 1}</span>
@@ -5206,7 +5339,7 @@ export default function ChatbotBuilderPage() {
                             updateSelectedOptions({ cards: nextCards });
                           }}
                           placeholder="Card image/video URL"
-                          className="w-full border border-slate-300 rounded p-1.5 font-mono text-[11px]"
+                          className="w-full border border-slate-200 rounded-lg p-1.5 font-mono text-[11px]"
                         />
                         <input
                           type="text"
@@ -5217,7 +5350,7 @@ export default function ChatbotBuilderPage() {
                             updateSelectedOptions({ cards: nextCards });
                           }}
                           placeholder="Card body text"
-                          className="w-full border border-slate-300 rounded p-1.5 text-[11px]"
+                          className="w-full border border-slate-200 rounded-lg p-1.5 text-[11px]"
                         />
                         <div className="grid grid-cols-2 gap-1.5">
                           <input
@@ -5232,7 +5365,7 @@ export default function ChatbotBuilderPage() {
                               updateSelectedOptions({ cards: nextCards });
                             }}
                             placeholder="Button label"
-                            className="border border-slate-300 rounded p-1.5 text-[11px]"
+                            className="border border-slate-200 rounded-lg p-1.5 text-[11px]"
                           />
                           {selectedAction.buttonType === "1 URL Button" ? (
                             <input
@@ -5247,7 +5380,7 @@ export default function ChatbotBuilderPage() {
                                 updateSelectedOptions({ cards: nextCards });
                               }}
                               placeholder="https://..."
-                              className="border border-slate-300 rounded p-1.5 font-mono text-[11px]"
+                              className="border border-slate-200 rounded-lg p-1.5 font-mono text-[11px]"
                             />
                           ) : (
                             <select
@@ -5264,7 +5397,7 @@ export default function ChatbotBuilderPage() {
                                   addConnectionEdge(activeEditNode.nodeKey, val);
                                 }
                               }}
-                              className="border border-slate-300 rounded p-1.5 text-[11px]"
+                              className="border border-slate-200 rounded-lg p-1.5 text-[11px]"
                             >
                               <option value="">Next Step</option>
                               {nodes
@@ -5283,7 +5416,7 @@ export default function ChatbotBuilderPage() {
                 )}
 
                 {activeEditNode.messageType === "CATALOG_MESSAGE" && (
-                  <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                  <div className="space-y-2 bg-[#f3f7f5] p-3 rounded-xl border border-slate-200">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-700 text-[11px]">
                         Catalog Settings (Account / Meta)
@@ -5298,7 +5431,7 @@ export default function ChatbotBuilderPage() {
                                 : "CUSTOM_ID",
                           })
                         }
-                        className="text-emerald-700 font-semibold text-[10px] underline cursor-pointer"
+                        className="text-emerald-700 font-bold text-[10px] underline cursor-pointer"
                       >
                         {selectedAction.catalogSelectionMode === "CUSTOM_ID"
                           ? "Choose Catalog"
@@ -5311,7 +5444,7 @@ export default function ChatbotBuilderPage() {
                       onChange={(e) =>
                         updateSelectedAction({ catalogMessageType: e.target.value })
                       }
-                      className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-semibold"
+                      className="w-full border border-slate-200 rounded-xl p-1.5 bg-white font-bold"
                     >
                       <option value="FULL_CATALOG">Full Catalog</option>
                       <option value="CATALOG_WITH_THUMBNAIL">Catalog with Thumbnail</option>
@@ -5332,11 +5465,12 @@ export default function ChatbotBuilderPage() {
                             });
                           }}
                           placeholder="Enter Meta Commerce Catalog ID"
-                          className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                          className="w-full border border-slate-200 rounded-xl p-1.5 bg-white font-mono"
                         />
                         {accountCatalogs.length === 0 && (
                           <div className="text-[10px] text-slate-500">
-                            No Meta catalog auto-linked yet — paste your Commerce Manager Catalog ID above or click Sync Meta Assets.
+                            No Meta catalog auto-linked yet — paste your Commerce Manager
+                            Catalog ID above or click Sync Meta Assets.
                           </div>
                         )}
                       </div>
@@ -5349,7 +5483,7 @@ export default function ChatbotBuilderPage() {
                             flowId: e.target.value,
                           });
                         }}
-                        className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-semibold"
+                        className="w-full border border-slate-200 rounded-xl p-1.5 bg-white font-bold"
                       >
                         <option value="">-- Choose Account Catalog --</option>
                         {accountCatalogs.map((cat) => (
@@ -5378,20 +5512,20 @@ export default function ChatbotBuilderPage() {
                         updateSelectedAction({ productRetailerId: e.target.value })
                       }
                       placeholder="Product Retailer ID (optional / for single product)"
-                      className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                      className="w-full border border-slate-200 rounded-xl p-1.5 bg-white font-mono"
                     />
                   </div>
                 )}
 
                 {activeEditNode.messageType === "WEBHOOK_CONFIG" && (
-                  <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                  <div className="space-y-2 bg-[#f3f7f5] p-3 rounded-xl border border-slate-200">
                     <div className="grid grid-cols-3 gap-2">
                       <select
                         value={selectedAction.method || "POST"}
                         onChange={(e) =>
                           updateSelectedAction({ method: e.target.value })
                         }
-                        className="border border-slate-300 rounded-lg p-1.5 bg-white font-bold"
+                        className="border border-slate-200 rounded-xl p-1.5 bg-white font-bold"
                       >
                         <option value="GET">GET</option>
                         <option value="POST">POST</option>
@@ -5404,7 +5538,7 @@ export default function ChatbotBuilderPage() {
                         value={selectedAction.url || ""}
                         onChange={(e) => updateSelectedAction({ url: e.target.value })}
                         placeholder="https://api.example.com"
-                        className="col-span-2 border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                        className="col-span-2 border border-slate-200 rounded-xl p-1.5 bg-white font-mono"
                       />
                     </div>
 
@@ -5415,7 +5549,7 @@ export default function ChatbotBuilderPage() {
                         updateSelectedAction({ headersJson: e.target.value })
                       }
                       placeholder='Headers JSON (e.g. {"Authorization":"Bearer ..."})'
-                      className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                      className="w-full border border-slate-200 rounded-xl p-1.5 bg-white font-mono"
                     />
 
                     <textarea
@@ -5425,7 +5559,7 @@ export default function ChatbotBuilderPage() {
                         updateSelectedAction({ bodyJson: e.target.value })
                       }
                       placeholder="Custom JSON body (%sender%, %waba_number%, %profile_name%, %text_message%)"
-                      className="w-full border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                      className="w-full border border-slate-200 rounded-xl p-1.5 bg-white font-mono"
                     />
 
                     <div className="grid grid-cols-2 gap-2">
@@ -5436,7 +5570,7 @@ export default function ChatbotBuilderPage() {
                           updateSelectedAction({ responseVariable: e.target.value })
                         }
                         placeholder="Save response var"
-                        className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                        className="border border-slate-200 rounded-xl p-1.5 bg-white font-mono"
                       />
                       <input
                         type="text"
@@ -5445,18 +5579,19 @@ export default function ChatbotBuilderPage() {
                           updateSelectedAction({ extractPath: e.target.value })
                         }
                         placeholder="Extract JSON key (e.g. data.id)"
-                        className="border border-slate-300 rounded-lg p-1.5 bg-white font-mono"
+                        className="border border-slate-200 rounded-xl p-1.5 bg-white font-mono"
                       />
                     </div>
 
                     <div className="flex items-center justify-between gap-2 pt-1">
-                      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={Boolean(selectedAction.reuseResponse)}
                           onChange={(e) =>
                             updateSelectedAction({ reuseResponse: e.target.checked })
                           }
+                          className="accent-emerald-600"
                         />
                         <span>Cache Response</span>
                       </label>
@@ -5467,7 +5602,7 @@ export default function ChatbotBuilderPage() {
                           onChange={(e) =>
                             updateSelectedAction({ cacheDuration: e.target.value })
                           }
-                          className="border border-slate-300 rounded-lg px-2 py-1 bg-white text-[11px]"
+                          className="border border-slate-200 rounded-lg px-2 py-1 bg-white text-[11px]"
                         >
                           <option value="15 minutes">15 minutes</option>
                           <option value="30 minutes">30 minutes</option>
@@ -5481,8 +5616,8 @@ export default function ChatbotBuilderPage() {
                   </div>
                 )}
 
-                <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  <div className="text-[11px] font-bold text-slate-700">
+                <div className="space-y-2 bg-[#f3f7f5] p-3 rounded-xl border border-slate-200">
+                  <div className="text-[11px] font-black text-slate-800 tabular-nums">
                     Connected Arrows (
                     {edges.filter((e) => e.fromKey === activeEditNode.nodeKey).length})
                   </div>
@@ -5497,7 +5632,7 @@ export default function ChatbotBuilderPage() {
                           e.target.value = "";
                         }
                       }}
-                      className="flex-1 border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-[11px] font-semibold text-slate-700"
+                      className="flex-1 border border-slate-200 rounded-xl px-2.5 py-1.5 bg-white text-[11px] font-bold text-slate-700"
                     >
                       <option value="">+ Connect arrow to node...</option>
                       {nodes
@@ -5513,7 +5648,8 @@ export default function ChatbotBuilderPage() {
                   {edges.filter((e) => e.fromKey === activeEditNode.nodeKey).length ===
                   0 ? (
                     <div className="text-[11px] text-slate-400">
-                      Drag or click the green dot (●) on the card, or select a target node above to add an arrow.
+                      Drag or click the green dot (●) on the card, or select a target node
+                      above to add an arrow.
                     </div>
                   ) : (
                     <div className="space-y-1">
@@ -5524,7 +5660,7 @@ export default function ChatbotBuilderPage() {
                             key={edge.id}
                             className="flex items-center justify-between bg-white border border-slate-200 rounded-lg px-2.5 py-1.5"
                           >
-                            <span className="text-[11px] font-semibold text-slate-700">
+                            <span className="text-[11px] font-bold text-slate-700">
                               → {getNodeLabelByKey(edge.toKey)}
                             </span>
                             <button
@@ -5541,14 +5677,14 @@ export default function ChatbotBuilderPage() {
                 </div>
               </div>
 
-              <div className="p-4 border-t border-slate-100 flex items-center justify-end gap-2">
+              <div className="p-4 border-t border-slate-100 flex items-center justify-end gap-2 bg-white">
                 <button
                   type="button"
                   onClick={() => {
                     setQuickRowStepTarget(null);
                     setEditNodeDrawerKey(null);
                   }}
-                  className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold px-4 py-2 rounded-lg cursor-pointer"
+                  className="border border-slate-200 hover:bg-[#f3f7f5] text-slate-800 font-bold px-4 py-2 rounded-xl cursor-pointer"
                 >
                   Close
                 </button>
@@ -5561,7 +5697,7 @@ export default function ChatbotBuilderPage() {
                       closeEditDrawerOnSuccess: true,
                     })
                   }
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-lg cursor-pointer disabled:opacity-50"
+                  className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   {saving ? "Saving..." : "Save"}
                 </button>
@@ -5571,8 +5707,15 @@ export default function ChatbotBuilderPage() {
 
           {testDrawerOpen && (
             <div className="fixed inset-y-0 right-0 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl z-50 flex flex-col justify-between">
-              <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-800">
+              <div className="p-4 border-b border-slate-100 flex items-center justify-between relative">
+                <div
+                  className="absolute inset-x-0 top-0 h-1"
+                  style={{
+                    background:
+                      "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+                  }}
+                />
+                <h3 className="text-sm font-black text-slate-950 pt-0.5">
                   Live Flow Tester &amp; Logs
                 </h3>
                 <button
@@ -5591,14 +5734,14 @@ export default function ChatbotBuilderPage() {
                     value={testPhoneNumber}
                     onChange={(e) => setTestPhoneNumber(e.target.value)}
                     placeholder="919876543210"
-                    className="border border-slate-300 rounded-lg p-2 bg-slate-50 font-mono"
+                    className="border border-slate-200 rounded-xl p-2 bg-[#f3f7f5] font-mono"
                   />
                   <input
                     type="text"
                     value={testCustomerName}
                     onChange={(e) => setTestCustomerName(e.target.value)}
                     placeholder="Profile Name"
-                    className="border border-slate-300 rounded-lg p-2 bg-slate-50"
+                    className="border border-slate-200 rounded-xl p-2 bg-[#f3f7f5]"
                   />
                 </div>
                 <div className="flex gap-2">
@@ -5607,13 +5750,13 @@ export default function ChatbotBuilderPage() {
                     value={testInputText}
                     onChange={(e) => setTestInputText(e.target.value)}
                     placeholder="Incoming text (e.g. hi)"
-                    className="flex-1 border border-slate-300 rounded-lg p-2 bg-slate-50"
+                    className="flex-1 border border-slate-200 rounded-xl p-2 bg-[#f3f7f5]"
                   />
                   <button
                     type="button"
                     disabled={testingNow}
                     onClick={() => handleRunLiveTest()}
-                    className="bg-slate-900 text-white font-bold px-4 py-2 rounded-lg cursor-pointer"
+                    className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer"
                   >
                     {testingNow ? "Testing..." : "Run"}
                   </button>
@@ -5627,13 +5770,13 @@ export default function ChatbotBuilderPage() {
                     rows={4}
                     value={testCustomVarsJson}
                     onChange={(e) => setTestCustomVarsJson(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg p-2 bg-slate-50 font-mono text-[10px]"
+                    className="w-full border border-slate-200 rounded-xl p-2 bg-[#f3f7f5] font-mono text-[10px]"
                   />
                 </div>
 
                 {multiListQuickRows.length > 0 && (
-                  <div className="space-y-1.5 bg-emerald-50/60 border border-emerald-200 rounded-xl p-2.5">
-                    <div className="text-[10px] font-bold text-emerald-900">
+                  <div className="space-y-1.5 bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5">
+                    <div className="text-[10px] font-bold text-emerald-950">
                       Simulate Multi List Option Selection:
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -5646,7 +5789,7 @@ export default function ChatbotBuilderPage() {
                             setTestInputText(r.title);
                             handleRunLiveTest(r.title);
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-600 hover:text-white text-emerald-800 border border-emerald-300 font-semibold text-[10px] cursor-pointer transition"
+                          className="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-600 hover:text-white text-emerald-900 border border-emerald-300 font-semibold text-[10px] cursor-pointer transition"
                         >
                           {r.title}
                         </button>
@@ -5656,7 +5799,7 @@ export default function ChatbotBuilderPage() {
                 )}
 
                 {testResult && (
-                  <pre className="bg-slate-900 text-emerald-300 rounded-xl p-3 font-mono text-[10px] overflow-x-auto">
+                  <pre className="bg-[#043629] text-emerald-200 rounded-xl p-3 font-mono text-[10px] overflow-x-auto">
                     {JSON.stringify(testResult, null, 2)}
                   </pre>
                 )}
@@ -5665,9 +5808,9 @@ export default function ChatbotBuilderPage() {
                   {executionLogs.map((log) => (
                     <div
                       key={log.id}
-                      className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px]"
+                      className="p-2.5 rounded-xl bg-[#f3f7f5] border border-slate-200 text-[11px]"
                     >
-                      <div className="font-bold text-slate-800">{log.summary}</div>
+                      <div className="font-bold text-slate-900">{log.summary}</div>
                       <div className="text-[10px] text-slate-500 font-mono">
                         {log.customerPhone} • {log.status}
                       </div>
@@ -5686,8 +5829,15 @@ export default function ChatbotBuilderPage() {
             onSubmit={handleSubmitFlowModal}
             className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden"
           >
-            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-800">Chatbot Flow</h3>
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between relative">
+              <div
+                className="absolute inset-x-0 top-0 h-1"
+                style={{
+                  background:
+                    "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+                }}
+              />
+              <h3 className="text-sm font-black text-slate-950 pt-0.5">Chatbot Flow</h3>
               <button
                 type="button"
                 onClick={() => setFlowModalOpen(false)}
@@ -5699,7 +5849,7 @@ export default function ChatbotBuilderPage() {
 
             <div className="p-5 space-y-4">
               <div className="space-y-1">
-                <label className="block font-semibold text-slate-700">
+                <label className="block font-bold text-slate-700">
                   Bot Name <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -5708,12 +5858,12 @@ export default function ChatbotBuilderPage() {
                   value={modalBotName}
                   onChange={(e) => setModalBotName(e.target.value)}
                   placeholder="Enter full name"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:border-emerald-500"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block font-semibold text-slate-700">
+                <label className="block font-bold text-slate-700">
                   Channel Number <span className="text-rose-500">*</span>
                 </label>
                 <select
@@ -5734,7 +5884,7 @@ export default function ChatbotBuilderPage() {
                       setModalPhoneNumberId(matched.phoneNumberId);
                     }
                   }}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] font-semibold"
                 >
                   <option value="">-- Select Channel --</option>
                   {wabaAccounts.map((acc) => {
@@ -5763,7 +5913,7 @@ export default function ChatbotBuilderPage() {
                   type="button"
                   onClick={() => setModalActive((prev) => !prev)}
                   className={`w-10 h-5 rounded-full transition p-0.5 cursor-pointer ${
-                    modalActive ? "bg-emerald-500" : "bg-slate-300"
+                    modalActive ? "bg-emerald-600" : "bg-slate-300"
                   }`}
                 >
                   <div
@@ -5772,15 +5922,15 @@ export default function ChatbotBuilderPage() {
                     }`}
                   />
                 </button>
-                <span className="font-semibold text-slate-700">Active</span>
+                <span className="font-bold text-slate-700">Active</span>
               </div>
             </div>
 
-            <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+            <div className="px-5 py-3 bg-[#f3f7f5] border-t border-slate-100 flex items-center justify-end gap-2">
               <button
                 type="submit"
                 disabled={saving}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg cursor-pointer disabled:opacity-50"
+                className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
               >
                 {saving
                   ? "Saving..."
@@ -5791,7 +5941,7 @@ export default function ChatbotBuilderPage() {
               <button
                 type="button"
                 onClick={() => setFlowModalOpen(false)}
-                className="border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold px-4 py-2 rounded-lg cursor-pointer bg-white"
+                className="border border-slate-200 hover:bg-white text-slate-700 font-bold px-4 py-2 rounded-xl cursor-pointer bg-white"
               >
                 Cancel
               </button>
@@ -5803,11 +5953,11 @@ export default function ChatbotBuilderPage() {
       {relaunchTargetFlow && (
         <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 text-center space-y-4">
-            <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 text-amber-500 text-2xl flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 text-amber-600 text-2xl flex items-center justify-center mx-auto">
               !
             </div>
             <div className="space-y-1">
-              <h3 className="text-base font-bold text-slate-800">
+              <h3 className="text-base font-black text-slate-950">
                 Relaunch Chatbot Flow?
               </h3>
               <p className="text-xs text-slate-500">
@@ -5818,14 +5968,14 @@ export default function ChatbotBuilderPage() {
               <button
                 type="button"
                 onClick={handleConfirmRelaunch}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg cursor-pointer"
+                className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer"
               >
                 Yes, relaunch it!
               </button>
               <button
                 type="button"
                 onClick={() => setRelaunchTargetFlow(null)}
-                className="bg-rose-500 hover:bg-rose-600 text-white font-bold px-4 py-2 rounded-lg cursor-pointer"
+                className="bg-rose-600 hover:bg-rose-700 text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer"
               >
                 Cancel
               </button>
@@ -5837,11 +5987,11 @@ export default function ChatbotBuilderPage() {
       {deleteTargetFlow && (
         <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 text-center space-y-4">
-            <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 text-amber-500 text-2xl flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 text-amber-600 text-2xl flex items-center justify-center mx-auto">
               !
             </div>
             <div className="space-y-1">
-              <h3 className="text-base font-bold text-slate-800">Are you sure?</h3>
+              <h3 className="text-base font-black text-slate-950">Are you sure?</h3>
               <p className="text-xs text-slate-500">
                 Do you want to delete this chatbot flow and all its nodes?
               </p>
@@ -5850,14 +6000,14 @@ export default function ChatbotBuilderPage() {
               <button
                 type="button"
                 onClick={handleConfirmDeleteFlow}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg cursor-pointer"
+                className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer"
               >
                 Yes, delete it!
               </button>
               <button
                 type="button"
                 onClick={() => setDeleteTargetFlow(null)}
-                className="bg-rose-500 hover:bg-rose-600 text-white font-bold px-4 py-2 rounded-lg cursor-pointer"
+                className="bg-rose-600 hover:bg-rose-700 text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer"
               >
                 Cancel
               </button>
@@ -5869,11 +6019,11 @@ export default function ChatbotBuilderPage() {
       {deleteNodeConfirm && (
         <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 text-center space-y-4">
-            <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 text-amber-500 text-2xl flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 text-amber-600 text-2xl flex items-center justify-center mx-auto">
               !
             </div>
             <div className="space-y-1">
-              <h3 className="text-base font-bold text-slate-800">Are you sure?</h3>
+              <h3 className="text-base font-black text-slate-950">Are you sure?</h3>
               <p className="text-xs text-slate-500">
                 You want to delete this node ({deleteNodeConfirm.title})?
               </p>
@@ -5882,21 +6032,21 @@ export default function ChatbotBuilderPage() {
               <button
                 type="button"
                 onClick={() => handleDeleteNode(deleteNodeConfirm.nodeKey, true)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2 rounded-lg cursor-pointer"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3.5 py-2 rounded-xl cursor-pointer"
               >
                 Reconnect to Parent
               </button>
               <button
                 type="button"
                 onClick={() => handleDeleteNode(deleteNodeConfirm.nodeKey, false)}
-                className="bg-rose-500 hover:bg-rose-600 text-white font-bold px-3.5 py-2 rounded-lg cursor-pointer"
+                className="bg-rose-600 hover:bg-rose-700 text-white font-extrabold px-3.5 py-2 rounded-xl cursor-pointer"
               >
                 Delete Only
               </button>
               <button
                 type="button"
                 onClick={() => setDeleteNodeConfirm(null)}
-                className="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold px-3.5 py-2 rounded-lg cursor-pointer"
+                className="bg-slate-200 hover:bg-slate-300 text-slate-900 font-extrabold px-3.5 py-2 rounded-xl cursor-pointer"
               >
                 Cancel
               </button>

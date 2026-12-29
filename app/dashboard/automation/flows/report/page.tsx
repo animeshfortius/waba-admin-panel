@@ -163,7 +163,7 @@ function renderFormattedValueNode(text: string) {
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-emerald-700 hover:text-emerald-900 underline font-bold text-[10px]"
+        className="text-emerald-700 hover:text-[#043629] underline font-bold text-[10px]"
       >
         Open Link ↗
       </a>
@@ -208,9 +208,7 @@ function downloadExcelReportFile(
   rows: string[][]
 ) {
   const headerXml = `<Row ss:StyleID="Header">${headers
-    .map(
-      (h) => `<Cell><Data ss:Type="String">${escapeXml(h)}</Data></Cell>`
-    )
+    .map((h) => `<Cell><Data ss:Type="String">${escapeXml(h)}</Data></Cell>`)
     .join("")}</Row>`;
 
   const bodyXml = rows
@@ -238,7 +236,7 @@ function downloadExcelReportFile(
   </Style>
   <Style ss:ID="Header">
    <Font ss:FontName="Calibri" ss:Size="11" ss:Bold="1" ss:Color="#FFFFFF"/>
-   <Interior ss:Color="#047857" ss:Pattern="Solid"/>
+   <Interior ss:Color="#043629" ss:Pattern="Solid"/>
   </Style>
  </Styles>
  <Worksheet ss:Name="${escapeXml(sheetName.slice(0, 30) || "Flow Report")}">
@@ -298,6 +296,12 @@ function FlowReportContent() {
 
   const onboardedNumbersRef = useRef<OnboardedNumberOption[]>(onboardedNumbers);
   onboardedNumbersRef.current = onboardedNumbers;
+
+  const cardBase =
+    "bg-white rounded-2xl border border-slate-200/85 shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+  const headingFont = {
+    fontFamily: "var(--font-jakarta), system-ui, sans-serif",
+  };
 
   const activeNumberObj = useMemo(() => {
     if (!selectedNumberKey) return null;
@@ -709,13 +713,23 @@ function FlowReportContent() {
   };
 
   return (
-    <div className="space-y-5 w-full max-w-none min-w-0 text-xs font-sans">
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="text-[11px] font-medium text-slate-400">
+    <div
+      className="space-y-4 w-full max-w-none min-w-0 min-h-screen bg-[#f3f7f5] p-4 sm:p-6 text-xs text-slate-900"
+      style={headingFont}
+    >
+      <div className={`${cardBase} p-5 flex flex-wrap items-center justify-between gap-4 relative overflow-hidden`}>
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={{
+            background:
+              "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+          }}
+        />
+        <div className="pt-0.5">
+          <div className="text-[10px] font-black uppercase tracking-[0.12em] text-emerald-700">
             Dashboard › Automation › WhatsApp Flows › Flow Report
           </div>
-          <h1 className="text-xl font-bold text-slate-900 mt-0.5">
+          <h1 className="text-xl font-black text-slate-950 tracking-tight mt-0.5">
             WhatsApp Flow Detailed Report
           </h1>
           <p className="text-[11px] text-slate-500 mt-0.5">
@@ -723,12 +737,12 @@ function FlowReportContent() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
           <button
             type="button"
             onClick={handleDownloadExcel}
             disabled={filteredResponses.length === 0}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+            className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
           >
             Download Excel
           </button>
@@ -736,7 +750,7 @@ function FlowReportContent() {
             type="button"
             onClick={handleDownloadCsv}
             disabled={filteredResponses.length === 0}
-            className="bg-teal-600 hover:bg-teal-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
           >
             Download CSV
           </button>
@@ -744,16 +758,16 @@ function FlowReportContent() {
             type="button"
             onClick={handleDownloadAllJson}
             disabled={filteredResponses.length === 0}
-            className="border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold px-3.5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+            className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-slate-800 font-extrabold px-3.5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
           >
             API JSON
           </button>
           <button
             type="button"
             onClick={() => setAutoRefresh((prev) => !prev)}
-            className={`border font-bold px-3.5 py-2 rounded-xl cursor-pointer ${
+            className={`border font-extrabold px-3.5 py-2 rounded-xl cursor-pointer ${
               autoRefresh
-                ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                ? "border-emerald-300 bg-emerald-50 text-emerald-900"
                 : "border-slate-200 bg-white text-slate-600"
             }`}
           >
@@ -763,13 +777,13 @@ function FlowReportContent() {
             type="button"
             onClick={() => loadReport({ silent: false })}
             disabled={loading}
-            className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+            className="border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-[#043629] font-extrabold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
           >
             {loading ? "Refreshing..." : "Refresh"}
           </button>
           <Link
             href="/dashboard/automation/flows"
-            className="border border-slate-200 px-3.5 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50"
+            className="border border-slate-200 px-3.5 py-2 rounded-xl font-extrabold text-slate-700 hover:bg-[#f3f7f5] bg-white"
           >
             ← Back to Flows
           </Link>
@@ -777,43 +791,43 @@ function FlowReportContent() {
       </div>
 
       {errorMsg && (
-        <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-3 font-medium">
+        <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl px-4 py-3 font-bold">
           {errorMsg}
         </div>
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4">
-          <div className="text-[11px] font-bold text-slate-400 uppercase">
+        <div className={`${cardBase} p-4`}>
+          <div className="text-[10px] font-black text-slate-500 uppercase tracking-wider">
             Total Flow Responses
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">
+          <div className="text-2xl font-black text-slate-950 mt-1 tabular-nums">
             {totalSubmissions}
           </div>
         </div>
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4">
-          <div className="text-[11px] font-bold text-emerald-600 uppercase">
+        <div className={`${cardBase} p-4`}>
+          <div className="text-[10px] font-black text-emerald-700 uppercase tracking-wider">
             Customer Reverted
           </div>
-          <div className="text-2xl font-bold text-emerald-700 mt-1">
+          <div className="text-2xl font-black text-[#043629] mt-1 tabular-nums">
             {revertedCount}
           </div>
         </div>
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4">
-          <div className="text-[11px] font-bold text-amber-600 uppercase">
+        <div className={`${cardBase} p-4`}>
+          <div className="text-[10px] font-black text-amber-700 uppercase tracking-wider">
             Awaiting Revert
           </div>
-          <div className="text-2xl font-bold text-amber-700 mt-1">
+          <div className="text-2xl font-black text-amber-700 mt-1 tabular-nums">
             {pendingRevertCount}
           </div>
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4">
+      <div className={`${cardBase} p-5 space-y-4`}>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-bold text-slate-500 uppercase">
+              <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
                 Onboarded Numbers (This Account)
               </label>
               <select
@@ -826,7 +840,7 @@ function FlowReportContent() {
                   activeFlowIdRef.current = "";
                   loadReport({ flowId: "", numberKey: nextKey, silent: false });
                 }}
-                className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-bold text-slate-800 min-w-[260px]"
+                className="border border-slate-200 rounded-xl px-3.5 py-2 bg-[#f3f7f5] font-bold text-slate-800 min-w-[260px] focus:bg-white focus:outline-none focus:border-emerald-600"
               >
                 <option value="">All Onboarded Numbers</option>
                 {onboardedNumbers.map((num) => {
@@ -841,7 +855,7 @@ function FlowReportContent() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-bold text-slate-500 uppercase">
+              <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
                 Select WhatsApp Flow
               </label>
               <select
@@ -867,7 +881,7 @@ function FlowReportContent() {
                     silent: false,
                   });
                 }}
-                className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-bold text-slate-800 min-w-[220px]"
+                className="border border-slate-200 rounded-xl px-3.5 py-2 bg-[#f3f7f5] font-bold text-slate-800 min-w-[220px] focus:bg-white focus:outline-none focus:border-emerald-600"
               >
                 {flows.length === 0 ? (
                   <option value="">No Flows Found</option>
@@ -882,7 +896,7 @@ function FlowReportContent() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-bold text-slate-500 uppercase">
+              <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
                 Search Filled Details / WABA / Revert
               </label>
               <input
@@ -890,12 +904,12 @@ function FlowReportContent() {
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 placeholder="Name, option, number, revert..."
-                className="border border-slate-300 rounded-xl px-3.5 py-2 w-60 bg-white text-slate-800"
+                className="border border-slate-200 rounded-xl px-3.5 py-2 w-60 bg-[#f3f7f5] text-slate-800 focus:bg-white focus:outline-none focus:border-emerald-600"
               />
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-bold text-slate-500 uppercase">
+              <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
                 Revert Filter
               </label>
               <select
@@ -905,7 +919,7 @@ function FlowReportContent() {
                     e.target.value as "ALL" | "REVERTED" | "PENDING"
                   )
                 }
-                className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-semibold text-slate-700"
+                className="border border-slate-200 rounded-xl px-3.5 py-2 bg-[#f3f7f5] font-bold text-slate-700 focus:bg-white focus:outline-none focus:border-emerald-600"
               >
                 <option value="ALL">All Submissions</option>
                 <option value="REVERTED">Reverted Only</option>
@@ -915,43 +929,43 @@ function FlowReportContent() {
           </div>
 
           {selectedFlow && (
-            <div className="text-[11px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-xl">
+            <div className="text-[11px] font-extrabold text-[#043629] bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
               Flow: {selectedFlow.name}
             </div>
           )}
         </div>
 
         {loading && responses.length === 0 ? (
-          <div className="py-12 text-center text-slate-400">
+          <div className="py-12 text-center font-semibold text-slate-400">
             Loading flow report...
           </div>
         ) : filteredResponses.length === 0 ? (
-          <div className="py-12 text-center text-slate-400">
+          <div className="py-12 text-center font-medium text-slate-400">
             No responses found for this flow yet.
           </div>
         ) : (
-          <div className="overflow-x-auto border border-slate-200 rounded-xl">
+          <div className="overflow-x-auto border border-slate-200 rounded-2xl">
             <table className="w-full text-left border-collapse text-[11px]">
               <thead>
-                <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
-                  <th className="py-2.5 px-3 font-bold">#</th>
-                  <th className="py-2.5 px-3 font-bold">WABA Number &amp; ID</th>
-                  <th className="py-2.5 px-3 font-bold">Flow &amp; Template</th>
-                  <th className="py-2.5 px-3 font-bold">Sender Number</th>
-                  <th className="py-2.5 px-3 font-bold">
+                <tr className="bg-[#f3f7f5] text-[#043629] border-b border-slate-200">
+                  <th className="py-2.5 px-3 font-black">#</th>
+                  <th className="py-2.5 px-3 font-black">WABA Number &amp; ID</th>
+                  <th className="py-2.5 px-3 font-black">Flow &amp; Template</th>
+                  <th className="py-2.5 px-3 font-black">Sender Number</th>
+                  <th className="py-2.5 px-3 font-black">
                     Customer Filled Inputs / Selected Options
                   </th>
                   {reportColumns.map((col) => (
-                    <th key={col.key} className="py-2.5 px-3 font-bold">
+                    <th key={col.key} className="py-2.5 px-3 font-black">
                       {col.label}
                     </th>
                   ))}
-                  <th className="py-2.5 px-3 font-bold">Submitted At</th>
-                  <th className="py-2.5 px-3 font-bold">Customer Revert</th>
-                  <th className="py-2.5 px-3 font-bold text-right">API / JSON</th>
+                  <th className="py-2.5 px-3 font-black">Submitted At</th>
+                  <th className="py-2.5 px-3 font-black">Customer Revert</th>
+                  <th className="py-2.5 px-3 font-black text-right">API / JSON</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-slate-200/80 bg-white">
                 {filteredResponses.map((r, idx) => {
                   const parsedObj = parsedResponsesMap.get(r.id) || {};
                   const rawFormatted = formatRawJsonForModal(
@@ -964,12 +978,12 @@ function FlowReportContent() {
                   const hasFormInputs = entries.some((e) => !e.isTrace);
 
                   return (
-                    <tr key={r.id} className="hover:bg-slate-50/80 align-top">
-                      <td className="py-2.5 px-3 font-semibold text-slate-500">
+                    <tr key={r.id} className="hover:bg-emerald-50/35 align-top">
+                      <td className="py-2.5 px-3 font-bold text-slate-500 tabular-nums">
                         {idx + 1}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
-                        <div className="font-bold text-slate-900 font-mono">
+                        <div className="font-bold text-slate-950 font-mono">
                           {wabaNum}
                         </div>
                         <div className="text-[10px] font-mono text-slate-500">
@@ -977,7 +991,7 @@ function FlowReportContent() {
                         </div>
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
-                        <div className="font-bold text-slate-900">
+                        <div className="font-bold text-slate-950">
                           {r.flowName || selectedFlow?.name || "WhatsApp Flow"}
                         </div>
                         <div className="text-[10px] text-slate-500">
@@ -997,7 +1011,7 @@ function FlowReportContent() {
                                   className={`inline-block border rounded-lg px-2 py-1 text-[10px] ${
                                     item.isTrace
                                       ? "bg-amber-50 border-amber-200 text-amber-900"
-                                      : "bg-emerald-50 border-emerald-200 text-slate-900"
+                                      : "bg-emerald-50 border-emerald-200 text-[#043629]"
                                   }`}
                                 >
                                   <span className="font-bold opacity-80">
@@ -1031,17 +1045,17 @@ function FlowReportContent() {
                           )}
                         </td>
                       ))}
-                      <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap tabular-nums">
                         {new Date(r.createdAt).toLocaleString()}
                       </td>
                       <td className="py-2.5 px-3 max-w-[240px]">
                         {r.lastRevertText ? (
-                          <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 text-emerald-900 space-y-1">
+                          <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5 text-emerald-950 space-y-1">
                             <div className="font-semibold break-words">
                               {r.lastRevertText}
                             </div>
                             <div className="flex items-center justify-between gap-2 text-[10px] text-emerald-700">
-                              <span>
+                              <span className="tabular-nums">
                                 {r.lastRevertAt
                                   ? new Date(r.lastRevertAt).toLocaleString()
                                   : ""}
@@ -1050,7 +1064,7 @@ function FlowReportContent() {
                                 href={`/dashboard/chats?phone=${encodeURIComponent(
                                   r.customerPhone || ""
                                 )}`}
-                                className="font-bold underline hover:text-emerald-900"
+                                className="font-bold underline hover:text-[#043629]"
                               >
                                 Open Chat ({r.revertCount || 1})
                               </Link>
@@ -1071,7 +1085,7 @@ function FlowReportContent() {
                             setJsonModalBody(rawFormatted);
                             setJsonModalOpen(true);
                           }}
-                          className="border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-bold px-2.5 py-1 rounded-lg cursor-pointer"
+                          className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 hover:border-emerald-300 text-[#043629] font-extrabold px-2.5 py-1 rounded-lg cursor-pointer"
                         >
                           JSON
                         </button>
@@ -1086,10 +1100,17 @@ function FlowReportContent() {
       </div>
 
       {jsonModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 text-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden relative">
+            <div
+              className="absolute inset-x-0 top-0 h-1"
+              style={{
+                background:
+                  "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+              }}
+            />
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="text-sm font-black text-slate-950">
                 {jsonModalTitle}
               </h3>
               <button
@@ -1101,7 +1122,7 @@ function FlowReportContent() {
               </button>
             </div>
             <div className="p-5 space-y-3">
-              <pre className="bg-slate-950 text-emerald-300 rounded-xl p-4 text-[11px] font-mono max-h-[380px] overflow-auto">
+              <pre className="bg-[#043629] text-emerald-200 rounded-xl p-4 text-[11px] font-mono max-h-[380px] overflow-auto">
                 {jsonModalBody}
               </pre>
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
@@ -1116,7 +1137,7 @@ function FlowReportContent() {
                       setErrorMsg("Clipboard copy failed. Please copy manually.");
                     }
                   }}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer"
                 >
                   {copiedJson ? "Copied ✓" : "Copy JSON"}
                 </button>
@@ -1136,14 +1157,14 @@ function FlowReportContent() {
                     a.click();
                     URL.revokeObjectURL(url);
                   }}
-                  className="border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold px-4 py-2 rounded-xl cursor-pointer"
+                  className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-slate-800 font-extrabold px-4 py-2 rounded-xl cursor-pointer"
                 >
                   Download .json
                 </button>
                 <button
                   type="button"
                   onClick={() => setJsonModalOpen(false)}
-                  className="border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
+                  className="border border-slate-200 bg-white hover:bg-[#f3f7f5] text-slate-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
                 >
                   Close
                 </button>

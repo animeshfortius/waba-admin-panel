@@ -479,15 +479,15 @@ function formatCountdown(
 function DeliveryTicks({ status }: { status?: string }) {
   const st = String(status || "").toUpperCase();
   if (st === "READ") {
-    return <CheckCheck className="w-3.5 h-3.5 text-sky-500 inline-block" />;
+    return <CheckCheck className="w-3.5 h-3.5 text-sky-300 inline-block" />;
   }
   if (st === "DELIVERED") {
-    return <CheckCheck className="w-3.5 h-3.5 text-slate-500 inline-block" />;
+    return <CheckCheck className="w-3.5 h-3.5 text-emerald-200 inline-block" />;
   }
   if (st === "FAILED") {
-    return <AlertCircle className="w-3.5 h-3.5 text-red-500 inline-block" />;
+    return <AlertCircle className="w-3.5 h-3.5 text-rose-300 inline-block" />;
   }
-  return <Check className="w-3.5 h-3.5 text-slate-400 inline-block" />;
+  return <Check className="w-3.5 h-3.5 text-emerald-200/80 inline-block" />;
 }
 
 export default function ChatsPage() {
@@ -550,6 +550,12 @@ export default function ChatsPage() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  const cardBase =
+    "bg-white rounded-2xl border border-slate-200/85 shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+  const headingFont = {
+    fontFamily: "var(--font-jakarta), system-ui, sans-serif",
+  };
 
   useEffect(() => {
     setNowTick(Date.now());
@@ -1250,33 +1256,46 @@ export default function ChatsPage() {
   };
 
   return (
-    <div className="p-4 md:p-6 space-y-4 bg-slate-50 min-h-screen text-slate-900">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <MessageSquare className="w-5 h-5 text-emerald-600" />
+    <div
+      className="p-4 md:p-6 space-y-4 bg-[#f3f7f5] min-h-screen text-xs text-slate-900"
+      style={headingFont}
+    >
+      <div className={`${cardBase} p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 relative overflow-hidden`}>
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={{
+            background:
+              "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+          }}
+        />
+        <div className="pt-0.5">
+          <div className="text-[10px] font-black uppercase tracking-[0.12em] text-emerald-700">
+            Dashboard › Inbox &amp; AI
+          </div>
+          <h1 className="text-xl font-black text-slate-950 tracking-tight flex items-center gap-2 mt-0.5">
+            <MessageSquare className="w-5 h-5 text-emerald-700" />
             Chats
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-[11px] text-slate-500 mt-0.5">
             24-hour customer service window • 1,000 free monthly service
-            messages • Media, Voice & Location • Channel-specific AI
+            messages • Media, Voice &amp; Location • Channel-specific AI
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
           <button
             type="button"
             onClick={() => setActiveModule("LIVE_CHAT")}
-            className={`px-3.5 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
               activeModule === "LIVE_CHAT"
-                ? "bg-emerald-600 text-white shadow-sm"
-                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                ? "bg-[#043629] text-white shadow-xs"
+                : "bg-[#f3f7f5] text-slate-700 border border-slate-200 hover:bg-emerald-50"
             }`}
           >
             <MessageSquare className="w-4 h-4" />
             Live Chat
             {quotaSummary && (
-              <span className="text-xs px-1.5 py-0.5 rounded-full bg-black/15">
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/15 tabular-nums">
                 {quotaSummary.counts.liveActive}
               </span>
             )}
@@ -1285,16 +1304,16 @@ export default function ChatsPage() {
           <button
             type="button"
             onClick={() => setActiveModule("HISTORY")}
-            className={`px-3.5 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
               activeModule === "HISTORY"
-                ? "bg-emerald-600 text-white shadow-sm"
-                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                ? "bg-[#043629] text-white shadow-xs"
+                : "bg-[#f3f7f5] text-slate-700 border border-slate-200 hover:bg-emerald-50"
             }`}
           >
             <History className="w-4 h-4" />
             History
             {quotaSummary && (
-              <span className="text-xs px-1.5 py-0.5 rounded-full bg-black/15">
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/15 tabular-nums">
                 {quotaSummary.counts.historyTotal}
               </span>
             )}
@@ -1303,10 +1322,10 @@ export default function ChatsPage() {
           <button
             type="button"
             onClick={() => setActiveModule("AI_CHAT")}
-            className={`px-3.5 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
               activeModule === "AI_CHAT"
-                ? "bg-indigo-600 text-white shadow-sm"
-                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                ? "bg-emerald-600 text-white shadow-xs"
+                : "bg-[#f3f7f5] text-slate-700 border border-slate-200 hover:bg-emerald-50"
             }`}
           >
             <Bot className="w-4 h-4" />
@@ -1316,130 +1335,134 @@ export default function ChatsPage() {
           <button
             type="button"
             onClick={() => setShowCostReport((prev) => !prev)}
-            className="px-3 py-2 rounded-lg text-sm font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 flex items-center gap-1.5"
+            className="px-3 py-2 rounded-xl text-xs font-extrabold bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100 flex items-center gap-1.5 cursor-pointer"
           >
             <BarChart3 className="w-4 h-4" />
-            Quota & Cost Report
+            Quota &amp; Cost Report
           </button>
         </div>
       </div>
 
       {quotaSummary && (
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
-          <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-100">
-            <div className="text-emerald-700 font-medium">
+        <div className={`${cardBase} p-3.5 grid grid-cols-2 md:grid-cols-5 gap-3 text-xs`}>
+          <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200/80">
+            <div className="text-emerald-800 font-bold text-[11px]">
               Monthly Free Service ({quotaSummary.monthKey})
             </div>
-            <div className="text-base font-bold text-emerald-950 mt-0.5">
+            <div className="text-base font-black text-[#043629] mt-0.5 tabular-nums">
               {quotaSummary.serviceRepliesUsed} / {quotaSummary.freeLimit}
             </div>
-            <div className="text-[11px] text-emerald-700">
+            <div className="text-[11px] text-emerald-700 tabular-nums">
               Remaining Free: {quotaSummary.freeRemaining}
             </div>
           </div>
 
-          <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
-            <div className="text-slate-600 font-medium">Inbound Messages</div>
-            <div className="text-base font-bold text-slate-900 mt-0.5">
+          <div className="p-2.5 rounded-xl bg-[#f3f7f5] border border-slate-200">
+            <div className="text-slate-600 font-bold text-[11px]">
+              Inbound Messages
+            </div>
+            <div className="text-base font-black text-slate-950 mt-0.5 tabular-nums">
               {quotaSummary.inboundFreeCount}
             </div>
             <div className="text-[11px] text-slate-500">Customer-initiated</div>
           </div>
 
-          <div className="p-2.5 rounded-lg bg-orange-50 border border-orange-200">
-            <div className="text-orange-700 font-medium">
+          <div className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200">
+            <div className="text-amber-800 font-bold text-[11px]">
               1,000+ Paid Service
             </div>
-            <div className="text-base font-bold text-orange-950 mt-0.5">
+            <div className="text-base font-black text-amber-950 mt-0.5 tabular-nums">
               {quotaSummary.paidServiceCount}
             </div>
-            <div className="text-[11px] text-orange-700">
+            <div className="text-[11px] text-amber-700 tabular-nums">
               Over-quota chats: {quotaSummary.counts.quota1000Plus}
             </div>
           </div>
 
-          <div className="p-2.5 rounded-lg bg-blue-50 border border-blue-200">
-            <div className="text-blue-700 font-medium">
+          <div className="p-2.5 rounded-xl bg-[#f3f7f5] border border-emerald-200/70">
+            <div className="text-[#043629] font-bold text-[11px]">
               Service Over-Quota Cost
             </div>
-            <div className="text-base font-bold text-blue-950 mt-0.5">
+            <div className="text-base font-black text-slate-950 mt-0.5 tabular-nums">
               ₹{quotaSummary.serviceCost.toFixed(4)}
             </div>
-            <div className="text-[11px] text-blue-700">
+            <div className="text-[11px] text-slate-600 tabular-nums">
               Template/Campaign: ₹{quotaSummary.templateCampaignCost.toFixed(4)}
             </div>
           </div>
 
-          <div className="p-2.5 rounded-lg bg-purple-50 border border-purple-200 col-span-2 md:col-span-1">
-            <div className="text-purple-700 font-medium">
+          <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 col-span-2 md:col-span-1">
+            <div className="text-emerald-900 font-bold text-[11px]">
               Estimated Total Cost
             </div>
-            <div className="text-base font-bold text-purple-950 mt-0.5">
+            <div className="text-base font-black text-[#043629] mt-0.5 tabular-nums">
               ₹{quotaSummary.totalEstimatedCost.toFixed(4)}
             </div>
-            <div className="text-[11px] text-purple-700">Resets monthly</div>
+            <div className="text-[11px] text-emerald-700">Resets monthly</div>
           </div>
         </div>
       )}
 
       {showCostReport && quotaSummary && (
-        <div className="bg-white border border-amber-200 rounded-xl p-4 shadow-sm space-y-3">
+        <div className={`${cardBase} border-amber-200 p-4 space-y-3`}>
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">
-              Monthly Service Quota & Message Cost Report ({quotaSummary.monthKey}
-              )
+            <h2 className="text-sm font-black text-slate-950">
+              Monthly Service Quota &amp; Message Cost Report (
+              {quotaSummary.monthKey})
             </h2>
             <button
               type="button"
               onClick={() => setShowCostReport(false)}
-              className="text-xs text-slate-500 hover:text-slate-800"
+              className="text-xs text-slate-500 hover:text-slate-800 font-bold cursor-pointer"
             >
               Close
             </button>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto border border-slate-200 rounded-xl">
             <table className="w-full text-xs text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="py-2 pr-4">Category</th>
-                  <th className="py-2 pr-4">Allowance / Rule</th>
-                  <th className="py-2 pr-4">Used / Count</th>
-                  <th className="py-2 pr-4">Cost</th>
+                <tr className="bg-[#f3f7f5] border-b border-slate-200 text-[#043629]">
+                  <th className="py-2.5 px-4 font-black">Category</th>
+                  <th className="py-2.5 px-4 font-black">Allowance / Rule</th>
+                  <th className="py-2.5 px-4 font-black">Used / Count</th>
+                  <th className="py-2.5 px-4 font-black">Cost</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 bg-white">
                 <tr>
-                  <td className="py-2 pr-4 font-medium">
+                  <td className="py-2.5 px-4 font-semibold">
                     Service Replies (Free Quota)
                   </td>
-                  <td className="py-2 pr-4">1,000 / month free</td>
-                  <td className="py-2 pr-4">
+                  <td className="py-2.5 px-4">1,000 / month free</td>
+                  <td className="py-2.5 px-4 tabular-nums">
                     {Math.min(
                       quotaSummary.serviceRepliesUsed,
                       quotaSummary.freeLimit
                     )}
                   </td>
-                  <td className="py-2 pr-4 text-emerald-700 font-semibold">
+                  <td className="py-2.5 px-4 text-emerald-700 font-bold tabular-nums">
                     ₹0.0000
                   </td>
                 </tr>
                 <tr>
-                  <td className="py-2 pr-4 font-medium">
+                  <td className="py-2.5 px-4 font-semibold">
                     Service Replies (1,000+ Over Quota)
                   </td>
-                  <td className="py-2 pr-4">After 1,000 free messages</td>
-                  <td className="py-2 pr-4">{quotaSummary.paidServiceCount}</td>
-                  <td className="py-2 pr-4 font-semibold">
+                  <td className="py-2.5 px-4">After 1,000 free messages</td>
+                  <td className="py-2.5 px-4 tabular-nums">
+                    {quotaSummary.paidServiceCount}
+                  </td>
+                  <td className="py-2.5 px-4 font-bold tabular-nums">
                     ₹{quotaSummary.serviceCost.toFixed(4)}
                   </td>
                 </tr>
                 <tr>
-                  <td className="py-2 pr-4 font-medium">
+                  <td className="py-2.5 px-4 font-semibold">
                     Templates / Campaigns
                   </td>
-                  <td className="py-2 pr-4">Meta Approved Templates</td>
-                  <td className="py-2 pr-4">—</td>
-                  <td className="py-2 pr-4 font-semibold">
+                  <td className="py-2.5 px-4">Meta Approved Templates</td>
+                  <td className="py-2.5 px-4">—</td>
+                  <td className="py-2.5 px-4 font-bold tabular-nums">
                     ₹{quotaSummary.templateCampaignCost.toFixed(4)}
                   </td>
                 </tr>
@@ -1450,12 +1473,12 @@ export default function ChatsPage() {
       )}
 
       {feedbackError && (
-        <div className="bg-red-50 border border-red-200 text-red-700 text-xs px-4 py-2.5 rounded-lg flex items-center justify-between">
+        <div className="bg-rose-50 border border-rose-200 text-rose-800 text-xs px-4 py-2.5 rounded-xl flex items-center justify-between font-bold">
           <span>{feedbackError}</span>
           <button
             type="button"
             onClick={() => setFeedbackError(null)}
-            className="font-semibold ml-4"
+            className="font-bold ml-4 cursor-pointer"
           >
             ✕
           </button>
@@ -1463,12 +1486,12 @@ export default function ChatsPage() {
       )}
 
       {feedbackSuccess && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs px-4 py-2.5 rounded-lg flex items-center justify-between">
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs px-4 py-2.5 rounded-xl flex items-center justify-between font-bold">
           <span>{feedbackSuccess}</span>
           <button
             type="button"
             onClick={() => setFeedbackSuccess(null)}
-            className="font-semibold ml-4"
+            className="font-bold ml-4 cursor-pointer"
           >
             ✕
           </button>
@@ -1477,9 +1500,9 @@ export default function ChatsPage() {
 
       {activeModule === "AI_CHAT" ? (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div className={`${cardBase} p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3`}>
             <div className="space-y-1">
-              <div className="text-xs font-bold uppercase tracking-wide text-indigo-600 flex items-center gap-1.5">
+              <div className="text-[10px] font-black uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
                 <Phone className="w-3.5 h-3.5" />
                 Step 1: Select Onboarded Channel
               </div>
@@ -1493,7 +1516,7 @@ export default function ChatsPage() {
               <select
                 value={selectedChannelKey}
                 onChange={(e) => handleSelectChannel(e.target.value)}
-                className="border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold bg-white min-w-[240px]"
+                className="border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 min-w-[240px]"
               >
                 {channels.length === 0 ? (
                   <option value={selectedChannelKey || "DEFAULT_CHANNEL"}>
@@ -1512,29 +1535,29 @@ export default function ChatsPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <div className="lg:col-span-2 space-y-4">
-              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+              <div className={`${cardBase} p-4 space-y-3`}>
                 <div className="flex items-center justify-between">
                   <div>
-                    <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-indigo-600" />
+                    <h2 className="text-sm font-black text-slate-950 flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-emerald-700" />
                       Channel AI Auto-Reply Rules
                     </h2>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-[11px] text-slate-500">
                       Channel:{" "}
-                      <span className="font-semibold text-slate-800">
+                      <span className="font-bold text-slate-800">
                         {channels.find((c) => c.id === selectedChannelKey)
                           ?.label || selectedChannelKey}
                       </span>
                     </p>
                   </div>
-                  <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold">
+                  <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-[#043629]">
                     <input
                       type="checkbox"
                       checked={activeAiConfig.aiEnabled}
                       onChange={(e) =>
                         updateActiveAiConfig({ aiEnabled: e.target.checked })
                       }
-                      className="rounded text-indigo-600"
+                      className="rounded accent-emerald-600"
                     />
                     <span>
                       {activeAiConfig.aiEnabled
@@ -1546,7 +1569,7 @@ export default function ChatsPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                   <div>
-                    <label className="block font-medium text-slate-700 mb-1">
+                    <label className="block font-bold text-slate-700 mb-1">
                       Training Strictness Mode
                     </label>
                     <select
@@ -1556,7 +1579,7 @@ export default function ChatsPage() {
                           replyMode: e.target.value as AiReplyMode,
                         })
                       }
-                      className="w-full border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                      className="w-full border border-slate-200 rounded-xl px-2.5 py-2 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                     >
                       <option value="STRICT_TRAINING">
                         Strict Trained Data Only (No outside guessing)
@@ -1568,7 +1591,7 @@ export default function ChatsPage() {
                   </div>
 
                   <div>
-                    <label className="block font-medium text-slate-700 mb-1">
+                    <label className="block font-bold text-slate-700 mb-1">
                       AI Provider
                     </label>
                     <select
@@ -1576,7 +1599,7 @@ export default function ChatsPage() {
                       onChange={(e) =>
                         updateActiveAiConfig({ aiProvider: e.target.value })
                       }
-                      className="w-full border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                      className="w-full border border-slate-200 rounded-xl px-2.5 py-2 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                     >
                       <option value="OPENAI">OpenAI</option>
                       <option value="GEMINI">Google Gemini</option>
@@ -1586,7 +1609,7 @@ export default function ChatsPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                   <div>
-                    <label className="block font-medium text-slate-700 mb-1">
+                    <label className="block font-bold text-slate-700 mb-1">
                       Model
                     </label>
                     <input
@@ -1595,27 +1618,27 @@ export default function ChatsPage() {
                       onChange={(e) =>
                         updateActiveAiConfig({ aiModel: e.target.value })
                       }
-                      className="w-full border border-slate-300 rounded-lg px-2.5 py-2"
+                      className="w-full border border-slate-200 rounded-xl px-2.5 py-2 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                       placeholder="gpt-4o-mini or gemini-2.5-flash"
                     />
                   </div>
                   <div>
-                    <label className="block font-medium text-slate-700 mb-1">
+                    <label className="block font-bold text-slate-700 mb-1">
                       API Key (Optional override)
                     </label>
                     <input
                       type="password"
                       value={aiApiKey}
                       onChange={(e) => setAiApiKey(e.target.value)}
-                      className="w-full border border-slate-300 rounded-lg px-2.5 py-2"
+                      className="w-full border border-slate-200 rounded-xl px-2.5 py-2 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                       placeholder="Leave blank to keep saved/env key"
                     />
                   </div>
                 </div>
 
                 <div className="text-xs">
-                  <label className="block font-medium text-slate-700 mb-1">
-                    System Instructions (Tone & Boundaries)
+                  <label className="block font-bold text-slate-700 mb-1">
+                    System Instructions (Tone &amp; Boundaries)
                   </label>
                   <textarea
                     rows={3}
@@ -1625,12 +1648,12 @@ export default function ChatsPage() {
                         aiSystemPrompt: e.target.value,
                       })
                     }
-                    className="w-full border border-slate-300 rounded-lg p-2.5"
+                    className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                   />
                 </div>
 
                 <div className="text-xs">
-                  <label className="block font-medium text-slate-700 mb-1">
+                  <label className="block font-bold text-slate-700 mb-1">
                     Human Agent Handoff Keywords (comma separated)
                   </label>
                   <input
@@ -1641,7 +1664,7 @@ export default function ChatsPage() {
                         handoffKeywords: e.target.value,
                       })
                     }
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-2"
+                    className="w-full border border-slate-200 rounded-xl px-2.5 py-2 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                   />
                 </div>
 
@@ -1650,15 +1673,15 @@ export default function ChatsPage() {
                     type="button"
                     disabled={savingAi}
                     onClick={handleSaveAiConfig}
-                    className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50"
+                    className="px-4 py-2 rounded-xl bg-[#043629] text-white text-xs font-extrabold hover:bg-[#064e3b] disabled:opacity-50 cursor-pointer"
                   >
                     {savingAi ? "Saving..." : "Save Channel AI Settings"}
                   </button>
                 </div>
               </div>
 
-              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
-                <h3 className="text-sm font-bold text-slate-900">
+              <div className={`${cardBase} p-4 space-y-3`}>
+                <h3 className="text-sm font-black text-slate-950">
                   Step 2: Train Knowledge Base for This Channel
                 </h3>
                 <form
@@ -1671,12 +1694,12 @@ export default function ChatsPage() {
                       value={docTitle}
                       onChange={(e) => setDocTitle(e.target.value)}
                       placeholder="Topic Title (e.g. Pricing / Support Hours)"
-                      className="md:col-span-2 border border-slate-300 rounded-lg px-2.5 py-2"
+                      className="md:col-span-2 border border-slate-200 rounded-xl px-2.5 py-2 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                     />
                     <select
                       value={docCategory}
                       onChange={(e) => setDocCategory(e.target.value)}
-                      className="border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                      className="border border-slate-200 rounded-xl px-2.5 py-2 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                     >
                       <option value="FAQ">FAQ</option>
                       <option value="PRODUCT">Product / Service</option>
@@ -1689,11 +1712,11 @@ export default function ChatsPage() {
                     value={docContent}
                     onChange={(e) => setDocContent(e.target.value)}
                     placeholder="Yahan exact answers, plans, prices, timings ya rules likhein..."
-                    className="w-full border border-slate-300 rounded-lg p-2.5"
+                    className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                   />
                   <button
                     type="submit"
-                    className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 inline-flex items-center gap-1.5"
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-extrabold hover:bg-emerald-700 inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Add Channel Training Data
@@ -1707,9 +1730,9 @@ export default function ChatsPage() {
                       className="py-2.5 flex items-start justify-between gap-3 text-xs"
                     >
                       <div>
-                        <div className="font-semibold text-slate-900">
+                        <div className="font-bold text-slate-950">
                           {doc.title}{" "}
-                          <span className="ml-1.5 px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px]">
+                          <span className="ml-1.5 px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[#043629] text-[10px] font-bold">
                             {doc.category}
                           </span>
                         </div>
@@ -1720,7 +1743,7 @@ export default function ChatsPage() {
                       <button
                         type="button"
                         onClick={() => handleDeleteKnowledgeDoc(doc.id)}
-                        className="text-red-500 hover:text-red-700 p-1"
+                        className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer"
                         title="Delete"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1737,8 +1760,8 @@ export default function ChatsPage() {
             </div>
 
             <div className="space-y-4">
-              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-2.5 text-xs">
-                <h3 className="text-sm font-bold text-slate-900">
+              <div className={`${cardBase} p-4 space-y-2.5 text-xs`}>
+                <h3 className="text-sm font-black text-slate-950">
                   Step 3: Test Channel AI Reply
                 </h3>
                 <input
@@ -1746,34 +1769,34 @@ export default function ChatsPage() {
                   value={aiTestInput}
                   onChange={(e) => setAiTestInput(e.target.value)}
                   placeholder="Customer ka sawaal likh kar test karein..."
-                  className="w-full border border-slate-300 rounded-lg px-2.5 py-2"
+                  className="w-full border border-slate-200 rounded-xl px-2.5 py-2 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                 />
                 <button
                   type="button"
                   onClick={handleTestAiReply}
-                  className="w-full py-2 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800"
+                  className="w-full py-2 rounded-xl bg-[#043629] text-white font-extrabold hover:bg-[#064e3b] cursor-pointer"
                 >
                   Generate Test Reply
                 </button>
                 {aiTestReply && (
-                  <div className="p-3 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-950 whitespace-pre-line">
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 whitespace-pre-line">
                     {aiTestReply}
                   </div>
                 )}
               </div>
 
-              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-2.5 text-xs">
-                <h3 className="text-sm font-bold text-slate-900">
+              <div className={`${cardBase} p-4 space-y-2.5 text-xs`}>
+                <h3 className="text-sm font-black text-slate-950">
                   Recent Channel Auto-Replies
                 </h3>
                 <div className="space-y-2 max-h-96 overflow-y-auto">
                   {filteredLogs.map((log) => (
                     <div
                       key={log.id}
-                      className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1"
+                      className="p-2.5 rounded-xl bg-[#f3f7f5] border border-slate-200 space-y-1"
                     >
-                      <div className="flex items-center justify-between font-semibold text-slate-800">
-                        <span>{log.customerPhone}</span>
+                      <div className="flex items-center justify-between font-bold text-slate-900">
+                        <span className="font-mono">{log.customerPhone}</span>
                         {log.handoffToHuman && (
                           <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px]">
                             Handoff
@@ -1783,7 +1806,9 @@ export default function ChatsPage() {
                       <div className="text-slate-500">
                         Customer: {log.customerMsg}
                       </div>
-                      <div className="text-slate-900">AI: {log.aiReply}</div>
+                      <div className="text-[#043629] font-medium">
+                        AI: {log.aiReply}
+                      </div>
                     </div>
                   ))}
                   {filteredLogs.length === 0 && (
@@ -1797,8 +1822,10 @@ export default function ChatsPage() {
           </div>
         </div>
       ) : (
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12 h-[calc(100vh-230px)] min-h-[520px]">
-          <div className="lg:col-span-4 border-r border-slate-200 flex flex-col min-h-0">
+        <div
+          className={`${cardBase} overflow-hidden grid grid-cols-1 lg:grid-cols-12 h-[calc(100vh-235px)] min-h-[520px]`}
+        >
+          <div className="lg:col-span-4 border-r border-slate-200 flex flex-col min-h-0 bg-white">
             <div className="p-3 border-b border-slate-200 space-y-2.5 shrink-0">
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -1810,7 +1837,7 @@ export default function ChatsPage() {
                     if (e.key === "Enter") fetchSessions();
                   }}
                   placeholder="Search name, phone or message..."
-                  className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg"
+                  className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-xl bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                 />
               </div>
 
@@ -1828,10 +1855,10 @@ export default function ChatsPage() {
                     key={tab.id}
                     type="button"
                     onClick={() => setSubFilter(tab.id)}
-                    className={`px-2.5 py-1 rounded-full font-medium transition ${
+                    className={`px-2.5 py-1 rounded-full font-bold transition cursor-pointer ${
                       subFilter === tab.id
-                        ? "bg-slate-900 text-white"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        ? "bg-[#043629] text-white"
+                        : "bg-[#f3f7f5] text-slate-600 hover:bg-emerald-50 border border-slate-200"
                     }`}
                   >
                     {tab.label}
@@ -1840,7 +1867,7 @@ export default function ChatsPage() {
                 <button
                   type="button"
                   onClick={() => fetchSessions()}
-                  className="ml-auto p-1 text-slate-500 hover:text-slate-900"
+                  className="ml-auto p-1 text-slate-500 hover:text-[#043629] cursor-pointer"
                   title="Refresh"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -1871,19 +1898,21 @@ export default function ChatsPage() {
                       key={s.id}
                       type="button"
                       onClick={() => setSelectedSessionId(s.id)}
-                      className={`w-full text-left p-3.5 transition flex flex-col gap-1 ${
-                        active ? "bg-emerald-50/70" : "hover:bg-slate-50"
+                      className={`w-full text-left p-3.5 transition flex flex-col gap-1 cursor-pointer ${
+                        active
+                          ? "bg-emerald-50/90 border-l-4 border-l-[#043629]"
+                          : "hover:bg-[#f3f7f5]"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-sm text-slate-900 truncate">
+                        <span className="font-bold text-sm text-slate-950 truncate">
                           {s.customerName || s.customerPhone}
                         </span>
                         <span
-                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
                             timer.expired
-                              ? "bg-red-100 text-red-700"
-                              : "bg-emerald-100 text-emerald-700"
+                              ? "bg-rose-100 text-rose-700"
+                              : "bg-emerald-100 text-[#043629]"
                           }`}
                         >
                           {timer.text}
@@ -1891,14 +1920,14 @@ export default function ChatsPage() {
                       </div>
 
                       <div className="text-[11px] text-slate-500 flex items-center justify-between">
-                        <span>{s.customerPhone}</span>
+                        <span className="font-mono">{s.customerPhone}</span>
                         <div className="flex items-center gap-1.5">
                           {s.isOverMonthlyQuota && (
-                            <span className="px-1.5 py-0.2 rounded bg-orange-100 text-orange-700 text-[10px] font-semibold">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
                               1000+
                             </span>
                           )}
-                          <span className="text-[10px] uppercase font-medium text-slate-500">
+                          <span className="text-[10px] uppercase font-bold text-slate-500">
                             {s.status}
                           </span>
                         </div>
@@ -1909,7 +1938,7 @@ export default function ChatsPage() {
                           {s.lastMessage || "No messages"}
                         </span>
                         {s.unreadCount > 0 && (
-                          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center">
+                          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums">
                             {s.unreadCount}
                           </span>
                         )}
@@ -1921,7 +1950,7 @@ export default function ChatsPage() {
             </div>
           </div>
 
-          <div className="lg:col-span-8 flex flex-col min-h-0 bg-[#efeae2]/40">
+          <div className="lg:col-span-8 flex flex-col min-h-0 bg-[#f3f7f5]/75">
             {!selectedSession ? (
               <div className="flex-1 flex flex-col items-center justify-center text-slate-400 text-sm p-6">
                 Select a conversation from the left to view messages, media,
@@ -1931,16 +1960,16 @@ export default function ChatsPage() {
               <>
                 <div className="bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
                   <div>
-                    <div className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                    <div className="font-black text-sm text-slate-950 flex items-center gap-2">
                       <span>
                         {selectedSession.customerName ||
                           selectedSession.customerPhone}
                       </span>
-                      <span className="text-xs font-normal text-slate-500">
+                      <span className="text-xs font-mono font-normal text-slate-500">
                         ({selectedSession.customerPhone})
                       </span>
                       {selectedSession.isOverMonthlyQuota && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 font-semibold">
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">
                           1000+ Monthly Service
                         </span>
                       )}
@@ -1954,10 +1983,10 @@ export default function ChatsPage() {
                       </span>
                       <span>•</span>
                       <span
-                        className={`inline-flex items-center gap-1 font-semibold ${
+                        className={`inline-flex items-center gap-1 font-bold tabular-nums ${
                           currentWindow.expired
-                            ? "text-red-600"
-                            : "text-emerald-700"
+                            ? "text-rose-600"
+                            : "text-[#043629]"
                         }`}
                       >
                         <Clock className="w-3 h-3" />
@@ -1972,7 +2001,7 @@ export default function ChatsPage() {
                       <button
                         type="button"
                         onClick={() => handleToggleStatus("OPEN")}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-medium hover:bg-emerald-700 flex items-center gap-1"
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-extrabold hover:bg-emerald-700 flex items-center gap-1 cursor-pointer"
                       >
                         <UserCheck className="w-3.5 h-3.5" />
                         Reopen
@@ -1981,7 +2010,7 @@ export default function ChatsPage() {
                       <button
                         type="button"
                         onClick={() => handleToggleStatus("CLOSED")}
-                        className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-medium hover:bg-slate-200"
+                        className="px-3 py-1.5 rounded-xl bg-[#f3f7f5] text-slate-700 border border-slate-200 font-bold hover:bg-emerald-50 cursor-pointer"
                       >
                         Mark Closed
                       </button>
@@ -2047,14 +2076,14 @@ export default function ChatsPage() {
                           }`}
                         >
                           <div
-                            className={`max-w-[78%] rounded-xl px-3.5 py-2.5 shadow-sm text-xs space-y-1.5 ${
+                            className={`max-w-[78%] rounded-2xl px-3.5 py-2.5 shadow-xs text-xs space-y-1.5 ${
                               isInbound
-                                ? "bg-white text-slate-900 border border-slate-200"
-                                : "bg-emerald-600 text-white"
+                                ? "bg-white text-slate-900 border border-slate-200/90"
+                                : "bg-[#043629] text-white"
                             }`}
                           >
                             {!isInbound && m.senderName && (
-                              <div className="text-[10px] opacity-80 font-semibold">
+                              <div className="text-[10px] text-emerald-200 font-bold">
                                 {m.senderName}
                               </div>
                             )}
@@ -2072,13 +2101,13 @@ export default function ChatsPage() {
                                       src={resolvedMediaUrl}
                                       alt={fileLabel}
                                       onError={advanceMediaCandidate}
-                                      className="max-h-64 w-auto rounded-lg object-contain bg-black/10"
+                                      className="max-h-64 w-auto rounded-xl object-contain bg-black/10"
                                     />
                                   </a>
                                 ) : (
                                   <div
-                                    className={`p-2.5 rounded-lg flex items-center justify-between gap-2 ${
-                                      isInbound ? "bg-slate-100" : "bg-black/15"
+                                    className={`p-2.5 rounded-xl flex items-center justify-between gap-2 ${
+                                      isInbound ? "bg-[#f3f7f5]" : "bg-white/10"
                                     }`}
                                   >
                                     <span className="font-medium truncate">
@@ -2108,12 +2137,12 @@ export default function ChatsPage() {
                                     controls
                                     preload="metadata"
                                     onError={advanceMediaCandidate}
-                                    className="max-h-64 max-w-full rounded-lg bg-black"
+                                    className="max-h-64 max-w-full rounded-xl bg-black"
                                   />
                                 ) : (
                                   <div
-                                    className={`p-2.5 rounded-lg flex items-center justify-between gap-2 ${
-                                      isInbound ? "bg-slate-100" : "bg-black/15"
+                                    className={`p-2.5 rounded-xl flex items-center justify-between gap-2 ${
+                                      isInbound ? "bg-[#f3f7f5]" : "bg-white/10"
                                     }`}
                                   >
                                     <span className="font-medium truncate">
@@ -2137,8 +2166,8 @@ export default function ChatsPage() {
 
                             {mediaKind === "audio" && (
                               <div
-                                className={`p-2 rounded-lg space-y-1.5 min-w-[220px] ${
-                                  isInbound ? "bg-slate-100" : "bg-black/15"
+                                className={`p-2 rounded-xl space-y-1.5 min-w-[220px] ${
+                                  isInbound ? "bg-[#f3f7f5]" : "bg-white/10"
                                 }`}
                               >
                                 <div className="text-[11px] font-semibold flex items-center justify-between">
@@ -2174,8 +2203,8 @@ export default function ChatsPage() {
 
                             {mediaKind === "document" && (
                               <div
-                                className={`p-2.5 rounded-lg flex items-center justify-between gap-2 min-w-[210px] ${
-                                  isInbound ? "bg-slate-100" : "bg-black/15"
+                                className={`p-2.5 rounded-xl flex items-center justify-between gap-2 min-w-[210px] ${
+                                  isInbound ? "bg-[#f3f7f5]" : "bg-white/10"
                                 }`}
                               >
                                 <div className="flex items-center gap-2 truncate">
@@ -2201,8 +2230,8 @@ export default function ChatsPage() {
 
                             {locationFlag && locInfo && (
                               <div
-                                className={`p-2.5 rounded-lg space-y-1.5 min-w-[220px] ${
-                                  isInbound ? "bg-slate-100" : "bg-black/15"
+                                className={`p-2.5 rounded-xl space-y-1.5 min-w-[220px] ${
+                                  isInbound ? "bg-[#f3f7f5]" : "bg-white/10"
                                 }`}
                               >
                                 <div className="font-semibold flex items-center gap-1.5">
@@ -2218,7 +2247,7 @@ export default function ChatsPage() {
                                 )}
                                 {locInfo.lat !== null &&
                                   locInfo.lng !== null && (
-                                    <div className="text-[10px] opacity-80">
+                                    <div className="text-[10px] opacity-80 font-mono">
                                       Lat: {locInfo.lat}, Lng: {locInfo.lng}
                                     </div>
                                   )}
@@ -2256,10 +2285,12 @@ export default function ChatsPage() {
 
                             <div
                               className={`text-[10px] flex items-center justify-end gap-1 ${
-                                isInbound ? "text-slate-400" : "text-emerald-100"
+                                isInbound
+                                  ? "text-slate-400"
+                                  : "text-emerald-200/85"
                               }`}
                             >
-                              <span>
+                              <span className="tabular-nums">
                                 {new Date(m.createdAt).toLocaleTimeString([], {
                                   hour: "2-digit",
                                   minute: "2-digit",
@@ -2277,14 +2308,14 @@ export default function ChatsPage() {
 
                 <div className="bg-white border-t border-slate-200 p-3 space-y-2 shrink-0">
                   {shouldShowTemplateComposer ? (
-                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2 text-xs">
+                    <div className="bg-amber-50/90 border border-amber-200 rounded-xl p-3 space-y-2 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-amber-900">
+                        <span className="font-bold text-amber-950">
                           24-Hour Window Expired (Last Chat &gt; 24h) — Send a
                           Meta Approved Template to Re-engage
                         </span>
                         {activeRepliedNumberScope.phoneNumberId && (
-                          <span className="text-[11px] text-amber-800 bg-white px-2 py-0.5 rounded border border-amber-200">
+                          <span className="text-[11px] font-mono text-amber-900 bg-white px-2 py-0.5 rounded-lg border border-amber-200">
                             Number ID: {activeRepliedNumberScope.phoneNumberId}
                           </span>
                         )}
@@ -2292,7 +2323,7 @@ export default function ChatsPage() {
 
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start">
                         <div className="md:col-span-5">
-                          <label className="block text-[11px] font-medium text-amber-900 mb-1">
+                          <label className="block text-[11px] font-bold text-amber-950 mb-1">
                             Approved Template (Replied Number / Account Scoped)
                           </label>
                           <select
@@ -2300,7 +2331,7 @@ export default function ChatsPage() {
                             onChange={(e) =>
                               setSelectedTemplateName(e.target.value)
                             }
-                            className="w-full border border-amber-300 rounded-lg px-2.5 py-2 bg-white text-slate-900"
+                            className="w-full border border-amber-300 rounded-xl px-2.5 py-2 bg-white text-slate-900"
                           >
                             <option value="">
                               {approvedTemplates.length > 0
@@ -2320,7 +2351,7 @@ export default function ChatsPage() {
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                               {templateVarIndices.map((varNum, idx) => (
                                 <div key={varNum}>
-                                  <label className="block text-[11px] font-medium text-amber-900 mb-1">
+                                  <label className="block text-[11px] font-bold text-amber-950 mb-1">
                                     Variable {`{{${varNum}}}`} *
                                   </label>
                                   <input
@@ -2335,13 +2366,13 @@ export default function ChatsPage() {
                                       );
                                     }}
                                     placeholder={`Enter value for {{${varNum}}}`}
-                                    className="w-full border border-amber-300 rounded-lg px-2.5 py-2 bg-white text-slate-900"
+                                    className="w-full border border-amber-300 rounded-xl px-2.5 py-2 bg-white text-slate-900"
                                   />
                                 </div>
                               ))}
                             </div>
                           ) : (
-                            <div className="md:mt-5 text-[11px] text-amber-800 bg-white/80 border border-amber-200 rounded-lg px-3 py-2">
+                            <div className="md:mt-5 text-[11px] text-amber-900 bg-white/80 border border-amber-200 rounded-xl px-3 py-2">
                               {selectedTemplateObj
                                 ? "No {{variable}} placeholders found in this template."
                                 : "Select a template to see required variable fields."}
@@ -2351,11 +2382,11 @@ export default function ChatsPage() {
                       </div>
 
                       {selectedTemplateObj && (
-                        <div className="bg-white border border-amber-200 rounded-lg p-2 space-y-1">
+                        <div className="bg-white border border-amber-200 rounded-xl p-2 space-y-1">
                           <div className="flex items-center justify-between text-[11px] text-slate-500">
                             <span>Live Template Preview</span>
                             {missingTemplateVarsCount > 0 && (
-                              <span className="text-red-600 font-semibold">
+                              <span className="text-rose-600 font-bold">
                                 {missingTemplateVarsCount} variable(s) required
                               </span>
                             )}
@@ -2376,7 +2407,7 @@ export default function ChatsPage() {
                             missingTemplateVarsCount > 0
                           }
                           onClick={() => handleSendMessage()}
-                          className="px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-1.5"
+                          className="px-4 py-2 rounded-xl bg-[#043629] text-white font-extrabold hover:bg-[#064e3b] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Send className="w-3.5 h-3.5" />
                           {sending
@@ -2388,47 +2419,47 @@ export default function ChatsPage() {
                   ) : (
                     <>
                       {showLocationBox && (
-                        <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+                        <div className="p-2.5 rounded-xl bg-[#f3f7f5] border border-slate-200 grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
                           <input
                             type="text"
                             value={locLat}
                             onChange={(e) => setLocLat(e.target.value)}
                             placeholder="Latitude (e.g. 26.8467)"
-                            className="border border-slate-300 rounded px-2 py-1.5"
+                            className="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"
                           />
                           <input
                             type="text"
                             value={locLng}
                             onChange={(e) => setLocLng(e.target.value)}
                             placeholder="Longitude (e.g. 80.9462)"
-                            className="border border-slate-300 rounded px-2 py-1.5"
+                            className="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"
                           />
                           <input
                             type="text"
                             value={locName}
                             onChange={(e) => setLocName(e.target.value)}
                             placeholder="Location Name"
-                            className="border border-slate-300 rounded px-2 py-1.5"
+                            className="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"
                           />
                           <input
                             type="text"
                             value={locAddress}
                             onChange={(e) => setLocAddress(e.target.value)}
                             placeholder="Address (optional)"
-                            className="border border-slate-300 rounded px-2 py-1.5"
+                            className="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"
                           />
                         </div>
                       )}
 
                       {selectedFile && (
-                        <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs">
-                          <span className="truncate font-medium text-emerald-900">
+                        <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                          <span className="truncate font-bold text-[#043629]">
                             Attached: {selectedFile.name}
                           </span>
                           <button
                             type="button"
                             onClick={() => setSelectedFile(null)}
-                            className="text-red-600 font-semibold ml-2"
+                            className="text-rose-600 font-bold ml-2 cursor-pointer"
                           >
                             Remove
                           </button>
@@ -2436,16 +2467,16 @@ export default function ChatsPage() {
                       )}
 
                       {isRecording && (
-                        <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
-                          <span className="font-semibold">
+                        <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
+                          <span className="font-bold tabular-nums">
                             Recording voice... {recordingSec}s
                           </span>
                           <button
                             type="button"
                             onClick={handleToggleRecording}
-                            className="font-semibold underline"
+                            className="font-bold underline cursor-pointer"
                           >
-                            Stop & Attach
+                            Stop &amp; Attach
                           </button>
                         </div>
                       )}
@@ -2467,7 +2498,7 @@ export default function ChatsPage() {
                         <button
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className="p-2 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200"
+                          className="p-2 rounded-xl bg-[#f3f7f5] text-slate-700 border border-slate-200 hover:bg-emerald-50 cursor-pointer"
                           title="Attach Image / Video / Document / Audio"
                         >
                           <Paperclip className="w-4 h-4" />
@@ -2476,10 +2507,10 @@ export default function ChatsPage() {
                         <button
                           type="button"
                           onClick={handleToggleRecording}
-                          className={`p-2 rounded-lg ${
+                          className={`p-2 rounded-xl cursor-pointer ${
                             isRecording
-                              ? "bg-red-600 text-white"
-                              : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                              ? "bg-rose-600 text-white"
+                              : "bg-[#f3f7f5] text-slate-700 border border-slate-200 hover:bg-emerald-50"
                           }`}
                           title={
                             isRecording ? "Stop Recording" : "Record Voice Audio"
@@ -2495,10 +2526,10 @@ export default function ChatsPage() {
                         <button
                           type="button"
                           onClick={() => setShowLocationBox((prev) => !prev)}
-                          className={`p-2 rounded-lg ${
+                          className={`p-2 rounded-xl cursor-pointer ${
                             showLocationBox
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                              ? "bg-emerald-100 text-[#043629] border border-emerald-300"
+                              : "bg-[#f3f7f5] text-slate-700 border border-slate-200 hover:bg-emerald-50"
                           }`}
                           title="Share Location"
                         >
@@ -2510,13 +2541,13 @@ export default function ChatsPage() {
                           value={replyText}
                           onChange={(e) => setReplyText(e.target.value)}
                           placeholder="Type a message or caption..."
-                          className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                          className="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-xs bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                         />
 
                         <button
                           type="submit"
                           disabled={sending}
-                          className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-1.5"
+                          className="px-4 py-2 rounded-xl bg-[#043629] text-white text-xs font-extrabold hover:bg-[#064e3b] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Send className="w-3.5 h-3.5" />
                           {sending ? "Sending..." : "Send"}

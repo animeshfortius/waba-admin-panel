@@ -2,6 +2,17 @@
 
 import { useState, useEffect, useMemo } from "react";
 
+const CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
+const HEADING_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, sans-serif",
+};
+
+const TOP_BAR_GRADIENT = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
+
 function formatCost4(val: unknown): string {
   const num = Number(val ?? 0);
   return Number.isFinite(num) ? num.toFixed(4) : "0.0000";
@@ -798,11 +809,11 @@ export default function ReportsPage() {
   const renderErrorColumnCell = (item: any) => {
     const isFailed = String(item.status || "").toUpperCase() === "FAILED";
     if (!isFailed) {
-      return <span className="text-gray-400 font-mono text-[10px]">—</span>;
+      return <span className="text-slate-400 font-mono text-[10px]">—</span>;
     }
     const { code, reason } = extractErrorParts(item);
     return (
-      <div className="text-[10px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1 font-sans leading-snug max-w-[240px]">
+      <div className="text-[10px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1 font-sans leading-snug max-w-[240px]">
         {code && <div className="font-bold font-mono">Error Code: {code}</div>}
         <div>Reason: {reason}</div>
       </div>
@@ -812,24 +823,27 @@ export default function ReportsPage() {
   const renderDeliveryStyleTable = (rows: any[], emptyText: string) => (
     <table className="w-full text-left border-collapse text-xs">
       <thead>
-        <tr className="bg-gray-50 text-gray-500 uppercase tracking-wider border-b font-bold text-[11px]">
-          <th className="p-3">Received Date</th>
-          <th className="p-3">Campaign</th>
-          <th className="p-3">Channel</th>
-          <th className="p-3">Number</th>
-          <th className="p-3">Status</th>
+        <tr className="bg-[#f3f7f5] text-[#043629] uppercase tracking-wider border-b border-slate-200 font-black text-[10px]">
+          <th className="p-3 whitespace-nowrap">Received Date</th>
+          <th className="p-3 whitespace-nowrap">Campaign</th>
+          <th className="p-3 whitespace-nowrap">Channel</th>
+          <th className="p-3 whitespace-nowrap">Number</th>
+          <th className="p-3 whitespace-nowrap">Status</th>
           <th className="p-3 w-[230px]">Error / Reason</th>
-          <th className="p-3">Message ID</th>
+          <th className="p-3 whitespace-nowrap">Message ID</th>
           <th className="p-3 w-[210px]">Acknowledgement</th>
-          <th className="p-3">Cost</th>
+          <th className="p-3 whitespace-nowrap">Cost</th>
           <th className="p-3 w-[230px]">TIMESTAMP</th>
-          <th className="p-3 text-center">Action</th>
+          <th className="p-3 text-center whitespace-nowrap">Action</th>
         </tr>
       </thead>
-      <tbody className="divide-y divide-gray-100">
+      <tbody className="divide-y divide-slate-100">
         {rows.length === 0 ? (
           <tr>
-            <td colSpan={11} className="p-8 text-center text-gray-400">
+            <td
+              colSpan={11}
+              className="p-8 text-center text-slate-400 font-medium"
+            >
               {emptyText}
             </td>
           </tr>
@@ -837,34 +851,39 @@ export default function ReportsPage() {
           rows.map((item) => {
             const statusUpper = String(item.status || "").toUpperCase();
             return (
-              <tr key={item.id} className="hover:bg-gray-50 transition">
-                <td className="p-3 font-mono">
+              <tr
+                key={item.id}
+                className="hover:bg-[#f3f7f5]/70 transition"
+              >
+                <td className="p-3 font-mono whitespace-nowrap tabular-nums text-slate-700">
                   {item.date || item.scheduledAt || "N/A"}
                 </td>
-                <td className="p-3 font-bold text-gray-800">
+                <td className="p-3 font-bold text-slate-950">
                   <div>{item.campaignName || item.campaignInfo || "N/A"}</div>
                   {item.bodyText && (
-                    <div className="text-[10px] font-normal text-gray-500 truncate max-w-[220px]">
+                    <div className="text-[10px] font-normal text-slate-500 truncate max-w-[220px]">
                       {item.bodyText}
                     </div>
                   )}
                 </td>
-                <td className="p-3 font-mono">{item.channel}</td>
-                <td className="p-3 font-mono font-bold text-gray-900">
+                <td className="p-3 font-mono whitespace-nowrap text-slate-700">
+                  {item.channel}
+                </td>
+                <td className="p-3 font-mono font-bold text-slate-950 whitespace-nowrap tabular-nums">
                   {item.number || "—"}
                 </td>
-                <td className="p-3">
+                <td className="p-3 whitespace-nowrap">
                   <span
-                    className={`font-bold px-2 py-0.5 rounded text-[10px] ${
+                    className={`font-bold px-2.5 py-0.5 rounded-full border text-[10px] ${
                       statusUpper === "READ"
-                        ? "bg-indigo-100 text-indigo-800"
+                        ? "bg-indigo-50 text-indigo-800 border-indigo-200"
                         : statusUpper === "DELIVERED"
-                        ? "bg-emerald-100 text-emerald-800"
+                        ? "bg-emerald-50 text-[#043629] border-emerald-200"
                         : statusUpper === "SENT"
-                        ? "bg-blue-100 text-blue-800"
+                        ? "bg-sky-50 text-sky-800 border-sky-200"
                         : statusUpper === "SCHEDULED"
-                        ? "bg-amber-100 text-amber-800"
-                        : "bg-red-100 text-red-800"
+                        ? "bg-amber-50 text-amber-800 border-amber-200"
+                        : "bg-rose-50 text-rose-800 border-rose-200"
                     }`}
                   >
                     {item.status} {statusUpper === "READ" && "✓✓"}
@@ -872,18 +891,18 @@ export default function ReportsPage() {
                 </td>
                 <td className="p-3 w-[230px]">{renderErrorColumnCell(item)}</td>
                 <td
-                  className="p-3 font-mono text-gray-400 truncate max-w-[100px]"
+                  className="p-3 font-mono text-slate-400 truncate max-w-[100px]"
                   title={item.messageId}
                 >
                   {item.messageId || "N/A"}
                 </td>
-                <td className="p-3 font-mono text-[10px] text-gray-600 w-[210px] break-words leading-tight">
+                <td className="p-3 font-mono text-[10px] text-slate-600 w-[210px] break-words leading-tight">
                   <div>{item.acknowledgement || "N/A"}</div>
                 </td>
-                <td className="p-3 font-mono font-bold text-emerald-600">
+                <td className="p-3 font-mono font-bold text-emerald-700 whitespace-nowrap tabular-nums">
                   ₹{formatCost4(item.cost)}
                 </td>
-                <td className="p-3 font-mono text-[11px] text-gray-700 w-[230px]">
+                <td className="p-3 font-mono text-[11px] text-slate-600 w-[230px] tabular-nums">
                   {item.createdAt
                     ? new Date(item.createdAt).toLocaleString("en-IN", {
                         day: "2-digit",
@@ -895,13 +914,14 @@ export default function ReportsPage() {
                       })
                     : item.date || "N/A"}
                 </td>
-                <td className="p-3 text-center">
+                <td className="p-3 text-center whitespace-nowrap">
                   <button
+                    type="button"
                     onClick={() => {
                       setSelectedItem(item);
                       setShowPreviewModal(true);
                     }}
-                    className="bg-blue-50 text-blue-600 px-3 py-1 rounded-lg font-bold hover:bg-blue-100 cursor-pointer"
+                    className="bg-emerald-50 text-[#043629] border border-emerald-200 px-3 py-1 rounded-lg font-bold hover:bg-emerald-100 cursor-pointer transition"
                   >
                     View
                   </button>
@@ -915,39 +935,47 @@ export default function ReportsPage() {
   );
 
   return (
-    <div className="space-y-6 w-full p-4 lg:p-6 text-xs font-sans">
+    <div
+      className="min-h-screen bg-[#f3f7f5] p-4 md:p-6 space-y-5 w-full text-xs text-slate-900"
+      style={HEADING_FONT}
+    >
       {/* Top Header & Breadcrumb */}
-      <div className="flex justify-between items-center bg-white p-4 rounded-xl border shadow-sm">
-        <div>
-          <div className="text-xs text-gray-400">
+      <div
+        className={`${CARD_CLASS} flex flex-wrap justify-between items-center gap-4 px-5 py-4 relative overflow-hidden`}
+      >
+        <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+        <div className="pt-0.5">
+          <div className="text-[11px] text-slate-500 font-medium">
             Home › WhatsApp › Campaign Activity › {activeTab.toUpperCase()}{" "}
             REPORT
             {campaignFilter && (
-              <span className="text-emerald-600 font-bold">
+              <span className="text-emerald-700 font-bold">
                 {" "}
                 › Campaign: {campaignFilter}
               </span>
             )}
           </div>
-          <h1 className="text-xl font-bold text-gray-800 capitalize">
+          <h1 className="text-xl font-black text-slate-950 tracking-tight capitalize mt-0.5">
             {campaignFilter
               ? `Delivery Report for "${campaignFilter}"`
               : `${activeTab} Activity Report`}
           </h1>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
           {campaignFilter && (
             <button
+              type="button"
               onClick={() => setCampaignFilter("")}
-              className="bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold px-3 py-2 rounded-xl text-xs transition cursor-pointer"
+              className="bg-[#f3f7f5] hover:bg-emerald-50 text-[#043629] border border-slate-200 font-bold px-3.5 py-2 rounded-xl text-xs transition cursor-pointer"
             >
               ← Back to All Campaigns
             </button>
           )}
           <button
+            type="button"
             onClick={handleDownloadReport}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow flex items-center space-x-1.5 transition cursor-pointer"
+            className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl text-xs shadow-xs flex items-center gap-1.5 transition cursor-pointer"
           >
             <span>📥</span>
             <span>Download Report</span>
@@ -957,20 +985,21 @@ export default function ReportsPage() {
 
       {/* Notification Banner */}
       {showDownloadNotification && (
-        <div className="bg-sky-50 border border-sky-200 text-sky-900 p-4 rounded-2xl shadow-xl flex items-center justify-between text-xs animate-pulse">
-          <div className="flex items-center space-x-3">
+        <div className="bg-emerald-50 border border-emerald-200 text-[#043629] p-4 rounded-2xl shadow-sm flex items-center justify-between text-xs">
+          <div className="flex items-center gap-3">
             <span className="text-2xl">ℹ️</span>
             <div>
               <p className="font-bold text-sm">Report Generation in Progress</p>
-              <p className="text-sky-700">
+              <p className="text-emerald-800">
                 Your report is being generated from Meta live logs. A download
                 link will be available shortly.
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={() => setShowDownloadNotification(false)}
-            className="text-sky-500 font-bold hover:text-sky-700 text-base cursor-pointer"
+            className="text-[#043629] font-bold hover:opacity-70 text-base cursor-pointer"
           >
             ✕
           </button>
@@ -978,7 +1007,9 @@ export default function ReportsPage() {
       )}
 
       {/* Sub-Tabs Bar */}
-      <div className="bg-white p-2 rounded-xl border shadow-sm flex flex-wrap gap-2 items-center justify-between">
+      <div
+        className={`${CARD_CLASS} p-2 flex flex-wrap gap-2 items-center justify-between`}
+      >
         <div className="flex flex-wrap gap-1.5">
           {[
             { id: "campaign", label: "📊 Campaign Report" },
@@ -990,14 +1021,15 @@ export default function ReportsPage() {
           ].map((tab) => (
             <button
               key={tab.id}
+              type="button"
               onClick={() => {
                 setActiveTab(tab.id as any);
                 if (tab.id !== "delivery") setCampaignFilter("");
               }}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
                 activeTab === tab.id
-                  ? "bg-emerald-600 text-white shadow"
-                  : "text-gray-600 hover:bg-gray-100"
+                  ? "bg-[#043629] text-white shadow-xs"
+                  : "text-slate-600 hover:bg-[#f3f7f5]"
               }`}
             >
               {tab.label}
@@ -1008,8 +1040,9 @@ export default function ReportsPage() {
         {/* Date Picker Dropdown */}
         <div className="relative">
           <button
+            type="button"
             onClick={() => setShowDatePicker(!showDatePicker)}
-            className="border bg-gray-50 hover:bg-gray-100 px-3.5 py-2 rounded-xl text-xs font-bold text-gray-700 flex items-center space-x-2 transition cursor-pointer"
+            className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 px-3.5 py-2 rounded-xl text-xs font-bold text-[#043629] flex items-center gap-2 transition cursor-pointer"
           >
             <span>📅</span>
             <span>
@@ -1021,116 +1054,78 @@ export default function ReportsPage() {
           </button>
 
           {showDatePicker && (
-            <div className="absolute right-0 mt-2 bg-white border rounded-2xl shadow-2xl p-4 z-30 w-80 space-y-3 text-xs">
-              <div className="flex justify-between items-center border-b pb-2 font-bold text-gray-700">
+            <div
+              className={`${CARD_CLASS} absolute right-0 mt-2 p-4 z-30 w-80 space-y-3 text-xs shadow-xl`}
+            >
+              <div className="flex justify-between items-center border-b border-slate-100 pb-2 font-bold text-slate-800">
                 <span>Select Date Range</span>
                 <button
+                  type="button"
                   onClick={() => setShowDatePicker(false)}
-                  className="text-gray-400"
+                  className="text-slate-400 hover:text-slate-700 cursor-pointer"
                 >
                   ✕
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => {
-                    setDateRange("All");
-                    setShowDatePicker(false);
-                  }}
-                  className={`p-2 border rounded-lg text-left font-bold cursor-pointer ${
-                    dateRange === "All"
-                      ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                      : "hover:bg-gray-50"
-                  }`}
-                >
-                  All (Default)
-                </button>
-                <button
-                  onClick={() => {
-                    setDateRange("Today");
-                    setShowDatePicker(false);
-                  }}
-                  className={`p-2 border rounded-lg text-left font-medium cursor-pointer ${
-                    dateRange === "Today"
-                      ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                      : "hover:bg-gray-50"
-                  }`}
-                >
-                  Today
-                </button>
-                <button
-                  onClick={() => {
-                    setDateRange("Yesterday");
-                    setShowDatePicker(false);
-                  }}
-                  className={`p-2 border rounded-lg text-left font-medium cursor-pointer ${
-                    dateRange === "Yesterday"
-                      ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                      : "hover:bg-gray-50"
-                  }`}
-                >
-                  Yesterday
-                </button>
-                <button
-                  onClick={() => {
-                    setDateRange("Last 7 Days");
-                    setShowDatePicker(false);
-                  }}
-                  className={`p-2 border rounded-lg text-left font-medium cursor-pointer ${
-                    dateRange === "Last 7 Days"
-                      ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                      : "hover:bg-gray-50"
-                  }`}
-                >
-                  Last 7 Days
-                </button>
-                <button
-                  onClick={() => {
-                    setDateRange("Last 30 Days");
-                    setShowDatePicker(false);
-                  }}
-                  className={`p-2 border rounded-lg text-left font-medium cursor-pointer ${
-                    dateRange === "Last 30 Days"
-                      ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                      : "hover:bg-gray-50"
-                  }`}
-                >
-                  Last 30 Days
-                </button>
+                {[
+                  { val: "All", label: "All (Default)" },
+                  { val: "Today", label: "Today" },
+                  { val: "Yesterday", label: "Yesterday" },
+                  { val: "Last 7 Days", label: "Last 7 Days" },
+                  { val: "Last 30 Days", label: "Last 30 Days" },
+                ].map((opt) => (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    onClick={() => {
+                      setDateRange(opt.val);
+                      setShowDatePicker(false);
+                    }}
+                    className={`p-2 border rounded-xl text-left font-bold cursor-pointer transition ${
+                      dateRange === opt.val
+                        ? "bg-emerald-50 text-[#043629] border-emerald-300"
+                        : "border-slate-200 text-slate-700 hover:bg-[#f3f7f5]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
 
-              <div className="border-t pt-2 space-y-2">
-                <span className="font-bold text-gray-600 block">
+              <div className="border-t border-slate-100 pt-2 space-y-2">
+                <span className="font-bold text-slate-600 block">
                   Custom Range:
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] text-gray-500">From:</label>
+                    <label className="text-[10px] text-slate-500">From:</label>
                     <input
                       type="date"
                       value={customStartDate}
                       onChange={(e) => setCustomStartDate(e.target.value)}
-                      className="w-full border rounded-lg p-1.5 text-xs bg-gray-50 font-mono"
+                      className="w-full border border-slate-200 rounded-xl p-1.5 text-xs bg-[#f3f7f5] font-mono"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-gray-500">To:</label>
+                    <label className="text-[10px] text-slate-500">To:</label>
                     <input
                       type="date"
                       value={customEndDate}
                       onChange={(e) => setCustomEndDate(e.target.value)}
-                      className="w-full border rounded-lg p-1.5 text-xs bg-gray-50 font-mono"
+                      className="w-full border border-slate-200 rounded-xl p-1.5 text-xs bg-[#f3f7f5] font-mono"
                     />
                   </div>
                 </div>
                 <button
+                  type="button"
                   onClick={() => {
                     if (customStartDate && customEndDate) {
                       setDateRange("Custom");
                       setShowDatePicker(false);
                     }
                   }}
-                  className="w-full bg-emerald-600 text-white font-bold py-1.5 rounded-lg hover:bg-emerald-700 transition cursor-pointer"
+                  className="w-full bg-[#043629] text-white font-bold py-1.5 rounded-xl hover:bg-[#064e3b] transition cursor-pointer"
                 >
                   Apply Custom Range
                 </button>
@@ -1142,60 +1137,70 @@ export default function ReportsPage() {
 
       {/* METRIC SUMMARY CARDS */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div className="bg-white p-4 rounded-2xl border shadow-xs text-center">
-          <div className="text-gray-400 font-semibold text-[10px]">TOTAL</div>
-          <div className="text-lg font-bold text-gray-800 mt-1">
+        <div className={`${CARD_CLASS} p-4 text-center`}>
+          <div className="text-slate-400 font-black text-[10px] uppercase tracking-wider">
+            TOTAL
+          </div>
+          <div className="text-xl font-black text-slate-950 mt-1 tabular-nums">
             {stats.total}
           </div>
         </div>
-        <div className="bg-white p-4 rounded-2xl border shadow-xs text-center">
-          <div className="text-gray-400 font-semibold text-[10px]">SENT</div>
-          <div className="text-lg font-bold text-blue-600 mt-1">
+        <div className={`${CARD_CLASS} p-4 text-center`}>
+          <div className="text-slate-400 font-black text-[10px] uppercase tracking-wider">
+            SENT
+          </div>
+          <div className="text-xl font-black text-sky-700 mt-1 tabular-nums">
             {stats.sent}
           </div>
         </div>
-        <div className="bg-white p-4 rounded-2xl border shadow-xs text-center">
-          <div className="text-gray-400 font-semibold text-[10px]">
+        <div className={`${CARD_CLASS} p-4 text-center`}>
+          <div className="text-slate-400 font-black text-[10px] uppercase tracking-wider">
             DELIVERED
           </div>
-          <div className="text-lg font-bold text-emerald-600 mt-1">
+          <div className="text-xl font-black text-emerald-700 mt-1 tabular-nums">
             {stats.delivered}
           </div>
         </div>
-        <div className="bg-white p-4 rounded-2xl border shadow-xs text-center">
-          <div className="text-gray-400 font-semibold text-[10px]">READ</div>
-          <div className="text-lg font-bold text-indigo-600 mt-1">
+        <div className={`${CARD_CLASS} p-4 text-center`}>
+          <div className="text-slate-400 font-black text-[10px] uppercase tracking-wider">
+            READ
+          </div>
+          <div className="text-xl font-black text-indigo-700 mt-1 tabular-nums">
             {stats.read}
           </div>
         </div>
-        <div className="bg-white p-4 rounded-2xl border shadow-xs text-center">
-          <div className="text-gray-400 font-semibold text-[10px]">FAILED</div>
-          <div className="text-lg font-bold text-red-600 mt-1">
+        <div className={`${CARD_CLASS} p-4 text-center`}>
+          <div className="text-slate-400 font-black text-[10px] uppercase tracking-wider">
+            FAILED
+          </div>
+          <div className="text-xl font-black text-rose-600 mt-1 tabular-nums">
             {stats.failed}
           </div>
         </div>
       </div>
 
       {/* FILTER RECORDS SECTION */}
-      <div className="bg-white p-5 rounded-2xl border shadow-sm space-y-4">
-        <div className="flex justify-between items-center border-b pb-3">
-          <h3 className="font-bold text-sm text-gray-800 flex items-center space-x-2">
+      <div className={`${CARD_CLASS} p-5 space-y-4`}>
+        <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-3">
+          <h3 className="font-black text-sm text-slate-950 flex items-center gap-2">
             <span>🔍</span>
             <span>
               Filter Records ({activeTab.toUpperCase()})
               {campaignFilter && ` for "${campaignFilter}"`}
             </span>
           </h3>
-          <div className="space-x-2">
+          <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={handleResetFilters}
-              className="text-xs text-gray-500 font-semibold hover:text-gray-800 px-3 py-1.5 cursor-pointer"
+              className="text-xs text-slate-600 font-bold hover:text-slate-900 px-3 py-1.5 rounded-xl hover:bg-[#f3f7f5] cursor-pointer transition"
             >
               Reset
             </button>
             <button
+              type="button"
               onClick={handleApplyFilters}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-xl shadow transition cursor-pointer"
+              className="bg-[#043629] hover:bg-[#064e3b] text-white text-xs font-extrabold px-4 py-2 rounded-xl shadow-xs transition cursor-pointer"
             >
               Apply Filter
             </button>
@@ -1204,13 +1209,13 @@ export default function ReportsPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
           <div>
-            <label className="block font-semibold text-gray-600 mb-1">
+            <label className="block font-bold text-[#043629] mb-1">
               Select Channel
             </label>
             <select
               value={inputChannel}
               onChange={(e) => setInputChannel(e.target.value)}
-              className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none font-bold"
+              className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-bold text-slate-800"
             >
               <option value="">
                 All Channels ({wabaChannels.length} Connected)
@@ -1229,7 +1234,7 @@ export default function ReportsPage() {
           </div>
 
           <div>
-            <label className="block font-semibold text-gray-600 mb-1">
+            <label className="block font-bold text-[#043629] mb-1">
               Template / Chat Search
             </label>
             <input
@@ -1237,18 +1242,18 @@ export default function ReportsPage() {
               placeholder="Search template or message..."
               value={inputTemplateSearch}
               onChange={(e) => setInputTemplateSearch(e.target.value)}
-              className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none"
+              className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 text-slate-800"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-gray-600 mb-1">
+            <label className="block font-bold text-[#043629] mb-1">
               Status
             </label>
             <select
               value={inputCampaignStatus}
               onChange={(e) => setInputCampaignStatus(e.target.value)}
-              className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none"
+              className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 text-slate-800"
             >
               <option value="">All Status</option>
               <option value="SCHEDULED">SCHEDULED</option>
@@ -1260,13 +1265,13 @@ export default function ReportsPage() {
           </div>
 
           <div>
-            <label className="block font-semibold text-gray-600 mb-1">
+            <label className="block font-bold text-[#043629] mb-1">
               Direct / Service Chat
             </label>
             <select
               value={inputIsJourney}
               onChange={(e) => setInputIsJourney(e.target.value)}
-              className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none"
+              className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 text-slate-800"
             >
               <option value="">All</option>
               <option value="Yes">Direct / Service Chat</option>
@@ -1277,7 +1282,7 @@ export default function ReportsPage() {
       </div>
 
       {/* DATA TABLES + PREVIEW SECTION */}
-      <div className="bg-white rounded-2xl border shadow-sm overflow-hidden flex flex-col">
+      <div className={`${CARD_CLASS} overflow-hidden flex flex-col`}>
         <div className="flex flex-col lg:flex-row">
           <div
             className={`flex-1 overflow-x-auto transition-all ${
@@ -1285,8 +1290,8 @@ export default function ReportsPage() {
             }`}
           >
             {loading ? (
-              <div className="p-12 text-center text-gray-500 font-semibold">
-                Loading live reports from Meta & database...
+              <div className="p-12 text-center text-slate-500 font-semibold">
+                Loading live reports from Meta &amp; database...
               </div>
             ) : (
               <>
@@ -1294,25 +1299,29 @@ export default function ReportsPage() {
                 {activeTab === "campaign" && (
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-gray-50 text-gray-500 uppercase tracking-wider border-b font-bold text-[11px]">
-                        <th className="p-4">Campaign Date</th>
-                        <th className="p-4">Campaign Info</th>
-                        <th className="p-4">Template Info</th>
-                        <th className="p-4">Interface / Channel</th>
-                        <th className="p-4">Cost</th>
-                        <th className="p-4">Total Count</th>
+                      <tr className="bg-[#f3f7f5] text-[#043629] uppercase tracking-wider border-b border-slate-200 font-black text-[10px]">
+                        <th className="p-4 whitespace-nowrap">Campaign Date</th>
+                        <th className="p-4 whitespace-nowrap">Campaign Info</th>
+                        <th className="p-4 whitespace-nowrap">Template Info</th>
+                        <th className="p-4 whitespace-nowrap">
+                          Interface / Channel
+                        </th>
+                        <th className="p-4 whitespace-nowrap">Cost</th>
+                        <th className="p-4 whitespace-nowrap">Total Count</th>
                         <th className="p-4 w-[230px]">TIMESTAMP</th>
-                        <th className="p-4">Status</th>
+                        <th className="p-4 whitespace-nowrap">Status</th>
                         <th className="p-4 w-[230px]">Error / Reason</th>
-                        <th className="p-4 text-center">Action</th>
+                        <th className="p-4 text-center whitespace-nowrap">
+                          Action
+                        </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100">
+                    <tbody className="divide-y divide-slate-100">
                       {paginatedData.length === 0 ? (
                         <tr>
                           <td
                             colSpan={10}
-                            className="p-8 text-center text-gray-400"
+                            className="p-8 text-center text-slate-400 font-medium"
                           >
                             No campaign reports found.
                           </td>
@@ -1321,23 +1330,27 @@ export default function ReportsPage() {
                         paginatedData.map((item) => (
                           <tr
                             key={item.id}
-                            className="hover:bg-gray-50 transition"
+                            className="hover:bg-[#f3f7f5]/70 transition"
                           >
-                            <td className="p-4 font-mono text-gray-700">
+                            <td className="p-4 font-mono text-slate-700 whitespace-nowrap tabular-nums">
                               {item.date}
                             </td>
-                            <td className="p-4 font-bold text-gray-900">
+                            <td className="p-4 font-bold text-slate-950">
                               {item.campaignInfo}
                             </td>
-                            <td className="p-4 text-emerald-700 font-medium">
+                            <td className="p-4 text-emerald-700 font-semibold">
                               {item.templateInfo}
                             </td>
-                            <td className="p-4 font-mono">{item.channel}</td>
-                            <td className="p-4 font-mono font-bold text-gray-800">
+                            <td className="p-4 font-mono whitespace-nowrap text-slate-700">
+                              {item.channel}
+                            </td>
+                            <td className="p-4 font-mono font-bold text-slate-900 whitespace-nowrap tabular-nums">
                               ₹{formatCost4(item.cost)}
                             </td>
-                            <td className="p-4 font-bold">{item.totalCount}</td>
-                            <td className="p-4 font-mono text-[11px] text-gray-700 w-[230px]">
+                            <td className="p-4 font-bold tabular-nums">
+                              {item.totalCount}
+                            </td>
+                            <td className="p-4 font-mono text-[11px] text-slate-600 w-[230px] tabular-nums">
                               {item.createdAt
                                 ? new Date(item.createdAt).toLocaleString(
                                     "en-IN",
@@ -1352,16 +1365,16 @@ export default function ReportsPage() {
                                   )
                                 : item.date || "N/A"}
                             </td>
-                            <td className="p-4">
+                            <td className="p-4 whitespace-nowrap">
                               <span
-                                className={`font-bold px-2.5 py-1 rounded-full text-[10px] ${
+                                className={`font-bold px-2.5 py-1 rounded-full border text-[10px] ${
                                   String(item.status || "").toUpperCase() ===
                                   "SCHEDULED"
-                                    ? "bg-amber-100 text-amber-800"
+                                    ? "bg-amber-50 text-amber-800 border-amber-200"
                                     : String(item.status || "").toUpperCase() ===
                                       "FAILED"
-                                    ? "bg-red-100 text-red-800"
-                                    : "bg-emerald-100 text-emerald-800"
+                                    ? "bg-rose-50 text-rose-800 border-rose-200"
+                                    : "bg-emerald-50 text-[#043629] border-emerald-200"
                                 }`}
                               >
                                 {item.status}
@@ -1370,45 +1383,50 @@ export default function ReportsPage() {
                             <td className="p-4 w-[230px]">
                               {renderErrorColumnCell(item)}
                             </td>
-                            <td className="p-4 text-center">
+                            <td className="p-4 text-center whitespace-nowrap">
                               <div className="inline-flex items-center gap-1.5">
                                 <button
+                                  type="button"
                                   onClick={() => {
                                     setDetailsCampaign(item);
                                     setShowDetailsModal(true);
                                   }}
-                                  className="bg-slate-50 text-slate-700 border border-slate-200 px-2 py-1 rounded-lg font-bold hover:bg-slate-100 cursor-pointer"
+                                  className="bg-[#f3f7f5] text-[#043629] border border-slate-200 px-2 py-1 rounded-lg font-bold hover:bg-emerald-50 cursor-pointer transition"
                                   title="View Details"
                                 >
                                   👁️
                                 </button>
                                 <button
+                                  type="button"
                                   onClick={() => {
                                     setCampaignFilter(item.campaignInfo);
                                     setActiveTab("delivery");
                                   }}
-                                  className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-1 rounded-lg font-bold hover:bg-blue-100 cursor-pointer"
+                                  className="bg-sky-50 text-sky-700 border border-sky-200 px-2 py-1 rounded-lg font-bold hover:bg-sky-100 cursor-pointer transition"
                                   title="Delivery Reports"
                                 >
                                   🚚
                                 </button>
                                 <button
+                                  type="button"
                                   onClick={() => handleDownloadCampaignCSV(item)}
-                                  className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-1 rounded-lg font-bold hover:bg-emerald-100 cursor-pointer"
+                                  className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-1 rounded-lg font-bold hover:bg-emerald-100 cursor-pointer transition"
                                   title="Download Report (CSV/Excel)"
                                 >
                                   📥
                                 </button>
                                 <button
+                                  type="button"
                                   onClick={() => openResendModal(item)}
-                                  className="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-1 rounded-lg font-bold hover:bg-amber-100 cursor-pointer"
+                                  className="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-1 rounded-lg font-bold hover:bg-amber-100 cursor-pointer transition"
                                   title="Resend Campaign"
                                 >
                                   🔁
                                 </button>
                                 <button
+                                  type="button"
                                   onClick={() => openCtaReportModal(item)}
-                                  className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-1 rounded-lg font-bold hover:bg-indigo-100 cursor-pointer"
+                                  className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-1 rounded-lg font-bold hover:bg-indigo-100 cursor-pointer transition"
                                   title="CTA Report"
                                 >
                                   📊
@@ -1445,7 +1463,10 @@ export default function ReportsPage() {
 
                 {/* API REPORT TAB */}
                 {activeTab === "api" &&
-                  renderDeliveryStyleTable(paginatedData, "No API reports found.")}
+                  renderDeliveryStyleTable(
+                    paginatedData,
+                    "No API reports found."
+                  )}
 
                 {/* SERVICE & DIRECT CHAT REPORT TAB */}
                 {activeTab === "service" &&
@@ -1459,29 +1480,30 @@ export default function ReportsPage() {
 
           {/* RIGHT SIDE MOBILE PREVIEW MODAL */}
           {showPreviewModal && selectedItem && (
-            <div className="lg:w-80 border-t lg:border-t-0 lg:border-l bg-gray-50 p-4 flex flex-col justify-between shadow-lg relative">
+            <div className="lg:w-80 border-t lg:border-t-0 lg:border-l border-slate-200 bg-[#f3f7f5]/60 p-4 flex flex-col justify-between relative">
               <div>
-                <div className="flex justify-between items-center border-b pb-2 mb-3">
-                  <span className="font-bold text-gray-800">
+                <div className="flex justify-between items-center border-b border-slate-200 pb-2 mb-3">
+                  <span className="font-bold text-slate-900">
                     Actual Sent Message Preview
                   </span>
                   <button
+                    type="button"
                     onClick={() => setShowPreviewModal(false)}
-                    className="text-gray-500 font-bold hover:text-black cursor-pointer text-sm"
+                    className="text-slate-500 font-bold hover:text-slate-900 cursor-pointer text-sm"
                   >
                     ✕
                   </button>
                 </div>
 
                 {/* Realistic Mobile Frame */}
-                <div className="bg-black rounded-3xl p-3 shadow-2xl border-4 border-gray-800">
-                  <div className="bg-emerald-900 text-white rounded-2xl p-3 space-y-2 text-[11px] font-sans">
+                <div className="bg-slate-950 rounded-3xl p-3 shadow-xl border-4 border-slate-800">
+                  <div className="bg-[#043629] text-white rounded-2xl p-3 space-y-2 text-[11px] font-sans">
                     <div className="flex justify-between items-center text-[9px] text-emerald-300 border-b border-emerald-800 pb-1">
                       <span>WhatsApp Business</span>
                       <span>11:20 AM</span>
                     </div>
-                    <div className="bg-white text-gray-900 p-3 rounded-xl shadow space-y-2">
-                      <div className="font-bold text-emerald-800 text-xs">
+                    <div className="bg-white text-slate-900 p-3 rounded-xl shadow space-y-2">
+                      <div className="font-bold text-[#043629] text-xs">
                         {selectedItem.templateName ||
                           selectedItem.campaignInfo ||
                           selectedItem.campaignName}
@@ -1495,7 +1517,7 @@ export default function ReportsPage() {
                             href={selectedItem.mediaUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-block text-[10px] font-bold text-blue-600 underline"
+                            className="inline-block text-[10px] font-bold text-emerald-700 underline"
                           >
                             Open Attached Media ↗
                           </a>
@@ -1505,7 +1527,7 @@ export default function ReportsPage() {
                         className={`text-[9px] text-right font-bold font-mono mt-1 ${
                           String(selectedItem.status || "").toUpperCase() ===
                           "FAILED"
-                            ? "text-red-600"
+                            ? "text-rose-600"
                             : "text-indigo-600"
                         }`}
                       >
@@ -1519,7 +1541,7 @@ export default function ReportsPage() {
                 </div>
               </div>
 
-              <div className="mt-4 pt-3 border-t text-[11px] space-y-1 font-mono text-gray-600">
+              <div className="mt-4 pt-3 border-t border-slate-200 text-[11px] space-y-1 font-mono text-slate-600 tabular-nums">
                 <div>
                   <strong>Recipient:</strong> {selectedItem.number || "N/A"}
                 </div>
@@ -1529,7 +1551,7 @@ export default function ReportsPage() {
                     className={`font-bold ${
                       String(selectedItem.status || "").toUpperCase() ===
                       "FAILED"
-                        ? "text-red-600"
+                        ? "text-rose-600"
                         : "text-indigo-700"
                     }`}
                   >
@@ -1538,7 +1560,7 @@ export default function ReportsPage() {
                 </div>
                 {String(selectedItem.status || "").toUpperCase() ===
                   "FAILED" && (
-                  <div className="bg-red-50 border border-red-200 text-red-700 p-2 rounded-lg font-sans text-[10px]">
+                  <div className="bg-rose-50 border border-rose-200 text-rose-700 p-2 rounded-lg font-sans text-[10px]">
                     {extractErrorParts(selectedItem).code && (
                       <div className="font-bold font-mono">
                         Error Code: {extractErrorParts(selectedItem).code}
@@ -1551,7 +1573,7 @@ export default function ReportsPage() {
                 )}
                 <div>
                   <strong>Timestamp:</strong>{" "}
-                  <span className="text-gray-800">
+                  <span className="text-slate-800">
                     {selectedItem.createdAt
                       ? new Date(selectedItem.createdAt).toLocaleString("en-IN")
                       : "N/A"}
@@ -1566,9 +1588,9 @@ export default function ReportsPage() {
         </div>
 
         {/* PAGINATION & ROWS PER PAGE CONTROLS BAR */}
-        <div className="bg-gray-50 border-t p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
-          <div className="flex items-center space-x-2">
-            <span className="text-gray-600 font-medium">
+        <div className="bg-[#f3f7f5] border-t border-slate-200 p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div className="flex items-center gap-2 tabular-nums">
+            <span className="text-slate-600 font-medium">
               Showing{" "}
               {paginatedData.length > 0
                 ? (currentPage - 1) * rowsPerPage + 1
@@ -1582,7 +1604,7 @@ export default function ReportsPage() {
                 setRowsPerPage(Number(e.target.value));
                 setCurrentPage(1);
               }}
-              className="border rounded-lg px-2 py-1 bg-white font-bold text-gray-700 focus:outline-none cursor-pointer"
+              className="border border-slate-200 rounded-lg px-2 py-1 bg-white font-bold text-[#043629] focus:outline-none cursor-pointer"
             >
               <option value={20}>20 per page</option>
               <option value={50}>50 per page</option>
@@ -1591,21 +1613,23 @@ export default function ReportsPage() {
             </select>
           </div>
 
-          <div className="flex items-center space-x-1">
+          <div className="flex items-center gap-1.5">
             <button
+              type="button"
               onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
               disabled={currentPage === 1}
-              className="px-3 py-1.5 border rounded-lg bg-white font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="px-3 py-1.5 border border-slate-300 rounded-lg bg-white font-bold text-[#043629] hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               Previous
             </button>
-            <span className="px-3 py-1.5 font-bold text-gray-800">
+            <span className="px-3 py-1.5 rounded-lg bg-[#043629] text-white font-bold tabular-nums">
               Page {currentPage} of {totalPages || 1}
             </span>
             <button
+              type="button"
               onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
               disabled={currentPage === totalPages || totalPages === 0}
-              className="px-3 py-1.5 border rounded-lg bg-white font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="px-3 py-1.5 border border-slate-300 rounded-lg bg-white font-bold text-[#043629] hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               Next
             </button>
@@ -1614,315 +1638,351 @@ export default function ReportsPage() {
       </div>
 
       {/* VIEW DETAILS — DELIVERY STATUS REPORT MODAL */}
-      {showDetailsModal && detailsCampaign && (() => {
-        const bd = getCampaignBreakdown(detailsCampaign);
-        const denom = Math.max(bd.total, 1);
-        const pct = (val: number) => `${((val / denom) * 100).toFixed(1)}%`;
+      {showDetailsModal &&
+        detailsCampaign &&
+        (() => {
+          const bd = getCampaignBreakdown(detailsCampaign);
+          const denom = Math.max(bd.total, 1);
+          const pct = (val: number) => `${((val / denom) * 100).toFixed(1)}%`;
 
-        const segments = [
-          { label: "Read", count: bd.read, color: "#1d4ed8" },
-          { label: "Delivered", count: bd.delivered, color: "#16a34a" },
-          { label: "Sent", count: bd.sent, color: "#f59e0b" },
-          { label: "Submitted", count: bd.scheduled, color: "#059669" },
-          { label: "Failed", count: bd.failed, color: "#dc2626" },
-        ];
+          const segments = [
+            { label: "Read", count: bd.read, color: "#1d4ed8" },
+            { label: "Delivered", count: bd.delivered, color: "#059669" },
+            { label: "Sent", count: bd.sent, color: "#f59e0b" },
+            { label: "Submitted", count: bd.scheduled, color: "#043629" },
+            { label: "Failed", count: bd.failed, color: "#dc2626" },
+          ];
 
-        let cumulative = 0;
-        const gradientStops = segments
-          .filter((s) => s.count > 0)
-          .map((s) => {
-            const start = (cumulative / denom) * 100;
-            cumulative += s.count;
-            const end = (cumulative / denom) * 100;
-            return `${s.color} ${start.toFixed(1)}% ${end.toFixed(1)}%`;
-          });
-        const pieBg =
-          gradientStops.length > 0
-            ? `conic-gradient(${gradientStops.join(", ")})`
-            : "#e5e7eb";
+          let cumulative = 0;
+          const gradientStops = segments
+            .filter((s) => s.count > 0)
+            .map((s) => {
+              const start = (cumulative / denom) * 100;
+              cumulative += s.count;
+              const end = (cumulative / denom) * 100;
+              return `${s.color} ${start.toFixed(1)}% ${end.toFixed(1)}%`;
+            });
+          const pieBg =
+            gradientStops.length > 0
+              ? `conic-gradient(${gradientStops.join(", ")})`
+              : "#e5e7eb";
 
-        return (
-          <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-3 overflow-y-auto">
-            <div className="bg-slate-50 rounded-2xl shadow-2xl max-w-6xl w-full p-5 space-y-4 border">
-              {/* Top Header */}
-              <div className="flex items-center justify-between border-b pb-3 bg-white p-3 rounded-xl">
-                <button
-                  onClick={() => setShowDetailsModal(false)}
-                  className="text-gray-700 hover:text-black font-bold text-xs flex items-center gap-1.5 cursor-pointer"
-                >
-                  <span>←</span>
-                  <span>Delivery Status Report</span>
-                </button>
-                <div className="flex items-center gap-2">
+          return (
+            <div className="fixed inset-0 bg-slate-950/50 z-50 flex items-center justify-center p-3 overflow-y-auto">
+              <div
+                className={`${CARD_CLASS} bg-[#f3f7f5] max-w-6xl w-full p-5 space-y-4 shadow-2xl relative overflow-hidden`}
+              >
+                <div
+                  className="absolute inset-x-0 top-0 h-1"
+                  style={TOP_BAR_GRADIENT}
+                />
+                {/* Top Header */}
+                <div className="flex items-center justify-between border-b border-slate-200 pb-3 bg-white p-3 rounded-xl">
                   <button
-                    onClick={() => handleDownloadCampaignCSV(detailsCampaign)}
-                    className="border bg-white hover:bg-gray-50 text-gray-700 font-bold px-3 py-1.5 rounded-lg text-xs cursor-pointer"
-                  >
-                    📥 Download
-                  </button>
-                  <button
-                    onClick={() =>
-                      fetchLiveReports(localStorage.getItem("userId") || "admin")
-                    }
-                    className="border bg-white hover:bg-gray-50 text-gray-700 font-bold px-3 py-1.5 rounded-lg text-xs cursor-pointer"
-                  >
-                    🔄 Refresh
-                  </button>
-                  <button
+                    type="button"
                     onClick={() => setShowDetailsModal(false)}
-                    className="text-gray-500 hover:text-black font-bold px-2 py-1 cursor-pointer"
+                    className="text-[#043629] hover:opacity-80 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
                   >
-                    ✕
+                    <span>←</span>
+                    <span>Delivery Status Report</span>
                   </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadCampaignCSV(detailsCampaign)}
+                      className="border border-slate-200 bg-white hover:bg-[#f3f7f5] text-slate-700 font-bold px-3 py-1.5 rounded-lg text-xs cursor-pointer"
+                    >
+                      📥 Download
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        fetchLiveReports(
+                          localStorage.getItem("userId") || "admin"
+                        )
+                      }
+                      className="border border-slate-200 bg-white hover:bg-[#f3f7f5] text-slate-700 font-bold px-3 py-1.5 rounded-lg text-xs cursor-pointer"
+                    >
+                      🔄 Refresh
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowDetailsModal(false)}
+                      className="text-slate-500 hover:text-slate-900 font-bold px-2 py-1 cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              {/* Percentage Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-                <div className="bg-emerald-600 text-white rounded-xl p-2.5 text-center shadow-xs">
-                  <div className="font-bold text-xs">100.0% ({bd.total})</div>
-                  <div className="text-[10px] opacity-90">Total</div>
-                </div>
-                <div className="bg-white border rounded-xl p-2.5 text-center">
-                  <div className="font-bold text-xs text-gray-800">
-                    {pct(bd.sending)} ({bd.sending})
+                {/* Percentage Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 tabular-nums">
+                  <div className="bg-[#043629] text-white rounded-xl p-2.5 text-center shadow-xs">
+                    <div className="font-bold text-xs">100.0% ({bd.total})</div>
+                    <div className="text-[10px] opacity-90">Total</div>
                   </div>
-                  <div className="text-[10px] text-amber-600 font-semibold">
-                    Sending
-                  </div>
-                </div>
-                <div className="bg-white border rounded-xl p-2.5 text-center">
-                  <div className="font-bold text-xs text-gray-800">
-                    {pct(bd.scheduled)} ({bd.scheduled})
-                  </div>
-                  <div className="text-[10px] text-gray-600 font-semibold">
-                    Submitted
-                  </div>
-                </div>
-                <div className="bg-white border rounded-xl p-2.5 text-center">
-                  <div className="font-bold text-xs text-gray-800">
-                    {pct(bd.sent)} ({bd.sent})
-                  </div>
-                  <div className="text-[10px] text-blue-600 font-semibold">
-                    ✓ Sent
-                  </div>
-                </div>
-                <div className="bg-white border rounded-xl p-2.5 text-center">
-                  <div className="font-bold text-xs text-gray-800">
-                    {pct(bd.delivered)} ({bd.delivered})
-                  </div>
-                  <div className="text-[10px] text-emerald-600 font-semibold">
-                    ✓✓ Delivered
-                  </div>
-                </div>
-                <div className="bg-white border rounded-xl p-2.5 text-center">
-                  <div className="font-bold text-xs text-gray-800">
-                    {pct(bd.read)} ({bd.read})
-                  </div>
-                  <div className="text-[10px] text-sky-600 font-semibold">
-                    ✓✓ Read
-                  </div>
-                </div>
-                <div className="bg-white border rounded-xl p-2.5 text-center">
-                  <div className="font-bold text-xs text-gray-800">
-                    {pct(bd.replied)} ({bd.replied})
-                  </div>
-                  <div className="text-[10px] text-indigo-600 font-semibold">
-                    ↩ Replied
-                  </div>
-                </div>
-                <div className="bg-white border rounded-xl p-2.5 text-center">
-                  <div className="font-bold text-xs text-gray-800">
-                    {pct(bd.failed)} ({bd.failed})
-                  </div>
-                  <div className="text-[10px] text-red-600 font-semibold">
-                    ✕ Failed
-                  </div>
-                </div>
-              </div>
-
-              {/* 3-Column Main Grid */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                {/* Left: Campaign Details */}
-                <div className="lg:col-span-3 bg-white rounded-xl border p-4 space-y-3">
-                  <div className="font-bold text-gray-800 border-b pb-2">
-                    Campaign Details
-                  </div>
-                  <div className="space-y-2.5 text-xs">
-                    <div>
-                      <div className="text-[10px] text-gray-400">
-                        Campaign Name
-                      </div>
-                      <div className="font-bold text-gray-800">
-                        {detailsCampaign.campaignInfo}
-                      </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-2.5 text-center">
+                    <div className="font-bold text-xs text-slate-800">
+                      {pct(bd.sending)} ({bd.sending})
                     </div>
-                    <div>
-                      <div className="text-[10px] text-gray-400">
-                        Campaign Type
-                      </div>
-                      <div className="font-semibold text-gray-700">Normal</div>
+                    <div className="text-[10px] text-amber-600 font-semibold">
+                      Sending
                     </div>
-                    <div>
-                      <div className="text-[10px] text-gray-400">
-                        Template Name
-                      </div>
-                      <div className="font-semibold text-emerald-700 break-all">
-                        {detailsCampaign.templateInfo}
-                      </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-2.5 text-center">
+                    <div className="font-bold text-xs text-slate-800">
+                      {pct(bd.scheduled)} ({bd.scheduled})
                     </div>
-                    <div>
-                      <div className="text-[10px] text-gray-400">Channel</div>
-                      <div className="font-mono text-gray-700">
-                        {detailsCampaign.channel}
-                      </div>
+                    <div className="text-[10px] text-slate-600 font-semibold">
+                      Submitted
                     </div>
-                    <div>
-                      <div className="text-[10px] text-gray-400">
-                        Created At
-                      </div>
-                      <div className="font-mono text-gray-700">
-                        {detailsCampaign.date}
-                      </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-2.5 text-center">
+                    <div className="font-bold text-xs text-slate-800">
+                      {pct(bd.sent)} ({bd.sent})
+                    </div>
+                    <div className="text-[10px] text-sky-600 font-semibold">
+                      ✓ Sent
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-2.5 text-center">
+                    <div className="font-bold text-xs text-slate-800">
+                      {pct(bd.delivered)} ({bd.delivered})
+                    </div>
+                    <div className="text-[10px] text-emerald-700 font-semibold">
+                      ✓✓ Delivered
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-2.5 text-center">
+                    <div className="font-bold text-xs text-slate-800">
+                      {pct(bd.read)} ({bd.read})
+                    </div>
+                    <div className="text-[10px] text-indigo-600 font-semibold">
+                      ✓✓ Read
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-2.5 text-center">
+                    <div className="font-bold text-xs text-slate-800">
+                      {pct(bd.replied)} ({bd.replied})
+                    </div>
+                    <div className="text-[10px] text-indigo-600 font-semibold">
+                      ↩ Replied
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-2.5 text-center">
+                    <div className="font-bold text-xs text-slate-800">
+                      {pct(bd.failed)} ({bd.failed})
+                    </div>
+                    <div className="text-[10px] text-rose-600 font-semibold">
+                      ✕ Failed
                     </div>
                   </div>
                 </div>
 
-                {/* Center: Status KPIs + Pie Chart */}
-                <div className="lg:col-span-6 space-y-4">
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="bg-white rounded-xl border p-3 text-center">
-                      <div className="text-[10px] text-gray-400">Status</div>
-                      <div className="mt-1 inline-block px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold text-[11px]">
-                        {detailsCampaign.status}
-                      </div>
+                {/* 3-Column Main Grid */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                  {/* Left: Campaign Details */}
+                  <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                    <div className="font-bold text-slate-900 border-b border-slate-100 pb-2">
+                      Campaign Details
                     </div>
-                    <div className="bg-white rounded-xl border p-3 text-center">
-                      <div className="text-[10px] text-gray-400">Audience</div>
-                      <div className="mt-1 font-bold text-sm text-gray-800">
-                        {bd.total}
+                    <div className="space-y-2.5 text-xs">
+                      <div>
+                        <div className="text-[10px] text-slate-400">
+                          Campaign Name
+                        </div>
+                        <div className="font-bold text-slate-900">
+                          {detailsCampaign.campaignInfo}
+                        </div>
                       </div>
-                    </div>
-                    <div className="bg-white rounded-xl border p-3 text-center">
-                      <div className="text-[10px] text-gray-400">
-                        Total Credit Usage
+                      <div>
+                        <div className="text-[10px] text-slate-400">
+                          Campaign Type
+                        </div>
+                        <div className="font-semibold text-slate-700">
+                          Normal
+                        </div>
                       </div>
-                      <div className="mt-1 font-bold text-sm text-gray-800 font-mono">
-                        ₹{formatCost4(bd.totalCredit)}
+                      <div>
+                        <div className="text-[10px] text-slate-400">
+                          Template Name
+                        </div>
+                        <div className="font-semibold text-emerald-700 break-all">
+                          {detailsCampaign.templateInfo}
+                        </div>
                       </div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="bg-white rounded-xl border p-3 text-center">
-                      <div className="text-[10px] text-gray-400">Sending</div>
-                      <div className="mt-1 font-bold text-amber-600">
-                        {bd.sending}
+                      <div>
+                        <div className="text-[10px] text-slate-400">
+                          Channel
+                        </div>
+                        <div className="font-mono text-slate-700">
+                          {detailsCampaign.channel}
+                        </div>
                       </div>
-                    </div>
-                    <div className="bg-white rounded-xl border p-3 text-center">
-                      <div className="text-[10px] text-gray-400">Sent</div>
-                      <div className="mt-1 font-bold text-gray-800">
-                        {bd.sent}
-                      </div>
-                    </div>
-                    <div className="bg-white rounded-xl border p-3 text-center">
-                      <div className="text-[10px] text-gray-400">Delivered</div>
-                      <div className="mt-1 font-bold text-emerald-600">
-                        {bd.delivered}
-                      </div>
-                    </div>
-                    <div className="bg-white rounded-xl border p-3 text-center">
-                      <div className="text-[10px] text-gray-400">Read</div>
-                      <div className="mt-1 font-bold text-sky-600">
-                        {bd.read}
-                      </div>
-                    </div>
-                    <div className="bg-white rounded-xl border p-3 text-center">
-                      <div className="text-[10px] text-gray-400">Failed</div>
-                      <div className="mt-1 font-bold text-red-600">
-                        {bd.failed}
-                      </div>
-                    </div>
-                    <div className="bg-white rounded-xl border p-3 text-center">
-                      <div className="text-[10px] text-gray-400">Scheduled</div>
-                      <div className="mt-1 font-bold text-indigo-600">
-                        {bd.scheduled}
+                      <div>
+                        <div className="text-[10px] text-slate-400">
+                          Created At
+                        </div>
+                        <div className="font-mono text-slate-700 tabular-nums">
+                          {detailsCampaign.date}
+                        </div>
                       </div>
                     </div>
                   </div>
 
-                  {/* Pie Chart Card */}
-                  <div className="bg-white rounded-xl border p-4">
-                    <div className="text-center font-bold text-gray-700 mb-3">
-                      Delivery Status Distribution
-                    </div>
-                    <div className="flex items-center justify-center gap-8">
-                      <div
-                        className="w-36 h-36 rounded-full border shadow-inner"
-                        style={{ background: pieBg }}
-                      />
-                      <div className="space-y-1.5 text-[11px]">
-                        {segments.map((s) => (
-                          <div key={s.label} className="flex items-center gap-2">
-                            <span
-                              className="w-2.5 h-2.5 rounded-full inline-block"
-                              style={{ backgroundColor: s.color }}
-                            />
-                            <span className="text-gray-600">
-                              {s.label}: <strong>{s.count}</strong>
-                            </span>
-                          </div>
-                        ))}
+                  {/* Center: Status KPIs + Pie Chart */}
+                  <div className="lg:col-span-6 space-y-4 tabular-nums">
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
+                        <div className="text-[10px] text-slate-400">Status</div>
+                        <div className="mt-1 inline-block px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[#043629] font-bold text-[11px]">
+                          {detailsCampaign.status}
+                        </div>
+                      </div>
+                      <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
+                        <div className="text-[10px] text-slate-400">
+                          Audience
+                        </div>
+                        <div className="mt-1 font-bold text-sm text-slate-900">
+                          {bd.total}
+                        </div>
+                      </div>
+                      <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
+                        <div className="text-[10px] text-slate-400">
+                          Total Credit Usage
+                        </div>
+                        <div className="mt-1 font-bold text-sm text-slate-900 font-mono">
+                          ₹{formatCost4(bd.totalCredit)}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </div>
 
-                {/* Right: WhatsApp Message Preview */}
-                <div className="lg:col-span-3 bg-white rounded-xl border overflow-hidden flex flex-col">
-                  <div className="bg-emerald-800 text-white px-3 py-2.5 font-bold text-xs flex items-center justify-between">
-                    <span>← WhatsApp</span>
-                    <span>⋮</span>
-                  </div>
-                  <div className="p-3 bg-[#efeae2] flex-1">
-                    <div className="bg-white rounded-xl p-3 shadow-xs space-y-2 text-[11px]">
-                      <div className="font-bold text-emerald-800">
-                        {detailsCampaign.templateInfo}
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
+                        <div className="text-[10px] text-slate-400">
+                          Sending
+                        </div>
+                        <div className="mt-1 font-bold text-amber-600">
+                          {bd.sending}
+                        </div>
                       </div>
-                      <p className="whitespace-pre-wrap text-gray-800 leading-relaxed">
-                        {bd.bodyText}
-                      </p>
-                      {bd.mediaUrl && (
-                        <a
-                          href={bd.mediaUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-blue-600 underline text-[10px] block"
-                        >
-                          View Media ↗
-                        </a>
-                      )}
+                      <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
+                        <div className="text-[10px] text-slate-400">Sent</div>
+                        <div className="mt-1 font-bold text-slate-900">
+                          {bd.sent}
+                        </div>
+                      </div>
+                      <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
+                        <div className="text-[10px] text-slate-400">
+                          Delivered
+                        </div>
+                        <div className="mt-1 font-bold text-emerald-700">
+                          {bd.delivered}
+                        </div>
+                      </div>
+                      <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
+                        <div className="text-[10px] text-slate-400">Read</div>
+                        <div className="mt-1 font-bold text-sky-700">
+                          {bd.read}
+                        </div>
+                      </div>
+                      <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
+                        <div className="text-[10px] text-slate-400">Failed</div>
+                        <div className="mt-1 font-bold text-rose-600">
+                          {bd.failed}
+                        </div>
+                      </div>
+                      <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
+                        <div className="text-[10px] text-slate-400">
+                          Scheduled
+                        </div>
+                        <div className="mt-1 font-bold text-indigo-700">
+                          {bd.scheduled}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Pie Chart Card */}
+                    <div className="bg-white rounded-xl border border-slate-200 p-4">
+                      <div className="text-center font-bold text-slate-800 mb-3">
+                        Delivery Status Distribution
+                      </div>
+                      <div className="flex items-center justify-center gap-8">
+                        <div
+                          className="w-36 h-36 rounded-full border shadow-inner"
+                          style={{ background: pieBg }}
+                        />
+                        <div className="space-y-1.5 text-[11px]">
+                          {segments.map((s) => (
+                            <div
+                              key={s.label}
+                              className="flex items-center gap-2"
+                            >
+                              <span
+                                className="w-2.5 h-2.5 rounded-full inline-block"
+                                style={{ backgroundColor: s.color }}
+                              />
+                              <span className="text-slate-600">
+                                {s.label}: <strong>{s.count}</strong>
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right: WhatsApp Message Preview */}
+                  <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col">
+                    <div className="bg-[#043629] text-white px-3 py-2.5 font-bold text-xs flex items-center justify-between">
+                      <span>← WhatsApp</span>
+                      <span>⋮</span>
+                    </div>
+                    <div className="p-3 bg-[#efeae2] flex-1">
+                      <div className="bg-white rounded-xl p-3 shadow-xs space-y-2 text-[11px]">
+                        <div className="font-bold text-[#043629]">
+                          {detailsCampaign.templateInfo}
+                        </div>
+                        <p className="whitespace-pre-wrap text-slate-800 leading-relaxed">
+                          {bd.bodyText}
+                        </p>
+                        {bd.mediaUrl && (
+                          <a
+                            href={bd.mediaUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-emerald-700 underline text-[10px] block"
+                          >
+                            View Media ↗
+                          </a>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-        );
-      })()}
+          );
+        })()}
 
       {/* RESEND CAMPAIGN — PENDING MESSAGE DETAILS / REPUSH MODAL */}
       {resendCampaign && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-6 space-y-5 border">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-sm">
+        <div className="fixed inset-0 bg-slate-950/50 z-50 flex items-center justify-center p-4">
+          <div
+            className={`${CARD_CLASS} max-w-2xl w-full p-6 space-y-5 shadow-2xl relative overflow-hidden`}
+          >
+            <div
+              className="absolute inset-x-0 top-0 h-1"
+              style={TOP_BAR_GRADIENT}
+            />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-black text-slate-950 text-sm">
                 Pending Message Details
               </h3>
               <button
+                type="button"
                 onClick={() => setResendCampaign(null)}
-                className="text-gray-400 hover:text-gray-700 font-bold cursor-pointer"
+                className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
               >
                 ✕
               </button>
@@ -1930,26 +1990,30 @@ export default function ReportsPage() {
 
             {/* Campaign Summary */}
             <div className="space-y-2">
-              <div className="font-bold text-gray-800 text-xs flex items-center gap-1.5">
+              <div className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
                 <span>📢</span>
                 <span>Campaign Summary</span>
               </div>
-              <div className="grid grid-cols-3 gap-4 bg-gray-50 p-3.5 rounded-xl border text-xs">
+              <div className="grid grid-cols-3 gap-4 bg-[#f3f7f5] p-3.5 rounded-xl border border-slate-200 text-xs">
                 <div>
-                  <div className="text-[10px] text-gray-400">Campaign Name</div>
-                  <div className="font-bold text-gray-800 mt-0.5">
+                  <div className="text-[10px] text-slate-400">
+                    Campaign Name
+                  </div>
+                  <div className="font-bold text-slate-900 mt-0.5">
                     {resendCampaign.campaignInfo}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-gray-400">Channel</div>
-                  <div className="font-semibold text-gray-700 mt-0.5">
+                  <div className="text-[10px] text-slate-400">Channel</div>
+                  <div className="font-semibold text-slate-700 mt-0.5">
                     {resendCampaign.channel}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-gray-400">Template Name</div>
-                  <div className="font-semibold text-emerald-600 mt-0.5 break-all">
+                  <div className="text-[10px] text-slate-400">
+                    Template Name
+                  </div>
+                  <div className="font-semibold text-emerald-700 mt-0.5 break-all">
                     {resendCampaign.templateInfo}
                   </div>
                 </div>
@@ -1958,24 +2022,24 @@ export default function ReportsPage() {
 
             {/* Campaign Delivery Status Selection Table */}
             <div className="space-y-2">
-              <div className="font-bold text-gray-800 text-xs flex items-center gap-1.5">
+              <div className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
                 <span>📊</span>
                 <span>Campaign Delivery Status</span>
               </div>
-              <div className="border rounded-xl overflow-hidden">
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
                 <table className="w-full text-center text-xs border-collapse">
                   <thead>
-                    <tr className="bg-gray-50 border-b text-gray-500 font-bold text-[10px] uppercase">
+                    <tr className="bg-[#f3f7f5] border-b border-slate-200 text-[#043629] font-black text-[10px] uppercase">
                       <th className="p-2.5">STATUS</th>
                       <th className="p-2.5">ERRORCODE</th>
                       <th className="p-2.5">COUNT</th>
                       <th className="p-2.5">SELECT</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y">
+                  <tbody className="divide-y divide-slate-100">
                     {resendStatusGroups.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="p-4 text-gray-400">
+                        <td colSpan={4} className="p-4 text-slate-400">
                           No recipient logs found for this campaign.
                         </td>
                       </tr>
@@ -1983,16 +2047,18 @@ export default function ReportsPage() {
                       resendStatusGroups.map((grp) => {
                         const checked = selectedRepushKeys.includes(grp.key);
                         return (
-                          <tr key={grp.key} className="hover:bg-gray-50">
+                          <tr key={grp.key} className="hover:bg-[#f3f7f5]/60">
                             <td className="p-2.5">
-                              <span className="px-2 py-0.5 rounded bg-gray-100 font-bold text-[10px] text-gray-700">
+                              <span className="px-2 py-0.5 rounded bg-[#f3f7f5] border border-slate-200 font-bold text-[10px] text-slate-700">
                                 {grp.status}
                               </span>
                             </td>
-                            <td className="p-2.5 font-mono text-gray-500">
+                            <td className="p-2.5 font-mono text-slate-500">
                               {grp.errorCode || "—"}
                             </td>
-                            <td className="p-2.5 font-bold">{grp.count}</td>
+                            <td className="p-2.5 font-bold tabular-nums">
+                              {grp.count}
+                            </td>
                             <td className="p-2.5">
                               <input
                                 type="checkbox"
@@ -2009,7 +2075,7 @@ export default function ReportsPage() {
                                     );
                                   }
                                 }}
-                                className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                                className="w-4 h-4 accent-[#043629] cursor-pointer"
                               />
                             </td>
                           </tr>
@@ -2023,19 +2089,19 @@ export default function ReportsPage() {
 
             {/* Repush Campaign Footer */}
             <div className="space-y-2 pt-1">
-              <div className="font-bold text-emerald-600 text-xs flex items-center gap-1.5">
+              <div className="font-bold text-emerald-700 text-xs flex items-center gap-1.5">
                 <span>🔄</span>
                 <span>Repush Campaign</span>
               </div>
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                 <div className="flex-1">
-                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                     Select WABA Number
                   </label>
                   <select
                     value={resendWabaId}
                     onChange={(e) => setResendWabaId(e.target.value)}
-                    className="w-full border rounded-xl p-2 bg-white text-xs font-mono"
+                    className="w-full border border-slate-200 rounded-xl p-2 bg-[#f3f7f5] text-xs font-mono"
                   >
                     {wabaChannels.map((acc, idx) => (
                       <option key={idx} value={acc.wabaId}>
@@ -2046,16 +2112,17 @@ export default function ReportsPage() {
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="text-xs text-gray-600">
+                  <span className="text-xs text-slate-600 tabular-nums">
                     Total Selected:{" "}
-                    <strong className="text-gray-900">
+                    <strong className="text-slate-950">
                       {selectedRepushCount} messages
                     </strong>
                   </span>
                   <button
+                    type="button"
                     disabled={resending || selectedRepushCount === 0}
                     onClick={handleRepushSelected}
-                    className="bg-sky-500 hover:bg-sky-600 text-white font-bold px-4 py-2 rounded-xl text-xs cursor-pointer disabled:opacity-50"
+                    className="bg-[#043629] hover:bg-[#064e3b] text-white font-bold px-4 py-2 rounded-xl text-xs cursor-pointer disabled:opacity-50 transition"
                   >
                     {resending ? "Repushing..." : "✈ Repush Selected"}
                   </button>
@@ -2064,7 +2131,7 @@ export default function ReportsPage() {
             </div>
 
             {resendMessage && (
-              <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-3 rounded-xl text-xs font-mono">
+              <div className="bg-emerald-50 border border-emerald-200 text-[#043629] p-3 rounded-xl text-xs font-mono">
                 {resendMessage}
               </div>
             )}
@@ -2074,15 +2141,22 @@ export default function ReportsPage() {
 
       {/* CTA REPORT MODAL */}
       {showCtaModal && ctaCampaign && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full p-5 space-y-4">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-sm">
+        <div className="fixed inset-0 bg-slate-950/50 z-50 flex items-center justify-center p-4">
+          <div
+            className={`${CARD_CLASS} max-w-3xl w-full p-5 space-y-4 shadow-2xl relative overflow-hidden`}
+          >
+            <div
+              className="absolute inset-x-0 top-0 h-1"
+              style={TOP_BAR_GRADIENT}
+            />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-black text-slate-950 text-sm">
                 CTA Report — {ctaCampaign.campaignInfo}
               </h3>
               <button
+                type="button"
                 onClick={() => setShowCtaModal(false)}
-                className="text-gray-500 font-bold cursor-pointer"
+                className="text-slate-500 font-bold cursor-pointer"
               >
                 ✕
               </button>
@@ -2090,17 +2164,18 @@ export default function ReportsPage() {
 
             <div className="flex justify-end">
               <button
+                type="button"
                 onClick={handleDownloadCtaCSV}
-                className="border bg-white hover:bg-gray-50 text-gray-700 font-bold px-3 py-1.5 rounded-lg text-xs cursor-pointer"
+                className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-[#043629] font-bold px-3 py-1.5 rounded-lg text-xs cursor-pointer"
               >
                 📥 Download
               </button>
             </div>
 
-            <div className="max-h-80 overflow-auto border rounded-xl">
+            <div className="max-h-80 overflow-auto border border-slate-200 rounded-xl">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-gray-50 border-b text-gray-600 font-bold text-[10px] uppercase">
+                  <tr className="bg-[#f3f7f5] border-b border-slate-200 text-[#043629] font-black text-[10px] uppercase">
                     <th className="p-2.5">DATETIME</th>
                     <th className="p-2.5">SENDER NUMBER</th>
                     <th className="p-2.5">WABA NUMBER</th>
@@ -2109,29 +2184,29 @@ export default function ReportsPage() {
                     <th className="p-2.5">PROFILE NAME</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody className="divide-y divide-slate-100">
                   {loadingCta ? (
                     <tr>
-                      <td colSpan={6} className="p-6 text-center text-gray-400">
+                      <td colSpan={6} className="p-6 text-center text-slate-400">
                         Loading CTA interactions...
                       </td>
                     </tr>
                   ) : ctaRows.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="p-6 text-center text-gray-400">
+                      <td colSpan={6} className="p-6 text-center text-slate-400">
                         No data found
                       </td>
                     </tr>
                   ) : (
                     ctaRows.map((row: any, i: number) => (
-                      <tr key={row.id || i}>
-                        <td className="p-2.5 font-mono">
+                      <tr key={row.id || i} className="hover:bg-[#f3f7f5]/60">
+                        <td className="p-2.5 font-mono tabular-nums">
                           {row.datetime || row.createdAt || "N/A"}
                         </td>
-                        <td className="p-2.5 font-mono">
+                        <td className="p-2.5 font-mono tabular-nums">
                           {row.senderNumber || row.from || "N/A"}
                         </td>
-                        <td className="p-2.5 font-mono">
+                        <td className="p-2.5 font-mono tabular-nums">
                           {row.wabaNumber || ctaCampaign.channel || "N/A"}
                         </td>
                         <td className="p-2.5">
@@ -2148,11 +2223,14 @@ export default function ReportsPage() {
               </table>
             </div>
 
-            <div className="flex justify-between items-center text-[11px] text-gray-500 pt-1">
-              <span>Showing 1 to {ctaRows.length} of {ctaRows.length} records</span>
+            <div className="flex justify-between items-center text-[11px] text-slate-500 pt-1 tabular-nums">
+              <span>
+                Showing 1 to {ctaRows.length} of {ctaRows.length} records
+              </span>
               <button
+                type="button"
                 onClick={() => setShowCtaModal(false)}
-                className="bg-gray-100 text-gray-700 font-bold px-4 py-1.5 rounded-xl cursor-pointer"
+                className="bg-[#f3f7f5] hover:bg-emerald-50 text-[#043629] border border-slate-200 font-bold px-4 py-1.5 rounded-xl cursor-pointer"
               >
                 Close
               </button>

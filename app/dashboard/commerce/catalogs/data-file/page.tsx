@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CloudUpload, Download, Info } from "lucide-react";
+import { ArrowLeft, CloudUpload, Download, Info, FileSpreadsheet, X } from "lucide-react";
 
 interface CatalogOption {
   id: string;
@@ -42,6 +42,13 @@ export default function CatalogDataFilePage() {
     setError("");
     setFileName(file.name);
     setCsvText(await file.text());
+  };
+
+  const clearFile = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setFileName("");
+    setCsvText("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const downloadSample = () => {
@@ -83,33 +90,63 @@ export default function CatalogDataFilePage() {
     }
   };
 
+  const cardBase =
+    "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+  const headingFont = {
+    fontFamily: "var(--font-jakarta), system-ui, sans-serif",
+  };
+
+  const rowCount = csvText.trim()
+    ? Math.max(0, csvText.trim().split(/\r?\n/).length - 1)
+    : 0;
+
   return (
-    <div className="min-h-screen bg-[#f4f7f6] p-5 space-y-4">
-      <div className="bg-white border border-slate-200 rounded-xl px-5 py-3.5">
+    <div
+      className="min-h-screen bg-[#f3f7f5] p-4 md:p-6 space-y-4 text-xs text-slate-900"
+      style={headingFont}
+    >
+      <div
+        className={`${cardBase} px-5 py-4 relative overflow-hidden flex items-center gap-3`}
+      >
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={{
+            background:
+              "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+          }}
+        />
         <Link
           href="/dashboard/commerce/catalogs"
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900"
+          className="w-8 h-8 rounded-xl bg-[#f3f7f5] border border-slate-200 flex items-center justify-center text-[#043629] hover:bg-emerald-50 transition pt-0.5"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Add products via Data file</span>
         </Link>
-        <div className="text-[11px] text-slate-400 mt-0.5">
-          WA Catalogue › Add products via Data file
+        <div className="pt-0.5">
+          <h1 className="text-base font-black text-slate-950 tracking-tight">
+            Add products via Data file
+          </h1>
+          <div className="text-[11px] text-slate-500">
+            WA Catalogue › Add products via Data file
+          </div>
         </div>
       </div>
 
-      <div className="max-w-3xl mx-auto bg-white border border-slate-200 rounded-xl p-6 space-y-5">
-        <div className="flex items-center gap-2 rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800">
-          <Info className="w-4 h-4 shrink-0" />
-          <span>Currently only Commerce Manager format is supported for data file upload.</span>
+      <div className={`max-w-3xl mx-auto ${cardBase} p-6 space-y-5`}>
+        <div className="flex items-center gap-2.5 rounded-xl bg-emerald-50 border border-emerald-200/90 px-4 py-3 text-xs text-[#043629] font-medium">
+          <Info className="w-4 h-4 shrink-0 text-emerald-700" />
+          <span>
+            Currently only Commerce Manager format is supported for data file upload.
+          </span>
         </div>
 
         <div className="space-y-1.5">
-          <label className="block text-xs font-semibold text-slate-700">Select Catalog</label>
+          <label className="block text-xs font-extrabold text-[#043629]">
+            Select Catalog
+          </label>
           <select
             value={selectedCatalogId}
             onChange={(e) => setSelectedCatalogId(e.target.value)}
-            className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-xs bg-white"
+            className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
           >
             {catalogs.length === 0 ? (
               <option value="">No catalogues found</option>
@@ -125,13 +162,13 @@ export default function CatalogDataFilePage() {
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold text-slate-700">
+            <label className="text-xs font-extrabold text-[#043629]">
               Choose how to upload your file
             </label>
             <button
               type="button"
               onClick={downloadSample}
-              className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-[#043629] hover:underline cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download Sample Files</span>
@@ -145,15 +182,31 @@ export default function CatalogDataFilePage() {
               handleFile(e.dataTransfer.files?.[0]);
             }}
             onClick={() => fileInputRef.current?.click()}
-            className="border-2 border-dashed border-emerald-200 bg-emerald-50/30 rounded-xl p-10 text-center cursor-pointer hover:bg-emerald-50/60 transition space-y-2"
+            className="border-2 border-dashed border-emerald-300/90 bg-[#f3f7f5]/80 rounded-2xl p-10 text-center cursor-pointer hover:bg-emerald-50/70 hover:border-[#043629]/50 transition space-y-2.5"
           >
-            <CloudUpload className="w-8 h-8 text-emerald-600 mx-auto" />
-            <div className="text-xs font-semibold text-slate-800">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-100/80 border border-emerald-200 flex items-center justify-center mx-auto">
+              <CloudUpload className="w-6 h-6 text-[#043629]" />
+            </div>
+            <div className="text-xs font-extrabold text-slate-950">
               {fileName ? `Selected: ${fileName}` : "Drag and drop your file"}
             </div>
-            <div className="text-[11px] text-slate-400">
+            <div className="text-[11px] text-slate-500">
               Or choose file from your device • CSV or TSV up to 100 MB
             </div>
+            {fileName && (
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-emerald-200 text-[11px] font-bold text-[#043629] tabular-nums">
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+                <span>{rowCount} product row(s) detected</span>
+                <button
+                  type="button"
+                  onClick={clearFile}
+                  className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                  title="Clear file"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
             <input
               ref={fileInputRef}
               type="file"
@@ -164,12 +217,16 @@ export default function CatalogDataFilePage() {
           </div>
         </div>
 
-        {error && <div className="text-xs text-red-600">{error}</div>}
+        {error && (
+          <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-bold text-rose-700">
+            {error}
+          </div>
+        )}
 
-        <div className="flex justify-end gap-2.5 pt-2">
+        <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
           <Link
             href="/dashboard/commerce/catalogs"
-            className="px-4 py-2 text-xs font-medium border border-slate-300 rounded-lg text-slate-700"
+            className="px-4 py-2 text-xs font-bold border border-slate-200 bg-[#f3f7f5] rounded-xl text-slate-700 hover:bg-emerald-50 transition"
           >
             Cancel
           </Link>
@@ -177,7 +234,7 @@ export default function CatalogDataFilePage() {
             type="button"
             onClick={handleSubmit}
             disabled={submitting}
-            className="px-5 py-2 text-xs font-semibold rounded-lg bg-[#10b981] text-white hover:bg-[#059669] disabled:opacity-50 cursor-pointer"
+            className="px-5 py-2 text-xs font-extrabold rounded-xl bg-[#043629] text-white hover:bg-[#064e3b] disabled:opacity-50 cursor-pointer transition"
           >
             {submitting ? "Uploading..." : "Next"}
           </button>

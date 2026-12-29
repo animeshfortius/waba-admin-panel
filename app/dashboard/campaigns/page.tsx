@@ -313,6 +313,14 @@ function CampaignsContent() {
     [key: string]: { type: string; value: string };
   }>({});
 
+  const cardBase =
+    "bg-white rounded-2xl border border-slate-200/85 shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+  const headingFont = {
+    fontFamily: "var(--font-jakarta), system-ui, sans-serif",
+  };
+  const inputBase =
+    "w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] text-slate-900 focus:bg-white focus:outline-none focus:border-emerald-600";
+
   const showWarning = (msg: string) => {
     setWarningMessage(msg);
     setTimeout(() => {
@@ -1164,13 +1172,18 @@ function CampaignsContent() {
   };
 
   return (
-    <div className="w-full min-h-screen bg-gray-50/50 p-4 lg:p-6 text-xs font-sans space-y-6 relative">
+    <div
+      className="w-full min-h-screen bg-[#f3f7f5] p-4 lg:p-6 text-xs text-slate-900 space-y-5 relative"
+      style={headingFont}
+    >
       {/* Top-Right Warning Toast */}
       {warningMessage && (
-        <div className="fixed top-5 right-5 z-[60] bg-amber-50 border-l-4 border-amber-500 text-amber-950 px-4 py-3 rounded-xl shadow-lg max-w-sm flex items-start justify-between gap-3">
+        <div className="fixed top-5 right-5 z-[60] bg-amber-50 border border-amber-300 border-l-4 border-l-amber-500 text-amber-950 px-4 py-3 rounded-xl shadow-xl max-w-sm flex items-start justify-between gap-3">
           <div>
-            <div className="font-bold text-amber-800 text-[11px]">⚠ Warning</div>
-            <div className="text-xs mt-0.5">{warningMessage}</div>
+            <div className="font-black text-amber-900 text-[11px]">
+              ⚠ Warning
+            </div>
+            <div className="text-xs mt-0.5 font-medium">{warningMessage}</div>
           </div>
           <button
             type="button"
@@ -1183,99 +1196,110 @@ function CampaignsContent() {
       )}
 
       {/* Top Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-5 rounded-2xl border shadow-xs gap-3 w-full">
-        <div>
-          <div className="text-gray-400 font-medium">
-            Dashboard › Campaigns & Broadcast
+      <div
+        className={`flex flex-col md:flex-row justify-between items-start md:items-center ${cardBase} p-5 gap-3 w-full relative overflow-hidden`}
+      >
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={{
+            background:
+              "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+          }}
+        />
+        <div className="pt-0.5">
+          <div className="text-[10px] font-black uppercase tracking-[0.12em] text-emerald-700">
+            Dashboard › Campaigns &amp; Broadcast
           </div>
-          <h1 className="text-xl font-bold text-gray-800">
+          <h1 className="text-xl font-black text-slate-950 tracking-tight mt-0.5">
             Start Your Campaign
           </h1>
         </div>
-        <div className="text-gray-500 font-semibold">
+        <div className="text-slate-500 font-semibold pt-0.5">
           Configure audience, customize templates, and broadcast messages
           seamlessly.
         </div>
       </div>
 
       {/* Step Indicator Bar */}
-      <div className="flex items-center justify-between bg-white p-4 rounded-2xl border shadow-xs max-w-3xl mx-auto">
+      <div
+        className={`flex items-center justify-between ${cardBase} p-4 max-w-3xl mx-auto`}
+      >
         <div
-          className={`flex items-center space-x-2 font-bold ${
-            step === 1 ? "text-emerald-600" : "text-gray-400"
+          className={`flex items-center space-x-2 font-extrabold ${
+            step === 1 ? "text-[#043629]" : "text-slate-400"
           }`}
         >
           <span
-            className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+            className={`w-6 h-6 rounded-full flex items-center justify-center text-xs tabular-nums ${
               step === 1
-                ? "bg-emerald-600 text-white"
-                : "bg-gray-200 text-gray-600"
+                ? "bg-[#043629] text-white"
+                : "bg-[#f3f7f5] text-slate-500 border border-slate-200"
             }`}
           >
             1
           </span>
           <span>STEP 1: Campaign</span>
         </div>
-        <span className="text-gray-300">────────</span>
+        <span className="text-emerald-200">────────</span>
         <div
-          className={`flex items-center space-x-2 font-bold ${
-            step === 2 ? "text-emerald-600" : "text-gray-400"
+          className={`flex items-center space-x-2 font-extrabold ${
+            step === 2 ? "text-[#043629]" : "text-slate-400"
           }`}
         >
           <span
-            className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+            className={`w-6 h-6 rounded-full flex items-center justify-center text-xs tabular-nums ${
               step === 2
-                ? "bg-emerald-600 text-white"
-                : "bg-gray-200 text-gray-600"
+                ? "bg-[#043629] text-white"
+                : "bg-[#f3f7f5] text-slate-500 border border-slate-200"
             }`}
           >
             2
           </span>
           <span>STEP 2: Template</span>
         </div>
-        <span className="text-gray-300">────────</span>
+        <span className="text-emerald-200">────────</span>
         <div
-          className={`flex items-center space-x-2 font-bold ${
-            step === 3 ? "text-emerald-600" : "text-gray-400"
+          className={`flex items-center space-x-2 font-extrabold ${
+            step === 3 ? "text-[#043629]" : "text-slate-400"
           }`}
         >
           <span
-            className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+            className={`w-6 h-6 rounded-full flex items-center justify-center text-xs tabular-nums ${
               step === 3
-                ? "bg-emerald-600 text-white"
-                : "bg-gray-200 text-gray-600"
+                ? "bg-[#043629] text-white"
+                : "bg-[#f3f7f5] text-slate-500 border border-slate-200"
             }`}
           >
             3
           </span>
-          <span>STEP 3: Verify & Send</span>
+          <span>STEP 3: Verify &amp; Send</span>
         </div>
       </div>
 
       {/* Main Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full">
-        <div className="lg:col-span-8 bg-white p-6 rounded-2xl border shadow-xs space-y-6">
+        <div className={`lg:col-span-8 ${cardBase} p-6 space-y-6`}>
           {step === 1 && (
             <div className="space-y-6">
-              <h2 className="text-base font-bold text-gray-800 border-b pb-3">
+              <h2 className="text-base font-black text-slate-950 border-b border-slate-100 pb-3">
                 Campaign Details
               </h2>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">
+                  <label className="block font-black text-slate-600 text-[10px] uppercase tracking-wider mb-1">
                     CAMPAIGN NAME *
                   </label>
                   <input
                     type="text"
                     value={campaignName}
                     onChange={(e) => setCampaignName(e.target.value)}
-                    className="w-full border rounded-xl p-2.5 bg-gray-50 font-mono focus:bg-white focus:outline-none focus:border-emerald-500"
+                    className={`${inputBase} font-mono`}
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">
+                  <label className="block font-black text-slate-600 text-[10px] uppercase tracking-wider mb-1">
                     WABA CHANNEL *
                   </label>
                   <select
@@ -1286,7 +1310,7 @@ function CampaignsContent() {
                       setSelectedRetailerId("");
                       setSelectedFlowId("");
                     }}
-                    className="w-full border rounded-xl p-2.5 bg-gray-50 font-mono text-gray-700 focus:outline-none focus:border-emerald-500"
+                    className={`${inputBase} font-mono text-slate-800`}
                   >
                     {wabaAccounts.length === 0 ? (
                       <option value="">
@@ -1310,33 +1334,33 @@ function CampaignsContent() {
 
               <div className="space-y-2">
                 <div className="flex justify-between items-center">
-                  <label className="block font-bold text-gray-600">
+                  <label className="block font-black text-slate-600 text-[10px] uppercase tracking-wider">
                     NUMBERS *
                   </label>
-                  <span className="text-emerald-700 font-bold text-[11px] bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                  <span className="text-[#043629] font-extrabold text-[11px] bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 tabular-nums">
                     Total Count ({processedNumbers.length})
                   </span>
                 </div>
 
                 {fileProcessed ? (
-                  <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="bg-emerald-50/75 border border-emerald-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       {selectedSourceChips.map((chip) => (
                         <span
                           key={chip}
-                          className="inline-flex items-center gap-1.5 bg-emerald-600 text-white font-bold px-3 py-1 rounded-lg text-[11px]"
+                          className="inline-flex items-center gap-1.5 bg-[#043629] text-white font-bold px-3 py-1 rounded-lg text-[11px]"
                         >
                           <span>{chip}</span>
                         </span>
                       ))}
-                      <span className="text-xs font-mono text-emerald-900 font-bold">
+                      <span className="text-xs font-mono text-emerald-950 font-bold tabular-nums">
                         Processed ({processedNumbers.length} numbers)
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={handleResetAudienceInput}
-                      className="text-xs font-bold text-red-600 hover:underline cursor-pointer"
+                      className="text-xs font-bold text-rose-700 hover:underline cursor-pointer"
                     >
                       Clear / Enter Manually
                     </button>
@@ -1347,7 +1371,7 @@ function CampaignsContent() {
                     placeholder="Enter comma-separated mobile numbers (e.g. 919876543210, 919123456789)..."
                     value={numbersInput}
                     onChange={(e) => setNumbersInput(e.target.value)}
-                    className="w-full border rounded-xl p-3 bg-gray-50 text-xs font-mono focus:outline-none focus:bg-white focus:border-emerald-500"
+                    className={`${inputBase} font-mono`}
                   />
                 )}
               </div>
@@ -1356,7 +1380,7 @@ function CampaignsContent() {
                 <button
                   type="button"
                   onClick={openGroupContactsModal}
-                  className="bg-emerald-50 text-emerald-700 border border-emerald-300 font-bold px-4 py-2 rounded-xl hover:bg-emerald-100 cursor-pointer"
+                  className="bg-emerald-50 text-[#043629] border border-emerald-300 font-extrabold px-4 py-2 rounded-xl hover:bg-emerald-100 cursor-pointer"
                 >
                   👥 Group Contacts
                 </button>
@@ -1366,18 +1390,18 @@ function CampaignsContent() {
                     setPendingFileData(null);
                     setShowUploadModal(true);
                   }}
-                  className="bg-blue-50 text-blue-700 border border-blue-300 font-bold px-4 py-2 rounded-xl hover:bg-blue-100 cursor-pointer flex items-center space-x-1"
+                  className="bg-[#f3f7f5] text-slate-800 border border-slate-200 font-extrabold px-4 py-2 rounded-xl hover:bg-emerald-50 hover:border-emerald-300 cursor-pointer flex items-center space-x-1"
                 >
                   <span>📁 Upload File (CSV / Excel)</span>
                   {uploadedFileName && (
-                    <span className="text-emerald-600 font-bold ml-2">
+                    <span className="text-emerald-700 font-bold ml-2">
                       ✓ ({uploadedFileName})
                     </span>
                   )}
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between pt-4 border-t gap-4 text-gray-700 font-semibold">
+              <div className="flex flex-wrap items-center justify-between pt-4 border-t border-slate-100 gap-4 text-slate-700 font-semibold">
                 <div className="flex items-center space-x-6">
                   <label className="flex items-center space-x-2 cursor-pointer">
                     <input
@@ -1399,7 +1423,7 @@ function CampaignsContent() {
                   </label>
                 </div>
 
-                <label className="flex items-center space-x-2 cursor-pointer text-emerald-700 font-bold">
+                <label className="flex items-center space-x-2 cursor-pointer text-[#043629] font-extrabold">
                   <input
                     type="checkbox"
                     checked={isScheduled}
@@ -1415,8 +1439,8 @@ function CampaignsContent() {
 
               {isScheduled && (
                 <div className="bg-emerald-50 p-3.5 rounded-xl border border-emerald-200 flex flex-wrap items-center gap-3">
-                  <label className="font-bold text-emerald-900">
-                    ⏰ Select Schedule Date & Time:
+                  <label className="font-bold text-emerald-950">
+                    ⏰ Select Schedule Date &amp; Time:
                   </label>
                   <input
                     type="datetime-local"
@@ -1427,11 +1451,11 @@ function CampaignsContent() {
                 </div>
               )}
 
-              <div className="flex justify-end pt-4 border-t">
+              <div className="flex justify-end pt-4 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={handleNextStep1}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-7 py-2.5 rounded-xl shadow-md cursor-pointer transition flex items-center space-x-1"
+                  className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-7 py-2.5 rounded-xl shadow-sm cursor-pointer transition flex items-center space-x-1"
                 >
                   <span>Next ➔</span>
                 </button>
@@ -1441,13 +1465,13 @@ function CampaignsContent() {
 
           {step === 2 && (
             <div className="space-y-6">
-              <h2 className="text-base font-bold text-gray-800 border-b pb-3">
+              <h2 className="text-base font-black text-slate-950 border-b border-slate-100 pb-3">
                 Template Information
               </h2>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">
+                  <label className="block font-black text-slate-600 text-[10px] uppercase tracking-wider mb-1">
                     TEMPLATE CATEGORY *
                   </label>
                   <select
@@ -1457,7 +1481,7 @@ function CampaignsContent() {
                       setSelectedTemplateId("");
                       setTemplateType("All");
                     }}
-                    className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none font-semibold text-gray-700"
+                    className={`${inputBase} font-semibold`}
                   >
                     <option value="">Select Category</option>
                     <option value="UTILITY">Utility</option>
@@ -1467,13 +1491,13 @@ function CampaignsContent() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">
+                  <label className="block font-black text-slate-600 text-[10px] uppercase tracking-wider mb-1">
                     TEMPLATE TYPE *
                   </label>
                   <select
                     value={templateType}
                     onChange={(e) => setTemplateType(e.target.value)}
-                    className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none font-semibold text-gray-700"
+                    className={`${inputBase} font-semibold`}
                   >
                     <option value="All">All</option>
                     <option value="Default">Default</option>
@@ -1492,14 +1516,14 @@ function CampaignsContent() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">
+                  <label className="block font-black text-slate-600 text-[10px] uppercase tracking-wider mb-1">
                     APPROVED META TEMPLATE *
                   </label>
                   <select
                     value={selectedTemplateId}
                     onChange={(e) => setSelectedTemplateId(e.target.value)}
                     disabled={!selectedCategory}
-                    className="w-full border rounded-xl p-2.5 bg-gray-50 font-mono text-gray-700 focus:outline-none font-bold disabled:opacity-50"
+                    className={`${inputBase} font-mono font-bold disabled:opacity-50`}
                   >
                     <option value="">
                       {!selectedCategory
@@ -1517,17 +1541,17 @@ function CampaignsContent() {
                 </div>
               </div>
 
-              {/* WhatsApp Flow Binding: hidden if Meta template already carries bound flow_id */}
+              {/* WhatsApp Flow Binding */}
               {activeTemplate &&
                 commerceKind === "FLOW" &&
                 !templateHasBoundFlow && (
-                  <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 pb-2">
+                  <div className="bg-emerald-50/60 border border-emerald-200 rounded-2xl p-4 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200 pb-2">
                       <div>
-                        <span className="font-bold text-indigo-950 text-xs">
+                        <span className="font-bold text-[#043629] text-xs">
                           Published WhatsApp Flow Binding
                         </span>
-                        <p className="text-[11px] text-indigo-800">
+                        <p className="text-[11px] text-emerald-800">
                           Select a PUBLISHED Flow from your panel for this
                           template.
                         </p>
@@ -1537,7 +1561,7 @@ function CampaignsContent() {
                         onClick={() =>
                           loadPublishedFlows(resolvedWabaIdForCatalog)
                         }
-                        className="text-[11px] font-bold px-3 py-1 rounded-lg bg-white border border-indigo-300 text-indigo-800 hover:bg-indigo-100 cursor-pointer"
+                        className="text-[11px] font-bold px-3 py-1 rounded-lg bg-white border border-emerald-300 text-[#043629] hover:bg-emerald-50 cursor-pointer"
                       >
                         {loadingFlows ? "Refreshing..." : "↻ Refresh Flows"}
                       </button>
@@ -1545,14 +1569,14 @@ function CampaignsContent() {
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div>
-                        <label className="block font-bold text-gray-700 text-[11px] mb-1">
+                        <label className="block font-bold text-slate-700 text-[11px] mb-1">
                           Published Flow *
                         </label>
                         <select
                           value={selectedFlowId}
                           onChange={(e) => setSelectedFlowId(e.target.value)}
                           disabled={loadingFlows || publishedFlows.length === 0}
-                          className="w-full border rounded-xl p-2 bg-white font-mono text-xs disabled:opacity-60"
+                          className="w-full border border-slate-200 rounded-xl p-2 bg-white font-mono text-xs disabled:opacity-60"
                         >
                           <option value="">
                             {loadingFlows
@@ -1575,7 +1599,7 @@ function CampaignsContent() {
                       </div>
 
                       <div>
-                        <label className="block font-bold text-gray-700 text-[11px] mb-1">
+                        <label className="block font-bold text-slate-700 text-[11px] mb-1">
                           Flow Token (Optional)
                         </label>
                         <input
@@ -1583,7 +1607,7 @@ function CampaignsContent() {
                           value={flowToken}
                           onChange={(e) => setFlowToken(e.target.value)}
                           placeholder="Auto-generated per recipient if blank"
-                          className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
+                          className="w-full border border-slate-200 rounded-xl p-2 bg-white font-mono text-xs"
                         />
                       </div>
                     </div>
@@ -1596,7 +1620,7 @@ function CampaignsContent() {
                   <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200 pb-2">
                       <div>
-                        <span className="font-bold text-emerald-950 text-xs">
+                        <span className="font-bold text-[#043629] text-xs">
                           {commerceKind === "MPM"
                             ? "Multi-Product Message (MPM) Sections"
                             : "Catalog Product Binding (retailer_id / SKU)"}
@@ -1611,7 +1635,7 @@ function CampaignsContent() {
                         onClick={() =>
                           loadCatalogOptions(resolvedWabaIdForCatalog)
                         }
-                        className="text-[11px] font-bold px-3 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                        className="text-[11px] font-bold px-3 py-1 rounded-lg bg-white border border-emerald-300 text-[#043629] hover:bg-emerald-50 cursor-pointer"
                       >
                         {loadingCatalogs
                           ? "Refreshing..."
@@ -1621,7 +1645,7 @@ function CampaignsContent() {
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div>
-                        <label className="block font-bold text-gray-700 text-[11px] mb-1">
+                        <label className="block font-bold text-slate-700 text-[11px] mb-1">
                           Meta Catalog ID *
                         </label>
                         {catalogs.length > 0 ? (
@@ -1631,7 +1655,7 @@ function CampaignsContent() {
                               setSelectedMetaCatalogId(e.target.value);
                               setSelectedRetailerId("");
                             }}
-                            className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
+                            className="w-full border border-slate-200 rounded-xl p-2 bg-white font-mono text-xs"
                           >
                             {catalogs.map((cat) => (
                               <option key={cat.id} value={cat.metaCatalogId}>
@@ -1647,14 +1671,14 @@ function CampaignsContent() {
                               setSelectedMetaCatalogId(e.target.value)
                             }
                             placeholder="Enter synced Meta Catalog ID"
-                            className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
+                            className="w-full border border-slate-200 rounded-xl p-2 bg-white font-mono text-xs"
                           />
                         )}
                       </div>
 
                       {commerceKind === "CATALOG" && (
                         <div>
-                          <label className="block font-bold text-gray-700 text-[11px] mb-1">
+                          <label className="block font-bold text-slate-700 text-[11px] mb-1">
                             Product SKU (retailer_id) *
                           </label>
                           {availableCatalogItems.length > 0 ? (
@@ -1663,7 +1687,7 @@ function CampaignsContent() {
                               onChange={(e) =>
                                 setSelectedRetailerId(e.target.value)
                               }
-                              className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
+                              className="w-full border border-slate-200 rounded-xl p-2 bg-white font-mono text-xs"
                             >
                               <option value="">Select synced SKU</option>
                               {availableCatalogItems.map((item) => (
@@ -1680,7 +1704,7 @@ function CampaignsContent() {
                                 setSelectedRetailerId(e.target.value)
                               }
                               placeholder="Sync Catalog first or enter exact SKU"
-                              className="w-full border rounded-xl p-2 bg-white font-mono text-xs"
+                              className="w-full border border-slate-200 rounded-xl p-2 bg-white font-mono text-xs"
                             />
                           )}
                         </div>
@@ -1702,9 +1726,9 @@ function CampaignsContent() {
                                   updateMpmSectionTitle(secIdx, e.target.value)
                                 }
                                 placeholder="Section title (e.g. Starter Packs)"
-                                className="flex-1 border rounded-lg px-3 py-1.5 text-xs font-semibold"
+                                className="flex-1 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-semibold"
                               />
-                              <span className="text-[11px] font-mono text-emerald-700">
+                              <span className="text-[11px] font-mono text-emerald-700 tabular-nums">
                                 {sec.productRetailerIds.length} SKU(s)
                               </span>
                             </div>
@@ -1727,8 +1751,8 @@ function CampaignsContent() {
                                       }
                                       className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono cursor-pointer ${
                                         checked
-                                          ? "bg-emerald-600 text-white border-emerald-600"
-                                          : "bg-gray-50 text-gray-700 border-gray-300"
+                                          ? "bg-[#043629] text-white border-[#043629]"
+                                          : "bg-[#f3f7f5] text-slate-700 border-slate-200"
                                       }`}
                                     >
                                       {checked ? "✓ " : "+ "}
@@ -1749,7 +1773,7 @@ function CampaignsContent() {
                         <button
                           type="button"
                           onClick={addMpmSection}
-                          className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
+                          className="text-xs font-bold text-[#043629] hover:underline cursor-pointer"
                         >
                           + Add Another Section
                         </button>
@@ -1762,13 +1786,13 @@ function CampaignsContent() {
                 activeTemplate.headerType &&
                 activeTemplate.headerType !== "TEXT" &&
                 activeTemplate.headerType !== "NONE" && (
-                  <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 space-y-3">
+                  <div className="bg-[#f3f7f5] border border-emerald-200/80 rounded-2xl p-4 space-y-3">
                     <div className="flex justify-between items-center">
-                      <label className="font-bold text-blue-900 text-xs">
+                      <label className="font-bold text-[#043629] text-xs">
                         HEADER {activeTemplate.headerType} (Default Auto-Fetched
-                        & Changeable)
+                        &amp; Changeable)
                       </label>
-                      <span className="text-[10px] bg-blue-200 text-blue-800 px-2 py-0.5 rounded font-mono">
+                      <span className="text-[10px] bg-emerald-100 text-[#043629] px-2 py-0.5 rounded font-mono font-bold">
                         {uploadingHeaderMedia
                           ? "Uploading..."
                           : overrideFileName
@@ -1777,8 +1801,8 @@ function CampaignsContent() {
                       </span>
                     </div>
 
-                    <div className="bg-white p-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs font-mono">
-                      <span className="truncate text-gray-700">
+                    <div className="bg-white p-2.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2 text-xs font-mono">
+                      <span className="truncate text-slate-700">
                         {overrideFileName
                           ? `Changed To: ${overrideFileName} (${
                               headerMediaUrl || "Pending"
@@ -1798,7 +1822,7 @@ function CampaignsContent() {
                               activeTemplate.headerMediaUrl || ""
                             );
                           }}
-                          className="text-red-600 font-bold text-[10px] hover:underline ml-2 shrink-0 cursor-pointer"
+                          className="text-rose-700 font-bold text-[10px] hover:underline ml-2 shrink-0 cursor-pointer"
                         >
                           Reset to Default
                         </button>
@@ -1806,7 +1830,7 @@ function CampaignsContent() {
                     </div>
 
                     <div className="pt-1 space-y-1.5">
-                      <label className="block font-semibold text-gray-700 text-[11px]">
+                      <label className="block font-semibold text-slate-700 text-[11px]">
                         Change {activeTemplate.headerType.toLowerCase()} (Choose
                         new file anytime to override default):
                       </label>
@@ -1825,25 +1849,25 @@ function CampaignsContent() {
                             e.target.value = "";
                           }
                         }}
-                        className="w-full text-xs text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer"
+                        className="w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#043629] file:text-white hover:file:bg-[#064e3b] cursor-pointer"
                       />
                     </div>
                   </div>
                 )}
 
               {activeTemplate && (
-                <div className="bg-gray-50 border rounded-2xl p-4 space-y-4">
-                  <div className="flex justify-between items-center border-b pb-2">
-                    <span className="font-bold text-gray-700">
-                      Template Variables & Body Mapping ⓘ
+                <div className="bg-[#f3f7f5] border border-slate-200 rounded-2xl p-4 space-y-4">
+                  <div className="flex justify-between items-center border-b border-slate-200 pb-2">
+                    <span className="font-bold text-[#043629]">
+                      Template Variables &amp; Body Mapping ⓘ
                     </span>
-                    <span className="text-[11px] font-mono text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">
+                    <span className="text-[11px] font-mono text-[#043629] bg-emerald-100 px-2 py-0.5 rounded font-bold tabular-nums">
                       {detectedVariables.length} Variable(s) Detected
                     </span>
                   </div>
 
                   {detectedVariables.length === 0 ? (
-                    <div className="text-gray-500 text-xs py-2">
+                    <div className="text-slate-500 text-xs py-2">
                       This template has no dynamic variables. Ready to proceed!
                     </div>
                   ) : (
@@ -1856,7 +1880,7 @@ function CampaignsContent() {
                           key={variableKey}
                           className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center"
                         >
-                          <div className="font-mono font-bold text-gray-700 text-xs bg-white border px-3 py-2 rounded-xl text-center">
+                          <div className="font-mono font-bold text-slate-800 text-xs bg-white border border-slate-200 px-3 py-2 rounded-xl text-center">
                             {variableKey}
                           </div>
                           <select
@@ -1888,7 +1912,7 @@ function CampaignsContent() {
                                 },
                               }));
                             }}
-                            className="border rounded-xl p-2 bg-white text-xs font-semibold focus:outline-none"
+                            className="border border-slate-200 rounded-xl p-2 bg-white text-xs font-semibold focus:outline-none focus:border-emerald-600"
                           >
                             <option value="Assign Const Value">
                               Assign Const Value
@@ -1912,7 +1936,7 @@ function CampaignsContent() {
                                   },
                                 }))
                               }
-                              className="border rounded-xl p-2 bg-white text-xs font-mono focus:outline-none focus:border-emerald-500"
+                              className="border border-slate-200 rounded-xl p-2 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
                             >
                               <option value="">Select column</option>
                               {uploadedColumns.map((col) => (
@@ -1935,7 +1959,7 @@ function CampaignsContent() {
                                   },
                                 }))
                               }
-                              className="border rounded-xl p-2 bg-white text-xs font-mono focus:outline-none focus:border-emerald-500"
+                              className="border border-slate-200 rounded-xl p-2 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
                             />
                           )}
                         </div>
@@ -1945,18 +1969,18 @@ function CampaignsContent() {
                 </div>
               )}
 
-              <div className="flex justify-between items-center pt-6 border-t">
+              <div className="flex justify-between items-center pt-6 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="px-5 py-2.5 border rounded-xl font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
+                  className="px-5 py-2.5 border border-slate-200 rounded-xl font-bold text-slate-700 hover:bg-[#f3f7f5] cursor-pointer"
                 >
                   ⬅ Previous
                 </button>
                 <button
                   type="button"
                   onClick={handleNextStep2}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-7 py-2.5 rounded-xl shadow-md cursor-pointer transition flex items-center space-x-1"
+                  className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-7 py-2.5 rounded-xl shadow-sm cursor-pointer transition flex items-center space-x-1"
                 >
                   <span>Next ➔</span>
                 </button>
@@ -1966,47 +1990,47 @@ function CampaignsContent() {
 
           {step === 3 && (
             <div className="space-y-6">
-              <h2 className="text-base font-bold text-gray-800 border-b pb-3">
-                Campaign Summary & Verify
+              <h2 className="text-base font-black text-slate-950 border-b border-slate-100 pb-3">
+                Campaign Summary &amp; Verify
               </h2>
 
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-gray-50 p-4 rounded-2xl border text-center">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-[#f3f7f5] p-4 rounded-2xl border border-slate-200 text-center">
                 <div>
-                  <div className="text-gray-400 font-semibold text-[10px]">
+                  <div className="text-slate-500 font-black text-[10px] uppercase tracking-wider">
                     CAMPAIGN NAME
                   </div>
-                  <div className="font-bold text-gray-800 mt-0.5 truncate">
+                  <div className="font-bold text-slate-950 mt-0.5 truncate">
                     {campaignName}
                   </div>
                 </div>
                 <div>
-                  <div className="text-gray-400 font-semibold text-[10px]">
+                  <div className="text-slate-500 font-black text-[10px] uppercase tracking-wider">
                     TEMPLATE
                   </div>
-                  <div className="font-bold text-emerald-700 mt-0.5 truncate">
+                  <div className="font-bold text-[#043629] mt-0.5 truncate">
                     {activeTemplate?.name || "None"}
                   </div>
                 </div>
                 <div>
-                  <div className="text-gray-400 font-semibold text-[10px]">
+                  <div className="text-slate-500 font-black text-[10px] uppercase tracking-wider">
                     TOTAL RECIPIENTS
                   </div>
-                  <div className="font-bold text-gray-800 mt-0.5">
+                  <div className="font-bold text-slate-950 mt-0.5 tabular-nums">
                     {processedNumbers.length}
                   </div>
                 </div>
                 <div>
-                  <div className="text-gray-400 font-semibold text-[10px]">
+                  <div className="text-slate-500 font-black text-[10px] uppercase tracking-wider">
                     ESTIMATED COST (₹{ratePerMessage}/msg)
                   </div>
-                  <div className="font-bold text-emerald-600 mt-0.5">
+                  <div className="font-bold text-emerald-700 mt-0.5 tabular-nums">
                     ₹{totalEstimatedCost} Credits
                   </div>
                 </div>
               </div>
 
               {commerceKind === "FLOW" && (
-                <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 font-mono text-[11px] text-indigo-900">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 font-mono text-[11px] text-[#043629]">
                   Mode: <strong>FLOW</strong> • Flow ID:{" "}
                   <strong>{effectiveFlowId || "N/A"}</strong>
                   {flowScreenId && (
@@ -2019,7 +2043,7 @@ function CampaignsContent() {
               )}
 
               {(commerceKind === "CATALOG" || commerceKind === "MPM") && (
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 font-mono text-[11px] text-slate-700">
+                <div className="bg-[#f3f7f5] border border-slate-200 rounded-xl p-3 font-mono text-[11px] text-slate-800">
                   Mode: <strong>{commerceKind}</strong> • Catalog:{" "}
                   <strong>{selectedMetaCatalogId || "N/A"}</strong>
                   {commerceKind === "CATALOG" && (
@@ -2032,23 +2056,23 @@ function CampaignsContent() {
               )}
 
               {isScheduled && scheduleDate && (
-                <div className="bg-blue-50 border border-blue-200 p-3 rounded-xl text-blue-800 font-semibold text-center text-xs">
+                <div className="bg-emerald-50/70 border border-emerald-200 p-3 rounded-xl text-[#043629] font-semibold text-center text-xs tabular-nums">
                   ⏰ Campaign scheduled for:{" "}
                   {new Date(scheduleDate).toLocaleString()}
                 </div>
               )}
 
-              <div className="bg-emerald-50 border border-emerald-300 p-4 rounded-2xl text-emerald-900 font-semibold text-center">
+              <div className="bg-emerald-50 border border-emerald-300 p-4 rounded-2xl text-emerald-950 font-bold text-center">
                 ✅ Sufficient credit available to broadcast this campaign
                 successfully.
               </div>
 
-              <div className="flex justify-between items-center pt-6 border-t">
+              <div className="flex justify-between items-center pt-6 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setStep(2)}
                   disabled={sending}
-                  className="px-5 py-2.5 border rounded-xl font-bold text-gray-600 hover:bg-gray-100 cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2.5 border border-slate-200 rounded-xl font-bold text-slate-700 hover:bg-[#f3f7f5] cursor-pointer disabled:opacity-50"
                 >
                   ⬅ Previous
                 </button>
@@ -2056,7 +2080,7 @@ function CampaignsContent() {
                   type="button"
                   disabled={sending}
                   onClick={handleLaunchOrSchedule}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-8 py-3 rounded-xl shadow-lg cursor-pointer transition disabled:opacity-50"
+                  className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-8 py-3 rounded-xl shadow-md cursor-pointer transition disabled:opacity-50"
                 >
                   {sending
                     ? "⏳ Sending Messages..."
@@ -2071,23 +2095,23 @@ function CampaignsContent() {
 
         {/* Right Live WhatsApp Preview */}
         <div className="lg:col-span-4">
-          <div className="sticky top-6 bg-slate-900 p-5 rounded-3xl border-4 border-slate-700 shadow-2xl w-full max-w-sm mx-auto text-white space-y-3">
-            <div className="flex justify-between items-center border-b border-slate-800 pb-2 text-[10px] text-slate-400 font-mono">
+          <div className="sticky top-6 bg-[#043629] p-5 rounded-3xl border-4 border-emerald-900/80 shadow-[0_14px_32px_rgba(4,54,41,0.22)] w-full max-w-sm mx-auto text-white space-y-3">
+            <div className="flex justify-between items-center border-b border-emerald-800/70 pb-2 text-[10px] text-emerald-200/80 font-mono">
               <span className="flex items-center space-x-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
+                <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
                 <span>Active WA Business Account</span>
               </span>
               <span>Live Preview</span>
             </div>
 
-            <div className="bg-emerald-900/60 p-3.5 rounded-2xl space-y-2 shadow-inner border border-emerald-800/50">
+            <div className="bg-emerald-950/65 p-3.5 rounded-2xl space-y-2 shadow-inner border border-emerald-700/40">
               {activeTemplate?.headerType &&
                 activeTemplate.headerType !== "NONE" && (
-                  <div className="border-b border-emerald-800/60 pb-1.5 text-xs font-semibold text-slate-200">
+                  <div className="border-b border-emerald-800/60 pb-1.5 text-xs font-semibold text-emerald-50">
                     {activeTemplate.headerType === "TEXT" ? (
                       <div>{activeTemplate.headerText || "Header Text"}</div>
                     ) : (
-                      <div className="bg-slate-800 p-2 rounded-xl text-center text-[10px] font-mono text-emerald-400 truncate">
+                      <div className="bg-[#043629] border border-emerald-800 p-2 rounded-xl text-center text-[10px] font-mono text-emerald-300 truncate">
                         📎 [{activeTemplate.headerType} Header Media]
                         <div className="text-white truncate mt-0.5">
                           {overrideFileName ||
@@ -2104,15 +2128,15 @@ function CampaignsContent() {
               </div>
 
               {activeTemplate?.footerText && (
-                <div className="text-[10px] text-slate-300 pt-1">
+                <div className="text-[10px] text-emerald-200/80 pt-1">
                   {activeTemplate.footerText}
                 </div>
               )}
             </div>
 
-            <div className="text-center text-[10px] text-slate-400 font-mono">
+            <div className="text-center text-[10px] text-emerald-200/80 font-mono">
               Template:{" "}
-              <span className="text-emerald-400 font-bold">
+              <span className="text-emerald-300 font-bold">
                 {activeTemplate
                   ? `${activeTemplate.name} (${activeTemplate.category})`
                   : "None"}
@@ -2124,15 +2148,22 @@ function CampaignsContent() {
 
       {/* Dynamic Input Not Allowed Modal */}
       {showDynamicNotAllowedModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white p-6 rounded-2xl shadow-2xl max-w-sm w-full text-center space-y-4">
+        <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full text-center space-y-4 relative overflow-hidden">
+            <div
+              className="absolute inset-x-0 top-0 h-1"
+              style={{
+                background:
+                  "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+              }}
+            />
             <div className="w-11 h-11 rounded-full border-2 border-amber-400 text-amber-500 flex items-center justify-center mx-auto text-xl font-bold">
               !
             </div>
-            <h3 className="text-base font-bold text-gray-800">
+            <h3 className="text-base font-black text-slate-950">
               Dynamic input not allowed
             </h3>
-            <p className="text-xs text-gray-500 leading-relaxed">
+            <p className="text-xs text-slate-500 leading-relaxed">
               Upload a file with valid columns and select &ldquo;Multiple Data
               Columns&rdquo; option.
             </p>
@@ -2140,7 +2171,7 @@ function CampaignsContent() {
               <button
                 type="button"
                 onClick={() => setShowDynamicNotAllowedModal(false)}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-6 py-2 rounded-lg text-xs cursor-pointer"
+                className="bg-[#043629] hover:bg-[#064e3b] text-white font-bold px-6 py-2 rounded-xl text-xs cursor-pointer"
               >
                 OK
               </button>
@@ -2151,15 +2182,22 @@ function CampaignsContent() {
 
       {/* Group Contacts Modal */}
       {showGroupsModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white p-6 rounded-3xl shadow-2xl max-w-lg w-full space-y-4">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-sm">
+        <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+          <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full space-y-4 relative overflow-hidden">
+            <div
+              className="absolute inset-x-0 top-0 h-1"
+              style={{
+                background:
+                  "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+              }}
+            />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-black text-slate-950 text-sm">
                 Select Contact Groups
               </h3>
               <button
                 onClick={() => setShowGroupsModal(false)}
-                className="text-gray-500 font-bold px-2 py-1 hover:bg-gray-100 rounded-lg cursor-pointer"
+                className="text-slate-400 font-bold px-2 py-1 hover:bg-[#f3f7f5] rounded-lg cursor-pointer"
               >
                 ✕
               </button>
@@ -2167,11 +2205,11 @@ function CampaignsContent() {
 
             <div className="max-h-64 overflow-y-auto space-y-2">
               {loadingGroups ? (
-                <div className="p-6 text-center text-gray-500 text-xs">
+                <div className="p-6 text-center text-slate-500 text-xs">
                   Loading panel groups...
                 </div>
               ) : groupsList.length === 0 ? (
-                <div className="p-6 text-center text-gray-400 text-xs">
+                <div className="p-6 text-center text-slate-400 text-xs">
                   No contact groups found in panel.
                 </div>
               ) : (
@@ -2191,7 +2229,7 @@ function CampaignsContent() {
                   return (
                     <label
                       key={gKey}
-                      className="flex items-center justify-between p-3 border rounded-xl hover:bg-gray-50 cursor-pointer"
+                      className="flex items-center justify-between p-3 border border-slate-200 rounded-xl hover:bg-emerald-50/40 cursor-pointer"
                     >
                       <div className="flex items-center space-x-2.5">
                         <input
@@ -2200,10 +2238,10 @@ function CampaignsContent() {
                           onChange={() => toggleGroupSelection(gKey)}
                           className="accent-emerald-600"
                         />
-                        <span className="font-bold text-gray-800">{gName}</span>
+                        <span className="font-bold text-slate-900">{gName}</span>
                       </div>
                       {countLabel && (
-                        <span className="text-[11px] font-mono text-gray-500">
+                        <span className="text-[11px] font-mono text-slate-500 tabular-nums">
                           {countLabel}
                         </span>
                       )}
@@ -2213,10 +2251,10 @@ function CampaignsContent() {
               )}
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t">
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
               <button
                 onClick={() => setShowGroupsModal(false)}
-                className="bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold px-4 py-2 rounded-xl text-xs cursor-pointer"
+                className="bg-[#f3f7f5] hover:bg-slate-100 text-slate-700 font-bold px-4 py-2 rounded-xl text-xs cursor-pointer border border-slate-200"
               >
                 Cancel
               </button>
@@ -2226,7 +2264,7 @@ function CampaignsContent() {
                   addingGroupContacts || selectedGroupIds.length === 0
                 }
                 onClick={handleLoadSelectedGroupContacts}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs cursor-pointer disabled:opacity-50"
+                className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl text-xs cursor-pointer disabled:opacity-50"
               >
                 {addingGroupContacts ? "Loading..." : "Proceed"}
               </button>
@@ -2237,23 +2275,30 @@ function CampaignsContent() {
 
       {/* File Upload Modal */}
       {showUploadModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white p-6 rounded-3xl shadow-2xl max-w-lg w-full space-y-4">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-sm">Select File</h3>
+        <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+          <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full space-y-4 relative overflow-hidden">
+            <div
+              className="absolute inset-x-0 top-0 h-1"
+              style={{
+                background:
+                  "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+              }}
+            />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-black text-slate-950 text-sm">Select File</h3>
               <button
                 onClick={() => {
                   setPendingFileData(null);
                   setShowUploadModal(false);
                 }}
-                className="text-gray-500 font-bold px-2 py-1 hover:bg-gray-100 rounded-lg cursor-pointer"
+                className="text-slate-400 font-bold px-2 py-1 hover:bg-[#f3f7f5] rounded-lg cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
             <div className="space-y-3">
-              <label className="block font-bold text-gray-700 text-xs">
+              <label className="block font-black text-slate-700 text-[10px] uppercase tracking-wider">
                 UPLOAD FORMAT
               </label>
               <select
@@ -2262,7 +2307,7 @@ function CampaignsContent() {
                   setUploadType(e.target.value);
                   setPendingFileData(null);
                 }}
-                className="w-full border rounded-xl p-2.5 bg-gray-50 text-xs focus:outline-none"
+                className={`${inputBase} font-semibold`}
               >
                 <option value="Single Number Column">
                   Single Number Column
@@ -2272,9 +2317,9 @@ function CampaignsContent() {
                 </option>
               </select>
 
-              <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3 text-[11px] text-gray-700 space-y-1">
+              <div className="bg-amber-50/75 border border-amber-200 rounded-xl p-3 text-[11px] text-slate-700 space-y-1">
                 <div>
-                  <span className="font-bold text-amber-800">
+                  <span className="font-bold text-amber-900">
                     Single Number List:
                   </span>{" "}
                   File must contain only one column named{" "}
@@ -2282,7 +2327,7 @@ function CampaignsContent() {
                   numbers.
                 </div>
                 <div>
-                  <span className="font-bold text-blue-800">
+                  <span className="font-bold text-[#043629]">
                     Multiple Data Columns:
                   </span>{" "}
                   File can include multiple data columns and a{" "}
@@ -2290,7 +2335,7 @@ function CampaignsContent() {
                 </div>
               </div>
 
-              <div className="border-2 border-dashed border-gray-300 rounded-2xl p-6 text-center bg-gray-50 hover:bg-gray-100 transition cursor-pointer relative">
+              <div className="border-2 border-dashed border-emerald-300 rounded-2xl p-6 text-center bg-[#f3f7f5] hover:bg-emerald-50/60 transition cursor-pointer relative">
                 <input
                   type="file"
                   accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
@@ -2302,23 +2347,23 @@ function CampaignsContent() {
                   }}
                   className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
                 />
-                <div className="text-emerald-700 font-bold text-xs mb-1">
+                <div className="text-[#043629] font-extrabold text-xs mb-1">
                   📁 Browse File
                 </div>
-                <div className="text-gray-400 text-[10px]">
+                <div className="text-slate-500 text-[10px]">
                   Supports .csv, .xlsx, .xls files
                 </div>
               </div>
 
               {pendingFileData && (
                 <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-1.5 text-xs">
-                  <div className="font-bold text-emerald-900">
+                  <div className="font-bold text-emerald-950">
                     {pendingFileData.fullFileName}
                   </div>
                   <div className="h-1.5 w-full bg-emerald-200 rounded-full overflow-hidden">
                     <div className="h-full bg-emerald-600 w-full" />
                   </div>
-                  <div className="text-gray-700 font-mono text-[11px] pt-1">
+                  <div className="text-slate-700 font-mono text-[11px] pt-1 tabular-nums">
                     <span className="font-bold">Overall Totals:</span> Total
                     Rows: {pendingFileData.totalRows} | Duplicates:{" "}
                     {pendingFileData.duplicatesCount} | Unsubscribed:{" "}
@@ -2328,13 +2373,13 @@ function CampaignsContent() {
               )}
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t">
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
               <button
                 onClick={() => {
                   setPendingFileData(null);
                   setShowUploadModal(false);
                 }}
-                className="bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold px-4 py-2 rounded-xl text-xs cursor-pointer"
+                className="bg-[#f3f7f5] hover:bg-slate-100 text-slate-700 font-bold px-4 py-2 rounded-xl text-xs cursor-pointer border border-slate-200"
               >
                 Close
               </button>
@@ -2342,7 +2387,7 @@ function CampaignsContent() {
                 type="button"
                 disabled={!pendingFileData}
                 onClick={handleProceedUploadedFile}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-xl text-xs cursor-pointer disabled:opacity-50"
+                className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-5 py-2 rounded-xl text-xs cursor-pointer disabled:opacity-50"
               >
                 Proceed
               </button>
@@ -2358,7 +2403,7 @@ export default function CampaignsPage() {
   return (
     <Suspense
       fallback={
-        <div className="p-8 text-center text-gray-500 font-semibold">
+        <div className="p-8 text-center text-slate-500 font-semibold">
           Loading Campaigns...
         </div>
       }

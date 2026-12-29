@@ -80,6 +80,12 @@ export default function QrCodePage() {
   const [savingQr, setSavingQr] = useState<boolean>(false);
   const [modalError, setModalError] = useState<string>("");
 
+  const cardBase =
+    "bg-white rounded-2xl border border-slate-200/85 shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+  const headingFont = {
+    fontFamily: "var(--font-jakarta), system-ui, sans-serif",
+  };
+
   const fetchAccountChannels = useCallback(async (): Promise<OnboardedChannel[]> => {
     setLoadingChannels(true);
     try {
@@ -254,13 +260,25 @@ export default function QrCodePage() {
   };
 
   return (
-    <div className="space-y-5 w-full max-w-none min-w-0 text-xs font-sans">
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="text-[11px] font-medium text-slate-400">
+    <div
+      className="space-y-4 w-full max-w-none min-w-0 min-h-screen bg-[#f3f7f5] p-4 sm:p-6 text-xs text-slate-900"
+      style={headingFont}
+    >
+      <div
+        className={`${cardBase} p-5 flex flex-wrap items-center justify-between gap-4 relative overflow-hidden`}
+      >
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={{
+            background:
+              "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+          }}
+        />
+        <div className="pt-0.5">
+          <div className="text-[10px] font-black uppercase tracking-[0.12em] text-emerald-700">
             Dashboard › Automation › QR Code
           </div>
-          <h1 className="text-xl font-bold text-slate-900 mt-0.5">
+          <h1 className="text-xl font-black text-slate-950 tracking-tight mt-0.5">
             4. WhatsApp QR Code
           </h1>
           <p className="text-[11px] text-slate-500 mt-0.5">
@@ -268,11 +286,11 @@ export default function QrCodePage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
           <button
             type="button"
             onClick={handleOpenAddModal}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer shadow-2xs flex items-center gap-1.5"
+            className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer shadow-xs flex items-center gap-1.5"
           >
             <span>+ Add QRCode</span>
           </button>
@@ -281,14 +299,14 @@ export default function QrCodePage() {
             type="button"
             disabled={loadingQrs}
             onClick={() => fetchQrCodes(true)}
-            className="border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold px-3.5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+            className="border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-[#043629] font-extrabold px-3.5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
           >
             {loadingQrs ? "Syncing..." : "🔄 Sync Meta QR"}
           </button>
 
           <Link
             href="/dashboard/automation"
-            className="border border-slate-200 px-3.5 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50"
+            className="border border-slate-200 px-3.5 py-2 rounded-xl font-extrabold text-slate-700 hover:bg-[#f3f7f5] bg-white"
           >
             ← Back
           </Link>
@@ -296,35 +314,35 @@ export default function QrCodePage() {
       </div>
 
       {errorMsg && (
-        <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-3 font-medium">
+        <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl px-4 py-3 font-bold">
           {errorMsg}
         </div>
       )}
 
       {successMsg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-4 py-3 font-medium">
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl px-4 py-3 font-bold">
           {successMsg}
         </div>
       )}
 
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-          <h2 className="font-bold text-sm text-slate-900">
+      <div className={`${cardBase} p-5 space-y-4`}>
+        <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+          <h2 className="font-black text-sm text-slate-950 tabular-nums">
             QR Codes ({qrList.length})
           </h2>
         </div>
 
         {loadingQrs ? (
-          <div className="py-10 text-center text-slate-400">
+          <div className="py-10 text-center font-semibold text-slate-400">
             Loading QR codes...
           </div>
         ) : qrList.length === 0 ? (
-          <div className="py-10 text-center text-slate-400 space-y-2">
-            <div>No QR codes found for this account yet.</div>
+          <div className="py-12 text-center text-slate-500 space-y-2.5 border border-dashed border-slate-200 rounded-2xl bg-[#f3f7f5]/60">
+            <div className="font-medium">No QR codes found for this account yet.</div>
             <button
               type="button"
               onClick={handleOpenAddModal}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
+              className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer"
             >
               + Add QRCode
             </button>
@@ -334,20 +352,20 @@ export default function QrCodePage() {
             {qrList.map((qr) => (
               <div
                 key={qr.id}
-                className="border border-slate-200/90 rounded-2xl p-4 bg-slate-50/40 flex flex-col justify-between gap-3"
+                className="border border-slate-200/90 hover:border-emerald-300 transition rounded-2xl p-4 bg-white shadow-[0_6px_18px_rgba(4,54,41,0.03)] flex flex-col justify-between gap-3"
               >
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                    <span className="font-mono text-[11px] font-bold text-[#043629] bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
                       {qr.code}
                     </span>
-                    <span className="text-[10px] font-mono text-slate-400">
+                    <span className="text-[10px] font-mono text-slate-500">
                       {qr.phoneNumberId}
                     </span>
                   </div>
 
                   {qr.qrImageUrl && (
-                    <div className="bg-white border border-slate-200 rounded-xl p-2 flex items-center justify-center">
+                    <div className="bg-[#f3f7f5] border border-slate-200 rounded-xl p-2.5 flex items-center justify-center">
                       <img
                         src={qr.qrImageUrl}
                         alt={qr.code}
@@ -356,12 +374,12 @@ export default function QrCodePage() {
                     </div>
                   )}
 
-                  <div className="text-xs font-medium text-slate-800 break-words">
+                  <div className="text-xs font-semibold text-slate-800 break-words">
                     “{qr.prefilledText}”
                   </div>
 
                   {qr.deepLinkUrl && (
-                    <div className="text-[10px] font-mono text-slate-500 break-all bg-white border border-slate-200 rounded-lg p-2">
+                    <div className="text-[10px] font-mono text-slate-600 break-all bg-[#f3f7f5] border border-slate-200 rounded-xl p-2">
                       {qr.deepLinkUrl}
                     </div>
                   )}
@@ -372,7 +390,7 @@ export default function QrCodePage() {
                     <button
                       type="button"
                       onClick={() => handleCopyLink(qr.id, qr.deepLinkUrl)}
-                      className="flex-1 border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold py-1.5 px-2.5 rounded-xl cursor-pointer text-[11px]"
+                      className="flex-1 border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 hover:border-emerald-300 text-[#043629] font-extrabold py-1.5 px-2.5 rounded-xl cursor-pointer text-[11px]"
                     >
                       {copiedId === qr.id ? "✓ Copied" : "Copy Link"}
                     </button>
@@ -385,7 +403,7 @@ export default function QrCodePage() {
                           ? "svg"
                           : "png"
                       }`}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded-xl text-[11px]"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-1.5 px-3 rounded-xl text-[11px]"
                     >
                       Download
                     </a>
@@ -398,10 +416,17 @@ export default function QrCodePage() {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden relative">
+            <div
+              className="absolute inset-x-0 top-0 h-1"
+              style={{
+                background:
+                  "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+              }}
+            />
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="text-sm font-black text-slate-950">
                 Add/Edit QR Code
               </h3>
               <button
@@ -415,7 +440,7 @@ export default function QrCodePage() {
 
             <form onSubmit={handleSaveQr} className="p-5 space-y-4">
               {modalError && (
-                <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3 py-2 text-[11px] font-medium">
+                <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl px-3 py-2 text-[11px] font-bold">
                   {modalError}
                 </div>
               )}
@@ -427,7 +452,7 @@ export default function QrCodePage() {
                 <select
                   value={modalChannelPhoneId}
                   onChange={(e) => setModalChannelPhoneId(e.target.value)}
-                  className="w-full border-2 border-emerald-500 rounded-xl p-2.5 bg-white font-semibold text-slate-800 focus:outline-none"
+                  className="w-full border border-emerald-500 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white font-semibold text-slate-800 focus:outline-none"
                 >
                   <option value="">
                     {loadingChannels
@@ -453,7 +478,7 @@ export default function QrCodePage() {
                   onChange={(e) =>
                     setModalQrType(e.target.value === "SVG" ? "SVG" : "PNG")
                   }
-                  className="w-full border border-slate-300 rounded-xl p-2.5 bg-white font-semibold text-slate-800 focus:outline-none"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
                 >
                   <option value="PNG">PNG</option>
                   <option value="SVG">SVG</option>
@@ -469,7 +494,7 @@ export default function QrCodePage() {
                   value={modalMessageText}
                   onChange={(e) => setModalMessageText(e.target.value)}
                   placeholder="Enter Text"
-                  className="w-full border border-slate-300 rounded-xl p-2.5 bg-white text-slate-800 focus:outline-none focus:border-emerald-600"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white text-slate-800 focus:outline-none focus:border-emerald-600"
                 />
               </div>
 
@@ -477,14 +502,14 @@ export default function QrCodePage() {
                 <button
                   type="submit"
                   disabled={savingQr || channels.length === 0}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+                  className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   {savingQr ? "Saving..." : "Save"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
+                  className="border border-slate-200 bg-[#f3f7f5] hover:bg-white text-slate-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
                 >
                   Close
                 </button>

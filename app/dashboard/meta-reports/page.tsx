@@ -58,6 +58,17 @@ interface UserMetaReport {
   chatMetrics?: UserChatReportMetrics;
 }
 
+const CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
+const HEADING_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, sans-serif",
+};
+
+const TOP_BAR_GRADIENT = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
+
 const INITIAL_TOTALS = {
   totalUsers: 0,
   totalWabas: 0,
@@ -116,16 +127,16 @@ function getQualityBadgeStyle(quality: string) {
   if (q === "RED") {
     return "bg-rose-50 text-rose-700 border-rose-200";
   }
-  return "bg-slate-100 text-slate-600 border-slate-200";
+  return "bg-[#f3f7f5] text-slate-600 border-slate-200";
 }
 
 function getStatusBadgeStyle(status: string) {
   const s = String(status || "").toUpperCase();
   if (s === "CONNECTED" || s === "ONLINE" || s === "ACTIVE") {
-    return "bg-emerald-500/10 text-emerald-700 border-emerald-200";
+    return "bg-emerald-50 text-[#043629] border-emerald-200";
   }
   if (!s || s === "UNKNOWN") {
-    return "bg-slate-100 text-slate-600 border-slate-200";
+    return "bg-[#f3f7f5] text-slate-600 border-slate-200";
   }
   return "bg-amber-50 text-amber-700 border-amber-200";
 }
@@ -637,30 +648,34 @@ export default function AdminMetaReportsDashboard() {
       : "SUPER ADMIN • META GRAPH v21.0";
 
   return (
-    <div className="p-6 space-y-6 bg-slate-50/90 min-h-screen">
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
-        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+    <div
+      className="min-h-screen bg-[#f3f7f5] p-4 md:p-6 space-y-5 w-full text-xs text-slate-900"
+      style={HEADING_FONT}
+    >
+      <div className={`${CARD_CLASS} p-5 md:p-6 space-y-4 relative overflow-hidden`}>
+        <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 pt-0.5">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-[#043629] border border-emerald-200">
                 {roleBadgeText}
               </span>
-              <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">
+              <span className="text-[11px] font-semibold text-slate-600 bg-[#f3f7f5] border border-slate-200 px-2.5 py-0.5 rounded-full">
                 Window: {activeRangeLabel}
               </span>
               {lastSyncedAt && (
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[11px] text-slate-400 tabular-nums">
                   Last synced: {lastSyncedAt}
                 </span>
               )}
             </div>
-            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-              Global Meta WABA Reports & Account Health
+            <h1 className="text-xl md:text-2xl font-black text-slate-950 tracking-tight">
+              Global Meta WABA Reports &amp; Account Health
             </h1>
             <p className="text-xs text-slate-500">
               User-wise visibility into panel API keys, connected WhatsApp
               Business Accounts, quality ratings, chat/flow/bot service history,
-              1,000 free quota & post-free charges.
+              1,000 free quota &amp; post-free charges.
             </p>
           </div>
 
@@ -670,10 +685,10 @@ export default function AdminMetaReportsDashboard() {
                 key={d}
                 type="button"
                 onClick={() => handlePresetClick(d)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
                   !isCustomRange && days === d
-                    ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
-                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                    ? "bg-[#043629] text-white border-[#043629] shadow-xs"
+                    : "bg-white text-slate-700 border-slate-200 hover:bg-[#f3f7f5]"
                 }`}
               >
                 {d === 1 ? "Last 24h" : d === 0 ? "All Time" : `Last ${d} Days`}
@@ -683,10 +698,10 @@ export default function AdminMetaReportsDashboard() {
             <button
               type="button"
               onClick={() => setIsCustomRange((prev) => !prev)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
                 isCustomRange
-                  ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                  ? "bg-emerald-700 text-white border-emerald-700 shadow-xs"
+                  : "bg-white text-slate-700 border-slate-200 hover:bg-[#f3f7f5]"
               }`}
             >
               📅 Custom Range
@@ -697,8 +712,8 @@ export default function AdminMetaReportsDashboard() {
               onClick={() => setAutoSync((prev) => !prev)}
               className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 autoSync
-                  ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                  ? "bg-emerald-50 text-[#043629] border-emerald-300"
+                  : "bg-[#f3f7f5] text-slate-600 border-slate-200 hover:bg-emerald-50/50"
               }`}
             >
               {autoSync ? "🟢 Auto-Sync: ON" : "⚪ Auto-Sync: OFF"}
@@ -708,7 +723,7 @@ export default function AdminMetaReportsDashboard() {
               type="button"
               onClick={() => fetchMetaReports(true)}
               disabled={syncing}
-              className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer disabled:opacity-60 shadow-xs"
+              className="px-4 py-2 rounded-xl bg-[#043629] hover:bg-[#064e3b] text-white text-xs font-extrabold transition cursor-pointer disabled:opacity-60 shadow-xs"
             >
               {syncing ? "Syncing Meta..." : "↻ Sync Live Meta"}
             </button>
@@ -716,7 +731,7 @@ export default function AdminMetaReportsDashboard() {
             <button
               type="button"
               onClick={exportCsv}
-              className="px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#043629] border border-emerald-200 text-xs font-extrabold transition cursor-pointer"
             >
               ⬇ Export CSV
             </button>
@@ -729,7 +744,7 @@ export default function AdminMetaReportsDashboard() {
             className="pt-4 border-t border-slate-100 flex flex-wrap items-end gap-3"
           >
             <div>
-              <label className="block text-[11px] font-bold text-slate-500 mb-1">
+              <label className="block text-[11px] font-bold text-[#043629] mb-1">
                 From Date
               </label>
               <input
@@ -737,13 +752,13 @@ export default function AdminMetaReportsDashboard() {
                 value={fromDate}
                 max={toDate || undefined}
                 onChange={(e) => setFromDate(e.target.value)}
-                className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-800 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500"
+                className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-800 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                 required
               />
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-500 mb-1">
+              <label className="block text-[11px] font-bold text-[#043629] mb-1">
                 To Date
               </label>
               <input
@@ -751,14 +766,14 @@ export default function AdminMetaReportsDashboard() {
                 value={toDate}
                 min={fromDate || undefined}
                 onChange={(e) => setToDate(e.target.value)}
-                className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-800 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500"
+                className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-800 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                 required
               />
             </div>
 
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#043629] hover:bg-[#064e3b] text-white text-xs font-extrabold transition cursor-pointer"
             >
               Apply Custom Range
             </button>
@@ -767,23 +782,23 @@ export default function AdminMetaReportsDashboard() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs">
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-            Accounts & WABAs
+        <div className={`${CARD_CLASS} p-4`}>
+          <div className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
+            Accounts &amp; WABAs
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1">
+          <div className="text-2xl font-black text-slate-950 mt-1 tabular-nums">
             {formatNumber(totals.totalUsers)}
           </div>
-          <div className="text-[11px] font-semibold text-emerald-600 mt-1">
+          <div className="text-[11px] font-semibold text-emerald-700 mt-1 tabular-nums">
             {formatNumber(totals.totalWabas)} WABA numbers active
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs">
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+        <div className={`${CARD_CLASS} p-4`}>
+          <div className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
             Total Sent
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1">
+          <div className="text-2xl font-black text-slate-950 mt-1 tabular-nums">
             {formatNumber(totals.sent)}
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
@@ -791,43 +806,43 @@ export default function AdminMetaReportsDashboard() {
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs">
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+        <div className={`${CARD_CLASS} p-4`}>
+          <div className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
             Delivered
           </div>
-          <div className="text-2xl font-extrabold text-emerald-600 mt-1">
+          <div className="text-2xl font-black text-emerald-700 mt-1 tabular-nums">
             {formatNumber(totals.delivered)}
           </div>
-          <div className="text-[11px] font-semibold text-emerald-700 mt-1">
+          <div className="text-[11px] font-semibold text-emerald-700 mt-1 tabular-nums">
             {getPercent(totals.delivered, totals.sent)} delivery rate
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs">
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+        <div className={`${CARD_CLASS} p-4`}>
+          <div className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
             Read
           </div>
-          <div className="text-2xl font-extrabold text-sky-600 mt-1">
+          <div className="text-2xl font-black text-sky-700 mt-1 tabular-nums">
             {formatNumber(totals.read)}
           </div>
-          <div className="text-[11px] font-semibold text-sky-700 mt-1">
+          <div className="text-[11px] font-semibold text-sky-700 mt-1 tabular-nums">
             {getPercent(totals.read, totals.delivered || totals.sent)} read rate
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs">
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+        <div className={`${CARD_CLASS} p-4`}>
+          <div className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
             Service (Chat / Flow / Bot)
           </div>
-          <div className="text-2xl font-extrabold text-indigo-700 mt-1">
+          <div className="text-2xl font-black text-[#043629] mt-1 tabular-nums">
             {formatNumber(chatTotals.replies)}
           </div>
-          <div className="text-[10px] font-semibold text-slate-600 mt-1">
+          <div className="text-[10px] font-semibold text-slate-600 mt-1 tabular-nums">
             Chat: {formatNumber(chatTotals.chatInbound)} • Flow:{" "}
             {formatNumber(chatTotals.flowInbound)} • Bot:{" "}
             {formatNumber(chatTotals.botOutbound)}
           </div>
-          <div className="text-[10px] font-semibold text-emerald-700 mt-0.5">
+          <div className="text-[10px] font-semibold text-emerald-700 mt-0.5 tabular-nums">
             All-Time: {formatNumber(chatTotals.allTimeHistory)} • Reverted:{" "}
             {formatNumber(chatTotals.reverted)} • Post-1K:{" "}
             {formatNumber(chatTotals.postFree)} (
@@ -835,21 +850,21 @@ export default function AdminMetaReportsDashboard() {
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs">
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+        <div className={`${CARD_CLASS} p-4`}>
+          <div className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
             Campaign Spend
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1">
+          <div className="text-2xl font-black text-slate-950 mt-1 tabular-nums">
             {formatINR(totals.spend)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">
+          <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
             Failed: {formatNumber(totals.failed)} (
             {getPercent(totals.failed, totals.sent)})
           </div>
         </div>
       </div>
 
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col xl:flex-row gap-3 items-stretch xl:items-center justify-between">
+      <div className={`${CARD_CLASS} p-4 flex flex-col xl:flex-row gap-3 items-stretch xl:items-center justify-between`}>
         <div className="flex-1 max-w-md">
           <input
             type="text"
@@ -859,7 +874,7 @@ export default function AdminMetaReportsDashboard() {
               setCurrentPage(1);
             }}
             placeholder="Search user, username, email, API key, WABA ID, Phone ID, or phone..."
-            className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 text-slate-800"
+            className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 text-slate-800"
           />
         </div>
 
@@ -870,7 +885,7 @@ export default function AdminMetaReportsDashboard() {
               setSelectedUser(e.target.value);
               setCurrentPage(1);
             }}
-            className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 bg-white cursor-pointer"
+            className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 bg-[#f3f7f5] cursor-pointer"
           >
             <option value="ALL">All Users ({dropdownUsers.length})</option>
             {dropdownUsers.map((u) => (
@@ -886,7 +901,7 @@ export default function AdminMetaReportsDashboard() {
               setQualityFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 bg-white cursor-pointer"
+            className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 bg-[#f3f7f5] cursor-pointer"
           >
             <option value="ALL">Quality: All</option>
             <option value="GREEN">Quality: GREEN</option>
@@ -903,7 +918,7 @@ export default function AdminMetaReportsDashboard() {
                 setPageSize(Number(e.target.value));
                 setCurrentPage(1);
               }}
-              className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-800 bg-white cursor-pointer"
+              className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-[#043629] bg-[#f3f7f5] cursor-pointer"
             >
               <option value={20}>20 / page</option>
               <option value={50}>50 / page</option>
@@ -919,33 +934,33 @@ export default function AdminMetaReportsDashboard() {
         </div>
       )}
 
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+      <div className={`${CARD_CLASS} overflow-hidden`}>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50/90 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                <th className="p-4">User Profile & API Key</th>
-                <th className="p-4">WABA Accounts & Meta Health</th>
+              <tr className="bg-[#f3f7f5] border-b border-slate-200 text-[10px] font-black text-[#043629] uppercase tracking-wider">
+                <th className="p-4">User Profile &amp; API Key</th>
+                <th className="p-4">WABA Accounts &amp; Meta Health</th>
                 <th className="p-4 text-right">Sent</th>
                 <th className="p-4 text-right">Delivered</th>
                 <th className="p-4 text-right">Read</th>
                 <th className="p-4 text-right">Failed</th>
                 <th className="p-4 text-right">
-                  Service (Chat/Flow/Bot) & Spend
+                  Service (Chat/Flow/Bot) &amp; Spend
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="p-10 text-center text-slate-500">
+                  <td colSpan={7} className="p-10 text-center text-slate-500 font-medium">
                     Fetching live WABA health, quality ratings, webhook chat
-                    reports & analytics from Meta Graph API...
+                    reports &amp; analytics from Meta Graph API...
                   </td>
                 </tr>
               ) : paginatedReports.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-10 text-center text-slate-500">
+                  <td colSpan={7} className="p-10 text-center text-slate-500 font-medium">
                     No matching user Meta reports found for the current filters.
                   </td>
                 </tr>
@@ -959,11 +974,11 @@ export default function AdminMetaReportsDashboard() {
                   return (
                     <tr
                       key={item.userId}
-                      className="hover:bg-slate-50/70 transition-colors"
+                      className="hover:bg-[#f3f7f5]/70 transition-colors"
                     >
                       <td className="p-4 align-top min-w-[235px] space-y-2">
                         <div>
-                          <div className="font-bold text-slate-900 text-sm">
+                          <div className="font-bold text-slate-950 text-sm">
                             {item.name}
                           </div>
                           <div className="text-[11px] font-mono text-slate-500 mt-0.5">
@@ -977,16 +992,16 @@ export default function AdminMetaReportsDashboard() {
                         </div>
 
                         <div className="flex items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#f3f7f5] text-[#043629] border border-slate-200">
                             {item.role}
                           </span>
-                          <span className="text-[10px] font-semibold text-slate-500">
+                          <span className="text-[10px] font-semibold text-slate-500 tabular-nums">
                             {item.wabaCount} WABA
                           </span>
                         </div>
 
-                        <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/90 space-y-1">
-                          <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                        <div className="p-2 rounded-xl bg-[#f3f7f5] border border-slate-200/90 space-y-1">
+                          <div className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
                             Panel API Key
                           </div>
                           <div className="flex items-center justify-between gap-1.5">
@@ -1000,7 +1015,7 @@ export default function AdminMetaReportsDashboard() {
                                 <button
                                   type="button"
                                   onClick={() => toggleRevealKey(item.userId)}
-                                  className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 text-[10px] font-semibold text-slate-600 cursor-pointer"
+                                  className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-emerald-50 text-[10px] font-semibold text-slate-700 cursor-pointer"
                                 >
                                   {isRevealed ? "Hide" : "Show"}
                                 </button>
@@ -1009,7 +1024,7 @@ export default function AdminMetaReportsDashboard() {
                                   onClick={() =>
                                     handleCopyApiKey(item.userId, item.apiKey)
                                   }
-                                  className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-[10px] font-bold text-emerald-700 cursor-pointer"
+                                  className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-[10px] font-bold text-[#043629] cursor-pointer"
                                 >
                                   {copiedKeyId === item.userId ? "Copied" : "Copy"}
                                 </button>
@@ -1021,18 +1036,18 @@ export default function AdminMetaReportsDashboard() {
 
                       <td className="p-4 align-top min-w-[320px] space-y-2">
                         {item.wabas.length === 0 ? (
-                          <div className="p-2.5 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-[11px] text-slate-400 italic">
+                          <div className="p-2.5 rounded-xl bg-[#f3f7f5] border border-dashed border-slate-200 text-[11px] text-slate-400 italic">
                             No WABA account linked to this user
                           </div>
                         ) : (
                           item.wabas.map((w) => (
                             <div
                               key={w.id}
-                              className="p-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 space-y-1.5"
+                              className="p-2.5 rounded-xl bg-[#f3f7f5]/85 border border-slate-200/85 space-y-1.5"
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
-                                  <span className="font-mono font-bold text-slate-900">
+                                  <span className="font-mono font-bold text-slate-950">
                                     {w.displayPhone || "N/A"}
                                   </span>
                                   {w.verifiedName && (
@@ -1081,8 +1096,8 @@ export default function AdminMetaReportsDashboard() {
                         )}
                       </td>
 
-                      <td className="p-4 align-top text-right whitespace-nowrap">
-                        <div className="font-extrabold text-slate-900 text-sm">
+                      <td className="p-4 align-top text-right whitespace-nowrap tabular-nums">
+                        <div className="font-black text-slate-950 text-sm">
                           {formatNumber(item.metrics.sent)}
                         </div>
                         <div className="text-[10px] text-slate-400 mt-0.5">
@@ -1091,8 +1106,8 @@ export default function AdminMetaReportsDashboard() {
                         </div>
                       </td>
 
-                      <td className="p-4 align-top text-right whitespace-nowrap">
-                        <div className="font-extrabold text-emerald-600 text-sm">
+                      <td className="p-4 align-top text-right whitespace-nowrap tabular-nums">
+                        <div className="font-black text-emerald-700 text-sm">
                           {formatNumber(item.metrics.delivered)}
                         </div>
                         <div className="text-[10px] font-semibold text-emerald-700/80 mt-0.5">
@@ -1101,8 +1116,8 @@ export default function AdminMetaReportsDashboard() {
                         </div>
                       </td>
 
-                      <td className="p-4 align-top text-right whitespace-nowrap">
-                        <div className="font-extrabold text-sky-600 text-sm">
+                      <td className="p-4 align-top text-right whitespace-nowrap tabular-nums">
+                        <div className="font-black text-sky-700 text-sm">
                           {formatNumber(item.metrics.read)}
                         </div>
                         <div className="text-[10px] font-semibold text-sky-700/80 mt-0.5">
@@ -1113,8 +1128,8 @@ export default function AdminMetaReportsDashboard() {
                         </div>
                       </td>
 
-                      <td className="p-4 align-top text-right whitespace-nowrap">
-                        <div className="font-extrabold text-rose-600 text-sm">
+                      <td className="p-4 align-top text-right whitespace-nowrap tabular-nums">
+                        <div className="font-black text-rose-600 text-sm">
                           {formatNumber(item.metrics.failed)}
                         </div>
                         <div className="text-[10px] font-semibold text-rose-600/80 mt-0.5">
@@ -1122,8 +1137,8 @@ export default function AdminMetaReportsDashboard() {
                         </div>
                       </td>
 
-                      <td className="p-4 align-top text-right whitespace-nowrap min-w-[215px]">
-                        <div className="font-mono font-bold text-slate-900">
+                      <td className="p-4 align-top text-right whitespace-nowrap min-w-[215px] tabular-nums">
+                        <div className="font-mono font-bold text-slate-950">
                           {formatINR(item.metrics.spend)}
                         </div>
                         <div className="text-[10px] text-slate-400 mt-0.5">
@@ -1136,7 +1151,7 @@ export default function AdminMetaReportsDashboard() {
                         <div className="mt-2 pt-2 border-t border-slate-100 text-[10px] text-slate-600 space-y-0.5">
                           <div>
                             Replies:{" "}
-                            <strong className="text-slate-900">
+                            <strong className="text-slate-950">
                               {formatNumber(cm.inboundReplies)}
                             </strong>{" "}
                             • Reverted:{" "}
@@ -1158,7 +1173,7 @@ export default function AdminMetaReportsDashboard() {
                             • Bot:{" "}
                             <strong>{formatNumber(cm.botOutboundCount)}</strong>
                           </div>
-                          <div className="text-[10px] text-indigo-700 font-semibold">
+                          <div className="text-[10px] text-[#043629] font-semibold">
                             All-Time History:{" "}
                             {formatNumber(cm.allTimeInboundTotal)} (C:{" "}
                             {formatNumber(cm.allTimeChatCount)} | F:{" "}
@@ -1193,18 +1208,18 @@ export default function AdminMetaReportsDashboard() {
           </table>
         </div>
 
-        <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-          <div className="text-slate-600 font-medium">
+        <div className="px-4 py-3 bg-[#f3f7f5] border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+          <div className="text-slate-600 font-medium tabular-nums">
             Showing{" "}
-            <span className="font-bold text-slate-900">
+            <span className="font-bold text-slate-950">
               {filteredReports.length === 0 ? 0 : startIndex + 1}
             </span>{" "}
             to{" "}
-            <span className="font-bold text-slate-900">
+            <span className="font-bold text-slate-950">
               {Math.min(startIndex + pageSize, filteredReports.length)}
             </span>{" "}
             of{" "}
-            <span className="font-bold text-slate-900">
+            <span className="font-bold text-slate-950">
               {filteredReports.length}
             </span>{" "}
             users ({pageSize} per page)
@@ -1215,12 +1230,12 @@ export default function AdminMetaReportsDashboard() {
               type="button"
               disabled={safeCurrentPage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold disabled:opacity-50 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-emerald-50 text-[#043629] font-bold disabled:opacity-50 cursor-pointer"
             >
               ← Prev
             </button>
 
-            <span className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">
+            <span className="px-3 py-1.5 rounded-lg bg-[#043629] text-white font-bold tabular-nums">
               Page {safeCurrentPage} / {totalPages}
             </span>
 
@@ -1230,7 +1245,7 @@ export default function AdminMetaReportsDashboard() {
               onClick={() =>
                 setCurrentPage((p) => Math.min(totalPages, p + 1))
               }
-              className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold disabled:opacity-50 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-emerald-50 text-[#043629] font-bold disabled:opacity-50 cursor-pointer"
             >
               Next →
             </button>

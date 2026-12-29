@@ -398,7 +398,7 @@ export default function AgentsPage() {
         onChange();
       }}
       className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-all duration-300 ease-in-out focus:outline-none shadow-xs ${
-        checked ? "bg-emerald-500" : "bg-slate-300"
+        checked ? "bg-emerald-600" : "bg-slate-300"
       }`}
     >
       <span
@@ -409,25 +409,47 @@ export default function AgentsPage() {
     </button>
   );
 
+  const cardBase =
+    "bg-white rounded-2xl border border-slate-200/85 shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+  const headingFont = {
+    fontFamily: "var(--font-jakarta), system-ui, sans-serif",
+  };
+
   return (
-    <div className="p-6 space-y-6 font-sans text-xs bg-slate-50/40 min-h-screen">
+    <div
+      className="w-full min-h-screen bg-[#f3f7f5] p-4 sm:p-6 space-y-5 text-[13px] text-slate-900"
+      style={headingFont}
+    >
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-extrabold text-slate-800 tracking-tight">Agent List</h1>
-            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full text-[10px] font-bold">
+      <div
+        className={`${cardBase} p-5 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 relative overflow-hidden`}
+      >
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={{
+            background:
+              "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+          }}
+        />
+        <div className="space-y-1">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-lg sm:text-xl font-black text-slate-950 tracking-tight">
+              Agent List
+            </h1>
+            <span className="bg-emerald-50 text-emerald-900 border border-emerald-200/90 px-3 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider">
               Maximum 5 agents can be created
             </span>
           </div>
-          <p className="text-slate-400 mt-0.5">Manage agent accounts and permissions</p>
+          <p className="text-slate-500 text-xs font-medium">
+            Manage agent accounts, channels, and permissions
+          </p>
         </div>
 
         {/* ACTION BUTTONS: Chat Config & Agent Campaign navigate directly to dedicated pages */}
         <div className="flex items-center gap-2.5 flex-wrap">
           <button
             onClick={() => router.push("/dashboard/agents/chat-config")}
-            className="bg-slate-800 hover:bg-slate-900 text-white font-bold px-3.5 py-2.5 rounded-xl transition cursor-pointer shadow-xs flex items-center gap-1.5"
+            className="bg-slate-50 hover:bg-emerald-50 text-slate-800 hover:text-emerald-950 font-extrabold text-xs px-4 py-2.5 rounded-xl border border-slate-200/90 hover:border-emerald-300 transition cursor-pointer flex items-center gap-1.5"
           >
             <span>⚙️</span>
             <span>Chat Config</span>
@@ -435,7 +457,7 @@ export default function AgentsPage() {
 
           <button
             onClick={() => router.push("/dashboard/agents/campaigns")}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl transition cursor-pointer shadow-xs flex items-center gap-1.5"
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl transition cursor-pointer shadow-xs flex items-center gap-1.5"
           >
             <span>📢</span>
             <span>Agent Campaign</span>
@@ -452,7 +474,7 @@ export default function AgentsPage() {
               setExpiryDate("");
               setShowModal(true);
             }}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 rounded-xl transition cursor-pointer shadow-md shadow-emerald-600/20 flex items-center gap-1.5"
+            className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold text-xs px-4 py-2.5 rounded-xl transition cursor-pointer shadow-[0_6px_16px_rgba(4,54,41,0.2)] border border-emerald-400/20 flex items-center gap-1.5"
           >
             <span>+ Add Agent</span>
           </button>
@@ -460,22 +482,24 @@ export default function AgentsPage() {
       </div>
 
       {/* Agents Table Card */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-slate-50/50">
-          <span className="font-bold text-slate-700 text-sm">Filter Records</span>
+      <div className={`${cardBase} overflow-hidden`}>
+        <div className="p-4 border-b border-slate-200/70 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-[#f3f7f5]">
+          <span className="font-black text-slate-950 text-xs uppercase tracking-wider">
+            Filter Records
+          </span>
           <input
             type="text"
             placeholder="Search agents..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="border border-slate-200 rounded-xl px-3.5 py-2 bg-white text-xs w-full sm:w-72 focus:outline-none focus:border-emerald-500 shadow-2xs"
+            className="border border-slate-200 rounded-xl px-3.5 py-2 bg-white text-xs font-semibold text-slate-900 w-full sm:w-72 focus:outline-none focus:border-emerald-600 shadow-2xs"
           />
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200/70 text-slate-500 font-bold uppercase text-[10px] tracking-wider">
+              <tr className="bg-[#f3f7f5]/70 border-b border-slate-200 text-slate-600 font-black uppercase text-[10px] tracking-[0.09em]">
                 <th className="p-4">NAME</th>
                 <th className="p-4">CONTACT INFO</th>
                 <th className="p-4">REGISTRATION DATE</th>
@@ -486,64 +510,68 @@ export default function AgentsPage() {
                 <th className="p-4 text-right">LOGIN AS</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 text-xs">
               {filteredAgents.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-10 text-center text-slate-400">
+                  <td colSpan={8} className="p-10 text-center text-slate-500 font-bold">
                     {loading ? "Loading agents..." : "No agents found."}
                   </td>
                 </tr>
               ) : (
                 filteredAgents.map((ag) => (
-                  <tr key={ag.id} className="hover:bg-slate-50/70 transition">
-                    <td className="p-4 font-bold text-slate-900 text-sm">
+                  <tr key={ag.id} className="hover:bg-emerald-50/40 transition">
+                    <td className="p-4 font-black text-slate-950 text-sm">
                       {ag.name}
-                      <div className="text-[10px] text-slate-400 font-mono font-normal">@{ag.userId}</div>
+                      <div className="text-[10px] text-emerald-800 font-mono font-bold">
+                        @{ag.userId}
+                      </div>
                     </td>
 
                     <td className="p-4 space-y-1">
-                      <div className="flex items-center gap-1.5 text-slate-700 font-medium">
-                        <span className="text-emerald-600">📞</span> {ag.phone || "N/A"}
+                      <div className="flex items-center gap-1.5 text-slate-800 font-mono font-bold tabular-nums">
+                        <span className="text-emerald-700">📞</span> {ag.phone || "N/A"}
                       </div>
-                      <div className="flex items-center gap-1.5 text-slate-400 text-[11px]">
+                      <div className="flex items-center gap-1.5 text-slate-500 text-[11px] font-semibold">
                         <span>✉️</span> {ag.email}
                       </div>
                     </td>
 
-                    <td className="p-4 text-slate-600">
-                      <div className="font-medium">📅 {ag.createdAt ? new Date(ag.createdAt).toLocaleDateString() : "16 Nov 2026"}</div>
-                      <div className="text-[10px] text-slate-400 font-mono">
+                    <td className="p-4 text-slate-700">
+                      <div className="font-bold font-mono tabular-nums">
+                        📅 {ag.createdAt ? new Date(ag.createdAt).toLocaleDateString() : "16 Nov 2026"}
+                      </div>
+                      <div className="text-[10px] text-slate-400 font-mono tabular-nums">
                         {ag.createdAt ? new Date(ag.createdAt).toLocaleTimeString() : "04:01:56 PM"}
                       </div>
                     </td>
 
                     <td className="p-4 space-y-1">
-                      <div className="font-bold text-slate-800">
+                      <div className="font-extrabold text-slate-900 font-mono tabular-nums">
                         🗓️ {ag.expiryDate ? new Date(ag.expiryDate).toLocaleDateString() : "30 Nov 2026"}
                       </div>
                       <div className="text-[10px] text-slate-400 font-mono">12:00:00 AM</div>
-                      <span className="inline-block bg-emerald-500 text-white font-bold px-2 py-0.5 rounded-md text-[9px]">
+                      <span className="inline-block bg-emerald-600 text-white font-black px-2 py-0.5 rounded-md text-[9px] uppercase tracking-wider">
                         Valid
                       </span>
                     </td>
 
                     <td className="p-4">
-                      <div className="bg-[#F8F9FA] border border-slate-200/80 rounded-xl p-2.5 space-y-2 max-w-[210px] shadow-2xs">
-                        <div className="flex items-center justify-between text-slate-700 font-medium">
+                      <div className="bg-[#f3f7f5] border border-slate-200/85 rounded-xl p-2.5 space-y-2 max-w-[215px]">
+                        <div className="flex items-center justify-between text-slate-800 font-bold">
                           <span>All Chats Access</span>
                           <PremiumToggle
                             checked={ag.allChannelAccess ?? true}
                             onChange={() => handleToggle(ag.id, "allChannelAccess", ag.allChannelAccess ?? true)}
                           />
                         </div>
-                        <div className="flex items-center justify-between text-slate-700 font-medium">
+                        <div className="flex items-center justify-between text-slate-800 font-bold">
                           <span>Send Template</span>
                           <PremiumToggle
                             checked={ag.sendTemplate ?? false}
                             onChange={() => handleToggle(ag.id, "sendTemplate", ag.sendTemplate ?? false)}
                           />
                         </div>
-                        <div className="flex items-center justify-between text-slate-700 font-medium">
+                        <div className="flex items-center justify-between text-slate-800 font-bold">
                           <span>Send Campaign</span>
                           <PremiumToggle
                             checked={ag.sendCampaign ?? false}
@@ -565,14 +593,14 @@ export default function AgentsPage() {
                             setExpiryDate(ag.expiryDate ? ag.expiryDate.split("T")[0] : "");
                             setShowModal(true);
                           }}
-                          className="w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-600 flex items-center justify-center cursor-pointer transition shadow-2xs"
+                          className="w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 flex items-center justify-center cursor-pointer transition shadow-2xs"
                           title="Edit Agent"
                         >
                           ✏️
                         </button>
                         <button
                           onClick={() => handleDelete(ag.id)}
-                          className="w-8 h-8 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 flex items-center justify-center cursor-pointer transition shadow-2xs"
+                          className="w-8 h-8 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 flex items-center justify-center cursor-pointer transition shadow-2xs"
                           title="Delete Agent"
                         >
                           🗑️
@@ -584,21 +612,21 @@ export default function AgentsPage() {
                       <div className="flex items-center justify-center gap-1.5">
                         <button
                           onClick={() => openAgentTool(ag, "config")}
-                          className="w-8 h-8 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center cursor-pointer transition shadow-2xs"
+                          className="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-800 flex items-center justify-center cursor-pointer transition shadow-2xs"
                           title="Agent Chat Configurations"
                         >
                           ⚙️
                         </button>
                         <button
                           onClick={() => openAgentTool(ag, "assignment")}
-                          className="w-8 h-8 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center cursor-pointer transition shadow-2xs"
+                          className="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-800 flex items-center justify-center cursor-pointer transition shadow-2xs"
                           title="Assigned Chat List"
                         >
                           👤✓
                         </button>
                         <button
                           onClick={() => openAgentTool(ag, "analytics")}
-                          className="w-8 h-8 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center cursor-pointer transition shadow-2xs"
+                          className="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-800 flex items-center justify-center cursor-pointer transition shadow-2xs"
                           title="Agent Analytics"
                         >
                           📊
@@ -609,7 +637,7 @@ export default function AgentsPage() {
                     <td className="p-4 text-right">
                       <button
                         onClick={() => handleLoginAs(ag)}
-                        className="w-9 h-9 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-600 inline-flex items-center justify-center cursor-pointer transition shadow-2xs"
+                        className="w-9 h-9 rounded-xl bg-[#043629] hover:bg-[#064e3b] border border-emerald-400/20 text-white inline-flex items-center justify-center cursor-pointer transition shadow-xs"
                         title="Login As Agent"
                       >
                         🚪➡️
@@ -625,34 +653,40 @@ export default function AgentsPage() {
 
       {/* 1. AGENT CHAT CONFIGURATIONS MODAL */}
       {selectedToolAgent && activeToolModal === "config" && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 space-y-4 shadow-2xl font-sans text-xs max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b pb-3">
+        <div className="fixed inset-0 bg-[#043629]/45 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 space-y-4 shadow-2xl border border-slate-200 font-sans text-xs max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div>
-                <h3 className="font-extrabold text-sm text-slate-800">Agent Chat Configurations</h3>
-                <p className="text-[11px] text-slate-400">Manage chat assignments and keyword routing</p>
+                <h3 className="font-black text-sm text-slate-950">Agent Chat Configurations</h3>
+                <p className="text-[11px] text-slate-500 font-medium">
+                  Manage chat assignments and keyword routing
+                </p>
               </div>
               <button
                 onClick={() => { setSelectedToolAgent(null); setActiveToolModal(null); }}
-                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-xl bg-[#f3f7f5] hover:bg-emerald-50 border border-slate-200 text-slate-800 font-black flex items-center justify-center cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div className="flex items-center gap-2 border-b pb-3">
+            <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
               <button
                 onClick={() => setConfigModalTab("channel")}
-                className={`px-4 py-2 rounded-xl font-bold transition cursor-pointer ${
-                  configModalTab === "channel" ? "bg-emerald-600 text-white shadow" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                className={`px-4 py-2 rounded-xl font-extrabold transition cursor-pointer ${
+                  configModalTab === "channel"
+                    ? "bg-[#043629] text-white shadow-xs"
+                    : "bg-[#f3f7f5] text-slate-700 hover:bg-emerald-50"
                 }`}
               >
                 📱 Channel
               </button>
               <button
                 onClick={() => setConfigModalTab("keyword")}
-                className={`px-4 py-2 rounded-xl font-bold transition cursor-pointer ${
-                  configModalTab === "keyword" ? "bg-emerald-600 text-white shadow" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                className={`px-4 py-2 rounded-xl font-extrabold transition cursor-pointer ${
+                  configModalTab === "keyword"
+                    ? "bg-[#043629] text-white shadow-xs"
+                    : "bg-[#f3f7f5] text-slate-700 hover:bg-emerald-50"
                 }`}
               >
                 🔑 Keyword
@@ -661,23 +695,23 @@ export default function AgentsPage() {
 
             {configModalTab === "channel" ? (
               <div className="space-y-4">
-                <div className="bg-slate-50 p-4 rounded-2xl border space-y-3">
-                  <div className="flex justify-between items-center font-bold text-slate-800">
+                <div className="bg-[#f3f7f5] p-4 rounded-2xl border border-slate-200/80 space-y-3">
+                  <div className="flex justify-between items-center font-black text-slate-950">
                     <span>📌 CHANNEL ASSIGNMENT</span>
                     <button
                       onClick={handleAddChannelToAgent}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl font-bold cursor-pointer"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-xl font-extrabold cursor-pointer"
                     >
                       + Add Channel
                     </button>
                   </div>
 
                   <div className="space-y-1">
-                    <label className="block text-slate-600 font-medium">Select Channel</label>
+                    <label className="block text-slate-600 font-bold">Select Channel</label>
                     <select
                       value={selectedChannelToAssign}
                       onChange={(e) => setSelectedChannelToAssign(e.target.value)}
-                      className="w-full border rounded-xl p-2.5 bg-white font-mono font-bold text-slate-700"
+                      className="w-full border border-slate-200 rounded-xl p-2.5 bg-white font-mono font-bold text-slate-800"
                     >
                       <option value="">
                         {loadingChannels
@@ -695,30 +729,32 @@ export default function AgentsPage() {
                   </div>
                 </div>
 
-                <div className="border rounded-2xl overflow-hidden">
-                  <div className="p-3 bg-slate-100 font-bold text-slate-700">Assigned Channels</div>
+                <div className="border border-slate-200/80 rounded-2xl overflow-hidden">
+                  <div className="p-3 bg-[#f3f7f5] font-black text-slate-900">Assigned Channels</div>
                   <table className="w-full text-left">
                     <thead>
-                      <tr className="border-b bg-slate-50 text-slate-500 font-bold text-[10px]">
+                      <tr className="border-b border-slate-200/70 bg-white text-slate-500 font-black text-[10px] uppercase">
                         <th className="p-3">CHANNEL</th>
                         <th className="p-3">CREATED DATE</th>
                         <th className="p-3 text-right">ACTION</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y">
+                    <tbody className="divide-y divide-slate-100">
                       {assignedChannelsList.length === 0 ? (
                         <tr>
-                          <td colSpan={3} className="p-6 text-center text-slate-400">No channels assigned yet.</td>
+                          <td colSpan={3} className="p-6 text-center text-slate-400 font-semibold">
+                            No channels assigned yet.
+                          </td>
                         </tr>
                       ) : (
                         assignedChannelsList.map((item, idx) => (
-                          <tr key={idx} className="hover:bg-slate-50">
-                            <td className="p-3 font-mono font-bold text-slate-800">{item.channel}</td>
-                            <td className="p-3 text-slate-500">{new Date(item.createdAt).toLocaleString()}</td>
+                          <tr key={idx} className="hover:bg-emerald-50/40">
+                            <td className="p-3 font-mono font-extrabold text-slate-900">{item.channel}</td>
+                            <td className="p-3 text-slate-500 font-mono">{new Date(item.createdAt).toLocaleString()}</td>
                             <td className="p-3 text-right">
                               <button
                                 onClick={() => handleRemoveChannelFromAgent(item.channel)}
-                                className="p-1.5 bg-rose-50 text-rose-600 rounded-lg hover:bg-rose-100"
+                                className="p-1.5 bg-rose-50 text-rose-600 rounded-lg hover:bg-rose-100 cursor-pointer"
                               >
                                 🗑️
                               </button>
@@ -732,24 +768,24 @@ export default function AgentsPage() {
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="bg-slate-50 p-4 rounded-2xl border space-y-3">
-                  <div className="flex justify-between items-center font-bold text-slate-800">
+                <div className="bg-[#f3f7f5] p-4 rounded-2xl border border-slate-200/80 space-y-3">
+                  <div className="flex justify-between items-center font-black text-slate-950">
                     <span>🔑 KEYWORD ASSIGNMENT</span>
                     <button
                       onClick={() => alert("Keyword added successfully!")}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl font-bold cursor-pointer"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-xl font-extrabold cursor-pointer"
                     >
                       + Add Keyword
                     </button>
                   </div>
                   <div className="space-y-1">
-                    <label className="block text-slate-600 font-medium">Keywords (comma separated)</label>
+                    <label className="block text-slate-600 font-bold">Keywords (comma separated)</label>
                     <input
                       type="text"
                       placeholder="e.g. sample, support, billing"
                       value={keywordInput}
                       onChange={(e) => setKeywordInput(e.target.value)}
-                      className="w-full border rounded-xl p-2.5 bg-white"
+                      className="w-full border border-slate-200 rounded-xl p-2.5 bg-white font-semibold"
                     />
                   </div>
                 </div>
@@ -761,16 +797,18 @@ export default function AgentsPage() {
 
       {/* 2. ASSIGNED CHAT LIST MODAL */}
       {selectedToolAgent && activeToolModal === "assignment" && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 space-y-4 shadow-2xl font-sans text-xs">
-            <div className="flex justify-between items-center border-b pb-3">
+        <div className="fixed inset-0 bg-[#043629]/45 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl max-w-xl w-full p-6 space-y-4 shadow-2xl border border-slate-200 font-sans text-xs">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div>
-                <h3 className="font-extrabold text-sm text-slate-800">Assigned Chat List</h3>
-                <p className="text-[11px] text-slate-400">Manage WhatsApp chat assignments for {selectedToolAgent.name}</p>
+                <h3 className="font-black text-sm text-slate-950">Assigned Chat List</h3>
+                <p className="text-[11px] text-slate-500 font-medium">
+                  Manage WhatsApp chat assignments for {selectedToolAgent.name}
+                </p>
               </div>
               <button
                 onClick={() => { setSelectedToolAgent(null); setActiveToolModal(null); }}
-                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-xl bg-[#f3f7f5] hover:bg-emerald-50 border border-slate-200 text-slate-800 font-black flex items-center justify-center cursor-pointer"
               >
                 ✕
               </button>
@@ -780,9 +818,9 @@ export default function AgentsPage() {
               <input
                 type="text"
                 placeholder="Search mobile number..."
-                className="w-full border rounded-xl px-3 py-2 bg-slate-50"
+                className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] font-mono font-semibold"
               />
-              <div className="p-8 text-center text-slate-400 border rounded-2xl bg-slate-50">
+              <div className="p-8 text-center text-slate-400 font-semibold border border-slate-200/80 rounded-2xl bg-[#f3f7f5]">
                 No chat assignments found for this agent.
               </div>
             </div>
@@ -792,41 +830,51 @@ export default function AgentsPage() {
 
       {/* 3. AGENT ANALYTICS MODAL */}
       {selectedToolAgent && activeToolModal === "analytics" && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl max-w-3xl w-full p-6 space-y-5 shadow-2xl font-sans text-xs max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b pb-3">
+        <div className="fixed inset-0 bg-[#043629]/45 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl max-w-3xl w-full p-6 space-y-5 shadow-2xl border border-slate-200 font-sans text-xs max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div>
-                <h3 className="font-extrabold text-sm text-slate-800">Agent Analytics</h3>
-                <p className="text-[11px] text-slate-400">Live metrics & chat status breakdown</p>
+                <h3 className="font-black text-sm text-slate-950">Agent Analytics</h3>
+                <p className="text-[11px] text-slate-500 font-medium">
+                  Live metrics &amp; chat status breakdown
+                </p>
               </div>
               <button
                 onClick={() => { setSelectedToolAgent(null); setActiveToolModal(null); }}
-                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-xl bg-[#f3f7f5] hover:bg-emerald-50 border border-slate-200 text-slate-800 font-black flex items-center justify-center cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
             {loadingAnalytics ? (
-              <div className="p-12 text-center text-slate-500 font-medium">⏳ Loading analytics...</div>
+              <div className="p-12 text-center text-slate-500 font-bold">⏳ Loading analytics...</div>
             ) : (
               <div className="space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="bg-slate-50 border p-3.5 rounded-2xl text-center">
-                    <div className="text-xl font-black text-slate-800">{analyticsData?.totalChats ?? 0}</div>
-                    <div className="text-[10px] font-bold text-slate-400 mt-1">All Chats</div>
+                  <div className="bg-[#f3f7f5] border border-slate-200/80 p-3.5 rounded-2xl text-center">
+                    <div className="text-xl font-black text-slate-950 font-mono tabular-nums">
+                      {analyticsData?.totalChats ?? 0}
+                    </div>
+                    <div className="text-[10px] font-black uppercase text-slate-500 mt-1">All Chats</div>
                   </div>
-                  <div className="bg-slate-50 border p-3.5 rounded-2xl text-center">
-                    <div className="text-xl font-black text-blue-600">{analyticsData?.unreadChats ?? 0}</div>
-                    <div className="text-[10px] font-bold text-slate-400 mt-1">Unread</div>
+                  <div className="bg-indigo-50/70 border border-indigo-200/70 p-3.5 rounded-2xl text-center">
+                    <div className="text-xl font-black text-indigo-700 font-mono tabular-nums">
+                      {analyticsData?.unreadChats ?? 0}
+                    </div>
+                    <div className="text-[10px] font-black uppercase text-indigo-700 mt-1">Unread</div>
                   </div>
-                  <div className="bg-slate-50 border p-3.5 rounded-2xl text-center">
-                    <div className="text-xl font-black text-amber-600">{analyticsData?.pendingChats ?? 0}</div>
-                    <div className="text-[10px] font-bold text-slate-400 mt-1">Pending</div>
+                  <div className="bg-amber-50/70 border border-amber-200/70 p-3.5 rounded-2xl text-center">
+                    <div className="text-xl font-black text-amber-700 font-mono tabular-nums">
+                      {analyticsData?.pendingChats ?? 0}
+                    </div>
+                    <div className="text-[10px] font-black uppercase text-amber-700 mt-1">Pending</div>
                   </div>
-                  <div className="bg-slate-50 border p-3.5 rounded-2xl text-center">
-                    <div className="text-xl font-black text-emerald-600">{analyticsData?.solvedChats ?? 0}</div>
-                    <div className="text-[10px] font-bold text-slate-400 mt-1">Solved</div>
+                  <div className="bg-emerald-50/70 border border-emerald-200/70 p-3.5 rounded-2xl text-center">
+                    <div className="text-xl font-black text-emerald-700 font-mono tabular-nums">
+                      {analyticsData?.solvedChats ?? 0}
+                    </div>
+                    <div className="text-[10px] font-black uppercase text-emerald-700 mt-1">Solved</div>
                   </div>
                 </div>
               </div>
@@ -837,43 +885,46 @@ export default function AgentsPage() {
 
       {/* ADD / EDIT AGENT MODAL */}
       {showModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-sm text-slate-800">{editId ? "Edit Agent" : "Add Agent"}</h3>
-              <button onClick={() => setShowModal(false)} className="font-bold text-slate-400 hover:text-black cursor-pointer">
+        <div className="fixed inset-0 bg-[#043629]/45 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-black text-sm text-slate-950">{editId ? "Edit Agent" : "Add Agent"}</h3>
+              <button
+                onClick={() => setShowModal(false)}
+                className="font-black text-slate-400 hover:text-slate-950 cursor-pointer"
+              >
                 ✕
               </button>
             </div>
 
             <form onSubmit={handleSaveAgent} className="space-y-3">
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Agent Name</label>
+                <label className="block font-bold text-slate-700 mb-1">Agent Name</label>
                 <input
                   type="text"
                   required
                   placeholder="Enter agent name"
                   value={name}
                   onChange={(e) => handleNameChange(e.target.value)}
-                  className="w-full border rounded-xl px-3 py-2 bg-slate-50 focus:outline-none focus:border-emerald-500"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] font-semibold focus:bg-white focus:outline-none focus:border-emerald-600"
                 />
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">User ID (For Login)</label>
+                <label className="block font-bold text-slate-700 mb-1">User ID (For Login)</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. testagent"
                   value={userIdVal}
                   onChange={(e) => setUserIdVal(e.target.value)}
-                  className="w-full border rounded-xl px-3 py-2 bg-slate-50 focus:outline-none focus:border-emerald-500 font-mono text-emerald-700 font-bold"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-mono text-emerald-800 font-extrabold"
                 />
               </div>
 
               {!editId && (
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Password</label>
+                  <label className="block font-bold text-slate-700 mb-1">Password</label>
                   <div className="relative">
                     <input
                       type={showPassword ? "text" : "password"}
@@ -881,12 +932,12 @@ export default function AgentsPage() {
                       placeholder="Enter password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full border rounded-xl px-3 py-2 bg-slate-50 focus:outline-none focus:border-emerald-500 pr-10"
+                      className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 pr-10 font-semibold"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer text-xs"
+                      className="absolute right-3 top-2.5 text-slate-500 hover:text-slate-800 cursor-pointer text-xs"
                     >
                       {showPassword ? "🙈" : "👁️"}
                     </button>
@@ -895,11 +946,11 @@ export default function AgentsPage() {
               )}
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Mobile Number</label>
+                <label className="block font-bold text-slate-700 mb-1">Mobile Number</label>
                 <div className="flex relative">
                   <div
                     onClick={() => setShowCountryDropdown(!showCountryDropdown)}
-                    className="flex items-center gap-1 bg-slate-100 border border-r-0 rounded-l-xl px-3 py-2 text-slate-700 font-medium cursor-pointer select-none min-w-[90px]"
+                    className="flex items-center gap-1 bg-[#f3f7f5] border border-slate-200 border-r-0 rounded-l-xl px-3 py-2 text-slate-800 font-mono font-bold cursor-pointer select-none min-w-[95px]"
                   >
                     <span>{ALL_COUNTRY_CODES.find((c) => c.code === countryCode)?.flag || "🇮🇳"}</span>
                     <span>{countryCode}</span>
@@ -911,17 +962,17 @@ export default function AgentsPage() {
                     placeholder="Enter mobile number"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    className="w-full border rounded-r-xl px-3 py-2 bg-slate-50 focus:outline-none focus:border-emerald-500 font-mono"
+                    className="w-full border border-slate-200 rounded-r-xl px-3 py-2 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-mono font-semibold"
                   />
 
                   {showCountryDropdown && (
-                    <div className="absolute top-full left-0 mt-1 w-64 bg-white border rounded-xl shadow-xl z-50 max-h-56 overflow-y-auto p-2 space-y-1">
+                    <div className="absolute top-full left-0 mt-1 w-64 bg-white border border-slate-200 rounded-xl shadow-xl z-50 max-h-56 overflow-y-auto p-2 space-y-1">
                       <input
                         type="text"
                         placeholder="Search country..."
                         value={countrySearch}
                         onChange={(e) => setCountrySearch(e.target.value)}
-                        className="w-full border rounded-lg px-2.5 py-1.5 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500 mb-1"
+                        className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs bg-[#f3f7f5] focus:outline-none focus:border-emerald-600 mb-1"
                         autoFocus
                       />
                       {filteredCountries.map((item, idx) => (
@@ -935,7 +986,7 @@ export default function AgentsPage() {
                           className="flex items-center gap-2 px-3 py-2 hover:bg-emerald-50 cursor-pointer text-xs rounded-lg"
                         >
                           <span>{item.flag}</span>
-                          <span className="font-medium text-slate-800 truncate">{item.country}</span>
+                          <span className="font-semibold text-slate-800 truncate">{item.country}</span>
                           <span className="text-slate-400 ml-auto font-mono">{item.code}</span>
                         </div>
                       ))}
@@ -945,38 +996,38 @@ export default function AgentsPage() {
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Email ID</label>
+                <label className="block font-bold text-slate-700 mb-1">Email ID</label>
                 <input
                   type="email"
                   required
                   placeholder="agent@gmail.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full border rounded-xl px-3 py-2 bg-slate-50 focus:outline-none focus:border-emerald-500"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-semibold"
                 />
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Account Expiry Date</label>
+                <label className="block font-bold text-slate-700 mb-1">Account Expiry Date</label>
                 <input
                   type="date"
                   value={expiryDate}
                   onChange={(e) => setExpiryDate(e.target.value)}
-                  className="w-full border rounded-xl px-3 py-2 bg-slate-50 focus:outline-none focus:border-emerald-500"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-mono font-semibold"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t">
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold text-slate-600 cursor-pointer"
+                  className="px-4 py-2 bg-[#f3f7f5] hover:bg-slate-200 rounded-xl font-extrabold text-slate-700 cursor-pointer"
                 >
                   Close
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold cursor-pointer shadow"
+                  className="px-5 py-2 bg-[#043629] hover:bg-[#064e3b] text-white rounded-xl font-extrabold cursor-pointer shadow-xs"
                 >
                   Save Agent
                 </button>

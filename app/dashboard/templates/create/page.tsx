@@ -4,6 +4,17 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import Link from "next/link";
 import { getAgentPermittedChannels } from "@/lib/agentChannelFilter";
 
+const CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
+const HEADING_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, sans-serif",
+};
+
+const TOP_BAR_GRADIENT = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
+
 const META_LANGUAGES = [
   { code: "en_US", label: "English (US) - en_US" },
   { code: "en_GB", label: "English (UK) - en_GB" },
@@ -132,7 +143,7 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
             {storeName} • WhatsApp Commerce Storefront
           </div>
         </div>
-        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-bold shrink-0">
+        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-[#043629] text-[9px] font-bold shrink-0">
           Catalog
         </span>
       </div>
@@ -143,7 +154,7 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
             <span
               key={cat}
               className={`px-2 py-0.5 rounded-full text-[9px] font-semibold whitespace-nowrap ${
-                idx === 0 ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600"
+                idx === 0 ? "bg-[#043629] text-white" : "bg-slate-100 text-slate-600"
               }`}
             >
               {cat}
@@ -157,7 +168,7 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
               <GroceryProduceArtwork />
             </div>
             <div className="text-[10px] font-bold text-slate-900 truncate">Fresh Daily Combo</div>
-            <div className="flex items-center justify-between text-[9px]">
+            <div className="flex items-center justify-between text-[9px] tabular-nums">
               <span className="font-bold text-emerald-700">₹299</span>
               <span className="text-slate-400">In Stock</span>
             </div>
@@ -168,14 +179,14 @@ function CarouselSlideArtwork({ slideIndex }: { slideIndex: number }) {
               <CookingFlowArtwork />
             </div>
             <div className="text-[10px] font-bold text-slate-900 truncate">Chef Starter Pack</div>
-            <div className="flex items-center justify-between text-[9px]">
+            <div className="flex items-center justify-between text-[9px] tabular-nums">
               <span className="font-bold text-emerald-700">₹549</span>
               <span className="text-slate-400">In Stock</span>
             </div>
           </div>
         </div>
 
-        <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+        <div className="text-[10px] text-slate-400 text-right tabular-nums">1:48 PM</div>
       </div>
 
       <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
@@ -325,18 +336,7 @@ export default function CreateWhatsAppTemplateModule() {
         if (activeWabaId) query.set("wabaId", activeWabaId);
 
         let rawCatalogs: any[] = [];
-        const res = await fetch(`/api/catalogs/sync?${query.toString()}`, {
-          cache: "no-store",
-          credentials: "include",
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data?.catalogs)) {
-            rawCatalogs = data.catalogs;
-          }
-        }
-        if (rawCatalogs.length === 0) {
-          const fallbackRes = await fetch(`/api/catalogs?${query.toString()}`, {
+        const res = await fetch(`/api/catalogs/sync?${query.toString()}`, { cache: "no-store", credentials: "include", }); if (res.ok) { const data = await res.json(); if (Array.isArray(data?.catalogs)) { rawCatalogs = data.catalogs; } } if (rawCatalogs.length === 0) { const fallbackRes = await fetch(`/api/catalogs?${query.toString()}`, {
             cache: "no-store",
             credentials: "include",
           });
@@ -352,84 +352,13 @@ export default function CreateWhatsAppTemplateModule() {
             c.metaCatalogId || c.meta_catalog_id || c.catalogId || c.catalog_id || c.id || idx + 1
           ).trim();
           const resolvedName = String(
-            c.name || c.title || c.catalogName || `Catalog #${idx + 1}`
-          ).trim();
-          const resolvedCount =
-            typeof c.productCount === "number"
-              ? c.productCount
-              : typeof c.product_count === "number"
-              ? c.product_count
-              : Array.isArray(c.items)
-              ? c.items.length
-              : undefined;
-
-          return {
-            id: String(c.id || metaCatId),
-            metaCatalogId: metaCatId,
-            name: resolvedName,
-            productCount: resolvedCount,
-            wabaId: String(c.wabaId || c.waba_id || activeWabaId || ""),
-          };
-        });
-
-        setCatalogsList(normalized);
-        if (normalized.length > 0) {
-          const currentSelected = selectedCatalogIdRef.current;
-          const stillExists = normalized.some((item) => item.metaCatalogId === currentSelected);
-          if (!currentSelected || !stillExists) {
-            setSelectedCatalogId(normalized[0].metaCatalogId);
-            setSelectedCatalogName(normalized[0].name);
-          }
-        }
-      } catch (err) {
-        console.error("Error fetching connected catalogs:", err);
-        setCatalogsList([]);
-      } finally {
-        setLoadingCatalogs(false);
-      }
-    },
-    [userId]
-  );
-
-  const fetchPublishedFlows = useCallback(
-    async (activeWabaId: string) => {
-      if (!activeWabaId) {
-        setFlowsList([]);
-        setSelectedFlowId("");
-        setSelectedFlowName("");
-        return;
-      }
-
-      setLoadingFlows(true);
-      try {
-        const query = new URLSearchParams({ wabaId: activeWabaId, publishedOnly: "true" });
-        if (userId) query.set("userId", userId);
-
-        let res = await fetch(`/api/flows?${query.toString()}`, {
+            c.name || c.title || c.catalogName || `Catalog #${idx + 1}` ).trim(); const resolvedCount = typeof c.productCount === "number" ? c.productCount : typeof c.product_count === "number" ? c.product_count : Array.isArray(c.items) ? c.items.length : undefined;  return { id: String(c.id \vert{}\vert{} metaCatId), metaCatalogId: metaCatId, name: resolvedName, productCount: resolvedCount, wabaId: String(c.wabaId \vert{}\vert{} c.waba_id \vert{}\vert{} activeWabaId \vert{}\vert{} ""), }; });  setCatalogsList(normalized); if (normalized.length > 0) { const currentSelected = selectedCatalogIdRef.current; const stillExists = normalized.some((item) => item.metaCatalogId === currentSelected); if (!currentSelected \vert{}\vert{} !stillExists) { setSelectedCatalogId(normalized[0].metaCatalogId); setSelectedCatalogName(normalized[0].name); } } } catch (err) { console.error("Error fetching connected catalogs:", err); setCatalogsList([]); } finally { setLoadingCatalogs(false); } }, [userId] );  const fetchPublishedFlows = useCallback( async (activeWabaId: string) => { if (!activeWabaId) { setFlowsList([]); setSelectedFlowId(""); setSelectedFlowName(""); return; }  setLoadingFlows(true); try { const query = new URLSearchParams({ wabaId: activeWabaId, publishedOnly: "true" }); if (userId) query.set("userId", userId);  let res = await fetch(`/api/flows?${query.toString()}`, {
           cache: "no-store",
           credentials: "include",
         });
 
         if (res.status === 404) {
-          res = await fetch(`/api/automation/flows?${query.toString()}`, {
-            cache: "no-store",
-            credentials: "include",
-          });
-        }
-        if (!res.ok) {
-          setFlowsList([]);
-          return;
-        }
-        const data = await res.json();
-        const rawFlows: any[] = Array.isArray(data?.flows)
-          ? data.flows
-          : Array.isArray(data?.data)
-          ? data.data
-          : [];
-        const normalized: WhatsAppFlowItem[] = rawFlows.map((f: any, idx: number) => ({
-          id: String(f.id || f.flowId || f.flow_id || idx + 1),
-          flowId: String(f.flowId || f.flow_id || f.metaFlowId || f.id || "").trim(),
-          name: String(f.name || f.title || `Flow #${idx + 1}`).trim(),
+          res = await fetch(`/api/automation/flows?${query.toString()}`, { cache: "no-store", credentials: "include", }); } if (!res.ok) { setFlowsList([]); return; } const data = await res.json(); const rawFlows: any[] = Array.isArray(data?.flows) ? data.flows : Array.isArray(data?.data) ? data.data : []; const normalized: WhatsAppFlowItem[] = rawFlows.map((f: any, idx: number) => ({ id: String(f.id \vert{}\vert{} f.flowId \vert{}\vert{} f.flow_id \vert{}\vert{} idx + 1), flowId: String(f.flowId \vert{}\vert{} f.flow_id \vert{}\vert{} f.metaFlowId \vert{}\vert{} f.id \vert{}\vert{} "").trim(), name: String(f.name \vert{}\vert{} f.title \vert{}\vert{} `Flow #${idx + 1}`).trim(),
           status: String(f.status || "").toUpperCase(),
           categories: Array.isArray(f.categories) ? f.categories : [],
           wabaId: String(f.wabaId || f.waba_id || activeWabaId),
@@ -980,7 +909,7 @@ export default function CreateWhatsAppTemplateModule() {
             <div className="font-semibold text-slate-900 truncate">
               {mediaFile ? mediaFile.name : `${onboardedDisplayName}_Brochure.pdf`}
             </div>
-            <div className="text-[10px] text-slate-500">
+            <div className="text-[10px] text-slate-500 tabular-nums">
               {mediaFile
                 ? `${(mediaFile.size / (1024 * 1024)).toFixed(2)} MB • PDF`
                 : "Document Attachment"}
@@ -992,7 +921,7 @@ export default function CreateWhatsAppTemplateModule() {
 
     if (mediaType === "Location") {
       return (
-        <div className="h-32 bg-gradient-to-br from-teal-900 to-emerald-950 flex flex-col items-center justify-center text-white border-b gap-1 px-3 text-center">
+        <div className="h-32 bg-gradient-to-br from-teal-900 to-[#043629] flex flex-col items-center justify-center text-white border-b gap-1 px-3 text-center">
           <span className="text-xs font-bold">📍 Shared Store / Visit Pin</span>
           <span className="text-[10px] text-emerald-200">
             {onboardedDisplayName} • Interactive Map Location
@@ -1021,7 +950,7 @@ export default function CreateWhatsAppTemplateModule() {
                 </div>
               )}
             </div>
-            <div className="flex items-center justify-between text-[10px] text-slate-400">
+            <div className="flex items-center justify-between text-[10px] text-slate-400 tabular-nums">
               <span>Expires in {otpExpiryMinutes} minutes</span>
               <span>1:48 PM</span>
             </div>
@@ -1055,7 +984,7 @@ export default function CreateWhatsAppTemplateModule() {
                 <div className="text-xs text-slate-800 leading-relaxed">
                   Join our upcoming session with {onboardedDisplayName}! Sign up today to reserve your spot.
                 </div>
-                <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+                <div className="text-[10px] text-slate-400 text-right tabular-nums">1:48 PM</div>
               </div>
               <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
                 {flowCtaText || "Sign up"}
@@ -1104,7 +1033,7 @@ export default function CreateWhatsAppTemplateModule() {
                 <div className="text-xs font-bold text-slate-900">
                   Can {onboardedDisplayName} call you?
                 </div>
-                <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+                <div className="text-[10px] text-slate-400 text-right tabular-nums">1:48 PM</div>
               </div>
               <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
                 Choose preference ⌄
@@ -1158,7 +1087,7 @@ export default function CreateWhatsAppTemplateModule() {
               <div className="text-xs text-slate-800 leading-relaxed">
                 Hey there! Grab your special discount before the offer expires.
               </div>
-              <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+              <div className="text-[10px] text-slate-400 text-right tabular-nums">1:48 PM</div>
             </div>
             <div className="border-t divide-y text-center text-xs font-semibold text-[#008069] bg-white">
               <div className="py-2 flex items-center justify-center gap-1.5">
@@ -1181,7 +1110,9 @@ export default function CreateWhatsAppTemplateModule() {
               <div className="leading-relaxed">
                 Hey there! Fresh picks from {onboardedDisplayName} are ready:
               </div>
-              <div className="text-[10px] text-slate-400 text-right mt-0.5">1:48 PM</div>
+              <div className="text-[10px] text-slate-400 text-right mt-0.5 tabular-nums">
+                1:48 PM
+              </div>
             </div>
             <div className="flex gap-2.5 overflow-x-auto pb-1">
               {carouselCards.map((card, i) => (
@@ -1215,7 +1146,7 @@ export default function CreateWhatsAppTemplateModule() {
             <div className="text-xs text-slate-800 leading-relaxed">
               Use code <strong className="text-slate-900">SAVE10</strong> to claim your special benefit.
             </div>
-            <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+            <div className="text-[10px] text-slate-400 text-right tabular-nums">1:48 PM</div>
           </div>
           <div className="border-t divide-y text-center text-xs font-semibold text-[#008069] bg-white">
             <div className="py-2 flex items-center justify-center gap-1.5">
@@ -1241,7 +1172,7 @@ export default function CreateWhatsAppTemplateModule() {
               <strong className="text-slate-900">#ORD-2048</strong>. You&apos;ll receive a
               notification on the next step.
             </div>
-            <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+            <div className="text-[10px] text-slate-400 text-right tabular-nums">1:48 PM</div>
           </div>
           <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
             Track order
@@ -1269,11 +1200,11 @@ export default function CreateWhatsAppTemplateModule() {
                 <div className="text-[10px] text-slate-500">Qty 1</div>
               </div>
             </div>
-            <div className="flex items-center justify-between text-xs font-bold text-slate-900 pt-0.5">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-900 pt-0.5 tabular-nums">
               <span>Total</span>
               <span>₹499.00</span>
             </div>
-            <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+            <div className="text-[10px] text-slate-400 text-right tabular-nums">1:48 PM</div>
           </div>
           <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
             Review and Pay
@@ -1290,7 +1221,7 @@ export default function CreateWhatsAppTemplateModule() {
               <div className="text-xs text-slate-800 leading-relaxed">
                 Your feedback helps us improve. Please share your thoughts on your recent interaction.
               </div>
-              <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+              <div className="text-[10px] text-slate-400 text-right tabular-nums">1:48 PM</div>
             </div>
             <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
               {flowCtaText || "Share feedback"}
@@ -1333,7 +1264,7 @@ export default function CreateWhatsAppTemplateModule() {
           <div className="text-xs text-slate-800 leading-relaxed">
             Hello! Here is a timely utility update regarding your account or request.
           </div>
-          <div className="text-[10px] text-slate-400 text-right">1:48 PM</div>
+          <div className="text-[10px] text-slate-400 text-right tabular-nums">1:48 PM</div>
         </div>
         <div className="border-t py-2 px-3 text-center text-xs font-semibold text-[#008069] bg-white">
           View details
@@ -1363,7 +1294,7 @@ export default function CreateWhatsAppTemplateModule() {
                   ? selectedCatalogName
                   : `${onboardedDisplayName} Catalog`}
               </div>
-              <div className="text-[10px] text-slate-500 truncate">
+              <div className="text-[10px] text-slate-500 truncate tabular-nums">
                 {catalogueFormat === "multi_product_message"
                   ? `${sectionLabel} • ${skuCount} items`
                   : "Full catalogue on WhatsApp"}
@@ -1378,7 +1309,7 @@ export default function CreateWhatsAppTemplateModule() {
             <div className="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap">
               {renderFormattedPreview(bodyText)}
             </div>
-            <div className="flex items-end justify-between gap-2 pt-0.5">
+            <div className="flex items-end justify-between gap-2 pt-0.5 tabular-nums">
               {footerText ? (
                 <span className="text-[10px] text-slate-400 leading-tight">{footerText}</span>
               ) : (
@@ -1443,7 +1374,7 @@ export default function CreateWhatsAppTemplateModule() {
                         For your security, do not share this code.
                       </div>
                     )}
-                    <div className="text-[10px] text-slate-400">
+                    <div className="text-[10px] text-slate-400 tabular-nums">
                       Expires in {otpExpiryMinutes} minutes.
                     </div>
                   </div>
@@ -1453,7 +1384,7 @@ export default function CreateWhatsAppTemplateModule() {
                   </div>
                 )}
 
-                <div className="flex items-end justify-between gap-2 pt-0.5">
+                <div className="flex items-end justify-between gap-2 pt-0.5 tabular-nums">
                   {footerText ? (
                     <span className="text-[10px] text-slate-400 leading-tight">{footerText}</span>
                   ) : (
@@ -1501,28 +1432,40 @@ export default function CreateWhatsAppTemplateModule() {
   });
 
   return (
-    <div className="w-full bg-gray-50/50 p-4 lg:p-6 text-xs font-sans space-y-6 min-h-screen">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-4 rounded-2xl border shadow-xs gap-3">
-        <div>
-          <div className="text-gray-400 font-medium">WhatsApp Manager › Templates › Create</div>
-          <h1 className="text-xl font-bold text-gray-800">Create & Edit Message Template</h1>
+    <div
+      className="w-full bg-[#f3f7f5] p-4 lg:p-6 text-xs text-slate-900 space-y-5 min-h-screen"
+      style={HEADING_FONT}
+    >
+      {/* Header */}
+      <div
+        className={`${CARD_CLASS} flex flex-col md:flex-row justify-between items-start md:items-center px-5 py-4 gap-3 relative overflow-hidden`}
+      >
+        <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+        <div className="pt-0.5">
+          <div className="text-[11px] text-slate-500 font-medium">
+            WhatsApp Manager › Templates › Create
+          </div>
+          <h1 className="text-xl font-black text-slate-950 tracking-tight mt-0.5">
+            Create &amp; Edit Message Template
+          </h1>
         </div>
         <Link
           href="/dashboard/templates"
-          className="bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold px-4 py-2 rounded-xl border transition"
+          className="bg-[#f3f7f5] hover:bg-emerald-50 text-[#043629] font-bold px-4 py-2 rounded-xl border border-slate-200 transition"
         >
           📚 Template Library
         </Link>
       </div>
 
-      <div className="flex items-center space-x-3 bg-white p-3 rounded-2xl border shadow-xs">
+      {/* Stepper */}
+      <div className={`${CARD_CLASS} flex items-center gap-3 p-3`}>
         <button
           type="button"
           onClick={() => setStep(1)}
-          className={`flex items-center space-x-2 px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
             step === 1
-              ? "bg-emerald-600 text-white shadow-md"
-              : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+              ? "bg-[#043629] text-white shadow-xs"
+              : "bg-[#f3f7f5] text-slate-700 hover:bg-emerald-50"
           }`}
         >
           <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px]">
@@ -1530,14 +1473,14 @@ export default function CreateWhatsAppTemplateModule() {
           </span>
           <span>Set up template</span>
         </button>
-        <span className="text-gray-300">➜</span>
+        <span className="text-slate-300">➜</span>
         <button
           type="button"
           onClick={() => setStep(2)}
-          className={`flex items-center space-x-2 px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
             step === 2
-              ? "bg-emerald-600 text-white shadow-md"
-              : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+              ? "bg-[#043629] text-white shadow-xs"
+              : "bg-[#f3f7f5] text-slate-700 hover:bg-emerald-50"
           }`}
         >
           <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px]">
@@ -1548,14 +1491,14 @@ export default function CreateWhatsAppTemplateModule() {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <div className="xl:col-span-7 bg-white p-6 rounded-2xl border shadow-xs space-y-6">
+        <div className={`${CARD_CLASS} xl:col-span-7 p-6 space-y-6`}>
           {step === 1 && (
             <div className="space-y-6">
               <div>
-                <h2 className="text-base font-bold text-gray-800">
-                  Choose Template Category & Sub-type
+                <h2 className="text-base font-black text-slate-950">
+                  Choose Template Category &amp; Sub-type
                 </h2>
-                <p className="text-gray-500 mt-1">
+                <p className="text-slate-500 mt-1">
                   Select the intent and structure of your message template.
                 </p>
               </div>
@@ -1575,10 +1518,10 @@ export default function CreateWhatsAppTemplateModule() {
                         setPreviewSheetOpen(true);
                         setSubType(nextSub);
                       }}
-                      className={`py-3 px-4 rounded-xl text-xs font-bold border transition text-center cursor-pointer ${
+                      className={`py-3 px-4 rounded-xl text-xs font-extrabold border transition text-center cursor-pointer ${
                         category === cat
-                          ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
-                          : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
+                          ? "bg-[#043629] text-white border-[#043629] shadow-xs"
+                          : "bg-[#f3f7f5] text-slate-700 border-slate-200 hover:bg-emerald-50"
                       }`}
                     >
                       {cat === "Marketing" && "📣 "}
@@ -1590,8 +1533,8 @@ export default function CreateWhatsAppTemplateModule() {
                 })}
               </div>
 
-              <div className="border rounded-2xl p-4 bg-gray-50/50 space-y-3">
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
+              <div className="border border-slate-200 rounded-2xl p-4 bg-[#f3f7f5]/60 space-y-3">
+                <label className="block text-[10px] font-black text-[#043629] uppercase tracking-wider">
                   Available Formats for {category}
                 </label>
 
@@ -1631,10 +1574,10 @@ export default function CreateWhatsAppTemplateModule() {
                     ].map((item) => (
                       <label
                         key={item.id}
-                        className={`flex items-start space-x-3 p-3.5 rounded-xl border cursor-pointer transition ${
+                        className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition ${
                           subType === item.id
-                            ? "bg-emerald-50/80 border-emerald-400 shadow-xs"
-                            : "bg-white hover:bg-gray-100 border-gray-200"
+                            ? "bg-emerald-50/90 border-emerald-400 shadow-xs"
+                            : "bg-white hover:bg-[#f3f7f5] border-slate-200"
                         }`}
                       >
                         <input
@@ -1645,11 +1588,11 @@ export default function CreateWhatsAppTemplateModule() {
                             setSubType(item.id);
                             setPreviewSheetOpen(true);
                           }}
-                          className="mt-0.5 accent-emerald-600"
+                          className="mt-0.5 accent-[#043629]"
                         />
                         <div>
-                          <div className="font-bold text-gray-800">{item.label}</div>
-                          <div className="text-[11px] text-gray-500">{item.desc}</div>
+                          <div className="font-bold text-slate-900">{item.label}</div>
+                          <div className="text-[11px] text-slate-500">{item.desc}</div>
                         </div>
                       </label>
                     ))}
@@ -1682,10 +1625,10 @@ export default function CreateWhatsAppTemplateModule() {
                     ].map((item) => (
                       <label
                         key={item.id}
-                        className={`flex items-start space-x-3 p-3.5 rounded-xl border cursor-pointer transition ${
+                        className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition ${
                           subType === item.id
-                            ? "bg-emerald-50/80 border-emerald-400 shadow-xs"
-                            : "bg-white hover:bg-gray-100 border-gray-200"
+                            ? "bg-emerald-50/90 border-emerald-400 shadow-xs"
+                            : "bg-white hover:bg-[#f3f7f5] border-slate-200"
                         }`}
                       >
                         <input
@@ -1696,11 +1639,11 @@ export default function CreateWhatsAppTemplateModule() {
                             setSubType(item.id);
                             setPreviewSheetOpen(true);
                           }}
-                          className="mt-0.5 accent-emerald-600"
+                          className="mt-0.5 accent-[#043629]"
                         />
                         <div>
-                          <div className="font-bold text-gray-800">{item.label}</div>
-                          <div className="text-[11px] text-gray-500">{item.desc}</div>
+                          <div className="font-bold text-slate-900">{item.label}</div>
+                          <div className="text-[11px] text-slate-500">{item.desc}</div>
                         </div>
                       </label>
                     ))}
@@ -1728,10 +1671,10 @@ export default function CreateWhatsAppTemplateModule() {
                     ].map((item) => (
                       <label
                         key={item.id}
-                        className={`flex items-start space-x-3 p-3.5 rounded-xl border cursor-pointer transition ${
+                        className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition ${
                           subType === item.id
-                            ? "bg-emerald-50/80 border-emerald-400 shadow-xs"
-                            : "bg-white hover:bg-gray-100 border-gray-200"
+                            ? "bg-emerald-50/90 border-emerald-400 shadow-xs"
+                            : "bg-white hover:bg-[#f3f7f5] border-slate-200"
                         }`}
                       >
                         <input
@@ -1742,11 +1685,11 @@ export default function CreateWhatsAppTemplateModule() {
                             setSubType(item.id);
                             setPreviewSheetOpen(true);
                           }}
-                          className="mt-0.5 accent-emerald-600"
+                          className="mt-0.5 accent-[#043629]"
                         />
                         <div>
-                          <div className="font-bold text-gray-800">{item.label}</div>
-                          <div className="text-[11px] text-gray-500">{item.desc}</div>
+                          <div className="font-bold text-slate-900">{item.label}</div>
+                          <div className="text-[11px] text-slate-500">{item.desc}</div>
                         </div>
                       </label>
                     ))}
@@ -1754,17 +1697,17 @@ export default function CreateWhatsAppTemplateModule() {
                 )}
               </div>
 
-              <div className="flex justify-between items-center pt-4 border-t">
+              <div className="flex justify-between items-center pt-4 border-t border-slate-100">
                 <Link
                   href="/dashboard/templates"
-                  className="px-4 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-bold hover:bg-gray-200"
+                  className="px-4 py-2.5 bg-[#f3f7f5] text-[#043629] border border-slate-200 rounded-xl font-bold hover:bg-emerald-50 transition"
                 >
                   Go to Template Library
                 </Link>
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-md transition cursor-pointer flex items-center space-x-1"
+                  className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-6 py-2.5 rounded-xl shadow-xs transition cursor-pointer flex items-center gap-1"
                 >
                   <span>Next: Edit Template</span>
                   <span>➜</span>
@@ -1775,19 +1718,19 @@ export default function CreateWhatsAppTemplateModule() {
 
           {step === 2 && (
             <div className="space-y-6">
-              <div className="flex justify-between items-center bg-gray-50 p-3.5 rounded-xl border">
+              <div className="flex flex-wrap justify-between items-center gap-2 bg-[#f3f7f5] p-3.5 rounded-xl border border-slate-200">
                 <div>
-                  <span className="font-bold text-gray-700">Category: </span>
-                  <span className="bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded text-[11px]">
+                  <span className="font-bold text-slate-700">Category: </span>
+                  <span className="bg-emerald-100 text-[#043629] font-bold px-2 py-0.5 rounded text-[11px]">
                     {category} ({subType})
                   </span>
                 </div>
-                <label className="flex items-center space-x-2 cursor-pointer text-xs font-semibold text-gray-600">
+                <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-600">
                   <input
                     type="checkbox"
                     checked={allowCategoryChange}
                     onChange={(e) => setAllowCategoryChange(e.target.checked)}
-                    className="accent-emerald-600 rounded"
+                    className="accent-[#043629] rounded"
                   />
                   <span>Allow Category Change</span>
                 </label>
@@ -1795,7 +1738,9 @@ export default function CreateWhatsAppTemplateModule() {
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">TEMPLATE NAME *</label>
+                  <label className="block text-[10px] font-black text-[#043629] uppercase tracking-wider mb-1">
+                    TEMPLATE NAME *
+                  </label>
                   <input
                     type="text"
                     placeholder="e.g. catalog_promo_v1"
@@ -1803,17 +1748,19 @@ export default function CreateWhatsAppTemplateModule() {
                     onChange={(e) =>
                       setTemplateName(e.target.value.toLowerCase().replace(/\s+/g, "_"))
                     }
-                    className="w-full border rounded-xl p-2.5 bg-gray-50 focus:bg-white focus:outline-none focus:border-emerald-500 font-mono"
+                    className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-mono"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">SELECT LANGUAGE *</label>
+                  <label className="block text-[10px] font-black text-[#043629] uppercase tracking-wider mb-1">
+                    SELECT LANGUAGE *
+                  </label>
                   <select
                     value={language}
                     onChange={(e) => setLanguage(e.target.value)}
-                    className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none font-semibold"
+                    className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-semibold"
                   >
                     {META_LANGUAGES.map((lang) => (
                       <option key={lang.code} value={lang.code}>
@@ -1824,7 +1771,7 @@ export default function CreateWhatsAppTemplateModule() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-600 mb-1">
+                  <label className="block text-[10px] font-black text-[#043629] uppercase tracking-wider mb-1">
                     ONBOARDED WABA ACCOUNT *
                   </label>
                   <select
@@ -1836,7 +1783,7 @@ export default function CreateWhatsAppTemplateModule() {
                       setSelectedFlowId("");
                       setSelectedFlowName("");
                     }}
-                    className="w-full border rounded-xl p-2.5 bg-gray-50 font-mono text-gray-800 font-bold"
+                    className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-mono text-slate-800 font-bold"
                   >
                     {loadingWabas ? (
                       <option value="">Loading onboarded numbers...</option>
@@ -1855,15 +1802,15 @@ export default function CreateWhatsAppTemplateModule() {
               </div>
 
               {isCatalogueTemplate && (
-                <div className="border-2 border-emerald-200 rounded-2xl p-4 bg-emerald-50/35 space-y-4">
+                <div className="border-2 border-emerald-200 rounded-2xl p-4 bg-emerald-50/40 space-y-4">
                   <div className="space-y-2">
-                    <h3 className="font-bold text-gray-800 text-sm">🛒 Catalogue format</h3>
-                    <p className="text-[11px] text-gray-600">
+                    <h3 className="font-bold text-slate-900 text-sm">🛒 Catalogue format</h3>
+                    <p className="text-[11px] text-slate-600">
                       Choose the message format that best fits your needs.
                     </p>
 
                     <div className="space-y-2 pt-1">
-                      <label className="flex items-start space-x-3 bg-white p-3 rounded-xl border cursor-pointer">
+                      <label className="flex items-start gap-3 bg-white p-3 rounded-xl border border-slate-200 cursor-pointer">
                         <input
                           type="radio"
                           name="catalogueFormat"
@@ -1872,28 +1819,28 @@ export default function CreateWhatsAppTemplateModule() {
                             setCatalogueFormat("catalogue_message");
                             setHeaderText("");
                           }}
-                          className="mt-0.5 accent-emerald-600"
+                          className="mt-0.5 accent-[#043629]"
                         />
                         <div>
-                          <div className="font-bold text-gray-800">Catalogue message</div>
-                          <div className="text-[11px] text-gray-500">
+                          <div className="font-bold text-slate-900">Catalogue message</div>
+                          <div className="text-[11px] text-slate-500">
                             Include your entire catalogue to give your users a comprehensive view of
                             all of your products.
                           </div>
                         </div>
                       </label>
 
-                      <label className="flex items-start space-x-3 bg-white p-3 rounded-xl border cursor-pointer">
+                      <label className="flex items-start gap-3 bg-white p-3 rounded-xl border border-slate-200 cursor-pointer">
                         <input
                           type="radio"
                           name="catalogueFormat"
                           checked={catalogueFormat === "multi_product_message"}
                           onChange={() => setCatalogueFormat("multi_product_message")}
-                          className="mt-0.5 accent-emerald-600"
+                          className="mt-0.5 accent-[#043629]"
                         />
                         <div>
-                          <div className="font-bold text-gray-800">Multi-product message</div>
-                          <div className="text-[11px] text-gray-500">
+                          <div className="font-bold text-slate-900">Multi-product message</div>
+                          <div className="text-[11px] text-slate-500">
                             Include up to 30 items from your catalogue. Useful for showcasing a
                             specific collection or product category.
                           </div>
@@ -1903,19 +1850,21 @@ export default function CreateWhatsAppTemplateModule() {
                   </div>
 
                   {catalogueFormat === "multi_product_message" && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white p-3.5 rounded-xl border">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white p-3.5 rounded-xl border border-slate-200">
                       <div>
-                        <label className="block font-bold text-gray-600 mb-1">SECTION TITLE</label>
+                        <label className="block text-[10px] font-black text-[#043629] uppercase mb-1">
+                          SECTION TITLE
+                        </label>
                         <input
                           type="text"
                           value={productSectionTitle}
                           onChange={(e) => setProductSectionTitle(e.target.value)}
                           placeholder="e.g. Featured Products"
-                          className="w-full border rounded-lg p-2 text-xs bg-gray-50 focus:bg-white"
+                          className="w-full border border-slate-200 rounded-lg p-2 text-xs bg-[#f3f7f5] focus:bg-white"
                         />
                       </div>
                       <div>
-                        <label className="block font-bold text-gray-600 mb-1">
+                        <label className="block text-[10px] font-black text-[#043629] uppercase mb-1">
                           PRODUCT RETAILER / SKU IDS (UP TO 30)
                         </label>
                         <input
@@ -1923,17 +1872,17 @@ export default function CreateWhatsAppTemplateModule() {
                           value={productRetailerIds}
                           onChange={(e) => setProductRetailerIds(e.target.value)}
                           placeholder="SKU_101, SKU_102, SKU_103"
-                          className="w-full border rounded-lg p-2 text-xs font-mono bg-gray-50 focus:bg-white"
+                          className="w-full border border-slate-200 rounded-lg p-2 text-xs font-mono bg-[#f3f7f5] focus:bg-white"
                         />
                       </div>
                     </div>
                   )}
 
-                  <div className="border-t pt-3 space-y-2.5">
+                  <div className="border-t border-emerald-200/70 pt-3 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h4 className="font-bold text-gray-800 text-xs">Catalogue setup</h4>
-                        <p className="text-[11px] text-gray-600">
+                        <h4 className="font-bold text-slate-900 text-xs">Catalogue setup</h4>
+                        <p className="text-[11px] text-slate-600">
                           Connecting a catalogue will allow customers to view your message and send
                           carts containing your products and services via WhatsApp.
                         </p>
@@ -1945,7 +1894,7 @@ export default function CreateWhatsAppTemplateModule() {
                           setConnectCatalogModalOpen(true);
                           fetchConnectedCatalogs(wabaAccount);
                         }}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-xs cursor-pointer shrink-0"
+                        className="bg-[#043629] hover:bg-[#064e3b] text-white font-bold px-4 py-2 rounded-xl text-xs shadow-xs cursor-pointer shrink-0 transition"
                       >
                         + Connect catalogue
                       </button>
@@ -1954,10 +1903,10 @@ export default function CreateWhatsAppTemplateModule() {
                     {selectedCatalogId ? (
                       <div className="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-emerald-300">
                         <div className="min-w-0">
-                          <div className="font-bold text-emerald-900 text-xs truncate">
+                          <div className="font-bold text-[#043629] text-xs truncate">
                             ✅ Connected: {selectedCatalogName}
                           </div>
-                          <div className="text-[10px] text-gray-500 font-mono truncate">
+                          <div className="text-[10px] text-slate-500 font-mono truncate">
                             Catalog ID: {selectedCatalogId}
                           </div>
                         </div>
@@ -1983,13 +1932,13 @@ export default function CreateWhatsAppTemplateModule() {
               )}
 
               {needsFlowSelection && (
-                <div className="border-2 border-emerald-200 rounded-2xl p-4 bg-emerald-50/35 space-y-3">
+                <div className="border-2 border-emerald-200 rounded-2xl p-4 bg-emerald-50/40 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <h3 className="font-bold text-gray-800 text-sm">
+                      <h3 className="font-bold text-slate-900 text-sm">
                         Use Existing Published Flow *
                       </h3>
-                      <p className="text-[11px] text-gray-600">
+                      <p className="text-[11px] text-slate-600">
                         Only <strong>PUBLISHED</strong> flows for the selected WABA can be attached
                         to {category} templates.
                       </p>
@@ -1997,7 +1946,7 @@ export default function CreateWhatsAppTemplateModule() {
                     <button
                       type="button"
                       onClick={() => fetchPublishedFlows(wabaAccount)}
-                      className="px-3 py-1.5 rounded-lg border bg-white text-gray-700 font-bold text-[11px] hover:bg-gray-100 cursor-pointer shrink-0"
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-[#043629] font-bold text-[11px] hover:bg-[#f3f7f5] cursor-pointer shrink-0"
                     >
                       ↻ Refresh Flows
                     </button>
@@ -2005,7 +1954,7 @@ export default function CreateWhatsAppTemplateModule() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>
-                      <label className="block font-bold text-gray-600 mb-1">
+                      <label className="block text-[10px] font-black text-[#043629] uppercase mb-1">
                         SELECT PUBLISHED FLOW *
                       </label>
                       <select
@@ -2021,7 +1970,7 @@ export default function CreateWhatsAppTemplateModule() {
                             )
                           );
                         }}
-                        className="w-full border rounded-xl p-2.5 bg-white font-semibold text-gray-800"
+                        className="w-full border border-slate-200 rounded-xl p-2.5 bg-white font-semibold text-slate-800"
                       >
                         {loadingFlows ? (
                           <option value="">Loading published flows...</option>
@@ -2038,7 +1987,7 @@ export default function CreateWhatsAppTemplateModule() {
                     </div>
 
                     <div>
-                      <label className="block font-bold text-gray-600 mb-1">
+                      <label className="block text-[10px] font-black text-[#043629] uppercase mb-1">
                         FLOW BUTTON CTA TEXT *
                       </label>
                       <input
@@ -2053,7 +2002,7 @@ export default function CreateWhatsAppTemplateModule() {
                           );
                         }}
                         placeholder="e.g. Sign up / Share feedback"
-                        className="w-full border rounded-xl p-2.5 bg-white"
+                        className="w-full border border-slate-200 rounded-xl p-2.5 bg-white"
                       />
                     </div>
                   </div>
@@ -2068,8 +2017,8 @@ export default function CreateWhatsAppTemplateModule() {
               )}
 
               {category === "Authentication" && (
-                <div className="border-2 border-emerald-200 rounded-2xl p-4 bg-emerald-50/30 space-y-4">
-                  <h3 className="font-bold text-gray-800 text-sm">🔐 Code Delivery Setup</h3>
+                <div className="border-2 border-emerald-200 rounded-2xl p-4 bg-emerald-50/35 space-y-4">
+                  <h3 className="font-bold text-slate-900 text-sm">🔐 Code Delivery Setup</h3>
 
                   <div className="space-y-2">
                     {[
@@ -2091,34 +2040,36 @@ export default function CreateWhatsAppTemplateModule() {
                     ].map((opt) => (
                       <label
                         key={opt.id}
-                        className="flex items-center space-x-3 bg-white p-2.5 rounded-xl border cursor-pointer"
+                        className="flex items-center gap-3 bg-white p-2.5 rounded-xl border border-slate-200 cursor-pointer"
                       >
                         <input
                           type="radio"
                           name="codeDelivery"
                           checked={codeDeliveryOption === opt.id}
                           onChange={() => setCodeDeliveryOption(opt.id)}
-                          className="accent-emerald-600"
+                          className="accent-[#043629]"
                         />
                         <div>
-                          <span className="font-bold text-gray-800">{opt.label}</span>
-                          <span className="text-[11px] text-gray-500 ml-2">({opt.desc})</span>
+                          <span className="font-bold text-slate-900">{opt.label}</span>
+                          <span className="text-[11px] text-slate-500 ml-2">({opt.desc})</span>
                         </div>
                       </label>
                     ))}
                   </div>
 
                   <div className="space-y-3 pt-2">
-                    <label className="block font-bold text-gray-700">
-                      App Setup (Android Package & Signature)
+                    <label className="block font-bold text-slate-700">
+                      App Setup (Android Package &amp; Signature)
                     </label>
                     {apps.map((app, idx) => (
                       <div
                         key={idx}
-                        className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white p-3 rounded-xl border relative"
+                        className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white p-3 rounded-xl border border-slate-200 relative"
                       >
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold">PACKAGE NAME</label>
+                          <label className="text-[10px] text-slate-400 font-bold">
+                            PACKAGE NAME
+                          </label>
                           <input
                             type="text"
                             placeholder="com.example.app"
@@ -2128,11 +2079,11 @@ export default function CreateWhatsAppTemplateModule() {
                               updated[idx].packageName = e.target.value;
                               setApps(updated);
                             }}
-                            className="w-full border rounded-lg p-2 mt-0.5 text-xs font-mono"
+                            className="w-full border border-slate-200 rounded-lg p-2 mt-0.5 text-xs font-mono bg-[#f3f7f5]"
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold">
+                          <label className="text-[10px] text-slate-400 font-bold">
                             APP SIGNATURE HASH (11 chars)
                           </label>
                           <input
@@ -2144,14 +2095,14 @@ export default function CreateWhatsAppTemplateModule() {
                               updated[idx].signatureHash = e.target.value;
                               setApps(updated);
                             }}
-                            className="w-full border rounded-lg p-2 mt-0.5 text-xs font-mono"
+                            className="w-full border border-slate-200 rounded-lg p-2 mt-0.5 text-xs font-mono bg-[#f3f7f5]"
                           />
                         </div>
                         {apps.length > 1 && (
                           <button
                             type="button"
                             onClick={() => handleRemoveApp(idx)}
-                            className="absolute -top-2 -right-2 bg-rose-500 text-white w-5 h-5 rounded-full font-bold text-[10px]"
+                            className="absolute -top-2 -right-2 bg-rose-500 text-white w-5 h-5 rounded-full font-bold text-[10px] cursor-pointer"
                           >
                             ✕
                           </button>
@@ -2161,28 +2112,28 @@ export default function CreateWhatsAppTemplateModule() {
                     <button
                       type="button"
                       onClick={handleAddApp}
-                      className="text-emerald-700 font-bold text-xs hover:underline flex items-center space-x-1"
+                      className="text-emerald-700 font-bold text-xs hover:underline flex items-center gap-1 cursor-pointer"
                     >
                       <span>+ Add another app</span>
                     </button>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-3 rounded-xl border">
-                    <div className="flex items-center space-x-3">
-                      <label className="font-bold text-gray-700">OTP Code Expiry (Minutes):</label>
+                  <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-3 rounded-xl border border-slate-200">
+                    <div className="flex items-center gap-3">
+                      <label className="font-bold text-slate-700">OTP Code Expiry (Minutes):</label>
                       <input
                         type="number"
                         value={otpExpiryMinutes}
                         onChange={(e) => setOtpExpiryMinutes(Number(e.target.value))}
-                        className="border rounded-lg p-1.5 w-20 text-center font-bold"
+                        className="border border-slate-200 rounded-lg p-1.5 w-20 text-center font-bold bg-[#f3f7f5] tabular-nums"
                       />
                     </div>
-                    <label className="flex items-center space-x-2 cursor-pointer font-semibold text-gray-700">
+                    <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
                       <input
                         type="checkbox"
                         checked={addSecurityRecommendation}
                         onChange={(e) => setAddSecurityRecommendation(e.target.checked)}
-                        className="accent-emerald-600"
+                        className="accent-[#043629]"
                       />
                       <span>Add security recommendation</span>
                     </label>
@@ -2191,9 +2142,9 @@ export default function CreateWhatsAppTemplateModule() {
               )}
 
               {subType === "Carousel" && (
-                <div className="border-2 border-indigo-200 rounded-2xl p-4 bg-indigo-50/30 space-y-4">
+                <div className="border-2 border-indigo-200 rounded-2xl p-4 bg-indigo-50/35 space-y-4">
                   <div className="flex justify-between items-center">
-                    <h3 className="font-bold text-gray-800 text-sm">
+                    <h3 className="font-bold text-slate-900 text-sm tabular-nums">
                       🎠 Carousel Cards Setup ({carouselCards.length}/10 Cards)
                     </h3>
                     <button
@@ -2205,7 +2156,7 @@ export default function CreateWhatsAppTemplateModule() {
                     </button>
                   </div>
 
-                  <div className="flex space-x-2 overflow-x-auto pb-2">
+                  <div className="flex gap-2 overflow-x-auto pb-2">
                     {carouselCards.map((card, idx) => (
                       <button
                         key={card.id}
@@ -2214,7 +2165,7 @@ export default function CreateWhatsAppTemplateModule() {
                         className={`px-3 py-1.5 rounded-xl font-bold text-xs border whitespace-nowrap cursor-pointer ${
                           activeCarouselIndex === idx
                             ? "bg-indigo-600 text-white border-indigo-600"
-                            : "bg-white text-gray-700"
+                            : "bg-white text-slate-700 border-slate-200"
                         }`}
                       >
                         Card {idx + 1}
@@ -2223,10 +2174,12 @@ export default function CreateWhatsAppTemplateModule() {
                   </div>
 
                   {carouselCards[activeCarouselIndex] && (
-                    <div className="bg-white p-4 rounded-xl border space-y-3">
+                    <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-3">
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="block font-bold text-gray-600">CARD MEDIA</label>
+                          <label className="block text-[10px] font-black text-slate-500 uppercase">
+                            CARD MEDIA
+                          </label>
                           <select
                             value={carouselCards[activeCarouselIndex].mediaType}
                             onChange={(e) => {
@@ -2234,14 +2187,16 @@ export default function CreateWhatsAppTemplateModule() {
                               updated[activeCarouselIndex].mediaType = e.target.value;
                               setCarouselCards(updated);
                             }}
-                            className="w-full border rounded-lg p-2 mt-1"
+                            className="w-full border border-slate-200 rounded-lg p-2 mt-1 bg-[#f3f7f5]"
                           >
                             <option value="Image">Image</option>
                             <option value="Video">Video</option>
                           </select>
                         </div>
                         <div>
-                          <label className="block font-bold text-gray-600">BUTTON TEXT</label>
+                          <label className="block text-[10px] font-black text-slate-500 uppercase">
+                            BUTTON TEXT
+                          </label>
                           <input
                             type="text"
                             value={carouselCards[activeCarouselIndex].buttonText}
@@ -2250,13 +2205,15 @@ export default function CreateWhatsAppTemplateModule() {
                               updated[activeCarouselIndex].buttonText = e.target.value;
                               setCarouselCards(updated);
                             }}
-                            className="w-full border rounded-lg p-2 mt-1"
+                            className="w-full border border-slate-200 rounded-lg p-2 mt-1 bg-[#f3f7f5]"
                           />
                         </div>
                       </div>
 
                       <div>
-                        <label className="block font-bold text-gray-600">CARD BODY TEXT</label>
+                        <label className="block text-[10px] font-black text-slate-500 uppercase">
+                          CARD BODY TEXT
+                        </label>
                         <input
                           type="text"
                           value={carouselCards[activeCarouselIndex].text}
@@ -2265,7 +2222,7 @@ export default function CreateWhatsAppTemplateModule() {
                             updated[activeCarouselIndex].text = e.target.value;
                             setCarouselCards(updated);
                           }}
-                          className="w-full border rounded-lg p-2 mt-1"
+                          className="w-full border border-slate-200 rounded-lg p-2 mt-1 bg-[#f3f7f5]"
                         />
                       </div>
                     </div>
@@ -2276,8 +2233,10 @@ export default function CreateWhatsAppTemplateModule() {
               {category !== "Authentication" &&
                 subType !== "Carousel" &&
                 !isCatalogueTemplate && (
-                  <div className="space-y-2 border-t pt-4">
-                    <label className="block font-bold text-gray-600">MEDIA HEADER • OPTIONAL</label>
+                  <div className="space-y-2 border-t border-slate-100 pt-4">
+                    <label className="block text-[10px] font-black text-[#043629] uppercase tracking-wider">
+                      MEDIA HEADER • OPTIONAL
+                    </label>
                     <div className="grid grid-cols-5 gap-2">
                       {["None", "Image", "Video", "Document", "Location"].map((m) => (
                         <button
@@ -2293,8 +2252,8 @@ export default function CreateWhatsAppTemplateModule() {
                           }}
                           className={`py-2 rounded-xl font-bold text-xs border transition cursor-pointer ${
                             mediaType === m
-                              ? "bg-emerald-600 text-white border-emerald-600"
-                              : "bg-gray-50 text-gray-700"
+                              ? "bg-[#043629] text-white border-[#043629]"
+                              : "bg-[#f3f7f5] text-slate-700 border-slate-200 hover:bg-emerald-50"
                           }`}
                         >
                           {m}
@@ -2304,8 +2263,10 @@ export default function CreateWhatsAppTemplateModule() {
 
                     {mediaType === "None" && (
                       <div className="space-y-1 pt-2">
-                        <div className="flex justify-between text-xs text-gray-500">
-                          <span className="font-bold text-gray-600">HEADER TEXT • OPTIONAL</span>
+                        <div className="flex justify-between text-xs text-slate-500 tabular-nums">
+                          <span className="text-[10px] font-black text-[#043629] uppercase">
+                            HEADER TEXT • OPTIONAL
+                          </span>
                           <span>{headerText.length}/60</span>
                         </div>
                         <input
@@ -2313,13 +2274,13 @@ export default function CreateWhatsAppTemplateModule() {
                           placeholder="Add an optional header text line..."
                           value={headerText}
                           onChange={(e) => setHeaderText(e.target.value)}
-                          className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none"
+                          className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none"
                         />
                         <div className="flex justify-end pt-1">
                           <button
                             type="button"
                             onClick={addVariableToHeader}
-                            className="text-blue-600 font-bold hover:underline cursor-pointer"
+                            className="text-emerald-700 font-bold hover:underline cursor-pointer"
                           >
                             + Add Variable
                           </button>
@@ -2332,10 +2293,10 @@ export default function CreateWhatsAppTemplateModule() {
                         {!mediaFile ? (
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div>
-                              <div className="font-bold text-gray-800 text-xs">
+                              <div className="font-bold text-slate-900 text-xs">
                                 Upload Sample {mediaType} for Meta Template Approval *
                               </div>
-                              <div className="text-[11px] text-gray-600 mt-0.5">
+                              <div className="text-[11px] text-slate-600 mt-0.5">
                                 {mediaType === "Image" &&
                                   "Allowed Types: JPG, JPEG, PNG • Maximum Size: 5 MB"}
                                 {mediaType === "Video" &&
@@ -2345,7 +2306,7 @@ export default function CreateWhatsAppTemplateModule() {
                               </div>
                             </div>
 
-                            <label className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer shadow-xs text-center inline-block">
+                            <label className="bg-[#043629] hover:bg-[#064e3b] text-white font-bold px-4 py-2 rounded-xl cursor-pointer shadow-xs text-center inline-block transition">
                               <span>📤 Choose {mediaType}</span>
                               <input
                                 type="file"
@@ -2363,7 +2324,7 @@ export default function CreateWhatsAppTemplateModule() {
                           </div>
                         ) : (
                           <div className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-emerald-200 text-[11px]">
-                            <span className="font-semibold text-emerald-800 truncate">
+                            <span className="font-semibold text-[#043629] truncate tabular-nums">
                               ✅ {mediaType} Header Uploaded: {mediaFile.name} (
                               {(mediaFile.size / (1024 * 1024)).toFixed(2)} MB)
                             </span>
@@ -2385,9 +2346,11 @@ export default function CreateWhatsAppTemplateModule() {
                 )}
 
               {showCatalogueHeader && (
-                <div className="space-y-1 border-t pt-4">
-                  <div className="flex justify-between text-xs text-gray-500">
-                    <span className="font-bold text-gray-600">HEADER • OPTIONAL</span>
+                <div className="space-y-1 border-t border-slate-100 pt-4">
+                  <div className="flex justify-between text-xs text-slate-500 tabular-nums">
+                    <span className="text-[10px] font-black text-[#043629] uppercase">
+                      HEADER • OPTIONAL
+                    </span>
                     <span>{headerText.length}/60</span>
                   </div>
                   <input
@@ -2396,18 +2359,20 @@ export default function CreateWhatsAppTemplateModule() {
                     placeholder="Add a short line of text to the header of your message"
                     value={headerText}
                     onChange={(e) => setHeaderText(e.target.value)}
-                    className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none"
+                    className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none"
                   />
                 </div>
               )}
 
-              <div className="space-y-2 border-t pt-4">
-                <div className="flex justify-between items-center">
-                  <label className="block font-bold text-gray-600">MESSAGE BODY *</label>
-                  <span className="text-gray-400">{bodyText.length}/1024</span>
+              <div className="space-y-2 border-t border-slate-100 pt-4">
+                <div className="flex justify-between items-center tabular-nums">
+                  <label className="block text-[10px] font-black text-[#043629] uppercase tracking-wider">
+                    MESSAGE BODY *
+                  </label>
+                  <span className="text-slate-400">{bodyText.length}/1024</span>
                 </div>
 
-                <div className="border rounded-2xl bg-gray-50 overflow-hidden focus-within:ring-1 focus-within:ring-emerald-500">
+                <div className="border border-slate-200 rounded-2xl bg-[#f3f7f5] overflow-hidden focus-within:ring-1 focus-within:ring-emerald-600 focus-within:bg-white transition">
                   <textarea
                     ref={bodyTextareaRef}
                     rows={4}
@@ -2417,12 +2382,12 @@ export default function CreateWhatsAppTemplateModule() {
                     className="w-full p-3 text-xs bg-transparent focus:outline-none resize-y"
                     required
                   />
-                  <div className="flex items-center justify-between border-t bg-white px-3 py-2 text-xs">
-                    <div className="flex items-center space-x-2 border-r pr-3">
+                  <div className="flex items-center justify-between border-t border-slate-200 bg-white px-3 py-2 text-xs">
+                    <div className="flex items-center gap-2 border-r border-slate-200 pr-3">
                       <button
                         type="button"
                         onClick={() => applyFormatting("😊")}
-                        className="hover:bg-gray-100 p-1 rounded font-bold"
+                        className="hover:bg-[#f3f7f5] p-1 rounded font-bold cursor-pointer"
                         title="Emoji"
                       >
                         😊
@@ -2430,7 +2395,7 @@ export default function CreateWhatsAppTemplateModule() {
                       <button
                         type="button"
                         onClick={() => applyFormatting("*")}
-                        className="hover:bg-gray-100 p-1 rounded font-bold"
+                        className="hover:bg-[#f3f7f5] p-1 rounded font-bold cursor-pointer"
                         title="Bold (*text*)"
                       >
                         B
@@ -2438,7 +2403,7 @@ export default function CreateWhatsAppTemplateModule() {
                       <button
                         type="button"
                         onClick={() => applyFormatting("_")}
-                        className="hover:bg-gray-100 p-1 rounded italic font-bold"
+                        className="hover:bg-[#f3f7f5] p-1 rounded italic font-bold cursor-pointer"
                         title="Italic (_text_)"
                       >
                         I
@@ -2446,7 +2411,7 @@ export default function CreateWhatsAppTemplateModule() {
                       <button
                         type="button"
                         onClick={() => applyFormatting("~")}
-                        className="hover:bg-gray-100 p-1 rounded line-through font-bold"
+                        className="hover:bg-[#f3f7f5] p-1 rounded line-through font-bold cursor-pointer"
                         title="Strikethrough (~text~)"
                       >
                         S
@@ -2454,7 +2419,7 @@ export default function CreateWhatsAppTemplateModule() {
                       <button
                         type="button"
                         onClick={() => applyFormatting("```")}
-                        className="hover:bg-gray-100 p-1 rounded font-mono font-bold"
+                        className="hover:bg-[#f3f7f5] p-1 rounded font-mono font-bold cursor-pointer"
                         title="Monospace (```text```)"
                       >
                         {"</>"}
@@ -2463,7 +2428,7 @@ export default function CreateWhatsAppTemplateModule() {
                     <button
                       type="button"
                       onClick={addVariableToBody}
-                      className="text-blue-600 font-bold hover:underline cursor-pointer"
+                      className="text-emerald-700 font-bold hover:underline cursor-pointer"
                     >
                       + Add Variable
                     </button>
@@ -2471,15 +2436,15 @@ export default function CreateWhatsAppTemplateModule() {
                 </div>
 
                 {Object.keys(variableSamples).length > 0 && (
-                  <div className="bg-emerald-50/50 p-3 rounded-xl border border-emerald-200 space-y-2 mt-2">
-                    <label className="block font-bold text-emerald-900 text-[11px]">
+                  <div className="bg-emerald-50/60 p-3 rounded-xl border border-emerald-200 space-y-2 mt-2">
+                    <label className="block font-bold text-[#043629] text-[11px]">
                       🏷️ Variable Sample Values (Required for Meta Approval)
                     </label>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {Object.keys(variableSamples).map((varKey) => (
                         <div
                           key={varKey}
-                          className="flex items-center space-x-2 bg-white p-2 rounded-lg border"
+                          className="flex items-center gap-2 bg-white p-2 rounded-lg border border-slate-200"
                         >
                           <span className="font-mono font-bold text-emerald-700 text-xs">
                             {"{{" + varKey + "}}"}
@@ -2494,7 +2459,7 @@ export default function CreateWhatsAppTemplateModule() {
                                 [varKey]: e.target.value,
                               });
                             }}
-                            className="w-full border rounded p-1 text-xs bg-gray-50 focus:bg-white"
+                            className="w-full border border-slate-200 rounded p-1 text-xs bg-[#f3f7f5] focus:bg-white"
                           />
                         </div>
                       ))}
@@ -2503,9 +2468,11 @@ export default function CreateWhatsAppTemplateModule() {
                 )}
               </div>
 
-              <div className="space-y-1 border-t pt-4">
-                <div className="flex justify-between text-xs text-gray-500">
-                  <span className="font-bold text-gray-600">FOOTER TEXT • OPTIONAL</span>
+              <div className="space-y-1 border-t border-slate-100 pt-4">
+                <div className="flex justify-between text-xs text-slate-500 tabular-nums">
+                  <span className="text-[10px] font-black text-[#043629] uppercase">
+                    FOOTER TEXT • OPTIONAL
+                  </span>
                   <span>{footerText.length}/60</span>
                 </div>
                 <input
@@ -2513,27 +2480,31 @@ export default function CreateWhatsAppTemplateModule() {
                   placeholder="e.g. Reply STOP to unsubscribe"
                   value={footerText}
                   onChange={(e) => setFooterText(e.target.value)}
-                  className="w-full border rounded-xl p-2.5 bg-gray-50 focus:outline-none"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none"
                 />
               </div>
 
               {isCatalogueTemplate ? (
-                <div className="space-y-2 border-t pt-4">
-                  <label className="block font-bold text-gray-600">BUTTON • CATALOGUE CTA</label>
-                  <div className="bg-gray-50 border rounded-xl p-3 space-y-2">
-                    <div className="text-[11px] text-gray-600">
+                <div className="space-y-2 border-t border-slate-100 pt-4">
+                  <label className="block text-[10px] font-black text-[#043629] uppercase tracking-wider">
+                    BUTTON • CATALOGUE CTA
+                  </label>
+                  <div className="bg-[#f3f7f5] border border-slate-200 rounded-xl p-3 space-y-2">
+                    <div className="text-[11px] text-slate-600">
                       Only one button is supported for this type of template and the button text is
                       not editable.
                     </div>
-                    <div className="flex items-center justify-between bg-white border rounded-lg px-3 py-2">
-                      <span className="font-semibold text-gray-800">View catalog</span>
-                      <span className="text-[10px] text-gray-400 font-mono">12/25</span>
+                    <div className="flex items-center justify-between bg-white border border-slate-200 rounded-lg px-3 py-2">
+                      <span className="font-semibold text-slate-900">View catalog</span>
+                      <span className="text-[10px] text-slate-400 font-mono tabular-nums">
+                        12/25
+                      </span>
                     </div>
                   </div>
                 </div>
               ) : (
-                <div className="space-y-3 border-t pt-4 relative">
-                  <label className="block font-bold text-gray-600">
+                <div className="space-y-3 border-t border-slate-100 pt-4 relative">
+                  <label className="block text-[10px] font-black text-[#043629] uppercase tracking-wider">
                     INTERACTIVE BUTTONS • OPTIONAL
                   </label>
 
@@ -2541,13 +2512,15 @@ export default function CreateWhatsAppTemplateModule() {
                     <button
                       type="button"
                       onClick={() => setShowButtonMenu(!showButtonMenu)}
-                      className="bg-emerald-50 text-emerald-700 border border-emerald-300 px-4 py-2 rounded-xl font-bold cursor-pointer hover:bg-emerald-100 flex items-center space-x-1"
+                      className="bg-emerald-50 text-[#043629] border border-emerald-300 px-4 py-2 rounded-xl font-bold cursor-pointer hover:bg-emerald-100 flex items-center gap-1 transition"
                     >
                       <span>+ Add Button</span>
                     </button>
 
                     {showButtonMenu && (
-                      <div className="absolute left-0 mt-2 w-60 bg-white border rounded-2xl shadow-2xl z-30 py-2 divide-y font-medium text-gray-700">
+                      <div
+                        className={`${CARD_CLASS} absolute left-0 mt-2 w-60 z-30 py-2 divide-y divide-slate-100 font-medium text-slate-700 shadow-xl`}
+                      >
                         {[
                           { type: "Custom", label: "Custom (Quick Reply)" },
                           { type: "Visit website", label: "Visit Website" },
@@ -2581,9 +2554,9 @@ export default function CreateWhatsAppTemplateModule() {
                         return (
                           <div
                             key={btn.id}
-                            className="flex flex-wrap items-center gap-2 bg-gray-50 p-2.5 rounded-xl border"
+                            className="flex flex-wrap items-center gap-2 bg-[#f3f7f5] p-2.5 rounded-xl border border-slate-200"
                           >
-                            <span className="font-bold text-gray-500 w-28">{btn.type}:</span>
+                            <span className="font-bold text-slate-600 w-28">{btn.type}:</span>
                             <input
                               type="text"
                               placeholder="Button Text"
@@ -2593,7 +2566,7 @@ export default function CreateWhatsAppTemplateModule() {
                                 updated[idx].text = e.target.value;
                                 setButtons(updated);
                               }}
-                              className="border rounded-lg p-1.5 flex-1 bg-white font-medium"
+                              className="border border-slate-200 rounded-lg p-1.5 flex-1 bg-white font-medium"
                             />
                             {btn.type === "Complete flow" ? (
                               <select
@@ -2608,7 +2581,7 @@ export default function CreateWhatsAppTemplateModule() {
                                   updated[idx].value = fid;
                                   setButtons(updated);
                                 }}
-                                className="border rounded-lg p-1.5 flex-1 bg-white font-mono text-xs"
+                                className="border border-slate-200 rounded-lg p-1.5 flex-1 bg-white font-mono text-xs"
                               >
                                 <option value="">Select PUBLISHED flow...</option>
                                 {publishedFlows.map((f) => (
@@ -2630,7 +2603,7 @@ export default function CreateWhatsAppTemplateModule() {
                                     updated[idx].value = e.target.value;
                                     setButtons(updated);
                                   }}
-                                  className="border rounded-lg p-1.5 flex-1 bg-white font-mono"
+                                  className="border border-slate-200 rounded-lg p-1.5 flex-1 bg-white font-mono"
                                 />
                               )
                             )}
@@ -2649,13 +2622,13 @@ export default function CreateWhatsAppTemplateModule() {
                 </div>
               )}
 
-              <div className="border-t pt-4 space-y-3">
+              <div className="border-t border-slate-100 pt-4 space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <div className="font-bold text-gray-700 text-xs">
+                    <div className="font-bold text-slate-800 text-xs">
                       Message validity period • Optional
                     </div>
-                    <div className="text-[11px] text-gray-500">
+                    <div className="text-[11px] text-slate-500">
                       Set custom validity period for marketing messages before they expire.
                     </div>
                   </div>
@@ -2663,31 +2636,31 @@ export default function CreateWhatsAppTemplateModule() {
                     type="checkbox"
                     checked={validityPeriodEnabled}
                     onChange={(e) => setValidityPeriodEnabled(e.target.checked)}
-                    className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                    className="w-4 h-4 accent-[#043629] cursor-pointer"
                   />
                 </div>
 
                 {validityPeriodEnabled && (
-                  <div className="flex items-center gap-3 bg-gray-50 p-3 rounded-xl border">
-                    <label className="font-bold text-gray-700">Validity Duration (Hours):</label>
+                  <div className="flex items-center gap-3 bg-[#f3f7f5] p-3 rounded-xl border border-slate-200">
+                    <label className="font-bold text-slate-700">Validity Duration (Hours):</label>
                     <input
                       type="number"
                       min={1}
                       max={720}
                       value={validityHours}
                       onChange={(e) => setValidityHours(Number(e.target.value))}
-                      className="border rounded-lg px-3 py-1.5 w-24 bg-white font-bold text-center"
+                      className="border border-slate-200 rounded-lg px-3 py-1.5 w-24 bg-white font-bold text-center tabular-nums"
                     />
-                    <span className="text-[11px] text-gray-500">Hours</span>
+                    <span className="text-[11px] text-slate-500">Hours</span>
                   </div>
                 )}
               </div>
 
-              <div className="flex justify-between items-center pt-6 border-t">
+              <div className="flex justify-between items-center pt-6 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="px-5 py-2.5 border rounded-xl font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
+                  className="px-5 py-2.5 border border-slate-200 bg-[#f3f7f5] rounded-xl font-bold text-[#043629] hover:bg-emerald-50 cursor-pointer transition"
                 >
                   ⬅ Back
                 </button>
@@ -2695,7 +2668,7 @@ export default function CreateWhatsAppTemplateModule() {
                   type="button"
                   onClick={handleSubmitForReview}
                   disabled={submitting}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-7 py-2.5 rounded-xl shadow-md cursor-pointer transition disabled:opacity-50"
+                  className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-7 py-2.5 rounded-xl shadow-xs cursor-pointer transition disabled:opacity-50"
                 >
                   {submitting ? "Submitting to Meta..." : "Submit for Review to Meta 🚀"}
                 </button>
@@ -2704,9 +2677,10 @@ export default function CreateWhatsAppTemplateModule() {
           )}
         </div>
 
+        {/* Phone Preview */}
         <div className="xl:col-span-5">
-          <div className="sticky top-6 mx-auto w-full max-w-[395px] rounded-[38px] border-[6px] border-gray-800 bg-white shadow-2xl overflow-hidden">
-            <div className="bg-[#006954] text-white px-5 pt-2.5 pb-1.5 flex items-center justify-between text-[11px] font-medium">
+          <div className="sticky top-6 mx-auto w-full max-w-[395px] rounded-[38px] border-[6px] border-slate-900 bg-white shadow-2xl overflow-hidden">
+            <div className="bg-[#043629] text-white px-5 pt-2.5 pb-1.5 flex items-center justify-between text-[11px] font-medium tabular-nums">
               <span>1:48 PM</span>
               <span className="w-20 h-3.5 bg-black/30 rounded-full" />
               <span>5G •••</span>
@@ -2729,7 +2703,7 @@ export default function CreateWhatsAppTemplateModule() {
                   <div className="text-xs font-bold truncate leading-tight">
                     {onboardedDisplayName}
                   </div>
-                  <div className="text-[11px] text-emerald-100 truncate">
+                  <div className="text-[11px] text-emerald-100 truncate tabular-nums">
                     {onboardedPhoneNumber
                       ? onboardedPhoneNumber
                       : `${category} • ${subType}`}
@@ -2742,7 +2716,7 @@ export default function CreateWhatsAppTemplateModule() {
               </div>
             </div>
 
-            <div className="bg-[#e7f3ef] border-b border-emerald-900/10 px-3 py-1.5 flex items-center justify-between text-[10px] text-emerald-950 font-medium">
+            <div className="bg-[#e7f3ef] border-b border-emerald-900/10 px-3 py-1.5 flex items-center justify-between text-[10px] text-[#043629] font-semibold">
               <span className="truncate">
                 {category} • {subType}
               </span>
@@ -2763,8 +2737,8 @@ export default function CreateWhatsAppTemplateModule() {
               {renderRealisticWhatsAppContent()}
             </div>
 
-            <div className="bg-[#f0f2f5] px-3 py-2.5 flex items-center gap-2 border-t">
-              <div className="flex-1 bg-white rounded-full px-3.5 py-2 flex items-center justify-between text-xs text-gray-400 border">
+            <div className="bg-[#f0f2f5] px-3 py-2.5 flex items-center gap-2 border-t border-slate-200">
+              <div className="flex-1 bg-white rounded-full px-3.5 py-2 flex items-center justify-between text-xs text-slate-400 border border-slate-200">
                 <div className="flex items-center gap-2 truncate">
                   <span>😊</span>
                   <span className="truncate">Enter your message</span>
@@ -2782,40 +2756,46 @@ export default function CreateWhatsAppTemplateModule() {
         </div>
       </div>
 
+      {/* Connect Catalogue Modal */}
       {connectCatalogModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border shadow-2xl w-full max-w-md p-5 space-y-4 text-xs">
-            <div className="flex items-center justify-between border-b pb-2.5">
+        <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
+          <div
+            className={`${CARD_CLASS} w-full max-w-md p-5 space-y-4 text-xs shadow-2xl relative overflow-hidden`}
+          >
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <div>
-                <h3 className="text-sm font-bold text-gray-900">Connect a catalogue</h3>
-                <p className="text-[11px] text-gray-500">
+                <h3 className="text-sm font-black text-slate-950">Connect a catalogue</h3>
+                <p className="text-[11px] text-slate-500">
                   Select a linked catalogue or enter your Meta Catalogue ID.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setConnectCatalogModalOpen(false)}
-                className="text-gray-400 hover:text-gray-700 font-bold cursor-pointer"
+                className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
             <div className="space-y-2">
-              <label className="block font-bold text-gray-700">SEARCH CONNECTED CATALOGUES</label>
+              <label className="block text-[10px] font-black text-[#043629] uppercase">
+                SEARCH CONNECTED CATALOGUES
+              </label>
               <input
                 type="text"
                 value={catalogSearchQuery}
                 onChange={(e) => setCatalogSearchQuery(e.target.value)}
                 placeholder="Search by catalogue name or ID..."
-                className="w-full border rounded-xl p-2.5 bg-gray-50 focus:bg-white"
+                className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white"
               />
 
-              <div className="max-h-36 overflow-y-auto border rounded-xl divide-y bg-gray-50/50">
+              <div className="max-h-36 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-[#f3f7f5]/50">
                 {loadingCatalogs ? (
-                  <div className="p-3 text-center text-gray-500">Loading catalogues...</div>
+                  <div className="p-3 text-center text-slate-500">Loading catalogues...</div>
                 ) : filteredCatalogs.length === 0 ? (
-                  <div className="p-3 text-center text-gray-500">
+                  <div className="p-3 text-center text-slate-500">
                     No catalogues returned from API. Enter Catalog ID below.
                   </div>
                 ) : (
@@ -2824,8 +2804,8 @@ export default function CreateWhatsAppTemplateModule() {
                       key={cat.id}
                       className={`flex items-center justify-between p-2.5 cursor-pointer ${
                         selectedCatalogId === cat.metaCatalogId
-                          ? "bg-emerald-50 text-emerald-900 font-bold"
-                          : "hover:bg-gray-100"
+                          ? "bg-emerald-50 text-[#043629] font-bold"
+                          : "hover:bg-white"
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
@@ -2837,11 +2817,11 @@ export default function CreateWhatsAppTemplateModule() {
                             setSelectedCatalogId(cat.metaCatalogId);
                             setSelectedCatalogName(cat.name);
                           }}
-                          className="accent-emerald-600"
+                          className="accent-[#043629]"
                         />
                         <span className="truncate">{cat.name}</span>
                       </div>
-                      <span className="text-[10px] font-mono text-gray-500 shrink-0 ml-2">
+                      <span className="text-[10px] font-mono text-slate-500 shrink-0 ml-2">
                         ID: {cat.metaCatalogId}
                       </span>
                     </label>
@@ -2852,7 +2832,7 @@ export default function CreateWhatsAppTemplateModule() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div>
-                <label className="block font-bold text-gray-600 mb-1">
+                <label className="block text-[10px] font-black text-[#043629] uppercase mb-1">
                   CATALOGUE ID (OPTIONAL OVERRIDE)
                 </label>
                 <input
@@ -2860,33 +2840,35 @@ export default function CreateWhatsAppTemplateModule() {
                   value={manualCatalogId}
                   onChange={(e) => setManualCatalogId(e.target.value)}
                   placeholder="e.g. 1629743938903161"
-                  className="w-full border rounded-xl p-2 font-mono bg-gray-50 focus:bg-white"
+                  className="w-full border border-slate-200 rounded-xl p-2 font-mono bg-[#f3f7f5] focus:bg-white"
                 />
               </div>
               <div>
-                <label className="block font-bold text-gray-600 mb-1">CATALOGUE LABEL</label>
+                <label className="block text-[10px] font-black text-[#043629] uppercase mb-1">
+                  CATALOGUE LABEL
+                </label>
                 <input
                   type="text"
                   value={manualCatalogName}
                   onChange={(e) => setManualCatalogName(e.target.value)}
                   placeholder="e.g. Main Store Catalog"
-                  className="w-full border rounded-xl p-2 bg-gray-50 focus:bg-white"
+                  className="w-full border border-slate-200 rounded-xl p-2 bg-[#f3f7f5] focus:bg-white"
                 />
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t">
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => setConnectCatalogModalOpen(false)}
-                className="px-4 py-2 rounded-xl border font-bold text-gray-700 hover:bg-gray-100 cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-slate-200 font-bold text-slate-700 hover:bg-[#f3f7f5] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmCatalogConnection}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#043629] hover:bg-[#064e3b] text-white font-bold cursor-pointer transition"
               >
                 Connect catalogue
               </button>

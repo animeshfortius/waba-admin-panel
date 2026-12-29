@@ -4,13 +4,23 @@ import { useState, useEffect, Suspense, useMemo } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
 
-// Declare global FB object for TypeScript
 declare global {
   interface Window {
     FB: any;
     fbAsyncInit: any;
   }
 }
+
+const CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
+const HEADING_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, sans-serif",
+};
+
+const TOP_BAR_GRADIENT = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
 
 function normalizePhoneNumber(rawVal: any): string {
   if (rawVal === null || rawVal === undefined) return "";
@@ -154,14 +164,19 @@ function ConfigContent() {
   const [groups, setGroups] = useState<any[]>([]);
   const [blacklist, setBlacklist] = useState<any[]>([]);
 
-  // Modals & States
   const [showMediaModal, setShowMediaModal] = useState(false);
   const [mediaFile, setMediaFile] = useState<any>(null);
   const [mediaSearchQuery, setMediaSearchQuery] = useState("");
 
   const [showContactModal, setShowContactModal] = useState(false);
   const [showUploadContactModal, setShowUploadContactModal] = useState(false);
-  const [contactData, setContactData] = useState({ name: "", number: "", email: "", contactName: "", profileName: "" });
+  const [contactData, setContactData] = useState({
+    name: "",
+    number: "",
+    email: "",
+    contactName: "",
+    profileName: "",
+  });
   const [editContactObj, setEditContactObj] = useState<any>(null);
   const [editContactForm, setEditContactForm] = useState({
     number: "",
@@ -178,14 +193,12 @@ function ConfigContent() {
   const [newMemberNumber, setNewMemberNumber] = useState("");
   const [newMemberName, setNewMemberName] = useState("");
 
-  // Group Import Modal States (2 Options: Single Number Column & Multiple Columns Number & Name)
   const [importGroupObj, setImportGroupObj] = useState<any>(null);
   const [groupImportMode, setGroupImportMode] = useState<"SINGLE_NUMBER" | "MULTI_COLUMN">("SINGLE_NUMBER");
   const [groupImportFileName, setGroupImportFileName] = useState("");
   const [groupImportRows, setGroupImportRows] = useState<{ number: string; name: string }[]>([]);
   const [isImportingGroupFile, setIsImportingGroupFile] = useState(false);
 
-  const [exportGroupObj, setExportGroupObj] = useState<any>(null);
   const [editGroupObj, setEditGroupObj] = useState<any>(null);
   const [editGroupNameVal, setEditGroupNameVal] = useState("");
 
@@ -197,7 +210,6 @@ function ConfigContent() {
   const [companyWebsite, setCompanyWebsite] = useState("");
   const [companyName, setCompanyName] = useState("");
 
-  // WABA Action Menu & Business Profile States
   const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
   const [selectedProfileChannel, setSelectedProfileChannel] = useState<any>(null);
   const [profileForm, setProfileForm] = useState({
@@ -228,19 +240,19 @@ function ConfigContent() {
   useEffect(() => {
     window.fbAsyncInit = function () {
       window.FB.init({
-        appId: '1920311502273206',
+        appId: "1920311502273206",
         cookie: true,
         xfbml: true,
-        version: 'v18.0'
+        version: "v18.0",
       });
     };
 
     const loadFBSdk = () => {
-      if (document.getElementById('facebook-jssdk')) return;
-      const js = document.createElement('script');
-      js.id = 'facebook-jssdk';
+      if (document.getElementById("facebook-jssdk")) return;
+      const js = document.createElement("script");
+      js.id = "facebook-jssdk";
       js.src = "https://connect.facebook.net/en_US/sdk.js";
-      const fjs = document.getElementsByTagName('script')[0];
+      const fjs = document.getElementsByTagName("script")[0];
       if (fjs && fjs.parentNode) {
         fjs.parentNode.insertBefore(js, fjs);
       }
@@ -254,28 +266,28 @@ function ConfigContent() {
     const userId = localStorage.getItem("userId") || "";
 
     fetch("/api/configuration/channels")
-      .then(res => res.json())
-      .then(data => { if (Array.isArray(data)) setChannels(data); })
+      .then((res) => res.json())
+      .then((data) => { if (Array.isArray(data)) setChannels(data); })
       .catch(() => {});
 
     fetch(`/api/configuration/media?userId=${userId}`)
-      .then(res => res.json())
-      .then(data => { if(data.success && Array.isArray(data.media)) setMediaList(data.media); })
+      .then((res) => res.json())
+      .then((data) => { if (data.success && Array.isArray(data.media)) setMediaList(data.media); })
       .catch(() => {});
 
     fetch("/api/configuration/contacts")
-      .then(res => res.json())
-      .then(data => { if(Array.isArray(data)) setContacts(data); })
+      .then((res) => res.json())
+      .then((data) => { if (Array.isArray(data)) setContacts(data); })
       .catch(() => {});
 
     fetch("/api/configuration/groups")
-      .then(res => res.json())
-      .then(data => { if(Array.isArray(data)) setGroups(data); })
+      .then((res) => res.json())
+      .then((data) => { if (Array.isArray(data)) setGroups(data); })
       .catch(() => {});
 
     fetch("/api/configuration/blacklist")
-      .then(res => res.json())
-      .then(data => { if(Array.isArray(data)) setBlacklist(data); })
+      .then((res) => res.json())
+      .then((data) => { if (Array.isArray(data)) setBlacklist(data); })
       .catch(() => {});
   };
 
@@ -463,7 +475,10 @@ function ConfigContent() {
   };
 
   const handleUpdateWebhook = async (channel: any) => {
-    const newUrl = prompt("Enter new Webhook URL for this channel:", channel.webhookUrl === "NA" ? "" : channel.webhookUrl);
+    const newUrl = prompt(
+      "Enter new Webhook URL for this channel:",
+      channel.webhookUrl === "NA" ? "" : channel.webhookUrl
+    );
     if (newUrl === null) return;
 
     try {
@@ -583,37 +598,40 @@ function ConfigContent() {
       return;
     }
     setShowFacebookModal(false);
-    window.FB.login(function (response: any) {
-      if (response.authResponse) {
-        const code = response.authResponse.code || response.authResponse.accessToken;
-        fetch("/api/configuration/register", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code, website: companyWebsite, name: companyName })
-        })
-        .then(res => res.json())
-        .then(data => {
-          if (data.success) {
-            alert("WhatsApp channel connected successfully!");
-            fetchAllData();
-          } else {
-            alert("Error: " + (data.error || "Failed to register channel"));
-          }
-        })
-        .catch(() => alert("Error registering channel details."));
-      } else {
-        alert("User cancelled login or did not fully authorize.");
+    window.FB.login(
+      function (response: any) {
+        if (response.authResponse) {
+          const code = response.authResponse.code || response.authResponse.accessToken;
+          fetch("/api/configuration/register", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code, website: companyWebsite, name: companyName }),
+          })
+            .then((res) => res.json())
+            .then((data) => {
+              if (data.success) {
+                alert("WhatsApp channel connected successfully!");
+                fetchAllData();
+              } else {
+                alert("Error: " + (data.error || "Failed to register channel"));
+              }
+            })
+            .catch(() => alert("Error registering channel details."));
+        } else {
+          alert("User cancelled login or did not fully authorize.");
+        }
+      },
+      {
+        config_id: "29289016107403485",
+        response_type: "code",
+        override_default_response_type: true,
+        extras: {
+          setup: { solutionID: "1660427402252843" },
+          sessionInfoVersion: 3,
+          version: "v3",
+        },
       }
-    }, {
-      config_id: '29289016107403485',
-      response_type: 'code',
-      override_default_response_type: true,
-      extras: {
-        setup: { solutionID: '1660427402252843' },
-        sessionInfoVersion: 3,
-        version: "v3"
-      }
-    });
+    );
   };
 
   const handleFileUploadHelper = async (e: React.ChangeEvent<HTMLInputElement>, endpoint: string) => {
@@ -692,13 +710,24 @@ function ConfigContent() {
   };
 
   return (
-    <div className="space-y-6 w-full p-4 text-xs font-sans">
-      <div className="flex justify-between items-center bg-white p-4 rounded-xl border shadow-sm">
-        <div>
-          <div className="text-gray-400">
-            Home › <span onClick={() => setActiveSection("hub")} className="cursor-pointer hover:text-emerald-600 font-medium">Configuration</span> {activeSection !== "hub" && `› ${activeSection.replace("_", " ").toUpperCase()}`}
+    <div
+      className="min-h-screen bg-[#f3f7f5] p-4 md:p-6 space-y-5 w-full text-xs text-slate-900"
+      style={HEADING_FONT}
+    >
+      <div className={`${CARD_CLASS} px-5 py-4 flex flex-wrap justify-between items-center gap-3 relative overflow-hidden`}>
+        <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+        <div className="pt-0.5">
+          <div className="text-[11px] text-slate-500">
+            Home ›{" "}
+            <span
+              onClick={() => setActiveSection("hub")}
+              className="cursor-pointer hover:text-[#043629] font-bold"
+            >
+              Configuration
+            </span>{" "}
+            {activeSection !== "hub" && `› ${activeSection.replace("_", " ").toUpperCase()}`}
           </div>
-          <h1 className="text-xl font-bold text-gray-800">
+          <h1 className="text-lg font-black text-slate-950 tracking-tight">
             {activeSection === "hub" && "Configuration"}
             {activeSection === "waba_channels" && "WABA Channels"}
             {activeSection === "onboarding" && "WhatsApp Coexistence Onboarding"}
@@ -709,61 +738,65 @@ function ConfigContent() {
           </h1>
         </div>
         {activeSection !== "hub" && (
-          <button onClick={() => setActiveSection("hub")} className="border px-3.5 py-1.5 rounded-xl font-bold text-gray-600 hover:bg-gray-50 cursor-pointer shadow-sm">⬅ Back to Hub</button>
+          <button
+            onClick={() => setActiveSection("hub")}
+            className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 px-3.5 py-2 rounded-xl font-bold text-[#043629] cursor-pointer transition"
+          >
+            ⬅ Back to Hub
+          </button>
         )}
       </div>
 
       {activeSection === "hub" && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <div onClick={() => setActiveSection("waba_channels")} className="bg-white p-6 rounded-2xl border shadow-sm hover:border-emerald-500 cursor-pointer transition space-y-2">
-              <div className="text-3xl">📡</div>
-              <h3 className="font-bold text-sm text-gray-800">Waba Channels</h3>
-              <p className="text-[11px] text-gray-400">Manage WABA Channels.</p>
+            <div onClick={() => setActiveSection("waba_channels")} className={`${CARD_CLASS} p-6 hover:border-[#043629]/60 cursor-pointer transition space-y-2.5`}>
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl">📡</div>
+              <h3 className="font-black text-sm text-slate-950">Waba Channels</h3>
+              <p className="text-[11px] text-slate-500">Manage WABA Channels.</p>
             </div>
-            <div onClick={() => setActiveSection("onboarding")} className="bg-white p-6 rounded-2xl border shadow-sm hover:border-emerald-500 cursor-pointer transition space-y-2">
-              <div className="text-3xl">💻</div>
-              <h3 className="font-bold text-sm text-gray-800">WhatsApp Coexistence Onboarding</h3>
-              <p className="text-[11px] text-gray-400">Onboard WhatsApp Business App users.</p>
+            <div onClick={() => setActiveSection("onboarding")} className={`${CARD_CLASS} p-6 hover:border-[#043629]/60 cursor-pointer transition space-y-2.5`}>
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl">💻</div>
+              <h3 className="font-black text-sm text-slate-950">WhatsApp Coexistence Onboarding</h3>
+              <p className="text-[11px] text-slate-500">Onboard WhatsApp Business App users.</p>
             </div>
-            <div onClick={() => setActiveSection("media_library")} className="bg-white p-6 rounded-2xl border shadow-sm hover:border-emerald-500 cursor-pointer transition space-y-2">
-              <div className="text-3xl">📼</div>
-              <h3 className="font-bold text-sm text-gray-800">Media Library</h3>
-              <p className="text-[11px] text-gray-400">Browse and manage media assets.</p>
+            <div onClick={() => setActiveSection("media_library")} className={`${CARD_CLASS} p-6 hover:border-[#043629]/60 cursor-pointer transition space-y-2.5`}>
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl">📼</div>
+              <h3 className="font-black text-sm text-slate-950">Media Library</h3>
+              <p className="text-[11px] text-slate-500">Browse and manage media assets.</p>
             </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-3">
-            <div onClick={() => setActiveSection("contacts")} className="bg-white p-6 rounded-2xl border shadow-sm hover:border-emerald-500 cursor-pointer transition space-y-2">
-              <div className="text-3xl">📱</div>
-              <h3 className="font-bold text-sm text-gray-800">WhatsApp Contacts</h3>
-              <p className="text-[11px] text-gray-400">Manage contacts, add, upload file & delete.</p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div onClick={() => setActiveSection("contacts")} className={`${CARD_CLASS} p-6 hover:border-[#043629]/60 cursor-pointer transition space-y-2.5`}>
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl">📱</div>
+              <h3 className="font-black text-sm text-slate-950">WhatsApp Contacts</h3>
+              <p className="text-[11px] text-slate-500">Manage contacts, add, upload file &amp; delete.</p>
             </div>
-            <div onClick={() => setActiveSection("groups")} className="bg-white p-6 rounded-2xl border shadow-sm hover:border-emerald-500 cursor-pointer transition space-y-2">
-              <div className="text-3xl">📲</div>
-              <h3 className="font-bold text-sm text-gray-800">Manage Group</h3>
-              <p className="text-[11px] text-gray-400">Manage, Import, Export, Edit, Delete groups.</p>
+            <div onClick={() => setActiveSection("groups")} className={`${CARD_CLASS} p-6 hover:border-[#043629]/60 cursor-pointer transition space-y-2.5`}>
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl">📲</div>
+              <h3 className="font-black text-sm text-slate-950">Manage Group</h3>
+              <p className="text-[11px] text-slate-500">Manage, Import, Export, Edit, Delete groups.</p>
             </div>
-            <div onClick={() => setActiveSection("blacklist")} className="bg-white p-6 rounded-2xl border shadow-sm hover:border-emerald-500 cursor-pointer transition space-y-2">
-              <div className="text-3xl">🖥️</div>
-              <h3 className="font-bold text-sm text-gray-800">Blacklist Numbers</h3>
-              <p className="text-[11px] text-gray-400">Manage blocked numbers and Excel uploads.</p>
+            <div onClick={() => setActiveSection("blacklist")} className={`${CARD_CLASS} p-6 hover:border-[#043629]/60 cursor-pointer transition space-y-2.5`}>
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl">🖥️</div>
+              <h3 className="font-black text-sm text-slate-950">Blacklist Numbers</h3>
+              <p className="text-[11px] text-slate-500">Manage blocked numbers and Excel uploads.</p>
             </div>
           </div>
         </div>
       )}
 
-      {/* WABA CHANNELS TABLE */}
       {activeSection === "waba_channels" && (
-        <div className="space-y-6">
-          <div className="flex justify-between items-center bg-white p-4 rounded-xl border shadow-sm">
-            <button onClick={() => setShowFacebookModal(true)} className="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-4 py-2.5 rounded-xl cursor-pointer">
+        <div className="space-y-4">
+          <div className={`${CARD_CLASS} flex justify-between items-center p-4`}>
+            <button onClick={() => setShowFacebookModal(true)} className="bg-[#043629] hover:bg-[#064e3b] text-white text-xs font-extrabold px-4 py-2.5 rounded-xl cursor-pointer transition">
               + Register New WhatsApp
             </button>
           </div>
-          <div className="bg-white rounded-2xl border shadow-sm overflow-x-auto">
+          <div className={`${CARD_CLASS} overflow-x-auto`}>
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-slate-50 text-slate-600 font-bold border-b uppercase text-[11px]">
+                <tr className="bg-[#f3f7f5] text-[#043629] font-black border-b uppercase text-[10px]">
                   <th className="p-3 whitespace-nowrap">WABA NUMBER</th>
                   <th className="p-3 whitespace-nowrap">PHONENUMBER ID</th>
                   <th className="p-3 whitespace-nowrap">WABA BUSINESSID</th>
@@ -776,38 +809,38 @@ function ConfigContent() {
                   <th className="p-3 whitespace-nowrap">ACTIONS</th>
                 </tr>
               </thead>
-              <tbody className="divide-y text-gray-700 font-medium">
+              <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
                 {channels.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="p-6 text-center text-gray-400">
-                      No WABA channels found. Click "+ Register New WhatsApp" to connect your number.
+                    <td colSpan={10} className="p-8 text-center text-slate-400">
+                      No WABA channels found. Click &quot;+ Register New WhatsApp&quot; to connect your number.
                     </td>
                   </tr>
                 ) : (
                   channels.map((ch) => (
-                    <tr key={ch.id} className="hover:bg-slate-50">
-                      <td className="p-3 font-semibold text-slate-800 font-mono">{ch.displayPhone || ch.display_phone_number}</td>
-                      <td className="p-3 font-mono text-gray-600">{ch.phoneNumberId || ch.phone_number_id}</td>
-                      <td className="p-3 font-mono text-gray-600">{ch.wabaId || ch.waba_id}</td>
-                      <td className="p-3 text-emerald-600 font-bold whitespace-nowrap">✔ {ch.messagingLimit || "Fetching..."}</td>
-                      <td className="p-3 whitespace-nowrap font-semibold text-slate-700">✔ {ch.qualityRating || "N/A"}</td>
+                    <tr key={ch.id} className="hover:bg-[#f3f7f5]/60">
+                      <td className="p-3 font-bold text-slate-900 font-mono">{ch.displayPhone || ch.display_phone_number}</td>
+                      <td className="p-3 font-mono text-slate-600">{ch.phoneNumberId || ch.phone_number_id}</td>
+                      <td className="p-3 font-mono text-slate-600">{ch.wabaId || ch.waba_id}</td>
+                      <td className="p-3 text-emerald-700 font-bold whitespace-nowrap">✔ {ch.messagingLimit || "Fetching..."}</td>
+                      <td className="p-3 whitespace-nowrap font-semibold text-slate-800">✔ {ch.qualityRating || "N/A"}</td>
                       <td className="p-3">
-                        <button onClick={() => handleSetDefaultChannel(ch.id)} className={`${ch.isDefault ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'} px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer`}>
+                        <button onClick={() => handleSetDefaultChannel(ch.id)} className={`${ch.isDefault ? "bg-[#043629] text-white" : "bg-slate-200 text-slate-700"} px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer`}>
                           {ch.isDefault ? "Default ★" : "Set Default"}
                         </button>
                       </td>
-                      <td className="p-3 font-bold text-slate-800">{ch.displayName || "100 App"}</td>
-                      <td className="p-3 text-gray-500 whitespace-nowrap">{new Date(ch.createdAt || Date.now()).toLocaleString()}</td>
-                      <td onClick={() => handleUpdateWebhook(ch)} className="p-3 text-emerald-600 underline cursor-pointer hover:text-emerald-800 font-mono" title="Click to edit Webhook URL">
+                      <td className="p-3 font-bold text-slate-900">{ch.displayName || "100 App"}</td>
+                      <td className="p-3 text-slate-500 whitespace-nowrap tabular-nums">{new Date(ch.createdAt || Date.now()).toLocaleString()}</td>
+                      <td onClick={() => handleUpdateWebhook(ch)} className="p-3 text-emerald-700 underline cursor-pointer hover:text-[#043629] font-mono" title="Click to edit Webhook URL">
                         {ch.webhookUrl || "NA"}
                       </td>
                       <td className="p-3 relative">
-                        <button onClick={() => setOpenActionMenuId(openActionMenuId === ch.id ? null : ch.id)} className="p-1.5 rounded-lg hover:bg-slate-100 font-bold text-slate-700 text-sm cursor-pointer">
+                        <button onClick={() => setOpenActionMenuId(openActionMenuId === ch.id ? null : ch.id)} className="p-1.5 rounded-lg hover:bg-emerald-50 font-bold text-slate-700 text-sm cursor-pointer">
                           ⋮
                         </button>
                         {openActionMenuId === ch.id && (
-                          <div className="absolute right-3 top-10 bg-white border rounded-xl shadow-lg z-30 w-44 p-1">
-                            <button onClick={() => handleOpenProfileModal(ch)} className="flex items-center gap-2 w-full text-left px-3 py-2 text-xs hover:bg-slate-50 rounded-lg text-slate-700 font-semibold cursor-pointer">
+                          <div className="absolute right-3 top-10 bg-white border border-slate-200 rounded-xl shadow-lg z-30 w-44 p-1">
+                            <button onClick={() => handleOpenProfileModal(ch)} className="flex items-center gap-2 w-full text-left px-3 py-2 text-xs hover:bg-[#f3f7f5] rounded-lg text-slate-800 font-bold cursor-pointer">
                               <span>✏️</span> Business Profile
                             </button>
                           </div>
@@ -822,17 +855,16 @@ function ConfigContent() {
         </div>
       )}
 
-      {/* WHATSAPP COEXISTENCE ONBOARDING TAB */}
       {activeSection === "onboarding" && (
-        <div className="space-y-6">
-          <div className="bg-white p-5 rounded-2xl border shadow-sm space-y-3">
-            <div className="flex items-center space-x-2 text-amber-800 bg-amber-50 border border-amber-200 p-3 rounded-xl font-medium">
+        <div className="space-y-5">
+          <div className={`${CARD_CLASS} p-5 space-y-3`}>
+            <div className="flex items-center space-x-2 text-amber-800 bg-amber-50 border border-amber-200 p-3 rounded-xl font-bold">
               <span>⚠️</span>
               <span>Important Notice for WhatsApp Business App Users (Coexistence)</span>
             </div>
-            <div className="text-gray-600 space-y-1.5 pl-1">
+            <div className="text-slate-600 space-y-1.5 pl-1">
               <p>If you are connecting a WhatsApp Business App number (Coexistence):</p>
-              <ul className="list-disc pl-5 space-y-1 text-gray-500">
+              <ul className="list-disc pl-5 space-y-1 text-slate-500">
                 <li>Messages sent from WhatsApp Business App will appear in this panel inbox.</li>
                 <li>Messages received from customers will sync to both WhatsApp App and this panel.</li>
                 <li>If your number was previously connected to another WhatsApp API provider: Please disconnect / deactivate the existing API first. Wait for 5-10 minutes. Then start Embedded Signup again from this panel.</li>
@@ -840,45 +872,45 @@ function ConfigContent() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 bg-white p-8 rounded-3xl border shadow-sm flex flex-col items-center justify-center text-center space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div className={`lg:col-span-2 ${CARD_CLASS} p-8 flex flex-col items-center justify-center text-center space-y-6`}>
               <div className="w-full max-w-md">
                 <img src="https://illustrations.popsy.co/amber/digital-nomad.svg" alt="Coexistence Illustration" className="w-full h-48 object-contain" />
               </div>
               <div className="space-y-2">
-                <h3 className="font-bold text-gray-800 text-sm">WhatsApp Bridge with Facebook</h3>
-                <p className="text-gray-400 max-w-md mx-auto">Connect your WhatsApp Business API or Coexistence number to our platform via Facebook Embedded Signup.</p>
+                <h3 className="font-black text-slate-950 text-sm">WhatsApp Bridge with Facebook</h3>
+                <p className="text-slate-500 max-w-md mx-auto">Connect your WhatsApp Business API or Coexistence number to our platform via Facebook Embedded Signup.</p>
               </div>
               <button
                 onClick={() => setShowFacebookModal(true)}
-                className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-3 rounded-xl shadow cursor-pointer transition flex items-center gap-2"
+                className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-6 py-3 rounded-xl shadow cursor-pointer transition flex items-center gap-2"
               >
                 <span>🌐</span> Connect WhatsApp with Facebook
               </button>
             </div>
 
-            <div className="bg-white p-6 rounded-3xl border shadow-sm space-y-4">
-              <div className="border-b pb-3">
-                <h3 className="font-bold text-gray-800">WhatsApp Business Info</h3>
+            <div className={`${CARD_CLASS} p-6 space-y-4`}>
+              <div className="border-b border-slate-100 pb-3">
+                <h3 className="font-black text-slate-950">WhatsApp Business Info</h3>
               </div>
               <div className="space-y-3 text-xs">
                 <div>
-                  <span className="text-gray-400 block font-bold text-[10px]">WHATSAPP BUSINESS ID</span>
-                  <span className="font-mono text-gray-700">{channels[0]?.wabaId || "--"}</span>
+                  <span className="text-slate-400 block font-black text-[10px]">WHATSAPP BUSINESS ID</span>
+                  <span className="font-mono text-slate-700">{channels[0]?.wabaId || "--"}</span>
                 </div>
                 <div>
-                  <span className="text-gray-400 block font-bold text-[10px]">PHONE NUMBER ID</span>
-                  <span className="font-mono text-gray-700">{channels[0]?.phoneNumberId || "--"}</span>
+                  <span className="text-slate-400 block font-black text-[10px]">PHONE NUMBER ID</span>
+                  <span className="font-mono text-slate-700">{channels[0]?.phoneNumberId || "--"}</span>
                 </div>
                 <div>
-                  <span className="text-gray-400 block font-bold text-[10px]">CONNECTION STATUS</span>
-                  <span className={`font-bold ${channels.length > 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
-                    {channels.length > 0 ? 'Connected' : 'Not Connected'}
+                  <span className="text-slate-400 block font-black text-[10px]">CONNECTION STATUS</span>
+                  <span className={`font-bold ${channels.length > 0 ? "text-emerald-700" : "text-amber-600"}`}>
+                    {channels.length > 0 ? "Connected" : "Not Connected"}
                   </span>
                 </div>
                 <div>
-                  <span className="text-gray-400 block font-bold text-[10px]">OVERALL HEALTH</span>
-                  <span className="font-bold text-emerald-600">{channels.length > 0 ? '🟢 Excellent' : '--'}</span>
+                  <span className="text-slate-400 block font-black text-[10px]">OVERALL HEALTH</span>
+                  <span className="font-bold text-emerald-700">{channels.length > 0 ? "🟢 Excellent" : "--"}</span>
                 </div>
               </div>
               <div className="bg-amber-50 border border-amber-200 p-3 rounded-xl text-[11px] text-amber-800">
@@ -889,39 +921,38 @@ function ConfigContent() {
         </div>
       )}
 
-      {/* MEDIA LIBRARY TAB */}
       {activeSection === "media_library" && (
         <div className="space-y-4">
-          <div className="flex justify-between items-center bg-white p-5 rounded-2xl border shadow-sm">
+          <div className={`${CARD_CLASS} flex justify-between items-center p-5`}>
             <div>
-              <h2 className="text-base font-bold text-gray-800">Media Library</h2>
-              <p className="text-[11px] text-gray-400">Manage your templates and campaign media assets</p>
+              <h2 className="text-base font-black text-slate-950">Media Library</h2>
+              <p className="text-[11px] text-slate-500">Manage your templates and campaign media assets</p>
             </div>
-            <button onClick={() => setShowMediaModal(true)} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2.5 rounded-xl shadow cursor-pointer transition">
+            <button onClick={() => setShowMediaModal(true)} className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-5 py-2.5 rounded-xl shadow cursor-pointer transition">
               + Add Media
             </button>
           </div>
 
-          <div className="bg-blue-50 border border-blue-200 text-blue-900 p-3.5 rounded-xl flex items-center space-x-3 text-[11px]">
+          <div className="bg-emerald-50 border border-emerald-200 text-[#043629] p-3.5 rounded-xl flex items-center space-x-3 text-[11px] font-medium">
             <span>ℹ️</span>
             <span>As per Meta WhatsApp media retention policies, only media files from the last 30 days are available in the Media Library.</span>
           </div>
 
-          <div className="bg-white p-4 rounded-2xl border shadow-sm flex items-center justify-between">
+          <div className={`${CARD_CLASS} p-4 flex items-center justify-between gap-3`}>
             <input
               type="text"
               placeholder="Filter Records by name or WABA number..."
               value={mediaSearchQuery}
               onChange={(e) => setMediaSearchQuery(e.target.value)}
-              className="w-full max-w-sm border rounded-xl p-2 bg-gray-50 text-xs focus:outline-none focus:bg-white focus:border-emerald-500"
+              className="w-full max-w-sm border border-slate-200 rounded-xl p-2 bg-[#f3f7f5] text-xs focus:outline-none focus:bg-white focus:border-emerald-600"
             />
-            <span className="text-gray-500 font-bold text-[11px]">Total: {filteredMedia.length} record(s)</span>
+            <span className="text-slate-600 font-bold text-[11px] tabular-nums">Total: {filteredMedia.length} record(s)</span>
           </div>
 
-          <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
+          <div className={`${CARD_CLASS} overflow-hidden`}>
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b text-gray-500 font-bold text-[11px]">
+                <tr className="bg-[#f3f7f5] border-b text-[#043629] font-black text-[10px] uppercase">
                   <th className="p-4">MEDIA</th>
                   <th className="p-4">FILE URL</th>
                   <th className="p-4">WABA NUMBER</th>
@@ -929,10 +960,10 @@ function ConfigContent() {
                   <th className="p-4 text-right">ACTION</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 text-xs">
+              <tbody className="divide-y divide-slate-100 text-xs">
                 {filteredMedia.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="p-10 text-center text-gray-400 font-medium">No media files found. Click "+ Add Media" to upload.</td>
+                    <td colSpan={5} className="p-10 text-center text-slate-400 font-medium">No media files found. Click &quot;+ Add Media&quot; to upload.</td>
                   </tr>
                 ) : (
                   filteredMedia.map((m: any) => {
@@ -942,51 +973,55 @@ function ConfigContent() {
                     const resolvedUrl = m.url?.startsWith("data:image") ? m.url : (m.url?.startsWith("http") || m.url?.startsWith("/") ? m.url : `/uploads/${m.url}`);
 
                     return (
-                      <tr key={m.id} className="hover:bg-slate-50/60 transition">
+                      <tr key={m.id} className="hover:bg-[#f3f7f5]/60 transition">
                         <td className="p-4 flex items-center space-x-3">
-                          <div className="w-10 h-10 rounded-xl bg-gray-100 border overflow-hidden flex items-center justify-center shrink-0">
+                          <div className="w-10 h-10 rounded-xl bg-slate-100 border overflow-hidden flex items-center justify-center shrink-0">
                             {m.fileType === "image" || resolvedUrl.startsWith("data:image") || resolvedUrl.match(/\.(png|jpg|jpeg|gif|webp)$/i) ? (
                               <img src={resolvedUrl} alt={m.mediaName} className="w-full h-full object-cover" />
                             ) : (
-                              <span className="text-[10px] font-bold text-gray-500 uppercase">{m.fileType || "doc"}</span>
+                              <span className="text-[10px] font-bold text-slate-500 uppercase">{m.fileType || "doc"}</span>
                             )}
                           </div>
-                          <span className="font-bold text-gray-800 truncate max-w-xs">{m.mediaName || "Unnamed File"}</span>
+                          <span className="font-bold text-slate-900 truncate max-w-xs">{m.mediaName || "Unnamed File"}</span>
                         </td>
                         <td className="p-4 font-mono">
-                          <a href={resolvedUrl} target="_blank" rel="noreferrer" onClick={(e) => {
-                            if (m.url?.startsWith("data:image")) {
-                              e.preventDefault();
-                              const win = window.open();
-                              win?.document.write(`<img src="${m.url}" style="max-width:100%;"/>`);
-                            }
-                          }} className="text-blue-600 bg-blue-50 px-2.5 py-1 rounded border border-blue-100 hover:underline font-bold inline-block">
+                          <a
+                            href={resolvedUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => {
+                              if (m.url?.startsWith("data:image")) {
+                                e.preventDefault();
+                                const win = window.open();
+                                win?.document.write(`<img src="${m.url}" style="max-width:100%;"/>`);
+                              }
+                            }}
+                            className="text-[#043629] bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 hover:underline font-bold inline-block"
+                          >
                             👁️ View File
                           </a>
                         </td>
-                        <td className="p-4 font-medium text-gray-800">
-                          <span className="bg-gray-100 px-2.5 py-1 rounded text-[11px] font-mono">{m.wabaNumber || "All"}</span>
+                        <td className="p-4 font-medium text-slate-800">
+                          <span className="bg-[#f3f7f5] border border-slate-200 px-2.5 py-1 rounded-lg text-[11px] font-mono">{m.wabaNumber || "All"}</span>
                         </td>
-                        <td className="p-4">
-                          <div className="text-gray-800 font-medium">{expiryDate.toLocaleDateString()}</div>
-                          <div className={`text-[10px] font-bold ${diffDays <= 5 ? 'text-red-600' : 'text-emerald-600'}`}>{diffDays > 0 ? `${diffDays} days left` : 'Expired'}</div>
+                        <td className="p-4 tabular-nums">
+                          <div className="text-slate-800 font-medium">{expiryDate.toLocaleDateString()}</div>
+                          <div className={`text-[10px] font-bold ${diffDays <= 5 ? "text-rose-600" : "text-emerald-700"}`}>{diffDays > 0 ? `${diffDays} days left` : "Expired"}</div>
                         </td>
                         <td className="p-4 text-right space-x-2">
                           <button
                             onClick={() => {
                               const raw = String(resolvedUrl || "").trim();
                               if (!raw) return;
-                              const fullUrl = raw.startsWith("/")
-                                ? `${window.location.origin}${raw}`
-                                : raw;
+                              const fullUrl = raw.startsWith("/") ? `${window.location.origin}${raw}` : raw;
                               navigator.clipboard.writeText(fullUrl);
                               alert("🔗 URL copied to clipboard!");
                             }}
-                            className="px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-[11px] cursor-pointer shadow-xs transition"
+                            className="px-2.5 py-1.5 bg-[#f3f7f5] hover:bg-emerald-50 text-[#043629] border border-slate-200 rounded-xl font-bold text-[11px] cursor-pointer transition"
                           >
                             📋 Copy URL
                           </button>
-                          <button onClick={() => handleDeleteMedia(m.id)} className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl font-bold text-[11px] cursor-pointer shadow-xs transition">🗑️ Delete</button>
+                          <button onClick={() => handleDeleteMedia(m.id)} className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl font-bold text-[11px] cursor-pointer transition">🗑️ Delete</button>
                         </td>
                       </tr>
                     );
@@ -998,25 +1033,24 @@ function ConfigContent() {
         </div>
       )}
 
-      {/* WHATSAPP CONTACTS TAB */}
       {activeSection === "contacts" && (
         <div className="space-y-4">
-          <div className="flex justify-between items-center bg-white p-5 rounded-2xl border shadow-sm flex-wrap gap-3">
+          <div className={`${CARD_CLASS} flex justify-between items-center p-5 flex-wrap gap-3`}>
             <div>
-              <h2 className="text-base font-bold text-gray-800">WhatsApp Contacts</h2>
-              <p className="text-[11px] text-gray-400">Add, import (XLS / CSV), export, edit, and delete contacts.</p>
+              <h2 className="text-base font-black text-slate-950">WhatsApp Contacts</h2>
+              <p className="text-[11px] text-slate-500">Add, import (XLS / CSV), export, edit, and delete contacts.</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button onClick={() => setShowContactModal(true)} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 rounded-xl shadow cursor-pointer transition">+ Add Contact</button>
-              <button onClick={() => setShowUploadContactModal(true)} className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2.5 rounded-xl shadow cursor-pointer transition">📥 Import (XLS / CSV)</button>
-              <button onClick={handleExportContacts} className="bg-slate-700 hover:bg-slate-800 text-white font-bold px-4 py-2.5 rounded-xl shadow cursor-pointer transition">📤 Export</button>
+              <button onClick={() => setShowContactModal(true)} className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2.5 rounded-xl shadow cursor-pointer transition">+ Add Contact</button>
+              <button onClick={() => setShowUploadContactModal(true)} className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-4 py-2.5 rounded-xl shadow cursor-pointer transition">📥 Import (XLS / CSV)</button>
+              <button onClick={handleExportContacts} className="bg-white hover:bg-[#f3f7f5] text-[#043629] border border-slate-200 font-bold px-4 py-2.5 rounded-xl cursor-pointer transition">📤 Export</button>
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
+          <div className={`${CARD_CLASS} overflow-hidden`}>
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b text-gray-500 font-bold text-[11px]">
+                <tr className="bg-[#f3f7f5] border-b text-[#043629] font-black text-[10px] uppercase">
                   <th className="p-4">MOBILE NUMBER</th>
                   <th className="p-4">PROFILE NAME</th>
                   <th className="p-4">CONTACT NAME</th>
@@ -1024,24 +1058,18 @@ function ConfigContent() {
                   <th className="p-4 text-right">ACTION</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 text-xs">
+              <tbody className="divide-y divide-slate-100 text-xs">
                 {contacts.length === 0 ? (
-                  <tr><td colSpan={5} className="p-10 text-center text-gray-400">No contacts found. Add manually or upload an XLS / CSV file.</td></tr>
+                  <tr><td colSpan={5} className="p-10 text-center text-slate-400">No contacts found. Add manually or upload an XLS / CSV file.</td></tr>
                 ) : (
                   contacts.map((c: any) => (
-                    <tr key={c.id} className="hover:bg-slate-50">
-                      <td className="p-4 font-bold font-mono text-slate-900">{c.number}</td>
+                    <tr key={c.id} className="hover:bg-[#f3f7f5]/60">
+                      <td className="p-4 font-bold font-mono text-slate-950">{c.number}</td>
                       <td className="p-4">{c.profileName || "-"}</td>
                       <td className="p-4">{c.contactName || "-"}</td>
-                      <td className="p-4 text-gray-500">{c.email || "-"}</td>
+                      <td className="p-4 text-slate-500">{c.email || "-"}</td>
                       <td className="p-4 text-right space-x-2">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditContact(c)}
-                          className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg font-bold cursor-pointer"
-                        >
-                          ✏️ Edit
-                        </button>
+                        <button type="button" onClick={() => handleOpenEditContact(c)} className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg font-bold cursor-pointer">✏️ Edit</button>
                         <button
                           type="button"
                           onClick={async () => {
@@ -1049,7 +1077,7 @@ function ConfigContent() {
                             await fetch(`/api/configuration/contacts?id=${c.id}`, { method: "DELETE" });
                             fetchAllData();
                           }}
-                          className="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg font-bold cursor-pointer"
+                          className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg font-bold cursor-pointer"
                         >
                           🗑️ Delete
                         </button>
@@ -1063,47 +1091,51 @@ function ConfigContent() {
         </div>
       )}
 
-      {/* MANAGE GROUP TAB */}
       {activeSection === "groups" && (
         <div className="space-y-4">
-          <div className="flex justify-between items-center bg-white p-5 rounded-2xl border shadow-sm">
+          <div className={`${CARD_CLASS} flex justify-between items-center p-5`}>
             <div>
-              <h2 className="text-base font-bold text-gray-800">Group List</h2>
-              <p className="text-[11px] text-gray-400">Create, manage, import, export, and edit customer contact groups.</p>
+              <h2 className="text-base font-black text-slate-950">Group List</h2>
+              <p className="text-[11px] text-slate-500">Create, manage, import, export, and edit customer contact groups.</p>
             </div>
-            <button onClick={() => setShowGroupModal(true)} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2.5 rounded-xl shadow cursor-pointer transition">+ Add Group</button>
+            <button onClick={() => setShowGroupModal(true)} className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-5 py-2.5 rounded-xl shadow cursor-pointer transition">+ Add Group</button>
           </div>
 
-          <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
+          <div className={`${CARD_CLASS} overflow-hidden`}>
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b text-gray-500 font-bold text-[11px]">
+                <tr className="bg-[#f3f7f5] border-b text-[#043629] font-black text-[10px] uppercase">
                   <th className="p-4">GROUP NAME</th>
                   <th className="p-4">TOTAL CONTACTS</th>
                   <th className="p-4 text-right">ACTIONS</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 text-xs">
+              <tbody className="divide-y divide-slate-100 text-xs">
                 {groups.length === 0 ? (
-                  <tr><td colSpan={3} className="p-10 text-center text-gray-400">No contact groups created yet.</td></tr>
+                  <tr><td colSpan={3} className="p-10 text-center text-slate-400">No contact groups created yet.</td></tr>
                 ) : (
                   groups.map((g: any) => (
-                    <tr key={g.id} className="hover:bg-slate-50">
-                      <td className="p-4 font-bold text-emerald-700">{g.groupName}</td>
-                      <td className="p-4 font-semibold">
-                        <span className="bg-emerald-50 text-emerald-800 px-2.5 py-1 rounded-full">{g.totalContacts || 0} Contacts</span>
+                    <tr key={g.id} className="hover:bg-[#f3f7f5]/60">
+                      <td className="p-4 font-bold text-[#043629]">{g.groupName}</td>
+                      <td className="p-4 font-semibold tabular-nums">
+                        <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-full">{g.totalContacts || 0} Contacts</span>
                       </td>
                       <td className="p-4 text-right space-x-2">
-                        <button onClick={async () => {
-                          setManageGroupObj(g);
-                          try {
-                            const res = await fetch(`/api/configuration/groups/contacts?groupId=${g.id}`);
-                            const data = await res.json();
-                            if (Array.isArray(data)) setGroupMembers(data);
-                          } catch (err) {
-                            console.error("Failed to fetch group members", err);
-                          }
-                        }} className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold cursor-pointer">⚙️ Manage</button>
+                        <button
+                          onClick={async () => {
+                            setManageGroupObj(g);
+                            try {
+                              const res = await fetch(`/api/configuration/groups/contacts?groupId=${g.id}`);
+                              const data = await res.json();
+                              if (Array.isArray(data)) setGroupMembers(data);
+                            } catch (err) {
+                              console.error("Failed to fetch group members", err);
+                            }
+                          }}
+                          className="px-2.5 py-1 bg-[#f3f7f5] hover:bg-emerald-50 text-[#043629] border border-slate-200 rounded-lg font-bold cursor-pointer"
+                        >
+                          ⚙️ Manage
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -1112,26 +1144,36 @@ function ConfigContent() {
                             setGroupImportFileName("");
                             setGroupImportRows([]);
                           }}
-                          className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg font-bold cursor-pointer"
+                          className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg font-bold cursor-pointer"
                         >
                           📥 Import
                         </button>
-                        <button onClick={() => {
-                          const csvContent = "data:text/csv;charset=utf-8,Mobile Number,Profile Name\n919876543210,Sample User";
-                          const encodedUri = encodeURI(csvContent);
-                          const link = document.createElement("a");
-                          link.setAttribute("href", encodedUri);
-                          link.setAttribute("download", `${g.groupName}_contacts.csv`);
-                          document.body.appendChild(link);
-                          link.click();
-                          document.body.removeChild(link);
-                        }} className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 rounded-lg font-bold cursor-pointer">📤 Export</button>
-                        <button onClick={() => { setEditGroupObj(g); setEditGroupNameVal(g.groupName); }} className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-600 rounded-lg font-bold cursor-pointer">✏️ Edit</button>
-                        <button onClick={async () => {
-                          if (!confirm(`Delete group "${g.groupName}"?`)) return;
-                          await fetch(`/api/configuration/groups?id=${g.id}`, { method: "DELETE" });
-                          fetchAllData();
-                        }} className="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg font-bold cursor-pointer">🗑️ Delete</button>
+                        <button
+                          onClick={() => {
+                            const csvContent = "data:text/csv;charset=utf-8,Mobile Number,Profile Name\n919876543210,Sample User";
+                            const encodedUri = encodeURI(csvContent);
+                            const link = document.createElement("a");
+                            link.setAttribute("href", encodedUri);
+                            link.setAttribute("download", `${g.groupName}_contacts.csv`);
+                            document.body.appendChild(link);
+                            link.click();
+                            document.body.removeChild(link);
+                          }}
+                          className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold cursor-pointer"
+                        >
+                          📤 Export
+                        </button>
+                        <button onClick={() => { setEditGroupObj(g); setEditGroupNameVal(g.groupName); }} className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg font-bold cursor-pointer">✏️ Edit</button>
+                        <button
+                          onClick={async () => {
+                            if (!confirm(`Delete group "${g.groupName}"?`)) return;
+                            await fetch(`/api/configuration/groups?id=${g.id}`, { method: "DELETE" });
+                            fetchAllData();
+                          }}
+                          className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg font-bold cursor-pointer"
+                        >
+                          🗑️ Delete
+                        </button>
                       </td>
                     </tr>
                   ))
@@ -1142,42 +1184,46 @@ function ConfigContent() {
         </div>
       )}
 
-      {/* BLACKLIST NUMBERS TAB */}
       {activeSection === "blacklist" && (
         <div className="space-y-4">
-          <div className="flex justify-between items-center bg-white p-5 rounded-2xl border shadow-sm">
+          <div className={`${CARD_CLASS} flex justify-between items-center p-5 flex-wrap gap-3`}>
             <div>
-              <h2 className="text-base font-bold text-gray-800">Blacklisted Numbers</h2>
-              <p className="text-[11px] text-gray-400">Manage blocked mobile numbers to prevent automated campaign broadcasts.</p>
+              <h2 className="text-base font-black text-slate-950">Blacklisted Numbers</h2>
+              <p className="text-[11px] text-slate-500">Manage blocked mobile numbers to prevent automated campaign broadcasts.</p>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => setShowBlacklistModal(true)} className="bg-red-600 hover:bg-red-700 text-white font-bold px-4 py-2.5 rounded-xl shadow cursor-pointer transition">+ Block Number</button>
-              <button onClick={() => setShowBlacklistExcelModal(true)} className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2.5 rounded-xl shadow cursor-pointer transition">📤 Upload Excel / File</button>
+              <button onClick={() => setShowBlacklistModal(true)} className="bg-rose-600 hover:bg-rose-700 text-white font-extrabold px-4 py-2.5 rounded-xl shadow cursor-pointer transition">+ Block Number</button>
+              <button onClick={() => setShowBlacklistExcelModal(true)} className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2.5 rounded-xl shadow cursor-pointer transition">📤 Upload Excel / File</button>
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
+          <div className={`${CARD_CLASS} overflow-hidden`}>
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b text-gray-500 font-bold text-[11px]">
+                <tr className="bg-[#f3f7f5] border-b text-[#043629] font-black text-[10px] uppercase">
                   <th className="p-4">MOBILE NUMBER</th>
                   <th className="p-4">BLOCKED DATE</th>
                   <th className="p-4 text-right">ACTION</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 text-xs">
+              <tbody className="divide-y divide-slate-100 text-xs">
                 {blacklist.length === 0 ? (
-                  <tr><td colSpan={3} className="p-10 text-center text-gray-400">No numbers currently blacklisted.</td></tr>
+                  <tr><td colSpan={3} className="p-10 text-center text-slate-400">No numbers currently blacklisted.</td></tr>
                 ) : (
                   blacklist.map((b: any) => (
-                    <tr key={b.id} className="hover:bg-slate-50">
-                      <td className="p-4 font-bold text-red-600 font-mono">{b.number}</td>
-                      <td className="p-4 text-gray-500">{new Date(b.createdAt).toLocaleString()}</td>
+                    <tr key={b.id} className="hover:bg-[#f3f7f5]/60">
+                      <td className="p-4 font-bold text-rose-600 font-mono">{b.number}</td>
+                      <td className="p-4 text-slate-500 tabular-nums">{new Date(b.createdAt).toLocaleString()}</td>
                       <td className="p-4 text-right">
-                        <button onClick={async () => {
-                          await fetch(`/api/configuration/blacklist?id=${b.id}`, { method: "DELETE" });
-                          fetchAllData();
-                        }} className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 rounded-lg font-bold">🔓 Unblock</button>
+                        <button
+                          onClick={async () => {
+                            await fetch(`/api/configuration/blacklist?id=${b.id}`, { method: "DELETE" });
+                            fetchAllData();
+                          }}
+                          className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg font-bold cursor-pointer"
+                        >
+                          🔓 Unblock
+                        </button>
                       </td>
                     </tr>
                   ))
@@ -1188,133 +1234,84 @@ function ConfigContent() {
         </div>
       )}
 
-      {/* --- ALL MODALS & POPUPS --- */}
-
-      {/* EDIT CONTACT MODAL */}
       {editContactObj && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 font-sans text-xs">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-sm">Edit WhatsApp Contact</h3>
-              <button onClick={() => setEditContactObj(null)} className="text-gray-400 font-bold cursor-pointer">✕</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4 text-xs">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-black text-slate-950 text-sm">Edit WhatsApp Contact</h3>
+              <button onClick={() => setEditContactObj(null)} className="text-slate-400 font-bold cursor-pointer">✕</button>
             </div>
             <div className="space-y-3">
               <div>
-                <label className="block font-bold text-gray-700 text-xs mb-1">Mobile Number *</label>
-                <input
-                  type="text"
-                  value={editContactForm.number}
-                  onChange={(e) => setEditContactForm({ ...editContactForm, number: e.target.value })}
-                  className="w-full border rounded-xl p-2.5 bg-gray-50 text-xs font-mono font-bold"
-                />
+                <label className="block font-bold text-[#043629] text-xs mb-1">Mobile Number *</label>
+                <input type="text" value={editContactForm.number} onChange={(e) => setEditContactForm({ ...editContactForm, number: e.target.value })} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] text-xs font-mono font-bold" />
               </div>
               <div>
-                <label className="block font-bold text-gray-700 text-xs mb-1">Profile Name</label>
-                <input
-                  type="text"
-                  value={editContactForm.profileName}
-                  onChange={(e) => setEditContactForm({ ...editContactForm, profileName: e.target.value })}
-                  className="w-full border rounded-xl p-2.5 bg-gray-50 text-xs"
-                />
+                <label className="block font-bold text-[#043629] text-xs mb-1">Profile Name</label>
+                <input type="text" value={editContactForm.profileName} onChange={(e) => setEditContactForm({ ...editContactForm, profileName: e.target.value })} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] text-xs" />
               </div>
               <div>
-                <label className="block font-bold text-gray-700 text-xs mb-1">Contact Name</label>
-                <input
-                  type="text"
-                  value={editContactForm.contactName}
-                  onChange={(e) => setEditContactForm({ ...editContactForm, contactName: e.target.value })}
-                  className="w-full border rounded-xl p-2.5 bg-gray-50 text-xs"
-                />
+                <label className="block font-bold text-[#043629] text-xs mb-1">Contact Name</label>
+                <input type="text" value={editContactForm.contactName} onChange={(e) => setEditContactForm({ ...editContactForm, contactName: e.target.value })} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] text-xs" />
               </div>
               <div>
-                <label className="block font-bold text-gray-700 text-xs mb-1">Email Address</label>
-                <input
-                  type="email"
-                  value={editContactForm.email}
-                  onChange={(e) => setEditContactForm({ ...editContactForm, email: e.target.value })}
-                  className="w-full border rounded-xl p-2.5 bg-gray-50 text-xs"
-                />
+                <label className="block font-bold text-[#043629] text-xs mb-1">Email Address</label>
+                <input type="email" value={editContactForm.email} onChange={(e) => setEditContactForm({ ...editContactForm, email: e.target.value })} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] text-xs" />
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-3 border-t">
-              <button type="button" onClick={() => setEditContactObj(null)} className="px-4 py-2 border rounded-xl font-bold cursor-pointer">Cancel</button>
-              <button type="button" onClick={handleSaveEditedContact} className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-xl font-bold cursor-pointer">Save Changes</button>
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button type="button" onClick={() => setEditContactObj(null)} className="px-4 py-2 border border-slate-200 bg-[#f3f7f5] rounded-xl font-bold cursor-pointer">Cancel</button>
+              <button type="button" onClick={handleSaveEditedContact} className="bg-[#043629] hover:bg-[#064e3b] text-white px-5 py-2 rounded-xl font-extrabold cursor-pointer">Save Changes</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* GROUP IMPORT MODAL (2 OPTIONS: SINGLE NUMBER COLUMN vs MULTIPLE COLUMNS NUMBER & NAME) */}
       {importGroupObj && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 font-sans text-xs">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-            <div className="flex justify-between items-center border-b pb-3">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4 text-xs">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div>
-                <h3 className="font-bold text-gray-800 text-sm">
-                  Import Members to <span className="text-emerald-600">{importGroupObj.groupName}</span>
+                <h3 className="font-black text-slate-950 text-sm">
+                  Import Members to <span className="text-emerald-700">{importGroupObj.groupName}</span>
                 </h3>
-                <p className="text-[11px] text-gray-400">Choose import format and upload CSV / Excel file.</p>
+                <p className="text-[11px] text-slate-500">Choose import format and upload CSV / Excel file.</p>
               </div>
-              <button
-                type="button"
-                onClick={resetGroupImportModal}
-                className="text-gray-400 font-bold cursor-pointer text-sm"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={resetGroupImportModal} className="text-slate-400 font-bold cursor-pointer text-sm">✕</button>
             </div>
 
             <div className="space-y-3">
-              <label className="block font-bold text-gray-700 text-xs">SELECT IMPORT OPTION *</label>
+              <label className="block font-black text-[#043629] text-xs">SELECT IMPORT OPTION *</label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    setGroupImportMode("SINGLE_NUMBER");
-                    setGroupImportFileName("");
-                    setGroupImportRows([]);
-                  }}
-                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${
-                    groupImportMode === "SINGLE_NUMBER"
-                      ? "bg-emerald-50 border-emerald-500 text-emerald-900"
-                      : "bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100"
-                  }`}
+                  onClick={() => { setGroupImportMode("SINGLE_NUMBER"); setGroupImportFileName(""); setGroupImportRows([]); }}
+                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${groupImportMode === "SINGLE_NUMBER" ? "bg-emerald-50 border-emerald-600 text-[#043629]" : "bg-[#f3f7f5] border-slate-200 text-slate-700 hover:bg-emerald-50/50"}`}
                 >
                   <div className="font-bold text-xs">1. Single Number Column</div>
-                  <div className="text-[10px] text-gray-500 mt-0.5">Only phone numbers column</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">Only phone numbers column</div>
                 </button>
-
                 <button
                   type="button"
-                  onClick={() => {
-                    setGroupImportMode("MULTI_COLUMN");
-                    setGroupImportFileName("");
-                    setGroupImportRows([]);
-                  }}
-                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${
-                    groupImportMode === "MULTI_COLUMN"
-                      ? "bg-blue-50 border-blue-500 text-blue-900"
-                      : "bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100"
-                  }`}
+                  onClick={() => { setGroupImportMode("MULTI_COLUMN"); setGroupImportFileName(""); setGroupImportRows([]); }}
+                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${groupImportMode === "MULTI_COLUMN" ? "bg-emerald-50 border-emerald-600 text-[#043629]" : "bg-[#f3f7f5] border-slate-200 text-slate-700 hover:bg-emerald-50/50"}`}
                 >
                   <div className="font-bold text-xs">2. Multiple Columns</div>
-                  <div className="text-[10px] text-gray-500 mt-0.5">Number & Name columns</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">Number &amp; Name columns</div>
                 </button>
               </div>
 
-              <div className="bg-slate-50 border rounded-xl p-3 text-[11px] text-gray-600">
+              <div className="bg-[#f3f7f5] border border-slate-200 rounded-xl p-3 text-[11px] text-slate-600">
                 {groupImportMode === "SINGLE_NUMBER" ? (
-                  <span>
-                    <strong className="text-emerald-700">Single Number Column:</strong> File should have a single column (e.g., <span className="font-mono">number</span>) with mobile numbers.
-                  </span>
+                  <span><strong className="text-[#043629]">Single Number Column:</strong> File should have a single column (e.g., <span className="font-mono">number</span>) with mobile numbers.</span>
                 ) : (
-                  <span>
-                    <strong className="text-blue-700">Multiple Columns (Number & Name):</strong> File should include <span className="font-mono">number</span> and <span className="font-mono">name</span> columns.
-                  </span>
+                  <span><strong className="text-[#043629]">Multiple Columns (Number &amp; Name):</strong> File should include <span className="font-mono">number</span> and <span className="font-mono">name</span> columns.</span>
                 )}
               </div>
 
-              <div className="border-2 border-dashed border-gray-300 rounded-2xl p-5 text-center bg-gray-50 hover:bg-gray-100 transition cursor-pointer relative">
+              <div className="border-2 border-dashed border-emerald-300 rounded-2xl p-5 text-center bg-[#f3f7f5]/80 hover:bg-emerald-50/60 transition cursor-pointer relative">
                 <input
                   type="file"
                   accept=".csv, .xls, .xlsx, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
@@ -1326,38 +1323,21 @@ function ConfigContent() {
                   }}
                   className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
                 />
-                <div className="text-emerald-700 font-bold text-xs mb-1">📁 Browse CSV / Excel File</div>
-                <div className="text-gray-400 text-[10px]">
-                  {groupImportFileName ? `Selected: ${groupImportFileName}` : "Supports .csv, .xlsx, .xls"}
-                </div>
+                <div className="text-[#043629] font-extrabold text-xs mb-1">📁 Browse CSV / Excel File</div>
+                <div className="text-slate-500 text-[10px]">{groupImportFileName ? `Selected: ${groupImportFileName}` : "Supports .csv, .xlsx, .xls"}</div>
               </div>
 
               {groupImportRows.length > 0 && (
                 <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-1 text-xs">
-                  <div className="font-bold text-emerald-900">
-                    ✓ Ready to Import: {groupImportRows.length} valid contact(s)
-                  </div>
-                  <div className="text-[11px] font-mono text-gray-700 truncate">
-                    Sample: {groupImportRows[0].number} — {groupImportRows[0].name}
-                  </div>
+                  <div className="font-bold text-[#043629]">✓ Ready to Import: {groupImportRows.length} valid contact(s)</div>
+                  <div className="text-[11px] font-mono text-slate-700 truncate">Sample: {groupImportRows[0].number} — {groupImportRows[0].name}</div>
                 </div>
               )}
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t">
-              <button
-                type="button"
-                onClick={resetGroupImportModal}
-                className="px-4 py-2 border rounded-xl font-bold cursor-pointer hover:bg-gray-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={groupImportRows.length === 0 || isImportingGroupFile}
-                onClick={handleConfirmGroupImport}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-xl font-bold cursor-pointer shadow disabled:opacity-50"
-              >
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button type="button" onClick={resetGroupImportModal} className="px-4 py-2 border border-slate-200 bg-[#f3f7f5] rounded-xl font-bold cursor-pointer">Cancel</button>
+              <button type="button" disabled={groupImportRows.length === 0 || isImportingGroupFile} onClick={handleConfirmGroupImport} className="bg-[#043629] hover:bg-[#064e3b] text-white px-5 py-2 rounded-xl font-extrabold cursor-pointer shadow disabled:opacity-50">
                 {isImportingGroupFile ? "Importing..." : `Import (${groupImportRows.length})`}
               </button>
             </div>
@@ -1365,63 +1345,44 @@ function ConfigContent() {
         </div>
       )}
 
-      {/* REGISTER NEW WHATSAPP POPUP */}
       {showFacebookModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 font-sans text-xs">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl space-y-4 relative max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h2 className="text-sm font-bold text-gray-800">Get started with WhatsApp's Business API</h2>
-              <button onClick={() => setShowFacebookModal(false)} className="text-gray-400 font-bold text-base cursor-pointer">✕</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4 text-xs">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-xl w-full p-6 shadow-2xl space-y-4 relative max-h-[90vh] overflow-y-auto">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-black text-slate-950">Get started with WhatsApp&apos;s Business API</h2>
+              <button onClick={() => setShowFacebookModal(false)} className="text-slate-400 font-bold text-base cursor-pointer">✕</button>
             </div>
-
-            <p className="text-gray-600 leading-relaxed text-[11px]">
+            <p className="text-slate-600 leading-relaxed text-[11px]">
               WhatsApp is one of the most popular communication applications in the world. WhatsApp is a Facebook company and requires a Facebook account and Facebook Business Manager to set up.
             </p>
-
             <div className="space-y-1.5">
-              <h4 className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
-                <span>👉</span> What you will need
-              </h4>
-              <ul className="list-disc pl-6 space-y-1 text-gray-500 text-[11px]">
+              <h4 className="font-bold text-[#043629] flex items-center gap-1.5 text-xs"><span>👉</span> What you will need</h4>
+              <ul className="list-disc pl-6 space-y-1 text-slate-500 text-[11px]">
                 <li>Access to Facebook Business Manager</li>
                 <li>A viable Phone Number for WhatsApp</li>
-                <li>Your business's legal address and details</li>
+                <li>Your business&apos;s legal address and details</li>
                 <li>Verify your Facebook Business</li>
                 <li>Full access to the WhatsApp Business account</li>
                 <li>The ID should belong to the business you manage</li>
                 <li>FB user ID must manage templates, phone numbers, QR codes</li>
               </ul>
             </div>
-
-            <div className="space-y-3 bg-gray-50 p-4 rounded-2xl border">
+            <div className="space-y-3 bg-[#f3f7f5] p-4 rounded-2xl border border-slate-200">
               <div>
-                <label className="block font-bold text-gray-700 mb-1">Company Website:</label>
-                <input type="text" placeholder="Company Website" value={companyWebsite} onChange={(e) => setCompanyWebsite(e.target.value)} className="w-full border rounded-xl p-2.5 bg-white text-xs" />
+                <label className="block font-bold text-[#043629] mb-1">Company Website:</label>
+                <input type="text" placeholder="Company Website" value={companyWebsite} onChange={(e) => setCompanyWebsite(e.target.value)} className="w-full border border-slate-200 rounded-xl p-2.5 bg-white text-xs" />
               </div>
               <div>
-                <label className="block font-bold text-gray-700 mb-1">Company Name:</label>
-                <input type="text" placeholder="Company Name" value={companyName} onChange={(e) => setCompanyName(e.target.value)} className="w-full border rounded-xl p-2.5 bg-white text-xs" />
+                <label className="block font-bold text-[#043629] mb-1">Company Name:</label>
+                <input type="text" placeholder="Company Name" value={companyName} onChange={(e) => setCompanyName(e.target.value)} className="w-full border border-slate-200 rounded-xl p-2.5 bg-white text-xs" />
               </div>
             </div>
-
-            <div className="space-y-1.5 pt-1">
-              <h4 className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
-                <span>👉</span> To continue you need access to your Facebook business account, including:
-              </h4>
-              <ul className="list-disc pl-6 space-y-1 text-gray-500 text-[11px]">
-                <li>Your company's <span className="text-emerald-600 font-semibold">legal name and address</span></li>
-                <li>A display name and short description</li>
-                <li>A valid email address</li>
-                <li>A valid mobile number</li>
-                <li>A business-owned phone number</li>
-              </ul>
-            </div>
-
-            <div className="flex justify-start items-center gap-3 pt-3 border-t">
-              <button onClick={handleFacebookSignup} className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl shadow cursor-pointer text-xs flex items-center gap-2">
+            <div className="flex justify-start items-center gap-3 pt-3 border-t border-slate-100">
+              <button onClick={handleFacebookSignup} className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-5 py-2.5 rounded-xl shadow cursor-pointer text-xs flex items-center gap-2">
                 <span>🌐</span> Continue with Facebook
               </button>
-              <button onClick={() => setShowFacebookModal(false)} className="bg-red-500 hover:bg-red-600 text-white font-bold px-5 py-2.5 rounded-xl shadow cursor-pointer text-xs">
+              <button onClick={() => setShowFacebookModal(false)} className="bg-rose-600 hover:bg-rose-700 text-white font-bold px-5 py-2.5 rounded-xl shadow cursor-pointer text-xs">
                 Cancel
               </button>
             </div>
@@ -1429,54 +1390,57 @@ function ConfigContent() {
         </div>
       )}
 
-      {/* MANAGE GROUP MEMBERS MODAL */}
       {manageGroupObj && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto font-sans text-xs">
-            <div className="flex justify-between items-center border-b pb-3">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4 text-xs">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto relative">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div>
-                <h3 className="font-bold text-gray-800 text-sm">Manage Members: <span className="text-emerald-600">{manageGroupObj.groupName}</span></h3>
-                <p className="text-[10px] text-gray-400">Add or remove phone numbers associated with this group.</p>
+                <h3 className="font-black text-slate-950 text-sm">Manage Members: <span className="text-emerald-700">{manageGroupObj.groupName}</span></h3>
+                <p className="text-[10px] text-slate-500">Add or remove phone numbers associated with this group.</p>
               </div>
-              <button onClick={() => { setManageGroupObj(null); setGroupMembers([]); }} className="text-gray-400 font-bold cursor-pointer text-sm">✕</button>
+              <button onClick={() => { setManageGroupObj(null); setGroupMembers([]); }} className="text-slate-400 font-bold cursor-pointer text-sm">✕</button>
             </div>
-
-            <div className="bg-slate-50 p-4 rounded-2xl border space-y-3">
-              <h4 className="font-bold text-slate-700 text-xs">Add New Member to Group</h4>
+            <div className="bg-[#f3f7f5] p-4 rounded-2xl border border-slate-200 space-y-3">
+              <h4 className="font-bold text-[#043629] text-xs">Add New Member to Group</h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input type="text" placeholder="Mobile Number (9198...)" value={newMemberNumber} onChange={(e) => setNewMemberNumber(e.target.value)} className="border rounded-xl p-2.5 bg-white font-mono" />
-                <input type="text" placeholder="Member Name" value={newMemberName} onChange={(e) => setNewMemberName(e.target.value)} className="border rounded-xl p-2.5 bg-white" />
+                <input type="text" placeholder="Mobile Number (9198...)" value={newMemberNumber} onChange={(e) => setNewMemberNumber(e.target.value)} className="border border-slate-200 rounded-xl p-2.5 bg-white font-mono" />
+                <input type="text" placeholder="Member Name" value={newMemberName} onChange={(e) => setNewMemberName(e.target.value)} className="border border-slate-200 rounded-xl p-2.5 bg-white" />
               </div>
-              <button onClick={async () => {
-                if (!newMemberNumber) return alert("Please enter mobile number!");
-                try {
-                  const res = await fetch(`/api/configuration/groups/contacts`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ groupId: manageGroupObj.id, number: newMemberNumber, name: newMemberName }),
-                  });
-                  const data = await res.json();
-                  if (res.ok) {
-                    alert("✅ Member added successfully!");
-                    setNewMemberNumber("");
-                    setNewMemberName("");
-                    const mRes = await fetch(`/api/configuration/groups/contacts?groupId=${manageGroupObj.id}`);
-                    const mData = await mRes.json();
-                    if (Array.isArray(mData)) setGroupMembers(mData);
-                    fetchAllData();
-                  } else {
-                    alert("❌ Error: " + (data.error || "Failed to add member"));
+              <button
+                onClick={async () => {
+                  if (!newMemberNumber) return alert("Please enter mobile number!");
+                  try {
+                    const res = await fetch(`/api/configuration/groups/contacts`, {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ groupId: manageGroupObj.id, number: newMemberNumber, name: newMemberName }),
+                    });
+                    const data = await res.json();
+                    if (res.ok) {
+                      alert("✅ Member added successfully!");
+                      setNewMemberNumber("");
+                      setNewMemberName("");
+                      const mRes = await fetch(`/api/configuration/groups/contacts?groupId=${manageGroupObj.id}`);
+                      const mData = await mRes.json();
+                      if (Array.isArray(mData)) setGroupMembers(mData);
+                      fetchAllData();
+                    } else {
+                      alert("❌ Error: " + (data.error || "Failed to add member"));
+                    }
+                  } catch {
+                    alert("❌ Network error.");
                   }
-                } catch {
-                  alert("❌ Network error.");
-                }
-              }} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl shadow cursor-pointer transition w-full">+ Add Member</button>
+                }}
+                className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl shadow cursor-pointer transition w-full"
+              >
+                + Add Member
+              </button>
             </div>
-
-            <div className="border rounded-2xl overflow-hidden">
+            <div className="border border-slate-200 rounded-2xl overflow-hidden">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-slate-50 border-b text-gray-500 font-bold text-[11px]">
+                  <tr className="bg-[#f3f7f5] border-b text-[#043629] font-black text-[10px] uppercase">
                     <th className="p-3">MOBILE NUMBER</th>
                     <th className="p-3">NAME</th>
                     <th className="p-3 text-right">ACTION</th>
@@ -1484,23 +1448,28 @@ function ConfigContent() {
                 </thead>
                 <tbody className="divide-y text-xs">
                   {groupMembers.length === 0 ? (
-                    <tr><td colSpan={3} className="p-6 text-center text-gray-400">No members found in this group yet. Add one above!</td></tr>
+                    <tr><td colSpan={3} className="p-6 text-center text-slate-400">No members found in this group yet. Add one above!</td></tr>
                   ) : (
                     groupMembers.map((m: any) => (
-                      <tr key={m.id} className="hover:bg-slate-50">
-                        <td className="p-3 font-bold font-mono text-slate-800">{m.number}</td>
+                      <tr key={m.id} className="hover:bg-[#f3f7f5]/60">
+                        <td className="p-3 font-bold font-mono text-slate-900">{m.number}</td>
                         <td className="p-3">{m.name || "Member"}</td>
                         <td className="p-3 text-right">
-                          <button onClick={async () => {
-                            if (!confirm("Remove this member from group?")) return;
-                            const res = await fetch(`/api/configuration/groups/contacts?id=${m.id}&groupId=${manageGroupObj.id}`, { method: "DELETE" });
-                            if (res.ok) {
-                              setGroupMembers((prev) => prev.filter((item) => item.id !== m.id));
-                              fetchAllData();
-                            } else {
-                              alert("Failed to remove member.");
-                            }
-                          }} className="px-2 py-1 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg font-bold">🗑️ Remove</button>
+                          <button
+                            onClick={async () => {
+                              if (!confirm("Remove this member from group?")) return;
+                              const res = await fetch(`/api/configuration/groups/contacts?id=${m.id}&groupId=${manageGroupObj.id}`, { method: "DELETE" });
+                              if (res.ok) {
+                                setGroupMembers((prev) => prev.filter((item) => item.id !== m.id));
+                                fetchAllData();
+                              } else {
+                                alert("Failed to remove member.");
+                              }
+                            }}
+                            className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg font-bold cursor-pointer"
+                          >
+                            🗑️ Remove
+                          </button>
                         </td>
                       </tr>
                     ))
@@ -1508,324 +1477,330 @@ function ConfigContent() {
                 </tbody>
               </table>
             </div>
-
-            <div className="flex justify-end pt-3 border-t">
-              <button onClick={() => { setManageGroupObj(null); setGroupMembers([]); }} className="px-5 py-2.5 border rounded-xl font-bold cursor-pointer hover:bg-gray-50">Close</button>
+            <div className="flex justify-end pt-3 border-t border-slate-100">
+              <button onClick={() => { setManageGroupObj(null); setGroupMembers([]); }} className="px-5 py-2.5 border border-slate-200 bg-[#f3f7f5] rounded-xl font-bold cursor-pointer">Close</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* MEDIA UPLOAD MODAL */}
       {showMediaModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-sm">Upload Media File</h3>
-              <button onClick={() => setShowMediaModal(false)} className="text-gray-400 font-bold cursor-pointer">✕</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4 text-xs">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-black text-slate-950 text-sm">Upload Media File</h3>
+              <button onClick={() => setShowMediaModal(false)} className="text-slate-400 font-bold cursor-pointer">✕</button>
             </div>
             <div className="space-y-3">
               <div>
-                <label className="block font-bold text-gray-700 text-xs mb-1">SELECT ONBOARDED WABA CHANNEL *</label>
-                <select id="mediaUploadWabaSelect" className="w-full border rounded-xl p-2.5 bg-gray-50 text-xs font-medium cursor-pointer">
-                  {channels.length === 0 ? (
-                    <option value="All">All / Default</option>
-                  ) : (
-                    channels.map((ch) => (
-                      <option key={ch.id} value={ch.displayPhone || ch.phoneNumberId}>
-                        {ch.displayName || "WABA"} ({ch.displayPhone || ch.phoneNumberId})
-                      </option>
-                    ))
-                  )}
+                <label className="block font-bold text-[#043629] text-xs mb-1">SELECT ONBOARDED WABA CHANNEL *</label>
+                <select id="mediaUploadWabaSelect" className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] text-xs font-medium cursor-pointer">
+                  {channels.length === 0 ? <option value="All">All / Default</option> : channels.map((ch) => (
+                    <option key={ch.id} value={ch.displayPhone || ch.phoneNumberId}>{ch.displayName || "WABA"} ({ch.displayPhone || ch.phoneNumberId})</option>
+                  ))}
                 </select>
               </div>
               <div>
-                <label className="block font-bold text-gray-700 text-xs mb-1">SELECT FILE (IMAGE / VIDEO / PDF) *</label>
-                <input type="file" accept="image/*,video/*,.pdf,.doc,.docx" onChange={(e) => setMediaFile(e.target.files?.[0])} className="w-full text-xs text-gray-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-600 file:text-white cursor-pointer" />
+                <label className="block font-bold text-[#043629] text-xs mb-1">SELECT FILE (IMAGE / VIDEO / PDF) *</label>
+                <input type="file" accept="image/*,video/*,.pdf,.doc,.docx" onChange={(e) => setMediaFile(e.target.files?.[0])} className="w-full text-xs text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#043629] file:text-white cursor-pointer" />
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-3 border-t">
-              <button onClick={() => setShowMediaModal(false)} className="px-4 py-2 border rounded-xl font-bold cursor-pointer">Cancel</button>
-              <button onClick={async () => {
-                if(!mediaFile) return alert("Please select a file first!");
-                const selectEl = document.getElementById("mediaUploadWabaSelect") as HTMLSelectElement;
-                const formData = new FormData();
-                formData.append("file", mediaFile);
-                formData.append("userId", localStorage.getItem("userId") || "emergency_admin_id");
-                formData.append("wabaNumber", selectEl ? selectEl.value : "All");
-
-                try {
-                  const res = await fetch("/api/configuration/media", { method: "POST", body: formData });
-                  const data = await res.json();
-                  if(data.success) {
-                    alert("✅ Media uploaded successfully!");
-                    setShowMediaModal(false);
-                    setMediaFile(null);
-                    fetchAllData();
-                  } else {
-                    alert("❌ Upload failed: " + (data.error || "Unknown error"));
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button onClick={() => setShowMediaModal(false)} className="px-4 py-2 border border-slate-200 bg-[#f3f7f5] rounded-xl font-bold cursor-pointer">Cancel</button>
+              <button
+                onClick={async () => {
+                  if (!mediaFile) return alert("Please select a file first!");
+                  const selectEl = document.getElementById("mediaUploadWabaSelect") as HTMLSelectElement;
+                  const formData = new FormData();
+                  formData.append("file", mediaFile);
+                  formData.append("userId", localStorage.getItem("userId") || "emergency_admin_id");
+                  formData.append("wabaNumber", selectEl ? selectEl.value : "All");
+                  try {
+                    const res = await fetch("/api/configuration/media", { method: "POST", body: formData });
+                    const data = await res.json();
+                    if (data.success) {
+                      alert("✅ Media uploaded successfully!");
+                      setShowMediaModal(false);
+                      setMediaFile(null);
+                      fetchAllData();
+                    } else {
+                      alert("❌ Upload failed: " + (data.error || "Unknown error"));
+                    }
+                  } catch {
+                    alert("❌ Network error during upload.");
                   }
-                } catch {
-                  alert("❌ Network error during upload.");
-                }
-              }} className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-xl font-bold cursor-pointer shadow">Save</button>
+                }}
+                className="bg-[#043629] hover:bg-[#064e3b] text-white px-5 py-2 rounded-xl font-extrabold cursor-pointer shadow"
+              >
+                Save
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ADD CONTACT MODAL */}
       {showContactModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-sm">Add WhatsApp Contact</h3>
-              <button onClick={() => setShowContactModal(false)} className="text-gray-400 font-bold cursor-pointer">✕</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4 text-xs">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-black text-slate-950 text-sm">Add WhatsApp Contact</h3>
+              <button onClick={() => setShowContactModal(false)} className="text-slate-400 font-bold cursor-pointer">✕</button>
             </div>
             <div className="space-y-3">
               <div>
-                <label className="block font-bold text-gray-700 text-xs mb-1">Mobile Number (with country code) *</label>
-                <input type="text" placeholder="919876543210" value={contactData.number} onChange={(e)=>setContactData({...contactData, number: e.target.value})} className="w-full border rounded-xl p-2.5 bg-gray-50 text-xs" />
+                <label className="block font-bold text-[#043629] text-xs mb-1">Mobile Number (with country code) *</label>
+                <input type="text" placeholder="919876543210" value={contactData.number} onChange={(e) => setContactData({ ...contactData, number: e.target.value })} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] text-xs" />
               </div>
               <div>
-                <label className="block font-bold text-gray-700 text-xs mb-1">Profile Name</label>
-                <input type="text" placeholder="John Doe" value={contactData.profileName || ""} onChange={(e)=>setContactData({...contactData, profileName: e.target.value})} className="w-full border rounded-xl p-2.5 bg-gray-50 text-xs" />
+                <label className="block font-bold text-[#043629] text-xs mb-1">Profile Name</label>
+                <input type="text" placeholder="John Doe" value={contactData.profileName || ""} onChange={(e) => setContactData({ ...contactData, profileName: e.target.value })} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] text-xs" />
               </div>
               <div>
-                <label className="block font-bold text-gray-700 text-xs mb-1">Contact Name</label>
-                <input type="text" placeholder="Johnny" value={contactData.contactName || ""} onChange={(e)=>setContactData({...contactData, contactName: e.target.value})} className="w-full border rounded-xl p-2.5 bg-gray-50 text-xs" />
+                <label className="block font-bold text-[#043629] text-xs mb-1">Contact Name</label>
+                <input type="text" placeholder="Johnny" value={contactData.contactName || ""} onChange={(e) => setContactData({ ...contactData, contactName: e.target.value })} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] text-xs" />
               </div>
               <div>
-                <label className="block font-bold text-gray-700 text-xs mb-1">Email Address</label>
-                <input type="email" placeholder="john@example.com" value={contactData.email} onChange={(e)=>setContactData({...contactData, email: e.target.value})} className="w-full border rounded-xl p-2.5 bg-gray-50 text-xs" />
+                <label className="block font-bold text-[#043629] text-xs mb-1">Email Address</label>
+                <input type="email" placeholder="john@example.com" value={contactData.email} onChange={(e) => setContactData({ ...contactData, email: e.target.value })} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] text-xs" />
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-3 border-t">
-              <button onClick={() => setShowContactModal(false)} className="px-4 py-2 border rounded-xl font-bold cursor-pointer">Cancel</button>
-              <button onClick={async () => {
-                if(!contactData.number) return alert("Mobile number is required!");
-                const res = await fetch("/api/configuration/contacts", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify(contactData),
-                });
-                if(res.ok) {
-                  alert("✅ Contact added successfully!");
-                  setShowContactModal(false);
-                  setContactData({ name: "", number: "", email: "", contactName: "", profileName: "" });
-                  fetchAllData();
-                } else {
-                  alert("Failed to add contact.");
-                }
-              }} className="bg-emerald-600 text-white px-5 py-2 rounded-xl font-bold cursor-pointer">Save Contact</button>
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button onClick={() => setShowContactModal(false)} className="px-4 py-2 border border-slate-200 bg-[#f3f7f5] rounded-xl font-bold cursor-pointer">Cancel</button>
+              <button
+                onClick={async () => {
+                  if (!contactData.number) return alert("Mobile number is required!");
+                  const res = await fetch("/api/configuration/contacts", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(contactData),
+                  });
+                  if (res.ok) {
+                    alert("✅ Contact added successfully!");
+                    setShowContactModal(false);
+                    setContactData({ name: "", number: "", email: "", contactName: "", profileName: "" });
+                    fetchAllData();
+                  } else {
+                    alert("Failed to add contact.");
+                  }
+                }}
+                className="bg-[#043629] hover:bg-[#064e3b] text-white px-5 py-2 rounded-xl font-extrabold cursor-pointer"
+              >
+                Save Contact
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* UPLOAD CONTACTS XLS / CSV MODAL */}
       {showUploadContactModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-sm">Upload Contacts (XLS / CSV)</h3>
-              <button onClick={() => setShowUploadContactModal(false)} className="text-gray-400 font-bold cursor-pointer">✕</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4 text-xs">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-black text-slate-950 text-sm">Upload Contacts (XLS / CSV)</h3>
+              <button onClick={() => setShowUploadContactModal(false)} className="text-slate-400 font-bold cursor-pointer">✕</button>
             </div>
-            <p className="text-[11px] text-gray-500">Supported formats: <span className="font-mono font-bold">.xls</span>, <span className="font-mono font-bold">.xlsx</span>, <span className="font-mono font-bold">.csv</span>. Columns: Mobile Number, Profile Name, Contact Name, Email.</p>
+            <p className="text-[11px] text-slate-500">Supported formats: <span className="font-mono font-bold">.xls</span>, <span className="font-mono font-bold">.xlsx</span>, <span className="font-mono font-bold">.csv</span>. Columns: Mobile Number, Profile Name, Contact Name, Email.</p>
             <input
               type="file"
               accept=".csv, .xls, .xlsx, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
-              onChange={(e) => {
-                handleFileUploadHelper(e, "contacts");
-                e.target.value = "";
-              }}
-              className="w-full text-xs text-gray-500 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-600 file:text-white cursor-pointer"
+              onChange={(e) => { handleFileUploadHelper(e, "contacts"); e.target.value = ""; }}
+              className="w-full text-xs text-slate-500 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#043629] file:text-white cursor-pointer"
             />
-            <div className="flex justify-end pt-3 border-t">
-              <button onClick={() => setShowUploadContactModal(false)} className="px-4 py-2 border rounded-xl font-bold cursor-pointer">Cancel</button>
+            <div className="flex justify-end pt-3 border-t border-slate-100">
+              <button onClick={() => setShowUploadContactModal(false)} className="px-4 py-2 border border-slate-200 bg-[#f3f7f5] rounded-xl font-bold cursor-pointer">Cancel</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ADD GROUP MODAL */}
       {showGroupModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-sm">Create Contact Group</h3>
-              <button onClick={() => setShowGroupModal(false)} className="text-gray-400 font-bold cursor-pointer">✕</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4 text-xs">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-black text-slate-950 text-sm">Create Contact Group</h3>
+              <button onClick={() => setShowGroupModal(false)} className="text-slate-400 font-bold cursor-pointer">✕</button>
             </div>
             <div>
-              <label className="block font-bold text-gray-700 text-xs mb-1">Group Name *</label>
-              <input type="text" placeholder="VIP Customers" value={groupNameInput} onChange={(e)=>setGroupNameInput(e.target.value)} className="w-full border rounded-xl p-2.5 bg-gray-50 text-xs" />
+              <label className="block font-bold text-[#043629] text-xs mb-1">Group Name *</label>
+              <input type="text" placeholder="VIP Customers" value={groupNameInput} onChange={(e) => setGroupNameInput(e.target.value)} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] text-xs" />
             </div>
-            <div className="flex justify-end gap-2 pt-3 border-t">
-              <button onClick={() => setShowGroupModal(false)} className="px-4 py-2 border rounded-xl font-bold cursor-pointer">Cancel</button>
-              <button onClick={async () => {
-                if(!groupNameInput) return alert("Group name is required!");
-                const res = await fetch("/api/configuration/groups", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ groupName: groupNameInput }),
-                });
-                if(res.ok) {
-                  alert("✅ Group created successfully!");
-                  setShowGroupModal(false);
-                  setGroupNameInput("");
-                  fetchAllData();
-                } else {
-                  alert("Failed to create group.");
-                }
-              }} className="bg-emerald-600 text-white px-5 py-2 rounded-xl font-bold cursor-pointer">Create Group</button>
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button onClick={() => setShowGroupModal(false)} className="px-4 py-2 border border-slate-200 bg-[#f3f7f5] rounded-xl font-bold cursor-pointer">Cancel</button>
+              <button
+                onClick={async () => {
+                  if (!groupNameInput) return alert("Group name is required!");
+                  const res = await fetch("/api/configuration/groups", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ groupName: groupNameInput }),
+                  });
+                  if (res.ok) {
+                    alert("✅ Group created successfully!");
+                    setShowGroupModal(false);
+                    setGroupNameInput("");
+                    fetchAllData();
+                  } else {
+                    alert("Failed to create group.");
+                  }
+                }}
+                className="bg-[#043629] hover:bg-[#064e3b] text-white px-5 py-2 rounded-xl font-extrabold cursor-pointer"
+              >
+                Create Group
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* EDIT GROUP MODAL */}
       {editGroupObj && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-sm">Edit Group Name</h3>
-              <button onClick={() => setEditGroupObj(null)} className="text-gray-400 font-bold cursor-pointer">✕</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4 text-xs">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-black text-slate-950 text-sm">Edit Group Name</h3>
+              <button onClick={() => setEditGroupObj(null)} className="text-slate-400 font-bold cursor-pointer">✕</button>
             </div>
             <div>
-              <label className="block font-bold text-gray-700 text-xs mb-1">New Group Name *</label>
-              <input type="text" value={editGroupNameVal} onChange={(e)=>setEditGroupNameVal(e.target.value)} className="w-full border rounded-xl p-2.5 bg-gray-50 text-xs font-bold" />
+              <label className="block font-bold text-[#043629] text-xs mb-1">New Group Name *</label>
+              <input type="text" value={editGroupNameVal} onChange={(e) => setEditGroupNameVal(e.target.value)} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] text-xs font-bold" />
             </div>
-            <div className="flex justify-end gap-2 pt-3 border-t">
-              <button onClick={() => setEditGroupObj(null)} className="px-4 py-2 border rounded-xl font-bold cursor-pointer">Cancel</button>
-              <button onClick={async () => {
-                const res = await fetch("/api/configuration/groups", {
-                  method: "PUT",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ id: editGroupObj.id, groupName: editGroupNameVal }),
-                });
-                if(res.ok) {
-                  alert("✅ Group updated successfully!");
-                  setEditGroupObj(null);
-                  fetchAllData();
-                } else {
-                  alert("Failed to update group.");
-                }
-              }} className="bg-emerald-600 text-white px-5 py-2 rounded-xl font-bold cursor-pointer">Save Changes</button>
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button onClick={() => setEditGroupObj(null)} className="px-4 py-2 border border-slate-200 bg-[#f3f7f5] rounded-xl font-bold cursor-pointer">Cancel</button>
+              <button
+                onClick={async () => {
+                  const res = await fetch("/api/configuration/groups", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ id: editGroupObj.id, groupName: editGroupNameVal }),
+                  });
+                  if (res.ok) {
+                    alert("✅ Group updated successfully!");
+                    setEditGroupObj(null);
+                    fetchAllData();
+                  } else {
+                    alert("Failed to update group.");
+                  }
+                }}
+                className="bg-[#043629] hover:bg-[#064e3b] text-white px-5 py-2 rounded-xl font-extrabold cursor-pointer"
+              >
+                Save Changes
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* BLOCK NUMBER MODAL */}
       {showBlacklistModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-sm">Block Mobile Number</h3>
-              <button onClick={() => setShowBlacklistModal(false)} className="text-gray-400 font-bold cursor-pointer">✕</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4 text-xs">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-black text-slate-950 text-sm">Block Mobile Number</h3>
+              <button onClick={() => setShowBlacklistModal(false)} className="text-slate-400 font-bold cursor-pointer">✕</button>
             </div>
             <div>
-              <label className="block font-bold text-gray-700 text-xs mb-1">Mobile Number *</label>
-              <input type="text" placeholder="919876543210" value={blacklistInput} onChange={(e)=>setBlacklistInput(e.target.value)} className="w-full border rounded-xl p-2.5 bg-gray-50 text-xs font-mono font-bold" />
+              <label className="block font-bold text-[#043629] text-xs mb-1">Mobile Number *</label>
+              <input type="text" placeholder="919876543210" value={blacklistInput} onChange={(e) => setBlacklistInput(e.target.value)} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] text-xs font-mono font-bold" />
             </div>
-            <div className="flex justify-end gap-2 pt-3 border-t">
-              <button onClick={() => setShowBlacklistModal(false)} className="px-4 py-2 border rounded-xl font-bold cursor-pointer">Cancel</button>
-              <button onClick={async () => {
-                if(!blacklistInput) return alert("Number is required!");
-                const res = await fetch("/api/configuration/blacklist", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ number: blacklistInput }),
-                });
-                if(res.ok) {
-                  alert("✅ Number blacklisted successfully!");
-                  setShowBlacklistModal(false);
-                  setBlacklistInput("");
-                  fetchAllData();
-                } else {
-                  alert("Failed to blacklist number.");
-                }
-              }} className="bg-red-600 text-white px-5 py-2 rounded-xl font-bold cursor-pointer">Block Number</button>
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button onClick={() => setShowBlacklistModal(false)} className="px-4 py-2 border border-slate-200 bg-[#f3f7f5] rounded-xl font-bold cursor-pointer">Cancel</button>
+              <button
+                onClick={async () => {
+                  if (!blacklistInput) return alert("Number is required!");
+                  const res = await fetch("/api/configuration/blacklist", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ number: blacklistInput }),
+                  });
+                  if (res.ok) {
+                    alert("✅ Number blacklisted successfully!");
+                    setShowBlacklistModal(false);
+                    setBlacklistInput("");
+                    fetchAllData();
+                  } else {
+                    alert("Failed to blacklist number.");
+                  }
+                }}
+                className="bg-rose-600 hover:bg-rose-700 text-white px-5 py-2 rounded-xl font-extrabold cursor-pointer"
+              >
+                Block Number
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* UPLOAD BLACKLIST EXCEL MODAL */}
       {showBlacklistExcelModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-sm">Upload Blacklist Numbers (XLS / CSV)</h3>
-              <button onClick={() => setShowBlacklistExcelModal(false)} className="text-gray-400 font-bold cursor-pointer">✕</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4 text-xs">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-black text-slate-950 text-sm">Upload Blacklist Numbers (XLS / CSV)</h3>
+              <button onClick={() => setShowBlacklistExcelModal(false)} className="text-slate-400 font-bold cursor-pointer">✕</button>
             </div>
-            <p className="text-[11px] text-gray-500">Supports .xls, .xlsx, and .csv files with mobile numbers column.</p>
+            <p className="text-[11px] text-slate-500">Supports .xls, .xlsx, and .csv files with mobile numbers column.</p>
             <input
               type="file"
               accept=".csv, .xls, .xlsx, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
-              onChange={(e) => {
-                handleFileUploadHelper(e, "blacklist");
-                e.target.value = "";
-              }}
-              className="w-full text-xs text-gray-500 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-600 file:text-white cursor-pointer"
+              onChange={(e) => { handleFileUploadHelper(e, "blacklist"); e.target.value = ""; }}
+              className="w-full text-xs text-slate-500 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#043629] file:text-white cursor-pointer"
             />
-            <div className="flex justify-end pt-3 border-t">
-              <button onClick={() => setShowBlacklistExcelModal(false)} className="px-4 py-2 border rounded-xl font-bold cursor-pointer">Cancel</button>
+            <div className="flex justify-end pt-3 border-t border-slate-100">
+              <button onClick={() => setShowBlacklistExcelModal(false)} className="px-4 py-2 border border-slate-200 bg-[#f3f7f5] rounded-xl font-bold cursor-pointer">Cancel</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* BUSINESS PROFILE MODAL */}
       {selectedProfileChannel && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 font-sans text-xs">
-          <div className="bg-white rounded-3xl max-w-5xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-sm">Business Profile Settings ({selectedProfileChannel.displayPhone})</h3>
-              <button onClick={() => setSelectedProfileChannel(null)} className="text-gray-400 font-bold cursor-pointer text-sm">✕</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4 text-xs">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-5xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto relative">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-black text-slate-950 text-sm">Business Profile Settings ({selectedProfileChannel.displayPhone})</h3>
+              <button onClick={() => setSelectedProfileChannel(null)} className="text-slate-400 font-bold cursor-pointer text-sm">✕</button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div className="md:col-span-2 space-y-4">
-                <div className="flex items-center space-x-4 bg-slate-50 p-3 rounded-2xl border">
+                <div className="flex items-center space-x-4 bg-[#f3f7f5] p-3 rounded-2xl border border-slate-200">
                   <div className="w-16 h-16 rounded-full border bg-white overflow-hidden flex items-center justify-center shrink-0 shadow-sm">
                     {profileImagePreview ? <img src={profileImagePreview} alt="Profile Logo" className="w-full h-full object-cover" /> : <span className="text-2xl">🏢</span>}
                   </div>
                   <div>
-                    <label className="block font-bold text-gray-700 mb-1">Display Image / Logo</label>
-                    <input type="file" accept="image/*" onChange={handleImageChange} className="text-xs text-gray-500 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-800 file:text-white cursor-pointer" />
+                    <label className="block font-bold text-[#043629] mb-1">Display Image / Logo</label>
+                    <input type="file" accept="image/*" onChange={handleImageChange} className="text-xs text-slate-500 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#043629] file:text-white cursor-pointer" />
                   </div>
                 </div>
-
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Display Name *</label>
-                  <input type="text" value={profileForm.displayName} onChange={(e) => setProfileForm({ ...profileForm, displayName: e.target.value })} className="w-full border rounded-xl p-2.5 bg-gray-50 font-bold" />
+                  <label className="block font-bold text-[#043629] mb-1">Display Name *</label>
+                  <input type="text" value={profileForm.displayName} onChange={(e) => setProfileForm({ ...profileForm, displayName: e.target.value })} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] font-bold" />
                 </div>
-
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Description / About</label>
-                  <textarea rows={3} value={profileForm.description} onChange={(e) => setProfileForm({ ...profileForm, description: e.target.value })} className="w-full border rounded-xl p-2.5 bg-gray-50 resize-none" />
+                  <label className="block font-bold text-[#043629] mb-1">Description / About</label>
+                  <textarea rows={3} value={profileForm.description} onChange={(e) => setProfileForm({ ...profileForm, description: e.target.value })} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] resize-none" />
                 </div>
-
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-bold text-gray-700 mb-1">Email Address</label>
-                    <input type="email" value={profileForm.email} onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })} className="w-full border rounded-xl p-2.5 bg-gray-50" />
+                    <label className="block font-bold text-[#043629] mb-1">Email Address</label>
+                    <input type="email" value={profileForm.email} onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5]" />
                   </div>
                   <div>
-                    <label className="block font-bold text-gray-700 mb-1">Website URL</label>
-                    <input type="text" value={profileForm.website} onChange={(e) => setProfileForm({ ...profileForm, website: e.target.value })} className="w-full border rounded-xl p-2.5 bg-gray-50" />
+                    <label className="block font-bold text-[#043629] mb-1">Website URL</label>
+                    <input type="text" value={profileForm.website} onChange={(e) => setProfileForm({ ...profileForm, website: e.target.value })} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5]" />
                   </div>
                 </div>
-
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Business Address</label>
-                  <input type="text" value={profileForm.address} onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })} className="w-full border rounded-xl p-2.5 bg-gray-50" />
+                  <label className="block font-bold text-[#043629] mb-1">Business Address</label>
+                  <input type="text" value={profileForm.address} onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5]" />
                 </div>
-
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Category</label>
-                  <select value={profileForm.category} onChange={(e) => setProfileForm({ ...profileForm, category: e.target.value })} className="w-full border rounded-xl p-2.5 bg-gray-50 font-medium">
+                  <label className="block font-bold text-[#043629] mb-1">Category</label>
+                  <select value={profileForm.category} onChange={(e) => setProfileForm({ ...profileForm, category: e.target.value })} className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] font-medium">
                     {metaCategories.map((cat) => (
                       <option key={cat.value} value={cat.value}>{cat.label}</option>
                     ))}
@@ -1833,9 +1808,9 @@ function ConfigContent() {
                 </div>
               </div>
 
-              <div className="bg-slate-900 rounded-3xl p-4 text-white flex flex-col items-center justify-between shadow-xl">
-                <div className="w-full text-center border-b border-slate-800 pb-2">
-                  <span className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">📱 Live WhatsApp Preview</span>
+              <div className="bg-[#043629] rounded-3xl p-4 text-white flex flex-col items-center justify-between shadow-xl">
+                <div className="w-full text-center border-b border-emerald-800/80 pb-2">
+                  <span className="text-[10px] text-emerald-300 font-bold uppercase tracking-wider">📱 Live WhatsApp Preview</span>
                 </div>
                 <div className="bg-white text-slate-800 rounded-2xl w-full p-4 space-y-3 my-4 shadow-lg text-xs">
                   <div className="flex items-center space-x-3 border-b pb-3">
@@ -1844,30 +1819,24 @@ function ConfigContent() {
                     </div>
                     <div>
                       <h4 className="font-bold text-slate-900 text-sm">{profileForm.displayName || "Business Name"}</h4>
-                      <span className="text-[10px] text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded-full inline-block mt-0.5">Official Account</span>
+                      <span className="text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-full inline-block mt-0.5">Official Account</span>
                     </div>
                   </div>
                   <div className="space-y-2 text-[11px] text-slate-600">
                     <p className="italic">{profileForm.description || "Description..."}</p>
-                    <div>
-                      🏷️{" "}
-                      {metaCategories.find((c) => c.value === profileForm.category)
-                        ?.label ||
-                        profileForm.category ||
-                        "Category"}
-                    </div>
+                    <div>🏷️ {metaCategories.find((c) => c.value === profileForm.category)?.label || profileForm.category || "Category"}</div>
                     <div>📍 {profileForm.address || "Address"}</div>
                     <div>✉️ {profileForm.email || "Email"}</div>
                     <div>🌐 {profileForm.website || "Website"}</div>
                   </div>
                 </div>
-                <div className="text-[10px] text-slate-400 text-center">Changes sync instantly with Meta Cloud API.</div>
+                <div className="text-[10px] text-emerald-200/80 text-center">Changes sync instantly with Meta Cloud API.</div>
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 pt-3 border-t">
-              <button onClick={() => setSelectedProfileChannel(null)} className="px-5 py-2.5 border rounded-xl font-bold cursor-pointer">Cancel</button>
-              <button onClick={handleSaveBusinessProfile} disabled={isSavingProfile} className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl font-bold cursor-pointer shadow disabled:opacity-50 transition">
+            <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+              <button onClick={() => setSelectedProfileChannel(null)} className="px-5 py-2.5 border border-slate-200 bg-[#f3f7f5] rounded-xl font-bold cursor-pointer">Cancel</button>
+              <button onClick={handleSaveBusinessProfile} disabled={isSavingProfile} className="bg-[#043629] hover:bg-[#064e3b] text-white px-6 py-2.5 rounded-xl font-extrabold cursor-pointer shadow disabled:opacity-50 transition">
                 {isSavingProfile ? "Syncing with Meta..." : "💾 Save & Sync to Meta"}
               </button>
             </div>
@@ -1880,7 +1849,7 @@ function ConfigContent() {
 
 export default function ConfigPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-xs text-gray-500">Loading Configuration...</div>}>
+    <Suspense fallback={<div className="p-8 text-center text-xs text-slate-500">Loading Configuration...</div>}>
       <ConfigContent />
     </Suspense>
   );

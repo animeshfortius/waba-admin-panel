@@ -1352,19 +1352,35 @@ export default function ApiDocsPage() {
       Boolean(selectedPhoneId) ||
       Boolean(selectedWabaId));
 
+  const cardBase =
+    "bg-white rounded-2xl border border-slate-200/85 shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+  const headingFont = {
+    fontFamily: "var(--font-jakarta), system-ui, sans-serif",
+  };
+
   return (
-    <div className="w-full max-w-none min-w-0 min-h-screen bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-20 w-full border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div
+      className="w-full max-w-none min-w-0 min-h-screen bg-[#f3f7f5] text-slate-900"
+      style={headingFont}
+    >
+      <header className="sticky top-0 z-20 w-full border-b border-slate-200/90 bg-white/95 backdrop-blur relative overflow-hidden">
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={{
+            background:
+              "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+          }}
+        />
         <div className="flex w-full flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              <span className="text-[10px] font-black uppercase tracking-[0.12em] text-emerald-800">
                 Developer API Console
               </span>
             </div>
-            <h1 className="mt-1 text-xl font-bold tracking-tight text-slate-900">
-              WhatsApp Business API Reference & Instant Tester
+            <h1 className="mt-1 text-lg sm:text-xl font-black tracking-tight text-slate-950">
+              WhatsApp Business API Reference &amp; Instant Tester
             </h1>
           </div>
 
@@ -1377,22 +1393,22 @@ export default function ApiDocsPage() {
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value)}
               placeholder="Enter Bearer API Token"
-              className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 sm:w-72"
+              className="w-full rounded-xl border border-slate-200 bg-[#f3f7f5] px-3.5 py-2 text-xs font-mono font-semibold text-slate-900 placeholder-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none sm:w-72"
             />
             <button
               type="submit"
               disabled={loadingContext}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800 disabled:opacity-60"
+              className="rounded-xl bg-[#043629] px-4 py-2 text-xs font-extrabold text-white transition hover:bg-[#064e3b] disabled:opacity-60 cursor-pointer shadow-xs"
             >
               {loadingContext ? "Loading..." : "Set Token"}
             </button>
             {activeToken ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-extrabold font-mono text-emerald-800 tabular-nums">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
                 {templates.length} Templates Loaded
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-800">
                 No Token Set
               </span>
             )}
@@ -1402,28 +1418,28 @@ export default function ApiDocsPage() {
 
       {contextNotice && (
         <div className="w-full px-4 pt-4 sm:px-6">
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-800">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-900">
             {contextNotice}
           </div>
         </div>
       )}
 
-      <div className="grid w-full max-w-none grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
+      <div className="grid w-full max-w-none grid-cols-1 gap-5 px-4 py-5 sm:px-6 lg:grid-cols-12">
         <aside className="min-w-0 lg:col-span-4 xl:col-span-3">
-          <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
+          <div className={`${cardBase} p-3.5`}>
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter endpoints..."
-              className="mb-3 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+              className="mb-3 w-full rounded-xl border border-slate-200 bg-[#f3f7f5] px-3 py-2 text-xs font-semibold text-slate-900 placeholder-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none"
             />
 
             <div className="max-h-[72vh] space-y-4 overflow-y-auto pr-1">
               {Object.entries(groupedEndpoints).map(([groupName, items]) =>
                 items.length === 0 ? null : (
                   <div key={groupName}>
-                    <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="px-2 pb-1.5 text-[10px] font-black uppercase tracking-[0.1em] text-slate-400">
                       {groupName}
                     </div>
                     <div className="space-y-1">
@@ -1438,18 +1454,18 @@ export default function ApiDocsPage() {
                               setJsonEditedManually(false);
                               setResponseBox(null);
                             }}
-                            className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm transition ${
+                            className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition cursor-pointer ${
                               isSelected
-                                ? "bg-indigo-50 font-medium text-indigo-950 ring-1 ring-indigo-200"
-                                : "text-slate-700 hover:bg-slate-100"
+                                ? "bg-emerald-50 font-extrabold text-[#043629] ring-1 ring-emerald-300"
+                                : "font-semibold text-slate-700 hover:bg-[#f3f7f5]"
                             }`}
                           >
                             <span className="truncate pr-2">{item.title}</span>
                             <span
-                              className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide ${
+                              className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-black font-mono tracking-wide ${
                                 item.method === "GET"
-                                  ? "bg-sky-100 text-sky-700"
-                                  : "bg-emerald-100 text-emerald-700"
+                                  ? "bg-slate-100 text-slate-800 border border-slate-200"
+                                  : "bg-emerald-600 text-white"
                               }`}
                             >
                               {item.method}
@@ -1465,28 +1481,28 @@ export default function ApiDocsPage() {
           </div>
         </aside>
 
-        <main className="min-w-0 space-y-6 lg:col-span-8 xl:col-span-9">
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+        <main className="min-w-0 space-y-5 lg:col-span-8 xl:col-span-9">
+          <section className={`${cardBase} p-5`}>
             <div className="flex flex-col justify-between gap-4 border-b border-slate-100 pb-4 sm:flex-row sm:items-start">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span
-                    className={`rounded-md px-2.5 py-1 text-xs font-bold ${
+                    className={`rounded-md px-2.5 py-1 text-[10px] font-black font-mono uppercase tracking-wider ${
                       selectedEndpoint.method === "GET"
-                        ? "bg-sky-100 text-sky-800"
-                        : "bg-emerald-100 text-emerald-800"
+                        ? "bg-slate-100 text-slate-900 border border-slate-200"
+                        : "bg-emerald-600 text-white"
                     }`}
                   >
                     {selectedEndpoint.method}
                   </span>
-                  <code className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-800">
+                  <code className="rounded-lg bg-[#f3f7f5] border border-slate-200/80 px-2.5 py-1 text-xs font-bold text-[#043629]">
                     {resolvedPath}
                   </code>
                 </div>
-                <h2 className="mt-2.5 text-lg font-bold text-slate-900">
+                <h2 className="mt-2.5 text-lg font-black text-slate-950 tracking-tight">
                   {selectedEndpoint.title}
                 </h2>
-                <p className="mt-1 text-sm text-slate-600">
+                <p className="mt-1 text-xs font-medium text-slate-500">
                   {selectedEndpoint.description}
                 </p>
               </div>
@@ -1495,35 +1511,35 @@ export default function ApiDocsPage() {
                 type="button"
                 onClick={handleTryRequest}
                 disabled={loading}
-                className="inline-flex shrink-0 items-center justify-center rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex shrink-0 items-center justify-center rounded-xl bg-[#043629] px-5 py-2.5 text-xs font-extrabold text-white shadow-[0_6px_16px_rgba(4,54,41,0.2)] border border-emerald-400/20 transition hover:bg-[#064e3b] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
               >
                 {loading ? "Sending..." : "Send Request"}
               </button>
             </div>
 
             {isWalletEndpoint && (
-              <div className="mt-4 grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-3">
-                <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200/80 bg-[#f3f7f5] p-3.5 sm:grid-cols-3">
+                <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
                     User Name
                   </div>
-                  <div className="mt-0.5 text-sm font-bold text-slate-900">
+                  <div className="mt-0.5 text-sm font-black text-slate-950">
                     {userName || "Fetch via Send Request"}
                   </div>
                 </div>
-                <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
                     User ID
                   </div>
-                  <div className="mt-0.5 font-mono text-xs font-semibold text-slate-800">
+                  <div className="mt-0.5 font-mono text-xs font-extrabold text-slate-800">
                     {userId || "—"}
                   </div>
                 </div>
-                <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-emerald-700">
                     Wallet Balance
                   </div>
-                  <div className="mt-0.5 text-sm font-bold text-emerald-700">
+                  <div className="mt-0.5 font-mono text-sm font-black text-emerald-800 tabular-nums">
                     {walletBalance !== null ? `₹ ${walletBalance} INR` : "—"}
                   </div>
                 </div>
@@ -1531,11 +1547,11 @@ export default function ApiDocsPage() {
             )}
 
             {showContextBar && (
-              <div className="mt-4 space-y-3 rounded-lg border border-indigo-100 bg-indigo-50/40 p-3.5">
+              <div className="mt-4 space-y-3 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3.5">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {selectedEndpoint.usesChannelContext && channels.length > 0 && (
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-[#043629]">
                         Auto-Detected WABA / Number
                       </label>
                       <select
@@ -1553,7 +1569,7 @@ export default function ApiDocsPage() {
                             loadAccountContext(activeToken, nextWaba);
                           }
                         }}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                        className="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs font-mono font-extrabold text-slate-900 focus:border-emerald-600 focus:outline-none cursor-pointer"
                       >
                         {channels.map((ch) => (
                           <option key={ch.id} value={ch.phoneNumberId}>
@@ -1570,13 +1586,13 @@ export default function ApiDocsPage() {
                       selectedEndpoint.id === "moengage" ||
                       selectedEndpoint.id === "webengage") && (
                       <div>
-                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-[#043629]">
                           Select Template (Auto-Fills Payload)
                         </label>
                         <select
                           value={selectedTemplateName}
                           onChange={(e) => handleSelectTemplate(e.target.value)}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                          className="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs font-extrabold text-slate-900 focus:border-emerald-600 focus:outline-none cursor-pointer"
                         >
                           {templates.map((tpl) => (
                             <option
@@ -1593,17 +1609,17 @@ export default function ApiDocsPage() {
                     )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 border-t border-indigo-100 pt-2.5 text-xs text-slate-600">
-                  <span className="rounded-md bg-white px-2 py-0.5 font-medium text-slate-700 ring-1 ring-slate-200">
+                <div className="flex flex-wrap items-center gap-2 border-t border-emerald-200/70 pt-2.5 text-[11px] font-mono font-bold text-slate-700">
+                  <span className="rounded-md bg-white px-2 py-0.5 text-slate-800 ring-1 ring-slate-200">
                     Version: {graphVersion}
                   </span>
                   {selectedEndpoint.usesWabaContext && selectedWabaId && (
-                    <span className="rounded-md bg-white px-2 py-0.5 font-medium text-slate-700 ring-1 ring-slate-200">
+                    <span className="rounded-md bg-white px-2 py-0.5 text-slate-800 ring-1 ring-slate-200">
                       WABA ID: {selectedWabaId}
                     </span>
                   )}
                   {selectedEndpoint.usesChannelContext && selectedPhoneId && (
-                    <span className="rounded-md bg-white px-2 py-0.5 font-medium text-slate-700 ring-1 ring-slate-200">
+                    <span className="rounded-md bg-white px-2 py-0.5 text-slate-800 ring-1 ring-slate-200">
                       Phone ID: {selectedPhoneId}
                     </span>
                   )}
@@ -1614,26 +1630,26 @@ export default function ApiDocsPage() {
                     selectedEndpoint.id === "clevertap" ||
                     selectedEndpoint.id === "moengage" ||
                     selectedEndpoint.id === "webengage") && (
-                    <div className="flex flex-wrap items-center gap-2 border-t border-indigo-100 pt-2.5 text-xs">
-                      <span className="rounded-md bg-indigo-100 px-2 py-0.5 font-semibold uppercase text-indigo-800">
+                    <div className="flex flex-wrap items-center gap-2 border-t border-emerald-200/70 pt-2.5 text-[11px]">
+                      <span className="rounded-md bg-emerald-100 px-2 py-0.5 font-black uppercase text-emerald-900">
                         Category: {activeTemplateObj.category || "N/A"}
                       </span>
                       {activeTemplateObj.status && (
                         <span
-                          className={`rounded-md px-2 py-0.5 font-semibold uppercase ${
+                          className={`rounded-md px-2 py-0.5 font-black uppercase ${
                             activeTemplateObj.status === "APPROVED"
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-amber-100 text-amber-800"
+                              ? "bg-emerald-600 text-white"
+                              : "bg-amber-100 text-amber-900"
                           }`}
                         >
                           {activeTemplateObj.status}
                         </span>
                       )}
-                      <span className="rounded-md bg-slate-200/70 px-2 py-0.5 font-medium text-slate-700">
+                      <span className="rounded-md bg-white px-2 py-0.5 font-mono font-bold text-slate-700 ring-1 ring-slate-200">
                         Lang: {activeTemplateObj.language}
                       </span>
                       {activeTemplateObj.bodyText && (
-                        <span className="w-full text-slate-600 sm:w-auto sm:truncate">
+                        <span className="w-full text-slate-600 font-medium sm:w-auto sm:truncate">
                           Body: {activeTemplateObj.bodyText}
                         </span>
                       )}
@@ -1643,12 +1659,12 @@ export default function ApiDocsPage() {
             )}
 
             {hasAnyTemplateInputs && activeTemplateObj && (
-              <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3.5">
+              <div className="mt-4 rounded-xl border border-slate-200/80 bg-[#f3f7f5] p-3.5">
                 <div className="mb-2.5 flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-600">
                     Template Parameters
                   </span>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] font-semibold text-slate-500">
                     Auto-updates JSON payload below
                   </span>
                 </div>
@@ -1656,7 +1672,7 @@ export default function ApiDocsPage() {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {activeTemplateObj.headerVariableCount > 0 && (
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-700">
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
                         {activeTemplateObj.headerType === "TEXT"
                           ? "Header Variable {{1}}"
                           : `Header ${activeTemplateObj.headerType} URL`}
@@ -1673,7 +1689,7 @@ export default function ApiDocsPage() {
                             ? "Enter header variable value"
                             : `Enter public ${activeTemplateObj.headerType.toLowerCase()} URL`
                         }
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 placeholder-slate-400 focus:border-emerald-600 focus:outline-none"
                       />
                     </div>
                   )}
@@ -1682,7 +1698,7 @@ export default function ApiDocsPage() {
                     { length: activeTemplateObj.variableCount },
                     (_, idx) => (
                       <div key={`body-var-${idx}`}>
-                        <label className="mb-1 block text-xs font-medium text-slate-700">
+                        <label className="mb-1 block text-xs font-bold text-slate-700">
                           {`Body Variable {{${idx + 1}}}`}
                         </label>
                         <input
@@ -1692,7 +1708,7 @@ export default function ApiDocsPage() {
                             handleVariableInputChange(idx, e.target.value)
                           }
                           placeholder={`Enter value for {{${idx + 1}}}`}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 placeholder-slate-400 focus:border-emerald-600 focus:outline-none"
                         />
                       </div>
                     )
@@ -1700,7 +1716,7 @@ export default function ApiDocsPage() {
 
                   {activeTemplateObj.hasDynamicUrlButton && (
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-700">
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
                         Button Dynamic URL Parameter {"{{1}}"}
                       </label>
                       <input
@@ -1711,7 +1727,7 @@ export default function ApiDocsPage() {
                           setButtonVarValue(e.target.value);
                         }}
                         placeholder="Enter dynamic URL suffix/parameter"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 placeholder-slate-400 focus:border-emerald-600 focus:outline-none"
                       />
                     </div>
                   )}
@@ -1724,7 +1740,7 @@ export default function ApiDocsPage() {
                 {selectedEndpoint.fields.map((field) => (
                   <div key={field.key}>
                     <div className="mb-1.5 flex items-center justify-between">
-                      <label className="block text-xs font-medium text-slate-700">
+                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600">
                         {field.label}
                       </label>
                       {field.key === "bodyText" &&
@@ -1732,7 +1748,7 @@ export default function ApiDocsPage() {
                           <button
                             type="button"
                             onClick={handleAddBodyVariable}
-                            className="text-xs font-semibold text-indigo-600 hover:underline"
+                            className="text-xs font-extrabold text-emerald-700 hover:underline cursor-pointer"
                           >
                             + Add Variable
                           </button>
@@ -1745,7 +1761,7 @@ export default function ApiDocsPage() {
                         onChange={(e) =>
                           handleFieldChange(field.key, e.target.value)
                         }
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-full rounded-xl border border-slate-200 bg-[#f3f7f5] px-3 py-2 text-xs font-bold text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
                       >
                         <option value="image">image</option>
                         <option value="video">video</option>
@@ -1762,7 +1778,7 @@ export default function ApiDocsPage() {
                               | "AUTHENTICATION"
                           )
                         }
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-full rounded-xl border border-slate-200 bg-[#f3f7f5] px-3 py-2 text-xs font-bold text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
                       >
                         <option value="UTILITY">UTILITY</option>
                         <option value="MARKETING">MARKETING</option>
@@ -1778,7 +1794,7 @@ export default function ApiDocsPage() {
                         onChange={(e) =>
                           handleFieldChange(field.key, e.target.value)
                         }
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-full rounded-xl border border-slate-200 bg-[#f3f7f5] px-3 py-2 text-xs font-bold text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
                       >
                         {META_LANGUAGES.map((lang) => (
                           <option key={lang.code} value={lang.code}>
@@ -1800,7 +1816,7 @@ export default function ApiDocsPage() {
                           handleFieldChange(field.key, e.target.value)
                         }
                         placeholder={field.placeholder}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-full rounded-xl border border-slate-200 bg-[#f3f7f5] px-3 py-2 text-xs font-semibold text-slate-900 placeholder-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none"
                       />
                     )}
                   </div>
@@ -1809,17 +1825,17 @@ export default function ApiDocsPage() {
             )}
 
             {selectedEndpoint.id === "create-template" && (
-              <div className="mt-5 space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+              <div className="mt-5 space-y-4 rounded-xl border border-slate-200/80 bg-[#f3f7f5] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3">
                   <div>
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                      Template Media, Footer & Buttons
+                    <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-800">
+                      Template Media, Footer &amp; Buttons
                     </h3>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs font-mono font-bold text-emerald-800">
                       Header: {computedHeaderType}
                     </p>
                   </div>
-                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700">
                     <input
                       type="checkbox"
                       checked={allowCategoryChange}
@@ -1827,14 +1843,14 @@ export default function ApiDocsPage() {
                         setJsonEditedManually(false);
                         setAllowCategoryChange(e.target.checked);
                       }}
-                      className="rounded accent-indigo-600"
+                      className="rounded accent-emerald-600"
                     />
                     <span>Allow Category Change</span>
                   </label>
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-slate-600">
                     Sub-Type
                   </label>
                   <select
@@ -1843,7 +1859,7 @@ export default function ApiDocsPage() {
                       setJsonEditedManually(false);
                       setTplSubType(e.target.value);
                     }}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-900"
                   >
                     {activeCategory === "AUTHENTICATION" ? (
                       <>
@@ -1870,7 +1886,7 @@ export default function ApiDocsPage() {
                 {activeCategory !== "AUTHENTICATION" && (
                   <div className="space-y-3">
                     <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      <label className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-600">
                         Media Header
                       </label>
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
@@ -1897,10 +1913,10 @@ export default function ApiDocsPage() {
                                 setTplHeaderText("");
                               }
                             }}
-                            className={`rounded-lg border py-1.5 text-xs font-semibold transition ${
+                            className={`rounded-xl border py-1.5 text-xs font-extrabold transition cursor-pointer ${
                               tplMediaType === m
-                                ? "border-indigo-600 bg-indigo-600 text-white"
-                                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                                ? "border-[#043629] bg-[#043629] text-white"
+                                : "border-slate-200 bg-white text-slate-700 hover:bg-emerald-50"
                             }`}
                           >
                             {m}
@@ -1911,7 +1927,7 @@ export default function ApiDocsPage() {
 
                     {tplMediaType === "None" && (
                       <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-700">
+                        <label className="mb-1 block text-xs font-bold text-slate-700">
                           Header Text (Optional)
                         </label>
                         <input
@@ -1922,7 +1938,7 @@ export default function ApiDocsPage() {
                             setTplHeaderText(e.target.value);
                           }}
                           placeholder="Optional header text..."
-                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
                         />
                       </div>
                     )}
@@ -1930,13 +1946,13 @@ export default function ApiDocsPage() {
                     {(tplMediaType === "Image" ||
                       tplMediaType === "Video" ||
                       tplMediaType === "Document") && (
-                      <div className="space-y-2.5 rounded-lg border border-dashed border-indigo-300 bg-white p-3.5">
+                      <div className="space-y-2.5 rounded-xl border border-dashed border-emerald-400 bg-white p-3.5">
                         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
                           <div>
-                            <div className="text-xs font-semibold text-slate-800">
+                            <div className="text-xs font-extrabold text-slate-900">
                               {tplMediaType} Media File / URL
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] font-medium text-slate-500">
                               {tplMediaType === "Image" &&
                                 "JPG, JPEG, PNG • Max 5 MB"}
                               {tplMediaType === "Video" &&
@@ -1945,7 +1961,7 @@ export default function ApiDocsPage() {
                             </div>
                           </div>
 
-                          <label className="inline-flex cursor-pointer items-center rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700">
+                          <label className="inline-flex cursor-pointer items-center rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-emerald-700">
                             <span>Choose {tplMediaType} File</span>
                             <input
                               type="file"
@@ -1970,12 +1986,12 @@ export default function ApiDocsPage() {
                             setTplMediaUrl(e.target.value);
                           }}
                           placeholder="Media URL (https://...)"
-                          className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900"
+                          className="w-full rounded-xl border border-slate-200 bg-[#f3f7f5] px-3 py-2 text-xs font-mono text-slate-900"
                         />
 
                         {tplMediaFile && (
-                          <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
-                            <span className="truncate font-medium">
+                          <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-950">
+                            <span className="truncate font-bold">
                               {tplMediaFile.name} (
                               {(tplMediaFile.size / (1024 * 1024)).toFixed(2)}{" "}
                               MB)
@@ -1987,7 +2003,7 @@ export default function ApiDocsPage() {
                                 setTplMediaFile(null);
                                 setTplMediaPreviewUrl("");
                               }}
-                              className="ml-2 font-semibold text-rose-600 hover:underline"
+                              className="ml-2 font-extrabold text-rose-600 hover:underline cursor-pointer"
                             >
                               Remove
                             </button>
@@ -1998,7 +2014,7 @@ export default function ApiDocsPage() {
                           <img
                             src={tplMediaPreviewUrl}
                             alt="Selected media preview"
-                            className="h-28 w-auto rounded-lg border border-slate-200 object-cover"
+                            className="h-28 w-auto rounded-xl border border-slate-200 object-cover"
                           />
                         )}
                       </div>
@@ -2007,17 +2023,17 @@ export default function ApiDocsPage() {
                 )}
 
                 {Object.keys(tplVariableSamples).length > 0 && (
-                  <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
-                    <div className="text-xs font-semibold text-slate-700">
+                  <div className="space-y-2 rounded-xl border border-slate-200/80 bg-white p-3">
+                    <div className="text-[10px] font-black uppercase tracking-wider text-slate-600">
                       Variable Sample Values
                     </div>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {Object.keys(tplVariableSamples).map((varKey) => (
                         <div
                           key={varKey}
-                          className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5"
+                          className="flex items-center gap-2 rounded-xl border border-slate-200 bg-[#f3f7f5] px-2.5 py-1.5"
                         >
-                          <span className="font-mono text-xs font-bold text-indigo-700">
+                          <span className="font-mono text-xs font-black text-emerald-800">
                             {`{{${varKey}}}`}
                           </span>
                           <input
@@ -2031,7 +2047,7 @@ export default function ApiDocsPage() {
                               }));
                             }}
                             placeholder={`Sample for {{${varKey}}}`}
-                            className="w-full rounded border border-slate-200 bg-white px-2 py-1 text-xs"
+                            className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold"
                           />
                         </div>
                       ))}
@@ -2042,7 +2058,7 @@ export default function ApiDocsPage() {
                 {activeCategory !== "AUTHENTICATION" && (
                   <>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-700">
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
                         Footer Text (Optional)
                       </label>
                       <input
@@ -2053,20 +2069,20 @@ export default function ApiDocsPage() {
                           setTplFooterText(e.target.value);
                         }}
                         placeholder="e.g. Reply STOP to unsubscribe"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
                       />
                     </div>
 
                     <div className="relative space-y-2.5">
                       <div className="flex items-center justify-between">
-                        <label className="text-xs font-semibold text-slate-700">
+                        <label className="text-[10px] font-black uppercase tracking-wider text-slate-600">
                           Interactive Buttons (Optional)
                         </label>
                         <div className="relative">
                           <button
                             type="button"
                             onClick={() => setShowTplButtonMenu((prev) => !prev)}
-                            className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                            className="rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100 cursor-pointer"
                           >
                             + Add Button
                           </button>
@@ -2086,7 +2102,7 @@ export default function ApiDocsPage() {
                                   key={btnType}
                                   type="button"
                                   onClick={() => handleAddTplButton(btnType)}
-                                  className="block w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-indigo-50"
+                                  className="block w-full px-3.5 py-2 text-left text-xs font-bold text-slate-700 hover:bg-emerald-50 cursor-pointer"
                                 >
                                   {btnType}
                                 </button>
@@ -2101,9 +2117,9 @@ export default function ApiDocsPage() {
                           {tplButtons.map((btn, idx) => (
                             <div
                               key={btn.id}
-                              className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2.5"
+                              className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5"
                             >
-                              <span className="w-28 text-xs font-semibold text-slate-600">
+                              <span className="w-28 text-xs font-extrabold text-slate-700">
                                 {btn.type}
                               </span>
                               <input
@@ -2116,7 +2132,7 @@ export default function ApiDocsPage() {
                                   setTplButtons(next);
                                 }}
                                 placeholder="Button text"
-                                className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                                className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold"
                               />
                               {(btn.type === "Visit website" ||
                                 btn.type === "Call Phone Number" ||
@@ -2140,13 +2156,13 @@ export default function ApiDocsPage() {
                                       ? "OFFER20"
                                       : "Flow ID / URL"
                                   }
-                                  className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                                  className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 font-mono text-xs"
                                 />
                               )}
                               <button
                                 type="button"
                                 onClick={() => handleRemoveTplButton(btn.id)}
-                                className="rounded-lg px-2 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50"
+                                className="rounded-lg px-2 py-1 text-xs font-black text-rose-600 hover:bg-rose-50 cursor-pointer"
                               >
                                 ✕
                               </button>
@@ -2163,14 +2179,14 @@ export default function ApiDocsPage() {
             {selectedEndpoint.method === "POST" && (
               <div className="mt-5">
                 <div className="mb-1.5 flex items-center justify-between">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Request JSON Payload (Auto-Generated & Editable)
+                  <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                    Request JSON Payload (Auto-Generated &amp; Editable)
                   </label>
                   {jsonEditedManually && (
                     <button
                       type="button"
                       onClick={() => setJsonEditedManually(false)}
-                      className="text-xs font-medium text-indigo-600 hover:underline"
+                      className="text-xs font-extrabold text-emerald-700 hover:underline cursor-pointer"
                     >
                       Reset to Auto Payload
                     </button>
@@ -2183,49 +2199,49 @@ export default function ApiDocsPage() {
                     setJsonEditedManually(true);
                     setRawJsonText(e.target.value);
                   }}
-                  className="w-full rounded-lg border border-slate-300 bg-slate-950 p-3.5 font-mono text-xs leading-relaxed text-emerald-300 focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-800 bg-[#043629] p-3.5 font-mono text-xs leading-relaxed text-emerald-200 focus:border-emerald-400 focus:outline-none"
                 />
               </div>
             )}
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+          <section className={`${cardBase} p-5`}>
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <h3 className="text-[10px] font-black uppercase tracking-wider text-slate-500">
                 cURL Snippet
               </h3>
               <button
                 type="button"
                 onClick={handleCopyCurl}
-                className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
+                className="rounded-lg border border-slate-200 bg-[#f3f7f5] px-3 py-1 text-xs font-extrabold text-slate-800 transition hover:bg-emerald-50 hover:border-emerald-300 cursor-pointer"
               >
                 {copiedCurl ? "Copied" : "Copy cURL"}
               </button>
             </div>
-            <pre className="overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs leading-relaxed text-slate-100">
+            <pre className="overflow-x-auto rounded-xl bg-[#043629] p-4 text-xs leading-relaxed text-emerald-100">
               <code>{curlSnippet}</code>
             </pre>
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+          <section className={`${cardBase} p-5`}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <h3 className="text-[10px] font-black uppercase tracking-wider text-slate-500">
                 Response Output
               </h3>
 
               {responseBox && (
                 <div className="flex items-center gap-2">
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-black font-mono ${
                       responseBox.isOk
-                        ? "bg-emerald-100 text-emerald-800"
+                        ? "bg-emerald-100 text-emerald-900"
                         : "bg-rose-100 text-rose-800"
                     }`}
                   >
                     {responseBox.statusText}
                   </span>
                   {responseBox.durationMs !== null && (
-                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                    <span className="rounded-full bg-[#f3f7f5] border border-slate-200 px-2.5 py-0.5 text-[11px] font-mono font-bold text-slate-700 tabular-nums">
                       {responseBox.durationMs} ms
                     </span>
                   )}
@@ -2234,19 +2250,19 @@ export default function ApiDocsPage() {
             </div>
 
             {!responseBox ? (
-              <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
+              <div className="rounded-xl border border-dashed border-slate-200 bg-[#f3f7f5] px-4 py-8 text-center text-xs font-bold text-slate-500">
                 Response will appear here after sending a request.
               </div>
             ) : (
               <div className="space-y-3">
                 {!responseBox.isOk && responseBox.errorSummary && (
-                  <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-800">
                     Error: {responseBox.errorSummary}
                   </div>
                 )}
                 <pre
-                  className={`max-h-96 overflow-auto rounded-lg bg-slate-950 p-4 text-xs leading-relaxed ${
-                    responseBox.isOk ? "text-emerald-300" : "text-rose-300"
+                  className={`max-h-96 overflow-auto rounded-xl bg-[#043629] p-4 text-xs leading-relaxed ${
+                    responseBox.isOk ? "text-emerald-200" : "text-rose-200"
                   }`}
                 >
                   <code>{JSON.stringify(responseBox.data, null, 2)}</code>

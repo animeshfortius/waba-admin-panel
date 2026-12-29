@@ -33,44 +33,118 @@
   --wa-swatch: #059669;
   --wa-mid: #0b6e4f;
   --wa-core: #064e3b;
-  --panel-font-scale: 15px; /* 14px = compact, 15px = crisp, 16.5px = large */
+  --wa-tint: #ecfdf5;
+  --panel-font-scale: 15px;
 
-  --background: #f3f7f5;
+  --background: var(--wa-tint);
   --foreground: #0f172a;
   --card: #ffffff;
   --card-foreground: #0f172a;
   --popover: #ffffff;
   --popover-foreground: #0f172a;
-  --primary: #059669;
+  --primary: var(--wa-swatch);
   --primary-foreground: #ffffff;
   --secondary: #f8fafc;
   --secondary-foreground: #0f172a;
   --muted: #f1f5f9;
   --muted-foreground: #475569;
-  --accent: #ecfdf5;
-  --accent-foreground: #065f46;
+  --accent: var(--wa-tint);
+  --accent-foreground: #0f172a;
   --destructive: #dc2626;
   --border: #e2e8f0;
   --input: #cbd5e1;
-  --ring: #059669;
+  --ring: var(--wa-swatch);
 }
 
-html[data-panel-theme="emerald"] { --wa-swatch: #059669; }
-html[data-panel-theme="ocean"]   { --wa-swatch: #0284c7; }
-html[data-panel-theme="indigo"]  { --wa-swatch: #4f46e5; }
-html[data-panel-theme="midnight"]{ --wa-swatch: #0f766e; }
-html[data-panel-theme="amber"]   { --wa-swatch: #d97706; }
+html[data-panel-theme="emerald"] {
+  --wa-swatch: #059669;
+  --wa-mid: #0b6e4f;
+  --wa-core: #064e3b;
+  --wa-tint: #ecfdf5;
+}
+
+html[data-panel-theme="ocean"] {
+  --wa-swatch: #0284c7;
+  --wa-mid: #0369a1;
+  --wa-core: #0c4a6e;
+  --wa-tint: #f0f9ff;
+}
+
+html[data-panel-theme="indigo"] {
+  --wa-swatch: #4f46e5;
+  --wa-mid: #3730a3;
+  --wa-core: #312e81;
+  --wa-tint: #eef2ff;
+}
+
+html[data-panel-theme="midnight"] {
+  --wa-swatch: #0f766e;
+  --wa-mid: #115e59;
+  --wa-core: #134e4a;
+  --wa-tint: #f0fdfa;
+}
+
+html[data-panel-theme="amber"] {
+  --wa-swatch: #d97706;
+  --wa-mid: #b45309;
+  --wa-core: #78350f;
+  --wa-tint: #fffbeb;
+}
 
 html {
   font-size: var(--panel-font-scale);
 }
 
+/* Outer panel canvas follows selected theme (login page stays untouched) */
 body:not(.wa-login-route) {
-  background-color: #f3f7f5;
+  background-color: var(--wa-core) !important;
+  background-image:
+    radial-gradient(circle at 15% 18%, rgba(255, 255, 255, 0.16), transparent 42%),
+    linear-gradient(135deg, var(--wa-swatch) 0%, var(--wa-mid) 52%, var(--wa-core) 100%) !important;
+  background-attachment: fixed !important;
   color: #0f172a;
   font-family: var(--font-inter), var(--font-jakarta), system-ui, sans-serif;
   font-size: 0.9375rem;
   line-height: 1.5;
+}
+
+/* Keep outer shell transparent so theme canvas shows around content cards */
+body:not(.wa-login-route) > div,
+body:not(.wa-login-route) > div > div,
+body:not(.wa-login-route) main,
+body:not(.wa-login-route) main > div:first-child {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Sidebar & Topbar follow selected theme gradient */
+body:not(.wa-login-route) aside,
+body:not(.wa-login-route) [data-panel-sidebar="true"] {
+  background-color: var(--wa-core) !important;
+  background-image:
+    radial-gradient(circle at 20% 15%, rgba(255, 255, 255, 0.14), transparent 45%),
+    linear-gradient(165deg, var(--wa-swatch) 0%, var(--wa-mid) 58%, var(--wa-core) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+}
+
+body:not(.wa-login-route) header,
+body:not(.wa-login-route) [data-panel-topbar="true"] {
+  background-color: var(--wa-core) !important;
+  background-image: linear-gradient(90deg, var(--wa-core) 0%, var(--wa-mid) 60%, var(--wa-swatch) 100%) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+}
+
+/* Content cards, modals, and tables stay crisp front-white for maximum readability */
+body:not(.wa-login-route) main .panel-card,
+body:not(.wa-login-route) main [data-slot="card"],
+body:not(.wa-login-route) main .bg-white {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  border-radius: 16px;
+  box-shadow: 0 12px 30px rgba(2, 24, 18, 0.16);
 }
 
 body:not(.wa-login-route) main h1,
@@ -78,16 +152,7 @@ body:not(.wa-login-route) main h2,
 body:not(.wa-login-route) main h3,
 body:not(.wa-login-route) main h4 {
   font-family: var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
-  color: #0f172a;
-  font-weight: 800;
   letter-spacing: -0.02em;
-}
-
-body:not(.wa-login-route) .panel-card {
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  color: #0f172a;
 }
 
 body:not(.wa-login-route) main button,

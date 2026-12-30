@@ -8,7 +8,10 @@ type RecordMap = Record<string, unknown>;
 
 function isSuperAdminContext(ctx: unknown): boolean {
   const c = ctx as { isSuperAdmin?: unknown; role?: unknown } | null | undefined;
-  return Boolean(c?.isSuperAdmin) || String(c?.role || "").toUpperCase() === "SUPER_ADMIN";
+  return (
+    Boolean(c?.isSuperAdmin) ||
+    String(c?.role || "").toUpperCase() === "SUPER_ADMIN"
+  );
 }
 
 async function collectChannelsForUser(
@@ -55,6 +58,65 @@ function extractString(rec: RecordMap | null | undefined, keys: string[]): strin
       return v.trim();
     }
   }
+  return "";
+}
+
+async function resolveAccountApiKey(
+  request: NextRequest,
+  authContext: unknown,
+  userId: string
+): Promise<string> {
+  const ctx = authContext as RecordMap | null | undefined;
+  const fromContext = extractString(ctx, [
+    "apiKey",
+    "rawApiKey",
+    "plainApiKey",
+    "key",
+    "token",
+  ]);
+  if (fromContext) return fromContext;
+
+  // If request already came with Bearer token, keep it only if needed by client
+  const authHeader = request.headers.get("authorization") || "";
+  const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (bearerMatch?.[1]?.trim()) {
+    return bearerMatch[1].trim();
+  }
+
+  // Optional Prisma lookup if your schema stores a plain/reversible API key
+  const client = prisma as unknown as Record<
+    string,
+    {
+      findFirst?: (args?: unknown) => Promise<RecordMap | null>;
+      findMany?: (args?: unknown) => Promise<RecordMap[]>;
+    }
+    | undefined
+  >;
+
+  const keyModels = ["apiKey", "userApiKey", "tenantApiKey"];
+  for (const modelName of keyModels) {
+    const model = client[modelName];
+    if (model?.findFirst) {
+      try {
+        const row = await model.findFirst({
+          where: { userId },
+          orderBy: { createdAt: "desc" },
+        });
+        const found = extractString(row, [
+          "key",
+          "apiKey",
+          "rawKey",
+          "plainKey",
+          "secret",
+          "token",
+        ]);
+        if (found) return found;
+      } catch {
+        // ignore if model/column doesn't exist or key is hashed
+      }
+    }
+  }
+
   return "";
 }
 
@@ -290,11 +352,17 @@ export async function GET(request: NextRequest) {
     }
 
     const safeChannels = channels.map(({ accessToken: _omit, ...rest }) => rest);
+    const accountApiKey = await resolveAccountApiKey(
+      request,
+      auth.context,
+      auth.context.userId
+    );
 
     return NextResponse.json({
       success: true,
       userId: auth.context.userId,
       walletBalance: auth.context.walletBalance,
+      ...(accountApiKey ? { apiKey: accountApiKey } : {}),
       defaultVersion: META_GRAPH_VERSION,
       defaultPhoneNumberId:
         matchedChannel?.phoneNumberId ||

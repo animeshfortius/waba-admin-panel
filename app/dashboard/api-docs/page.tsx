@@ -699,6 +699,36 @@ export default function ApiDocsPage() {
       : "Hello {{1}}, welcome to our service!";
 
   useEffect(() => {
+    let cancelled = false;
+
+    async function autoLoadAccountKey() {
+      try {
+        const res = await fetch("/api/v1/user/context", {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+
+        const data = await res.json().catch(() => null);
+        const key = String(data?.apiKey || data?.token || "").trim();
+        if (!key || cancelled) return;
+
+        setTokenInput(key);
+        setActiveToken(key);
+        setJsonEditedManually(false);
+      } catch {
+        // Manual input fallback remains active
+      }
+    }
+
+    autoLoadAccountKey();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     const matches = activeBodyText.match(/\{\{(\d+)\}\}/g);
     if (matches) {
       setTplVariableSamples((prev) => {

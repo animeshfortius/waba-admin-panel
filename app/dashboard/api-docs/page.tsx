@@ -7,7 +7,7 @@ type HttpMethod = "GET" | "POST";
 const META_LANGUAGES = [
   { code: "en_US", label: "English (US) - en_US" },
   { code: "en_GB", label: "English (UK) - en_GB" },
-  { code: "hi", label: "Hindi - हिंदी (hi)" },
+  { code: "hi", label: "Hindi - हिन्दी (hi)" },
   { code: "bn", label: "Bengali - বাংলা (bn)" },
   { code: "mr", label: "Marathi - मराठी (mr)" },
   { code: "ta", label: "Tamil - தமிழ் (ta)" },
@@ -1354,6 +1354,8 @@ export default function ApiDocsPage() {
 
   const cardBase =
     "bg-white rounded-2xl border border-slate-200/85 shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+  const sidebarBoxBase =
+    "bg-[#043629] text-emerald-50 rounded-2xl border border-emerald-900/90 shadow-[0_6px_22px_rgba(4,54,41,0.14)]";
   const headingFont = {
     fontFamily: "var(--font-jakarta), system-ui, sans-serif",
   };
@@ -1392,7 +1394,7 @@ export default function ApiDocsPage() {
               type="password"
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value)}
-              placeholder="Enter Bearer API Token"
+              placeholder="Enter API Key"
               className="w-full rounded-xl border border-slate-200 bg-[#f3f7f5] px-3.5 py-2 text-xs font-mono font-semibold text-slate-900 placeholder-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none sm:w-72"
             />
             <button
@@ -1426,20 +1428,20 @@ export default function ApiDocsPage() {
 
       <div className="grid w-full max-w-none grid-cols-1 gap-5 px-4 py-5 sm:px-6 lg:grid-cols-12">
         <aside className="min-w-0 lg:col-span-4 xl:col-span-3">
-          <div className={`${cardBase} p-3.5`}>
+          <div className={`${sidebarBoxBase} p-3.5`}>
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter endpoints..."
-              className="mb-3 w-full rounded-xl border border-slate-200 bg-[#f3f7f5] px-3 py-2 text-xs font-semibold text-slate-900 placeholder-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none"
+              className="mb-3 w-full rounded-xl border border-emerald-700/80 bg-[#064e3b] px-3 py-2 text-xs font-semibold text-emerald-50 placeholder-emerald-200/70 focus:border-emerald-400 focus:outline-none"
             />
 
             <div className="max-h-[72vh] space-y-4 overflow-y-auto pr-1">
               {Object.entries(groupedEndpoints).map(([groupName, items]) =>
                 items.length === 0 ? null : (
                   <div key={groupName}>
-                    <div className="px-2 pb-1.5 text-[10px] font-black uppercase tracking-[0.1em] text-slate-400">
+                    <div className="px-2 pb-1.5 text-[10px] font-black uppercase tracking-[0.1em] text-emerald-300/80">
                       {groupName}
                     </div>
                     <div className="space-y-1">
@@ -1456,16 +1458,16 @@ export default function ApiDocsPage() {
                             }}
                             className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition cursor-pointer ${
                               isSelected
-                                ? "bg-emerald-50 font-extrabold text-[#043629] ring-1 ring-emerald-300"
-                                : "font-semibold text-slate-700 hover:bg-[#f3f7f5]"
+                                ? "bg-emerald-500/20 font-extrabold text-white ring-1 ring-emerald-400/70"
+                                : "font-semibold text-emerald-100/90 hover:bg-white/10"
                             }`}
                           >
                             <span className="truncate pr-2">{item.title}</span>
                             <span
                               className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-black font-mono tracking-wide ${
                                 item.method === "GET"
-                                  ? "bg-slate-100 text-slate-800 border border-slate-200"
-                                  : "bg-emerald-600 text-white"
+                                  ? "bg-white/15 text-emerald-100 border border-emerald-400/30"
+                                  : "bg-emerald-500 text-[#043629]"
                               }`}
                             >
                               {item.method}

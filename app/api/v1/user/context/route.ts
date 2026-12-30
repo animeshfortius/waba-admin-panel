@@ -18,14 +18,6 @@ type AuthContextShape = {
   apiKey?: string;
 };
 
-function isSuperAdminContext(ctx: unknown): boolean {
-  const c = ctx as { isSuperAdmin?: unknown; role?: unknown } | null | undefined;
-  return (
-    Boolean(c?.isSuperAdmin) ||
-    String(c?.role || "").toUpperCase() === "SUPER_ADMIN"
-  );
-}
-
 function extractString(rec: RecordMap | null | undefined, keys: string[]): string {
   if (!rec) return "";
   for (const k of keys) {
@@ -84,42 +76,6 @@ async function resolveSessionContext(): Promise<{
   };
 }
 
-async function collectChannelsForUser(
-  userId: string,
-  superAdmin?: boolean
-): Promise<RecordMap[]> {
-  const client = prisma as unknown as Record<
-    string,
-    { findMany?: (args?: unknown) => Promise<RecordMap[]> } | undefined
-  >;
-
-  const candidateModels = [
-    "channel",
-    "whatsappChannel",
-    "wabaAccount",
-    "wabaConfig",
-    "whatsAppAccount",
-  ];
-
-  for (const modelName of candidateModels) {
-    const model = client[modelName];
-    if (model?.findMany) {
-      try {
-        const rows = superAdmin
-          ? await model.findMany()
-          : await model.findMany({ where: { userId } });
-        if (Array.isArray(rows) && rows.length > 0) {
-          return rows;
-        }
-      } catch {
-        // try next model candidate
-      }
-    }
-  }
-
-  return [];
-}
-
 async function resolveAccountApiKey(
   request: NextRequest,
   authContext: AuthContextShape,
@@ -153,6 +109,78 @@ async function resolveAccountApiKey(
   }
 
   return "";
+}
+
+async function resolveOwnerUserIdFromApiKey(
+  apiKey: string,
+  fallbackUserId: string
+): Promise<string> {
+  const cleanKey = (apiKey || "").trim();
+  if (!cleanKey) return fallbackUserId;
+
+  const client = prisma as unknown as Record<
+    string,
+    { findFirst?: (args?: unknown) => Promise<RecordMap | null> } | undefined
+  >;
+
+  if (client.user?.findFirst) {
+    try {
+      const owner = await client.user.findFirst({
+        where: { apiKey: cleanKey },
+        select: { id: true },
+      });
+      const ownerId = extractString(owner, ["id"]);
+      if (ownerId) return ownerId;
+    } catch {
+      // ignore if schema differs
+    }
+  }
+
+  return fallbackUserId;
+}
+
+async function collectChannelsForUser(userId: string): Promise<RecordMap[]> {
+  if (!userId || userId === "emergency-admin-id") {
+    return [];
+  }
+
+  const client = prisma as unknown as Record<
+    string,
+    { findMany?: (args?: unknown) => Promise<RecordMap[]> } | undefined
+  >;
+
+  const candidateModels = [
+    "channel",
+    "whatsappChannel",
+    "wabaAccount",
+    "wabaConfig",
+    "whatsAppAccount",
+  ];
+
+  const whereCandidates: RecordMap[] = [
+    { userId },
+    { ownerId: userId },
+    { createdById: userId },
+    { tenantId: userId },
+  ];
+
+  for (const modelName of candidateModels) {
+    const model = client[modelName];
+    if (!model?.findMany) continue;
+
+    for (const where of whereCandidates) {
+      try {
+        const rows = await model.findMany({ where });
+        if (Array.isArray(rows) && rows.length > 0) {
+          return rows;
+        }
+      } catch {
+        // try next where clause / model
+      }
+    }
+  }
+
+  return [];
 }
 
 function parseTemplateComponents(components: RecordMap[]) {
@@ -232,9 +260,18 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const requestedWabaId = (searchParams.get("wabaId") || "").trim();
-    const superAdmin = isSuperAdminContext(authContext);
 
-    const rows = await collectChannelsForUser(authContext.userId, superAdmin);
+    const accountApiKey = await resolveAccountApiKey(
+      request,
+      authContext,
+      authContext.userId
+    );
+    const scopedUserId = await resolveOwnerUserIdFromApiKey(
+      accountApiKey,
+      authContext.userId
+    );
+
+    const rows = await collectChannelsForUser(scopedUserId);
 
     const channels = rows.map((row, index) => {
       const phoneNumberId =
@@ -243,8 +280,9 @@ export async function GET(request: NextRequest) {
           "phone_number_id",
           "phoneId",
         ]) ||
-        authContext.phoneNumberId ||
-        "";
+        (scopedUserId === authContext.userId
+          ? authContext.phoneNumberId || ""
+          : "");
 
       const wabaId =
         extractString(row, [
@@ -253,8 +291,7 @@ export async function GET(request: NextRequest) {
           "businessAccountId",
           "whatsappBusinessAccountId",
         ]) ||
-        authContext.wabaId ||
-        "";
+        (scopedUserId === authContext.userId ? authContext.wabaId || "" : "");
 
       const displayName = extractString(row, [
         "displayName",
@@ -285,8 +322,9 @@ export async function GET(request: NextRequest) {
           "wabaToken",
           "token",
         ]) ||
-        authContext.metaAccessToken ||
-        "";
+        (scopedUserId === authContext.userId
+          ? authContext.metaAccessToken || ""
+          : "");
 
       const primaryTitle =
         displayName && phoneNumber
@@ -314,6 +352,7 @@ export async function GET(request: NextRequest) {
 
     if (
       channels.length === 0 &&
+      scopedUserId !== "emergency-admin-id" &&
       (authContext.phoneNumberId || authContext.wabaId)
     ) {
       channels.push({
@@ -331,11 +370,16 @@ export async function GET(request: NextRequest) {
     }
 
     const activeWabaId =
-      requestedWabaId || channels[0]?.wabaId || authContext.wabaId || "";
+      requestedWabaId ||
+      channels[0]?.wabaId ||
+      (scopedUserId === authContext.userId ? authContext.wabaId || "" : "");
 
     const matchedChannel = channels.find((c) => c.wabaId === activeWabaId);
     const activeToken =
-      matchedChannel?.accessToken || authContext.metaAccessToken || "";
+      matchedChannel?.accessToken ||
+      (scopedUserId === authContext.userId
+        ? authContext.metaAccessToken || ""
+        : "");
 
     let templates: Array<{
       id: string;
@@ -402,24 +446,20 @@ export async function GET(request: NextRequest) {
     }
 
     const safeChannels = channels.map(({ accessToken: _omit, ...rest }) => rest);
-    const accountApiKey = await resolveAccountApiKey(
-      request,
-      authContext,
-      authContext.userId
-    );
 
     return NextResponse.json(
       {
         success: true,
-        userId: authContext.userId,
+        userId: scopedUserId,
         walletBalance: authContext.walletBalance ?? null,
         ...(accountApiKey ? { apiKey: accountApiKey } : {}),
         defaultVersion: META_GRAPH_VERSION,
         defaultPhoneNumberId:
           matchedChannel?.phoneNumberId ||
           channels[0]?.phoneNumberId ||
-          authContext.phoneNumberId ||
-          "",
+          (scopedUserId === authContext.userId
+            ? authContext.phoneNumberId || ""
+            : ""),
         defaultWabaId: activeWabaId,
         channels: safeChannels,
         templates,

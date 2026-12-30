@@ -291,7 +291,8 @@ export default function CreateWhatsAppTemplateModule() {
   const [submitting, setSubmitting] = useState(false);
 
   const isCatalogueTemplate = category === "Marketing" && subType === "Catalogue";
-  const showCatalogueHeader = isCatalogueTemplate && catalogueFormat === "multi_product_message";
+  const showCatalogueHeader =
+    isCatalogueTemplate && catalogueFormat === "multi_product_message";
 
   const publishedFlows = useMemo(
     () => flowsList.filter((f) => String(f.status || "").toUpperCase() === "PUBLISHED"),
@@ -301,7 +302,8 @@ export default function CreateWhatsAppTemplateModule() {
   const hasFlowButton = useMemo(() => buttons.some((b) => b.type === "Complete flow"), [buttons]);
 
   const needsFlowSelection =
-    (category === "Marketing" || category === "Utility") && (subType === "Flows" || hasFlowButton);
+    (category === "Marketing" || category === "Utility") &&
+    (subType === "Flows" || hasFlowButton);
 
   useEffect(() => {
     const matches = bodyText.match(/\{\{(\d+)\}\}/g);

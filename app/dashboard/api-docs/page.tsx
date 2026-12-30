@@ -86,6 +86,7 @@ interface EndpointField {
 
 interface ApiEndpointItem {
   id: string;
+  emoji: string;
   group: "Messaging & Media" | "Templates & Marketing" | "Account & Webhooks";
   title: string;
   description: string;
@@ -100,6 +101,7 @@ interface ApiEndpointItem {
 const ENDPOINTS: ApiEndpointItem[] = [
   {
     id: "send-message",
+    emoji: "💬",
     group: "Messaging & Media",
     title: "Send WhatsApp Message",
     description:
@@ -126,6 +128,7 @@ const ENDPOINTS: ApiEndpointItem[] = [
   },
   {
     id: "upload-media",
+    emoji: "📤",
     group: "Messaging & Media",
     title: "Upload WhatsApp Media",
     description: "Upload media from a URL to Meta WhatsApp Media API.",
@@ -150,6 +153,7 @@ const ENDPOINTS: ApiEndpointItem[] = [
   },
   {
     id: "get-templates",
+    emoji: "📋",
     group: "Templates & Marketing",
     title: "Get Message Templates",
     description: "Fetch message templates for the active WABA.",
@@ -161,6 +165,7 @@ const ENDPOINTS: ApiEndpointItem[] = [
   },
   {
     id: "create-template",
+    emoji: "✨",
     group: "Templates & Marketing",
     title: "Create Message Template",
     description:
@@ -198,6 +203,7 @@ const ENDPOINTS: ApiEndpointItem[] = [
   },
   {
     id: "get-template-by-id",
+    emoji: "🔍",
     group: "Templates & Marketing",
     title: "Get Template by ID",
     description: "Fetch details of a specific template ID.",
@@ -216,6 +222,7 @@ const ENDPOINTS: ApiEndpointItem[] = [
   },
   {
     id: "sync-templates",
+    emoji: "🔄",
     group: "Templates & Marketing",
     title: "Sync Templates",
     description: "Sync all templates from Meta WABA account.",
@@ -227,6 +234,7 @@ const ENDPOINTS: ApiEndpointItem[] = [
   },
   {
     id: "clevertap",
+    emoji: "📣",
     group: "Templates & Marketing",
     title: "CleverTap Template Send",
     description: "Send WhatsApp template via CleverTap endpoint.",
@@ -258,6 +266,7 @@ const ENDPOINTS: ApiEndpointItem[] = [
   },
   {
     id: "moengage",
+    emoji: "🚀",
     group: "Templates & Marketing",
     title: "MoEngage Template Send",
     description: "Send WhatsApp template via MoEngage endpoint.",
@@ -289,6 +298,7 @@ const ENDPOINTS: ApiEndpointItem[] = [
   },
   {
     id: "webengage",
+    emoji: "🎯",
     group: "Templates & Marketing",
     title: "WebEngage Template Send",
     description: "Send WhatsApp template via WebEngage endpoint.",
@@ -320,6 +330,7 @@ const ENDPOINTS: ApiEndpointItem[] = [
   },
   {
     id: "wallet-balance",
+    emoji: "💰",
     group: "Account & Webhooks",
     title: "Get Wallet Balance",
     description:
@@ -332,6 +343,7 @@ const ENDPOINTS: ApiEndpointItem[] = [
   },
   {
     id: "webhook-test",
+    emoji: "🪝",
     group: "Account & Webhooks",
     title: "Webhook",
     description: "Send a webhook payload to /api/v1/meta/webhook.",
@@ -1355,7 +1367,7 @@ export default function ApiDocsPage() {
   const cardBase =
     "bg-white rounded-2xl border border-slate-200/85 shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
   const sidebarBoxBase =
-    "bg-[#043629] text-emerald-50 rounded-2xl border border-emerald-900/90 shadow-[0_6px_22px_rgba(4,54,41,0.14)]";
+    "h-full min-h-[calc(100vh-7.5rem)] bg-[#043629] text-emerald-50 rounded-2xl border border-emerald-900/90 shadow-[0_6px_22px_rgba(4,54,41,0.14)]";
   const headingFont = {
     fontFamily: "var(--font-jakarta), system-ui, sans-serif",
   };
@@ -1426,25 +1438,25 @@ export default function ApiDocsPage() {
         </div>
       )}
 
-      <div className="grid w-full max-w-none grid-cols-1 gap-5 px-4 py-5 sm:px-6 lg:grid-cols-12">
+      <div className="grid w-full max-w-none grid-cols-1 items-stretch gap-5 px-4 py-5 sm:px-6 lg:grid-cols-12">
         <aside className="min-w-0 lg:col-span-4 xl:col-span-3">
-          <div className={`${sidebarBoxBase} p-3.5`}>
+          <div className={`${sidebarBoxBase} p-4`}>
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter endpoints..."
-              className="mb-3 w-full rounded-xl border border-emerald-700/80 bg-[#064e3b] px-3 py-2 text-xs font-semibold text-emerald-50 placeholder-emerald-200/70 focus:border-emerald-400 focus:outline-none"
+              placeholder="🔎 Filter endpoints..."
+              className="mb-4 w-full rounded-xl border border-emerald-700/80 bg-[#064e3b] px-3.5 py-2.5 text-sm font-bold text-emerald-50 placeholder-emerald-200/70 focus:border-emerald-400 focus:outline-none"
             />
 
-            <div className="max-h-[72vh] space-y-4 overflow-y-auto pr-1">
+            <div className="space-y-5">
               {Object.entries(groupedEndpoints).map(([groupName, items]) =>
                 items.length === 0 ? null : (
                   <div key={groupName}>
-                    <div className="px-2 pb-1.5 text-[10px] font-black uppercase tracking-[0.1em] text-emerald-300/80">
+                    <div className="px-1.5 pb-2 text-xs font-black uppercase tracking-[0.1em] text-emerald-300">
                       {groupName}
                     </div>
-                    <div className="space-y-1">
+                    <div className="space-y-2">
                       {items.map((item) => {
                         const isSelected = item.id === selectedEndpoint.id;
                         return (
@@ -1456,15 +1468,20 @@ export default function ApiDocsPage() {
                               setJsonEditedManually(false);
                               setResponseBox(null);
                             }}
-                            className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition cursor-pointer ${
+                            className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-sm font-extrabold transition cursor-pointer ${
                               isSelected
-                                ? "bg-emerald-500/20 font-extrabold text-white ring-1 ring-emerald-400/70"
-                                : "font-semibold text-emerald-100/90 hover:bg-white/10"
+                                ? "border-emerald-400 bg-emerald-500/25 text-white shadow-sm"
+                                : "border-emerald-800/90 bg-[#064e3b]/60 text-emerald-50 hover:border-emerald-500/60 hover:bg-[#064e3b]"
                             }`}
                           >
-                            <span className="truncate pr-2">{item.title}</span>
+                            <span className="flex min-w-0 items-center gap-2.5 pr-2">
+                              <span className="shrink-0 text-base leading-none">
+                                {item.emoji}
+                              </span>
+                              <span className="truncate">{item.title}</span>
+                            </span>
                             <span
-                              className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-black font-mono tracking-wide ${
+                              className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-black font-mono tracking-wide ${
                                 item.method === "GET"
                                   ? "bg-white/15 text-emerald-100 border border-emerald-400/30"
                                   : "bg-emerald-500 text-[#043629]"

@@ -39,6 +39,8 @@ const META_LANGUAGES = [
   { code: "uk", label: "Ukrainian - Українська (uk)" },
 ];
 
+const GRAPH_VERSION_PRESETS = ["v23.0", "v24.0", "v25.0", "v22.0", "v21.0"];
+
 type TemplateBuilderButtonType =
   | "Custom"
   | "Visit website"
@@ -621,12 +623,14 @@ function buildMetaComponentsPreview(params: {
 }
 
 export default function ApiDocsPage() {
-  const [tokenInput, setTokenInput] = useState("");
   const [activeToken, setActiveToken] = useState("");
+  const [showToken, setShowToken] = useState(false);
+  const [copiedToken, setCopiedToken] = useState(false);
+
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string>(ENDPOINTS[0].id);
 
-  const [graphVersion, setGraphVersion] = useState("v21.0");
+  const [graphVersion, setGraphVersion] = useState("v23.0");
   const [userName, setUserName] = useState("");
   const [userId, setUserId] = useState("");
   const [walletBalance, setWalletBalance] = useState<string | number | null>(
@@ -698,35 +702,198 @@ export default function ApiDocsPage() {
       ? "{{1}} is your verification code."
       : "Hello {{1}}, welcome to our service!";
 
-  useEffect(() => {
-    let cancelled = false;
+  const applyContextPayload = useCallback(
+    (json: Record<string, unknown>, overrideWabaId?: string) => {
+      const key = String(
+        json.apiKey ||
+          json.token ||
+          (json.user && typeof json.user === "object"
+            ? (json.user as Record<string, unknown>).apiKey ||
+              (json.user as Record<string, unknown>).token
+            : "") ||
+          ""
+      ).trim();
 
-    async function autoLoadAccountKey() {
+      if (key) {
+        setActiveToken(key);
+      }
+
+      const detectedName =
+        json.userName ||
+        json.name ||
+        (json.user && typeof json.user === "object"
+          ? (json.user as Record<string, unknown>).name ||
+            (json.user as Record<string, unknown>).userName
+          : "") ||
+        "";
+      if (detectedName) {
+        setUserName(String(detectedName));
+      }
+
+      const detectedUserId =
+        json.userId ||
+        (json.user && typeof json.user === "object"
+          ? (json.user as Record<string, unknown>).id
+          : "") ||
+        "";
+      if (detectedUserId) {
+        setUserId(String(detectedUserId));
+      }
+
+      if (json.walletBalance !== undefined && json.walletBalance !== null) {
+        setWalletBalance(json.walletBalance as string | number);
+      }
+
+      const fetchedChannels: ChannelOption[] = Array.isArray(json.channels)
+        ? (json.channels as ChannelOption[])
+        : [];
+      const fetchedTemplates: TemplateOption[] = Array.isArray(json.templates)
+        ? (json.templates as TemplateOption[])
+        : [];
+
+      if (fetchedChannels.length > 0) {
+        setChannels(fetchedChannels);
+      }
+      if (fetchedTemplates.length > 0) {
+        setTemplates(fetchedTemplates);
+      }
+
+      const detectedVersion =
+        typeof json.defaultVersion === "string" && json.defaultVersion.trim()
+          ? json.defaultVersion.trim()
+          : typeof json.graphVersion === "string" && json.graphVersion.trim()
+          ? json.graphVersion.trim()
+          : typeof json.apiVersion === "string" && json.apiVersion.trim()
+          ? json.apiVersion.trim()
+          : "";
+      if (detectedVersion) {
+        setGraphVersion(detectedVersion);
+      }
+
+      const defaultPhone =
+        (typeof json.defaultPhoneNumberId === "string" &&
+          json.defaultPhoneNumberId) ||
+        fetchedChannels[0]?.phoneNumberId ||
+        "";
+      const defaultWaba =
+        overrideWabaId ||
+        (typeof json.defaultWabaId === "string" && json.defaultWabaId) ||
+        fetchedChannels[0]?.wabaId ||
+        "";
+
+      if (defaultPhone) setSelectedPhoneId(defaultPhone);
+      if (defaultWaba) setSelectedWabaId(defaultWaba);
+
+      if (fetchedTemplates.length > 0) {
+        const firstTpl = fetchedTemplates[0];
+        setSelectedTemplateName(firstTpl.name);
+        setHeaderVarValue("");
+        setButtonVarValue("");
+        setTemplateVarValues(Array(firstTpl.variableCount).fill(""));
+        setFormValues((prev) => ({
+          ...prev,
+          "send-message": {
+            ...(prev["send-message"] || {}),
+            language:
+              firstTpl.language || prev["send-message"]?.language || "en_US",
+          },
+        }));
+      }
+
+      if (json.templateFetchError) {
+        setContextNotice(String(json.templateFetchError));
+      }
+    },
+    []
+  );
+
+  const loadAccountContext = useCallback(
+    async (tokenToUse?: string, overrideWabaId?: string) => {
+      setLoadingContext(true);
+      setContextNotice(null);
+
       try {
-        const res = await fetch("/api/v1/user/context", {
+        const query = overrideWabaId
+          ? `?wabaId=${encodeURIComponent(overrideWabaId)}`
+          : "";
+        const headers: Record<string, string> = {};
+        if (tokenToUse && tokenToUse.trim()) {
+          headers.Authorization = `Bearer ${tokenToUse.trim()}`;
+        }
+
+        const res = await fetch(`/api/v1/user/context${query}`, {
           method: "GET",
           credentials: "include",
           cache: "no-store",
+          headers,
         });
-        if (!res.ok) return;
+        const json = await res.json().catch(() => ({}));
 
-        const data = await res.json().catch(() => null);
-        const key = String(data?.apiKey || data?.token || "").trim();
-        if (!key || cancelled) return;
+        if (res.ok && json?.success) {
+          applyContextPayload(json, overrideWabaId);
+          return;
+        }
 
-        setTokenInput(key);
-        setActiveToken(key);
-        setJsonEditedManually(false);
+        // Fallback: try profile / user endpoints from session cookie if context needed Bearer
+        const fallbackRoutes = [
+          "/api/v1/user/profile",
+          "/api/user/profile",
+          "/api/auth/me",
+          "/api/user",
+        ];
+        for (const route of fallbackRoutes) {
+          const pRes = await fetch(route, {
+            method: "GET",
+            credentials: "include",
+            cache: "no-store",
+          }).catch(() => null);
+
+          if (pRes && pRes.ok) {
+            const pJson = await pRes.json().catch(() => null);
+            const extractedKey = String(
+              pJson?.apiKey ||
+                pJson?.token ||
+                pJson?.user?.apiKey ||
+                pJson?.data?.apiKey ||
+                ""
+            ).trim();
+            if (extractedKey) {
+              setActiveToken(extractedKey);
+              const retryRes = await fetch(`/api/v1/user/context${query}`, {
+                method: "GET",
+                credentials: "include",
+                cache: "no-store",
+                headers: {
+                  Authorization: `Bearer ${extractedKey}`,
+                },
+              });
+              const retryJson = await retryRes.json().catch(() => ({}));
+              if (retryRes.ok && retryJson?.success) {
+                applyContextPayload(
+                  { ...retryJson, apiKey: extractedKey },
+                  overrideWabaId
+                );
+                return;
+              }
+            }
+          }
+        }
+
+        setContextNotice(
+          json?.error || "Could not auto-load API key / WABA from profile."
+        );
       } catch {
-        // Manual input fallback remains active
+        setContextNotice("Network error while loading account context.");
+      } finally {
+        setLoadingContext(false);
       }
-    }
+    },
+    [applyContextPayload]
+  );
 
-    autoLoadAccountKey();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  useEffect(() => {
+    loadAccountContext();
+  }, [loadAccountContext]);
 
   useEffect(() => {
     const matches = activeBodyText.match(/\{\{(\d+)\}\}/g);
@@ -746,117 +913,19 @@ export default function ApiDocsPage() {
     }
   }, [activeBodyText, activeCategory]);
 
-  const loadAccountContext = useCallback(
-    async (tokenToUse: string, overrideWabaId?: string) => {
-      if (!tokenToUse.trim()) return;
-      setLoadingContext(true);
-      setContextNotice(null);
-
-      try {
-        const query = overrideWabaId
-          ? `?wabaId=${encodeURIComponent(overrideWabaId)}`
-          : "";
-        const res = await fetch(`/api/v1/user/context${query}`, {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${tokenToUse.trim()}`,
-          },
-        });
-        const json = await res.json().catch(() => ({}));
-
-        if (!res.ok || !json?.success) {
-          setContextNotice(json?.error || "Could not auto-load WABA/templates.");
-          return;
-        }
-
-        const detectedName =
-          json.userName ||
-          json.name ||
-          json.user?.name ||
-          json.user?.userName ||
-          "";
-        if (detectedName) {
-          setUserName(String(detectedName));
-        }
-        if (json.userId || json.user?.id) {
-          setUserId(String(json.userId || json.user?.id));
-        }
-
-        const fetchedChannels: ChannelOption[] = Array.isArray(json.channels)
-          ? json.channels
-          : [];
-        const fetchedTemplates: TemplateOption[] = Array.isArray(json.templates)
-          ? json.templates
-          : [];
-
-        setChannels(fetchedChannels);
-        setTemplates(fetchedTemplates);
-
-        const detectedVersion =
-          typeof json.graphVersion === "string" && json.graphVersion.trim()
-            ? json.graphVersion.trim()
-            : typeof json.apiVersion === "string" && json.apiVersion.trim()
-            ? json.apiVersion.trim()
-            : "v21.0";
-        setGraphVersion(detectedVersion);
-
-        const defaultPhone =
-          json.defaultPhoneNumberId || fetchedChannels[0]?.phoneNumberId || "";
-        const defaultWaba =
-          overrideWabaId ||
-          json.defaultWabaId ||
-          fetchedChannels[0]?.wabaId ||
-          "";
-
-        setSelectedPhoneId(defaultPhone);
-        setSelectedWabaId(defaultWaba);
-
-        if (fetchedTemplates.length > 0) {
-          const firstTpl = fetchedTemplates[0];
-          setSelectedTemplateName(firstTpl.name);
-          setHeaderVarValue("");
-          setButtonVarValue("");
-          setTemplateVarValues(Array(firstTpl.variableCount).fill(""));
-          setFormValues((prev) => ({
-            ...prev,
-            "send-message": {
-              ...(prev["send-message"] || {}),
-              language:
-                firstTpl.language || prev["send-message"]?.language || "en_US",
-            },
-          }));
-        } else {
-          setSelectedTemplateName("");
-          setHeaderVarValue("");
-          setButtonVarValue("");
-          setTemplateVarValues([]);
-        }
-
-        if (json.templateFetchError) {
-          setContextNotice(String(json.templateFetchError));
-        }
-      } catch {
-        setContextNotice("Network error while loading account context.");
-      } finally {
-        setLoadingContext(false);
-      }
-    },
-    []
-  );
-
-  useEffect(() => {
-    if (activeToken) {
-      loadAccountContext(activeToken);
-    }
-  }, [activeToken, loadAccountContext]);
-
   const activeTemplateObj = useMemo(() => {
     return templates.find((t) => t.name === selectedTemplateName) || null;
   }, [templates, selectedTemplateName]);
 
+  const sanitizedVersion = useMemo(() => {
+    const raw = graphVersion.trim();
+    if (!raw) return "v23.0";
+    return raw.startsWith("v") ? raw : `v${raw}`;
+  }, [graphVersion]);
+
   const resolvedPath = useMemo(() => {
     let url = selectedEndpoint.pathTemplate;
-    url = url.replace("{version}", graphVersion);
+    url = url.replace("{version}", sanitizedVersion);
     url = url.replace(
       "{phoneNumberId}",
       selectedPhoneId ? encodeURIComponent(selectedPhoneId) : "{phoneNumberId}"
@@ -871,7 +940,7 @@ export default function ApiDocsPage() {
       }
     }
     return url;
-  }, [selectedEndpoint, graphVersion, selectedPhoneId, currentValues]);
+  }, [selectedEndpoint, sanitizedVersion, selectedPhoneId, currentValues]);
 
   const computedHeaderType = useMemo(() => {
     if (activeCategory === "AUTHENTICATION") return "NONE";
@@ -1239,12 +1308,6 @@ export default function ApiDocsPage() {
     });
   }
 
-  function handleApplyToken(e: React.FormEvent) {
-    e.preventDefault();
-    setJsonEditedManually(false);
-    setActiveToken(tokenInput.trim());
-  }
-
   function handleSelectTemplate(tplName: string) {
     setJsonEditedManually(false);
     setSelectedTemplateName(tplName);
@@ -1262,6 +1325,17 @@ export default function ApiDocsPage() {
             tpl.language || prev[selectedEndpoint.id]?.language || "en_US",
         },
       }));
+    }
+  }
+
+  async function handleCopyToken() {
+    if (!activeToken) return;
+    try {
+      await navigator.clipboard.writeText(activeToken);
+      setCopiedToken(true);
+      setTimeout(() => setCopiedToken(false), 1800);
+    } catch {
+      setCopiedToken(false);
     }
   }
 
@@ -1291,6 +1365,7 @@ export default function ApiDocsPage() {
 
       const res = await fetch(resolvedPath, {
         method: selectedEndpoint.method,
+        credentials: "include",
         headers,
         body: bodyToSend,
       });
@@ -1373,6 +1448,13 @@ export default function ApiDocsPage() {
     }
   }
 
+  const maskedToken = useMemo(() => {
+    if (!activeToken) return "Loading from profile...";
+    if (showToken) return activeToken;
+    if (activeToken.length <= 10) return "••••••••••";
+    return `${activeToken.slice(0, 6)}••••••••••••${activeToken.slice(-4)}`;
+  }, [activeToken, showToken]);
+
   const hasAnyTemplateInputs =
     selectedEndpoint.supportsAutoTemplate &&
     activeTemplateObj &&
@@ -1428,24 +1510,64 @@ export default function ApiDocsPage() {
             </h1>
           </div>
 
-          <form
-            onSubmit={handleApplyToken}
-            className="flex flex-col gap-2 sm:flex-row sm:items-center"
-          >
-            <input
-              type="password"
-              value={tokenInput}
-              onChange={(e) => setTokenInput(e.target.value)}
-              placeholder="Enter API Key"
-              className="w-full rounded-xl border border-slate-200 bg-[#f3f7f5] px-3.5 py-2 text-xs font-mono font-semibold text-slate-900 placeholder-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none sm:w-72"
-            />
-            <button
-              type="submit"
-              disabled={loadingContext}
-              className="rounded-xl bg-[#043629] px-4 py-2 text-xs font-extrabold text-white transition hover:bg-[#064e3b] disabled:opacity-60 cursor-pointer shadow-xs"
-            >
-              {loadingContext ? "Loading..." : "Set Token"}
-            </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Graph API Version Selector + Editable Input */}
+            <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-[#f3f7f5] px-2.5 py-1.5">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                Version
+              </span>
+              <input
+                list="graph-version-options"
+                type="text"
+                value={graphVersion}
+                onChange={(e) => setGraphVersion(e.target.value)}
+                placeholder="v23.0"
+                className="w-20 rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-xs font-extrabold text-[#043629] focus:border-emerald-600 focus:outline-none"
+              />
+              <datalist id="graph-version-options">
+                {GRAPH_VERSION_PRESETS.map((ver) => (
+                  <option key={ver} value={ver} />
+                ))}
+              </datalist>
+            </div>
+
+            {/* Auto-Loaded Profile API Key Box */}
+            <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-1.5">
+              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800">
+                API Key
+              </span>
+              <code className="max-w-[210px] truncate rounded-lg bg-white px-2.5 py-1 font-mono text-xs font-bold text-slate-900 border border-emerald-200/80">
+                {loadingContext ? "Loading..." : maskedToken}
+              </code>
+              {activeToken && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowToken((prev) => !prev)}
+                    className="rounded-lg border border-emerald-200 bg-white px-2 py-1 text-[11px] font-extrabold text-emerald-900 hover:bg-emerald-100 cursor-pointer"
+                  >
+                    {showToken ? "Hide" : "Show"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyToken}
+                    className="rounded-lg bg-[#043629] px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-[#064e3b] cursor-pointer"
+                  >
+                    {copiedToken ? "Copied" : "Copy"}
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => loadAccountContext(activeToken, selectedWabaId)}
+                disabled={loadingContext}
+                title="Refresh API Key & Templates from Profile"
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-extrabold text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+              >
+                ↻
+              </button>
+            </div>
+
             {activeToken ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-extrabold font-mono text-emerald-800 tabular-nums">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
@@ -1453,10 +1575,10 @@ export default function ApiDocsPage() {
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-800">
-                No Token Set
+                {loadingContext ? "Syncing Profile..." : "API Key Not Found"}
               </span>
             )}
-          </form>
+          </div>
         </div>
       </header>
 
@@ -1614,7 +1736,7 @@ export default function ApiDocsPage() {
                           const nextWaba = ch?.wabaId || selectedWabaId;
                           if (ch?.wabaId) setSelectedWabaId(ch.wabaId);
                           setJsonEditedManually(false);
-                          if (activeToken && nextWaba) {
+                          if (nextWaba) {
                             loadAccountContext(activeToken, nextWaba);
                           }
                         }}
@@ -1660,7 +1782,7 @@ export default function ApiDocsPage() {
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-emerald-200/70 pt-2.5 text-[11px] font-mono font-bold text-slate-700">
                   <span className="rounded-md bg-white px-2 py-0.5 text-slate-800 ring-1 ring-slate-200">
-                    Version: {graphVersion}
+                    Version: {sanitizedVersion}
                   </span>
                   {selectedEndpoint.usesWabaContext && selectedWabaId && (
                     <span className="rounded-md bg-white px-2 py-0.5 text-slate-800 ring-1 ring-slate-200">

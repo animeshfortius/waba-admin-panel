@@ -1,10 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateApiRequest } from "@/lib/api-auth";
+import { getTenantContext } from "@/lib/tenant-auth";
 import { prisma } from "@/lib/prisma";
 
 const META_GRAPH_VERSION = "v23.0";
 
 type RecordMap = Record<string, unknown>;
+
+type AuthContextShape = {
+  userId: string;
+  walletBalance?: string | number | null;
+  phoneNumberId?: string;
+  wabaId?: string;
+  metaAccessToken?: string;
+  isSuperAdmin?: boolean;
+  role?: string;
+  apiKey?: string;
+};
 
 function isSuperAdminContext(ctx: unknown): boolean {
   const c = ctx as { isSuperAdmin?: unknown; role?: unknown } | null | undefined;
@@ -12,6 +24,64 @@ function isSuperAdminContext(ctx: unknown): boolean {
     Boolean(c?.isSuperAdmin) ||
     String(c?.role || "").toUpperCase() === "SUPER_ADMIN"
   );
+}
+
+function extractString(rec: RecordMap | null | undefined, keys: string[]): string {
+  if (!rec) return "";
+  for (const k of keys) {
+    const v = rec[k];
+    if (typeof v === "string" && v.trim().length > 0) {
+      return v.trim();
+    }
+  }
+  return "";
+}
+
+async function resolveSessionContext(): Promise<{
+  ok: boolean;
+  context?: AuthContextShape;
+}> {
+  const tenant = await getTenantContext().catch(() => null);
+  if (!tenant?.userId) {
+    return { ok: false };
+  }
+
+  let dbUser: RecordMap | null = null;
+  if (tenant.userId !== "emergency-admin-id") {
+    try {
+      dbUser = (await prisma.user.findUnique({
+        where: { id: tenant.userId },
+      })) as unknown as RecordMap | null;
+    } catch {
+      dbUser = null;
+    }
+  }
+
+  const apiKey = extractString(dbUser, ["apiKey", "token"]);
+  const tenantAny = tenant as unknown as RecordMap;
+
+  return {
+    ok: true,
+    context: {
+      userId: tenant.userId,
+      role: extractString(dbUser, ["role"]) || extractString(tenantAny, ["role"]),
+      isSuperAdmin: Boolean(tenant.isSuperAdmin),
+      walletBalance:
+        (dbUser?.walletBalance as string | number | null | undefined) ??
+        (tenantAny?.walletBalance as string | number | null | undefined) ??
+        null,
+      phoneNumberId:
+        extractString(dbUser, ["phoneNumberId"]) ||
+        extractString(tenantAny, ["phoneNumberId"]),
+      wabaId:
+        extractString(dbUser, ["wabaId"]) ||
+        extractString(tenantAny, ["wabaId"]),
+      metaAccessToken:
+        extractString(dbUser, ["metaAccessToken", "accessToken"]) ||
+        extractString(tenantAny, ["metaAccessToken", "accessToken"]),
+      ...(apiKey ? { apiKey } : {}),
+    },
+  };
 }
 
 async function collectChannelsForUser(
@@ -50,24 +120,12 @@ async function collectChannelsForUser(
   return [];
 }
 
-function extractString(rec: RecordMap | null | undefined, keys: string[]): string {
-  if (!rec) return "";
-  for (const k of keys) {
-    const v = rec[k];
-    if (typeof v === "string" && v.trim().length > 0) {
-      return v.trim();
-    }
-  }
-  return "";
-}
-
 async function resolveAccountApiKey(
   request: NextRequest,
-  authContext: unknown,
+  authContext: AuthContextShape,
   userId: string
 ): Promise<string> {
-  const ctx = authContext as RecordMap | null | undefined;
-  const fromContext = extractString(ctx, [
+  const fromContext = extractString(authContext as unknown as RecordMap, [
     "apiKey",
     "rawApiKey",
     "plainApiKey",
@@ -76,45 +134,22 @@ async function resolveAccountApiKey(
   ]);
   if (fromContext) return fromContext;
 
-  // If request already came with Bearer token, keep it only if needed by client
+  if (userId && userId !== "emergency-admin-id") {
+    try {
+      const user = (await prisma.user.findUnique({
+        where: { id: userId },
+      })) as unknown as RecordMap | null;
+      const fromUser = extractString(user, ["apiKey", "token"]);
+      if (fromUser) return fromUser;
+    } catch {
+      // ignore
+    }
+  }
+
   const authHeader = request.headers.get("authorization") || "";
   const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
   if (bearerMatch?.[1]?.trim()) {
     return bearerMatch[1].trim();
-  }
-
-  // Optional Prisma lookup if your schema stores a plain/reversible API key
-  const client = prisma as unknown as Record<
-    string,
-    {
-      findFirst?: (args?: unknown) => Promise<RecordMap | null>;
-      findMany?: (args?: unknown) => Promise<RecordMap[]>;
-    }
-    | undefined
-  >;
-
-  const keyModels = ["apiKey", "userApiKey", "tenantApiKey"];
-  for (const modelName of keyModels) {
-    const model = client[modelName];
-    if (model?.findFirst) {
-      try {
-        const row = await model.findFirst({
-          where: { userId },
-          orderBy: { createdAt: "desc" },
-        });
-        const found = extractString(row, [
-          "key",
-          "apiKey",
-          "rawKey",
-          "plainKey",
-          "secret",
-          "token",
-        ]);
-        if (found) return found;
-      } catch {
-        // ignore if model/column doesn't exist or key is hashed
-      }
-    }
   }
 
   return "";
@@ -167,24 +202,39 @@ function parseTemplateComponents(components: RecordMap[]) {
 }
 
 export async function GET(request: NextRequest) {
-  const auth = await authenticateApiRequest(request);
+  let authContext: AuthContextShape | null = null;
 
-  if (!auth.ok) {
+  const sessionAuth = await resolveSessionContext();
+  if (sessionAuth.ok && sessionAuth.context) {
+    authContext = sessionAuth.context;
+  }
+
+  let bearerError = "Unauthorized";
+  let bearerStatus = 401;
+
+  if (!authContext) {
+    const bearerAuth = await authenticateApiRequest(request);
+    if (bearerAuth.ok) {
+      authContext = bearerAuth.context as AuthContextShape;
+    } else {
+      bearerError = bearerAuth.error || "Unauthorized";
+      bearerStatus = bearerAuth.status || 401;
+    }
+  }
+
+  if (!authContext) {
     return NextResponse.json(
-      {
-        success: false,
-        error: auth.error,
-      },
-      { status: auth.status }
+      { success: false, error: bearerError },
+      { status: bearerStatus }
     );
   }
 
   try {
     const { searchParams } = new URL(request.url);
     const requestedWabaId = (searchParams.get("wabaId") || "").trim();
-    const superAdmin = isSuperAdminContext(auth.context);
+    const superAdmin = isSuperAdminContext(authContext);
 
-    const rows = await collectChannelsForUser(auth.context.userId, superAdmin);
+    const rows = await collectChannelsForUser(authContext.userId, superAdmin);
 
     const channels = rows.map((row, index) => {
       const phoneNumberId =
@@ -193,7 +243,7 @@ export async function GET(request: NextRequest) {
           "phone_number_id",
           "phoneId",
         ]) ||
-        auth.context.phoneNumberId ||
+        authContext.phoneNumberId ||
         "";
 
       const wabaId =
@@ -203,7 +253,7 @@ export async function GET(request: NextRequest) {
           "businessAccountId",
           "whatsappBusinessAccountId",
         ]) ||
-        auth.context.wabaId ||
+        authContext.wabaId ||
         "";
 
       const displayName = extractString(row, [
@@ -235,7 +285,7 @@ export async function GET(request: NextRequest) {
           "wabaToken",
           "token",
         ]) ||
-        auth.context.metaAccessToken ||
+        authContext.metaAccessToken ||
         "";
 
       const primaryTitle =
@@ -264,28 +314,28 @@ export async function GET(request: NextRequest) {
 
     if (
       channels.length === 0 &&
-      (auth.context.phoneNumberId || auth.context.wabaId)
+      (authContext.phoneNumberId || authContext.wabaId)
     ) {
       channels.push({
         id: "default-context",
-        label: auth.context.wabaId
-          ? `${auth.context.phoneNumberId || "Default"} — WABA: ${auth.context.wabaId}`
-          : auth.context.phoneNumberId || "Default Channel",
+        label: authContext.wabaId
+          ? `${authContext.phoneNumberId || "Default"} — WABA: ${authContext.wabaId}`
+          : authContext.phoneNumberId || "Default Channel",
         displayName: "",
         phoneNumber: "",
-        phoneNumberId: auth.context.phoneNumberId || "",
-        wabaId: auth.context.wabaId || "",
-        accessToken: auth.context.metaAccessToken || "",
-        hasToken: Boolean(auth.context.metaAccessToken),
+        phoneNumberId: authContext.phoneNumberId || "",
+        wabaId: authContext.wabaId || "",
+        accessToken: authContext.metaAccessToken || "",
+        hasToken: Boolean(authContext.metaAccessToken),
       });
     }
 
     const activeWabaId =
-      requestedWabaId || channels[0]?.wabaId || auth.context.wabaId || "";
+      requestedWabaId || channels[0]?.wabaId || authContext.wabaId || "";
 
     const matchedChannel = channels.find((c) => c.wabaId === activeWabaId);
     const activeToken =
-      matchedChannel?.accessToken || auth.context.metaAccessToken || "";
+      matchedChannel?.accessToken || authContext.metaAccessToken || "";
 
     let templates: Array<{
       id: string;
@@ -354,26 +404,33 @@ export async function GET(request: NextRequest) {
     const safeChannels = channels.map(({ accessToken: _omit, ...rest }) => rest);
     const accountApiKey = await resolveAccountApiKey(
       request,
-      auth.context,
-      auth.context.userId
+      authContext,
+      authContext.userId
     );
 
-    return NextResponse.json({
-      success: true,
-      userId: auth.context.userId,
-      walletBalance: auth.context.walletBalance,
-      ...(accountApiKey ? { apiKey: accountApiKey } : {}),
-      defaultVersion: META_GRAPH_VERSION,
-      defaultPhoneNumberId:
-        matchedChannel?.phoneNumberId ||
-        channels[0]?.phoneNumberId ||
-        auth.context.phoneNumberId ||
-        "",
-      defaultWabaId: activeWabaId,
-      channels: safeChannels,
-      templates,
-      templateFetchError,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        userId: authContext.userId,
+        walletBalance: authContext.walletBalance ?? null,
+        ...(accountApiKey ? { apiKey: accountApiKey } : {}),
+        defaultVersion: META_GRAPH_VERSION,
+        defaultPhoneNumberId:
+          matchedChannel?.phoneNumberId ||
+          channels[0]?.phoneNumberId ||
+          authContext.phoneNumberId ||
+          "",
+        defaultWabaId: activeWabaId,
+        channels: safeChannels,
+        templates,
+        templateFetchError,
+      },
+      {
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      }
+    );
   } catch (error: unknown) {
     return NextResponse.json(
       {

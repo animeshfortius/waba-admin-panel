@@ -5,9 +5,8 @@ import { prisma } from "@/lib/prisma";
 const ELEVATED_ROLES = [
   "SUPER_ADMIN",
   "ADMIN",
-  "WHITE_LABEL_RESELLER",
   "RESELLER",
-  "SUB_RESELLER",
+  "WHITE_LABEL_RESELLER",
 ];
 
 const PARENT_FIELDS = [
@@ -18,45 +17,99 @@ const PARENT_FIELDS = [
   "ownerId",
 ];
 
-function decodeSessionCookie(raw?: string) {
+function decodeJwtPayload(token: string): Record<string, any> | null {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+    const json = Buffer.from(parts[1], "base64url").toString("utf8");
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
+function decodeCookieJson(raw?: string): Record<string, any> | null {
   if (!raw) return null;
   try {
-    const decoded = Buffer.from(raw, "base64url").toString("utf8");
-    return JSON.parse(decoded);
+    return JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
   } catch {
     try {
       return JSON.parse(decodeURIComponent(raw));
     } catch {
-      return null;
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return null;
+      }
     }
   }
 }
 
-async function getSessionUser(req: NextRequest) {
+async function resolveSessionUser(req: NextRequest) {
   const cookieStore = await cookies();
-  const token =
-    cookieStore.get("session")?.value ||
-    cookieStore.get("auth_token")?.value ||
-    cookieStore.get("waba_session")?.value ||
-    req.headers.get("x-user-id");
+  const allCookies = cookieStore.getAll();
 
-  if (!token) return null;
+  let candidateId: string | null = null;
+  let candidateEmail: string | null = null;
 
-  const parsed = decodeSessionCookie(token);
-  const userId = parsed?.id || parsed?.userId || token;
+  const headerUserId = req.headers.get("x-user-id");
+  if (headerUserId) candidateId = headerUserId.trim();
 
-  const user = await prisma.user.findUnique({
-    where: { id: String(userId) },
-    select: {
-      id: true,
-      username: true,
-      name: true,
-      email: true,
-      role: true,
-    },
-  });
+  for (const c of allCookies) {
+    const val = c.value || "";
+    const jwtPayload = decodeJwtPayload(val);
+    if (jwtPayload?.id || jwtPayload?.userId || jwtPayload?.sub) {
+      candidateId = String(jwtPayload.id || jwtPayload.userId || jwtPayload.sub);
+      if (jwtPayload.email) candidateEmail = String(jwtPayload.email);
+      break;
+    }
+    const obj = decodeCookieJson(val);
+    if (obj?.id || obj?.userId || obj?.user?.id) {
+      candidateId = String(obj.id || obj.userId || obj.user?.id);
+      if (obj.email || obj.user?.email) {
+        candidateEmail = String(obj.email || obj.user?.email);
+      }
+      break;
+    }
+  }
 
-  return user;
+  // Fallback to internal /api/auth/me with forwarded cookies
+  if (!candidateId && !candidateEmail) {
+    try {
+      const origin = req.nextUrl.origin;
+      const cookieHeader = req.headers.get("cookie") || "";
+      const meRes = await fetch(`${origin}/api/auth/me`, {
+        headers: { cookie: cookieHeader },
+        cache: "no-store",
+      });
+      if (meRes.ok) {
+        const meData = await meRes.json();
+        if (meData?.success && meData?.user?.id) {
+          candidateId = String(meData.user.id);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (candidateId) {
+    const byId = await prisma.user.findUnique({
+      where: { id: candidateId },
+      select: { id: true, username: true, name: true, email: true, role: true },
+    });
+    if (byId) return byId;
+  }
+
+  if (candidateEmail) {
+    const byEmail = await prisma.user.findFirst({
+      where: { email: candidateEmail },
+      select: { id: true, username: true, name: true, email: true, role: true },
+    });
+    if (byEmail) return byEmail;
+  }
+
+  return null;
 }
 
 function extractParentId(record: Record<string, any>): string | null {
@@ -69,48 +122,37 @@ function extractParentId(record: Record<string, any>): string | null {
   return null;
 }
 
-async function getDescendantUserIds(rootId: string): Promise<string[]> {
-  const allUsers = (await prisma.user.findMany({
-    select: { id: true },
-  })) as Array<Record<string, any>>;
+function normalizeRole(raw?: string | null): "RESELLER" | "WHITE_LABEL_RESELLER" | "USER" | "SUPER_ADMIN" | "ADMIN" {
+  const r = String(raw || "USER").trim().toUpperCase();
+  if (r === "SUPER_ADMIN") return "SUPER_ADMIN";
+  if (r === "ADMIN") return "ADMIN";
+  if (r === "WHITE_LABEL_RESELLER" || r === "WL_RESELLER") return "WHITE_LABEL_RESELLER";
+  if (r === "RESELLER" || r === "SUB_RESELLER") return "RESELLER";
+  return "USER";
+}
 
-  // Fetch full rows safely via raw/untyped fallback only if needed; here we map children from DB rows
-  const userDb = prisma.user as any;
-  const rows: Array<Record<string, any>> =
-    (await userDb.findMany({})) || allUsers;
-
-  const childrenMap = new Map<string, string[]>();
-  for (const u of rows) {
-    const id = String(u?.id || "");
-    if (!id) continue;
-    const parentId = extractParentId(u);
-    if (parentId) {
-      const list = childrenMap.get(parentId) || [];
-      list.push(id);
-      childrenMap.set(parentId, list);
-    }
-  }
-
-  const visited = new Set<string>();
-  const queue: string[] = [rootId];
-
+function collectDescendants(
+  rootId: string,
+  childrenMap: Map<string, string[]>
+): Set<string> {
+  const result = new Set<string>();
+  const queue = [rootId];
   while (queue.length > 0) {
-    const current = queue.shift()!;
-    const kids = childrenMap.get(current) || [];
-    for (const kid of kids) {
-      if (kid !== rootId && !visited.has(kid)) {
-        visited.add(kid);
-        queue.push(kid);
+    const curr = queue.shift()!;
+    const kids = childrenMap.get(curr) || [];
+    for (const k of kids) {
+      if (k !== rootId && !result.has(k)) {
+        result.add(k);
+        queue.push(k);
       }
     }
   }
-
-  return Array.from(visited);
+  return result;
 }
 
 export async function GET(req: NextRequest) {
   try {
-    const sessionUser = await getSessionUser(req);
+    const sessionUser = await resolveSessionUser(req);
     if (!sessionUser?.id) {
       return NextResponse.json(
         { success: false, error: "Unauthorized" },
@@ -118,31 +160,85 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const role = String(sessionUser.role || "USER").trim().toUpperCase();
-    if (!ELEVATED_ROLES.includes(role)) {
+    const sessionRole = normalizeRole(sessionUser.role);
+    if (!ELEVATED_ROLES.includes(sessionRole)) {
       return NextResponse.json(
         { success: false, error: "Forbidden" },
         { status: 403 }
       );
     }
 
+    const userDb = prisma.user as any;
+    const allUsers: Array<Record<string, any>> = await userDb.findMany({});
+
+    const usersById = new Map<string, Record<string, any>>();
+    const childrenMap = new Map<string, string[]>();
+
+    for (const u of allUsers) {
+      const id = String(u?.id || "");
+      if (!id) continue;
+      usersById.set(id, u);
+      const pId = extractParentId(u);
+      if (pId) {
+        const arr = childrenMap.get(pId) || [];
+        arr.push(id);
+        childrenMap.set(pId, arr);
+      }
+    }
+
+    const isGlobalAdmin = sessionRole === "SUPER_ADMIN" || sessionRole === "ADMIN";
+    const allowedScopeIds = isGlobalAdmin
+      ? new Set<string>(Array.from(usersById.keys()))
+      : collectDescendants(sessionUser.id, childrenMap);
+
     const { searchParams } = new URL(req.url);
     const q = (searchParams.get("q") || "").trim().toLowerCase();
     const roleFilter = (searchParams.get("role") || "ALL").trim().toUpperCase();
-    const bucketFilter = (searchParams.get("bucket") || "ALL")
-      .trim()
-      .toUpperCase();
+    const bucketFilter = (searchParams.get("bucket") || "ALL").trim().toUpperCase();
     const typeFilter = (searchParams.get("type") || "ALL").trim().toUpperCase();
+    const parentIdFilter = (searchParams.get("parentId") || "").trim();
+    const fromDate = (searchParams.get("from") || "").trim();
+    const toDate = (searchParams.get("to") || "").trim();
 
-    const isGlobalAdmin = role === "SUPER_ADMIN" || role === "ADMIN";
-    const allowedUserIds = isGlobalAdmin
-      ? null
-      : await getDescendantUserIds(sessionUser.id);
+    // Build selectable accounts list (Resellers & White-Label Resellers in scope)
+    const selectableParents = Array.from(allowedScopeIds)
+      .map((id) => usersById.get(id))
+      .filter(Boolean)
+      .map((u: any) => ({
+        id: String(u.id),
+        name: u.name || u.username || u.email || String(u.id),
+        username: u.username || "",
+        email: u.email || "",
+        role: normalizeRole(u.role),
+        parentId: extractParentId(u),
+      }))
+      .filter(
+        (u) => u.role === "RESELLER" || u.role === "WHITE_LABEL_RESELLER"
+      )
+      .sort((a, b) => a.name.localeCompare(b.name));
 
-    if (!isGlobalAdmin && (!allowedUserIds || allowedUserIds.length === 0)) {
+    // Determine target user IDs
+    let targetUserIds = new Set<string>(allowedScopeIds);
+
+    if (parentIdFilter) {
+      if (!allowedScopeIds.has(parentIdFilter)) {
+        return NextResponse.json(
+          { success: false, error: "Selected account is outside your scope." },
+          { status: 403 }
+        );
+      }
+      const subtree = collectDescendants(parentIdFilter, childrenMap);
+      subtree.add(parentIdFilter);
+      targetUserIds = new Set<string>(
+        Array.from(subtree).filter((id) => allowedScopeIds.has(id))
+      );
+    }
+
+    if (targetUserIds.size === 0) {
       return NextResponse.json({
         success: true,
-        scope: "DOWNLINE",
+        scope: isGlobalAdmin ? "ALL_ACCOUNTS" : "DOWNLINE",
+        selectableParents,
         entries: [],
         summary: {
           totalCredit: 0,
@@ -165,36 +261,36 @@ export async function GET(req: NextRequest) {
 
     if (!ledgerDelegate) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Ledger model not found on Prisma client.",
-        },
+        { success: false, error: "Ledger model not found on Prisma client." },
         { status: 500 }
       );
     }
 
+    const dateWhere: Record<string, Date> = {};
+    if (fromDate) {
+      const d = new Date(`${fromDate}T00:00:00.000Z`);
+      if (!Number.isNaN(d.getTime())) dateWhere.gte = d;
+    }
+    if (toDate) {
+      const d = new Date(`${toDate}T23:59:59.999Z`);
+      if (!Number.isNaN(d.getTime())) dateWhere.lte = d;
+    }
+
     const rawRows = await ledgerDelegate.findMany({
       where: {
-        ...(allowedUserIds ? { userId: { in: allowedUserIds } } : {}),
+        userId: { in: Array.from(targetUserIds) },
         ...(typeFilter !== "ALL" ? { type: typeFilter } : {}),
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            username: true,
-            name: true,
-            email: true,
-            role: true,
-          },
-        },
+        ...(Object.keys(dateWhere).length ? { createdAt: dateWhere } : {}),
       },
       orderBy: { createdAt: "desc" },
-      take: 500,
+      take: 1000,
     });
 
     const entries = rawRows
       .map((row: any) => {
+        const u = usersById.get(String(row.userId)) || null;
+        const parentId = u ? extractParentId(u) : null;
+        const parentUser = parentId ? usersById.get(parentId) || null : null;
         const rawBucket = String(
           row.walletType || row.bucket || row.balanceType || "VIRTUAL"
         )
@@ -217,18 +313,31 @@ export async function GET(req: NextRequest) {
           source: row.source || row.channel || "PANEL",
           remarks: row.remarks || row.note || row.description || "",
           createdAt: row.createdAt,
-          user: row.user || null,
+          user: u
+            ? {
+                id: String(u.id),
+                name: u.name || null,
+                username: u.username || null,
+                email: u.email || null,
+                role: normalizeRole(u.role),
+                parentId,
+                parentName: parentUser
+                  ? parentUser.name || parentUser.username || parentUser.email
+                  : null,
+              }
+            : null,
         };
       })
       .filter((row: any) => {
         if (bucketFilter !== "ALL" && row.bucket !== bucketFilter) return false;
-        const targetRole = String(row.user?.role || "USER").toUpperCase();
-        if (roleFilter !== "ALL" && targetRole !== roleFilter) return false;
+        const uRole = normalizeRole(row.user?.role);
+        if (roleFilter !== "ALL" && uRole !== roleFilter) return false;
         if (!q) return true;
-        const text = [
+        const hay = [
           row.user?.name,
           row.user?.username,
           row.user?.email,
+          row.user?.parentName,
           row.source,
           row.remarks,
           row.bucket,
@@ -237,7 +346,7 @@ export async function GET(req: NextRequest) {
           .filter(Boolean)
           .join(" ")
           .toLowerCase();
-        return text.includes(q);
+        return hay.includes(q);
       });
 
     let totalCredit = 0;
@@ -263,6 +372,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       scope: isGlobalAdmin ? "ALL_ACCOUNTS" : "DOWNLINE",
+      selectableParents,
       entries,
       summary: {
         totalCredit,

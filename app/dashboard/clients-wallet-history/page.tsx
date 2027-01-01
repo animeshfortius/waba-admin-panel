@@ -2,6 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+interface ParentOption {
+  id: string;
+  name: string;
+  username: string;
+  email: string;
+  role: "RESELLER" | "WHITE_LABEL_RESELLER" | "USER" | "SUPER_ADMIN" | "ADMIN";
+  parentId: string | null;
+}
+
 interface LedgerUser {
   id: string;
   username?: string | null;
@@ -9,6 +18,7 @@ interface LedgerUser {
   email?: string | null;
   role?: string | null;
   parentId?: string | null;
+  parentName?: string | null;
 }
 
 interface LedgerEntry {
@@ -39,8 +49,13 @@ function formatINR(value: number) {
   })}`;
 }
 
+function toIsoDate(d: Date) {
+  return d.toISOString().slice(0, 10);
+}
+
 export default function ClientsWalletHistoryPage() {
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
+  const [selectableParents, setSelectableParents] = useState<ParentOption[]>([]);
   const [scope, setScope] = useState<"ALL_ACCOUNTS" | "DOWNLINE">("DOWNLINE");
   const [summary, setSummary] = useState<LedgerSummary>({
     totalCredit: 0,
@@ -52,12 +67,28 @@ export default function ClientsWalletHistoryPage() {
   });
 
   const [q, setQ] = useState("");
+  const [parentId, setParentId] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
   const [bucketFilter, setBucketFilter] = useState("ALL");
   const [typeFilter, setTypeFilter] = useState("ALL");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const applyPreset = (days: number | null) => {
+    if (days === null) {
+      setFromDate("");
+      setToDate("");
+      return;
+    }
+    const end = new Date();
+    const start = new Date();
+    start.setDate(end.getDate() - (days - 1));
+    setFromDate(toIsoDate(start));
+    setToDate(toIsoDate(end));
+  };
 
   const fetchHistory = useCallback(async () => {
     setLoading(true);
@@ -65,9 +96,12 @@ export default function ClientsWalletHistoryPage() {
     try {
       const params = new URLSearchParams({
         q,
+        parentId,
         role: roleFilter,
         bucket: bucketFilter,
         type: typeFilter,
+        from: fromDate,
+        to: toDate,
       });
 
       const res = await fetch(
@@ -83,6 +117,7 @@ export default function ClientsWalletHistoryPage() {
       }
 
       setScope(data.scope === "ALL_ACCOUNTS" ? "ALL_ACCOUNTS" : "DOWNLINE");
+      setSelectableParents(data.selectableParents || []);
       setEntries(data.entries || []);
       if (data.summary) setSummary(data.summary);
     } catch {
@@ -90,7 +125,7 @@ export default function ClientsWalletHistoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, roleFilter, bucketFilter, typeFilter]);
+  }, [q, parentId, roleFilter, bucketFilter, typeFilter, fromDate, toDate]);
 
   useEffect(() => {
     fetchHistory();
@@ -105,18 +140,41 @@ export default function ClientsWalletHistoryPage() {
           </h1>
           <p className="text-xs text-slate-600 font-medium">
             {scope === "ALL_ACCOUNTS"
-              ? "Admin view: Resellers, White-Label Resellers & Users (Actual + Virtual, Credit & Debit)."
+              ? "Admin view: All Resellers, White-Label Resellers & Users (Actual + Virtual, Credit & Debit)."
               : "Hierarchy view: Accounts under your Reseller / White-Label tree (Actual + Virtual, Credit & Debit)."}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={fetchHistory}
-          className="bg-[#043629] hover:bg-[#064e3b] text-white px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer"
-        >
-          Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => applyPreset(7)}
+            className="bg-white border border-slate-300 hover:bg-emerald-50 text-slate-800 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer"
+          >
+            7D
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset(30)}
+            className="bg-white border border-slate-300 hover:bg-emerald-50 text-slate-800 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer"
+          >
+            30D
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset(null)}
+            className="bg-white border border-slate-300 hover:bg-emerald-50 text-slate-800 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer"
+          >
+            All Dates
+          </button>
+          <button
+            type="button"
+            onClick={fetchHistory}
+            className="bg-[#043629] hover:bg-[#064e3b] text-white px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer"
+          >
+            Refresh
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 font-mono text-xs">
@@ -154,14 +212,28 @@ export default function ClientsWalletHistoryPage() {
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap gap-3">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap gap-3 items-center">
         <input
           type="text"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search account, email, source, remarks..."
-          className="border border-slate-300 rounded-xl px-3.5 py-2 text-xs flex-1 min-w-[220px]"
+          placeholder="Search account, parent, email, remarks..."
+          className="border border-slate-300 rounded-xl px-3.5 py-2 text-xs flex-1 min-w-[210px]"
         />
+
+        <select
+          value={parentId}
+          onChange={(e) => setParentId(e.target.value)}
+          className="border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold min-w-[220px]"
+        >
+          <option value="">All Accounts in Scope (Drill-Down)</option>
+          {selectableParents.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} ({p.role === "WHITE_LABEL_RESELLER" ? "White-Label Reseller" : "Reseller"})
+            </option>
+          ))}
+        </select>
+
         <select
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value)}
@@ -170,9 +242,9 @@ export default function ClientsWalletHistoryPage() {
           <option value="ALL">All Roles</option>
           <option value="RESELLER">Reseller</option>
           <option value="WHITE_LABEL_RESELLER">White-Label Reseller</option>
-          <option value="SUB_RESELLER">Sub-Reseller</option>
           <option value="USER">User</option>
         </select>
+
         <select
           value={bucketFilter}
           onChange={(e) => setBucketFilter(e.target.value)}
@@ -182,6 +254,7 @@ export default function ClientsWalletHistoryPage() {
           <option value="ACTUAL">Actual Only</option>
           <option value="VIRTUAL">Virtual Only</option>
         </select>
+
         <select
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value)}
@@ -191,6 +264,23 @@ export default function ClientsWalletHistoryPage() {
           <option value="CREDIT">Credit Only</option>
           <option value="DEBIT">Debit Only</option>
         </select>
+
+        <div className="flex items-center gap-2 text-xs">
+          <span className="font-bold text-slate-600">From</span>
+          <input
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+            className="border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-mono"
+          />
+          <span className="font-bold text-slate-600">To</span>
+          <input
+            type="date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+            className="border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-mono"
+          />
+        </div>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
@@ -204,7 +294,7 @@ export default function ClientsWalletHistoryPage() {
           </div>
         ) : entries.length === 0 ? (
           <div className="p-8 text-center text-xs font-bold text-slate-500">
-            No wallet history records found for this scope.
+            No wallet history records found for this filter.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -213,8 +303,9 @@ export default function ClientsWalletHistoryPage() {
                 <tr>
                   <th className="px-4 py-3">Date</th>
                   <th className="px-4 py-3">Account</th>
+                  <th className="px-4 py-3">Parent / Upline</th>
                   <th className="px-4 py-3">Role</th>
-                  <th className="px-4 py-3">Wallet Bucket</th>
+                  <th className="px-4 py-3">Bucket</th>
                   <th className="px-4 py-3">Type</th>
                   <th className="px-4 py-3 text-right">Amount</th>
                   <th className="px-4 py-3">Source / Remarks</th>
@@ -223,6 +314,10 @@ export default function ClientsWalletHistoryPage() {
               <tbody className="divide-y divide-slate-100">
                 {entries.map((item) => {
                   const isDebit = item.type === "DEBIT";
+                  const roleLabel =
+                    item.user?.role === "WHITE_LABEL_RESELLER"
+                      ? "White-Label Reseller"
+                      : item.user?.role || "USER";
                   return (
                     <tr key={item.id} className="hover:bg-emerald-50/40">
                       <td className="px-4 py-3 font-mono whitespace-nowrap">
@@ -234,8 +329,11 @@ export default function ClientsWalletHistoryPage() {
                           item.user?.email ||
                           item.userId}
                       </td>
-                      <td className="px-4 py-3 font-semibold text-slate-600">
-                        {item.user?.role || "USER"}
+                      <td className="px-4 py-3 text-slate-600 font-medium">
+                        {item.user?.parentName || "—"}
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-slate-700">
+                        {roleLabel}
                       </td>
                       <td className="px-4 py-3 font-mono font-bold text-[#043629]">
                         {item.bucket}

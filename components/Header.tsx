@@ -201,6 +201,7 @@ export default function Header() {
     (role === "RESELLER" ||
       role === "WHITE_LABEL_RESELLER" ||
       Boolean(currentUser?.isWhiteLabel));
+  const canAccessAdmin = isSuperAdmin || isReseller;
 
   const actualBal = isSuperAdmin
     ? SUPER_ADMIN_FIXED_BALANCE
@@ -256,13 +257,13 @@ export default function Header() {
       <div className="flex items-center gap-3 pt-0.5">
         {currentUser && (
           <div className="flex items-center gap-2.5">
-            {isSuperAdmin && (
+            {canAccessAdmin && (
               <Link
                 href="/admin"
                 className="bg-[#043629] hover:bg-[#064e3b] text-white px-3.5 py-1.5 rounded-xl font-extrabold flex items-center gap-1.5 shadow-xs transition"
               >
                 <span>⚙️</span>
-                <span>{brandingCompanyName}</span>
+                <span>Admin</span>
               </Link>
             )}
 

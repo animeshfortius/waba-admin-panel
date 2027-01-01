@@ -2,6 +2,7 @@
 import { Plus_Jakarta_Sans, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { PanelThemeProvider } from "@/components/PanelThemeProvider";
+import PanelFooterGate from "@/components/PanelFooterGate";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -37,8 +38,14 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable}`}
     >
-      <body className="min-h-screen font-sans bg-background text-foreground antialiased overflow-x-hidden">
-        <PanelThemeProvider>{children}</PanelThemeProvider>
+      <body
+        data-theme-shell="emerald"
+        className="min-h-screen flex flex-col font-sans bg-[#f3f7f5] text-slate-900 antialiased overflow-x-hidden selection:bg-emerald-900 selection:text-white"
+      >
+        <PanelThemeProvider>
+          <div className="flex-1 flex flex-col min-w-0">{children}</div>
+          <PanelFooterGate />
+        </PanelThemeProvider>
       </body>
     </html>
   );

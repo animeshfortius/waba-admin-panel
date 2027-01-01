@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
@@ -46,7 +46,7 @@ function toIsoDate(d: Date) {
   return d.toISOString().slice(0, 10);
 }
 
-export default function ClientsWalletHistoryPage() {
+function ClientsWalletHistoryContent() {
   const searchParams = useSearchParams();
   const accountId = (searchParams.get("accountId") || "").trim();
 
@@ -367,5 +367,19 @@ export default function ClientsWalletHistoryPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function ClientsWalletHistoryPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#f3f7f5] p-6 text-xs font-bold text-slate-500">
+          Loading wallet recharge history...
+        </div>
+      }
+    >
+      <ClientsWalletHistoryContent />
+    </Suspense>
   );
 }

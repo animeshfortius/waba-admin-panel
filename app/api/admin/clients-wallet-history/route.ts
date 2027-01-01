@@ -17,6 +17,55 @@ const PARENT_FIELDS = [
   "ownerId",
 ];
 
+const CAMPAIGN_NOISE_PATTERNS = [
+  "camp_",
+  "campaign",
+  "delivered(",
+  "read(",
+  "failed(",
+  "undelivered",
+  "message",
+  "msg_",
+  "webhook",
+  "broadcast",
+  "template",
+  "quota",
+];
+
+function isCampaignOrDeliveryEntry(source: string, remarks: string): boolean {
+  const combined = `${source} ${remarks}`.toLowerCase();
+  return CAMPAIGN_NOISE_PATTERNS.some((pat) => combined.includes(pat));
+}
+
+function isWalletRechargeEntry(
+  type: "CREDIT" | "DEBIT",
+  source: string,
+  remarks: string
+): boolean {
+  if (isCampaignOrDeliveryEntry(source, remarks)) return false;
+
+  const combined = `${source} ${remarks}`.toLowerCase();
+  const hasRechargeSignal =
+    combined.includes("recharge") ||
+    combined.includes("added by") ||
+    combined.includes("balance added") ||
+    combined.includes("topup") ||
+    combined.includes("top-up") ||
+    combined.includes("manual") ||
+    combined.includes("wallet");
+
+  if (type === "CREDIT") {
+    return hasRechargeSignal || !combined.trim();
+  }
+
+  // For DEBIT, only keep explicit recharge reversal / clawback if present
+  return (
+    combined.includes("reversal") ||
+    combined.includes("revoke") ||
+    combined.includes("recharge")
+  );
+}
+
 function decodeJwtPayload(token: string): Record<string, any> | null {
   try {
     const parts = token.split(".");
@@ -73,7 +122,6 @@ async function resolveSessionUser(req: NextRequest) {
     }
   }
 
-  // Fallback to internal /api/auth/me with forwarded cookies
   if (!candidateId && !candidateEmail) {
     try {
       const origin = req.nextUrl.origin;
@@ -122,11 +170,15 @@ function extractParentId(record: Record<string, any>): string | null {
   return null;
 }
 
-function normalizeRole(raw?: string | null): "RESELLER" | "WHITE_LABEL_RESELLER" | "USER" | "SUPER_ADMIN" | "ADMIN" {
+function normalizeRole(
+  raw?: string | null
+): "RESELLER" | "WHITE_LABEL_RESELLER" | "USER" | "SUPER_ADMIN" | "ADMIN" {
   const r = String(raw || "USER").trim().toUpperCase();
   if (r === "SUPER_ADMIN") return "SUPER_ADMIN";
   if (r === "ADMIN") return "ADMIN";
-  if (r === "WHITE_LABEL_RESELLER" || r === "WL_RESELLER") return "WHITE_LABEL_RESELLER";
+  if (r === "WHITE_LABEL_RESELLER" || r === "WL_RESELLER") {
+    return "WHITE_LABEL_RESELLER";
+  }
   if (r === "RESELLER" || r === "SUB_RESELLER") return "RESELLER";
   return "USER";
 }
@@ -186,7 +238,8 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const isGlobalAdmin = sessionRole === "SUPER_ADMIN" || sessionRole === "ADMIN";
+    const isGlobalAdmin =
+      sessionRole === "SUPER_ADMIN" || sessionRole === "ADMIN";
     const allowedScopeIds = isGlobalAdmin
       ? new Set<string>(Array.from(usersById.keys()))
       : collectDescendants(sessionUser.id, childrenMap);
@@ -194,13 +247,14 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const q = (searchParams.get("q") || "").trim().toLowerCase();
     const roleFilter = (searchParams.get("role") || "ALL").trim().toUpperCase();
-    const bucketFilter = (searchParams.get("bucket") || "ALL").trim().toUpperCase();
+    const bucketFilter = (searchParams.get("bucket") || "ALL")
+      .trim()
+      .toUpperCase();
     const typeFilter = (searchParams.get("type") || "ALL").trim().toUpperCase();
     const parentIdFilter = (searchParams.get("parentId") || "").trim();
     const fromDate = (searchParams.get("from") || "").trim();
     const toDate = (searchParams.get("to") || "").trim();
 
-    // Build selectable accounts list (Resellers & White-Label Resellers in scope)
     const selectableParents = Array.from(allowedScopeIds)
       .map((id) => usersById.get(id))
       .filter(Boolean)
@@ -217,7 +271,6 @@ export async function GET(req: NextRequest) {
       )
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    // Determine target user IDs
     let targetUserIds = new Set<string>(allowedScopeIds);
 
     if (parentIdFilter) {
@@ -283,7 +336,7 @@ export async function GET(req: NextRequest) {
         ...(Object.keys(dateWhere).length ? { createdAt: dateWhere } : {}),
       },
       orderBy: { createdAt: "desc" },
-      take: 1000,
+      take: 1500,
     });
 
     const entries = rawRows
@@ -297,12 +350,17 @@ export async function GET(req: NextRequest) {
           .trim()
           .toUpperCase();
         const bucket = rawBucket === "ACTUAL" ? "ACTUAL" : "VIRTUAL";
-        const type =
+        const type: "CREDIT" | "DEBIT" =
           String(row.type || row.direction || "CREDIT")
             .trim()
             .toUpperCase() === "DEBIT"
             ? "DEBIT"
             : "CREDIT";
+
+        const source = String(row.source || row.channel || "PANEL");
+        const remarks = String(
+          row.remarks || row.note || row.description || ""
+        );
 
         return {
           id: String(row.id),
@@ -310,8 +368,8 @@ export async function GET(req: NextRequest) {
           amount: Number(row.amount || 0),
           type,
           bucket,
-          source: row.source || row.channel || "PANEL",
-          remarks: row.remarks || row.note || row.description || "",
+          source,
+          remarks,
           createdAt: row.createdAt,
           user: u
             ? {
@@ -329,6 +387,9 @@ export async function GET(req: NextRequest) {
         };
       })
       .filter((row: any) => {
+        if (!isWalletRechargeEntry(row.type, row.source, row.remarks)) {
+          return false;
+        }
         if (bucketFilter !== "ALL" && row.bucket !== bucketFilter) return false;
         const uRole = normalizeRole(row.user?.role);
         if (roleFilter !== "ALL" && uRole !== roleFilter) return false;

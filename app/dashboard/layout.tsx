@@ -220,10 +220,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 {isSuperAdmin && (
                   <Link
                     href="/admin"
+                    aria-label="Admin"
                     className="bg-[#043629] hover:bg-[#064e3b] text-white px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-[0_6px_16px_rgba(4,54,41,0.18)] border border-emerald-400/20 transition"
                   >
-                    <span>⚙️</span>
-                    <span className="hidden sm:inline">{brandingCompanyName}</span>
+                    <span aria-hidden="true">⚙️</span>
+                    <span>Admin</span>
                   </Link>
                 )}
 

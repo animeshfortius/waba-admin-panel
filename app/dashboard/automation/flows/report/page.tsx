@@ -714,10 +714,10 @@ function FlowReportContent() {
 
   return (
     <div
-      className="space-y-4 w-full max-w-none min-w-0 min-h-screen bg-[#f3f7f5] p-4 sm:p-6 text-xs text-slate-900"
+      className="w-full max-w-none min-w-0 min-h-screen bg-[#f3f7f5] text-xs text-slate-900"
       style={headingFont}
     >
-      <div className={`${cardBase} p-5 flex flex-wrap items-center justify-between gap-4 relative overflow-hidden`}>
+      <header className="sticky top-0 z-30 w-full border-b border-slate-200/90 bg-white/95 backdrop-blur relative overflow-hidden">
         <div
           className="absolute inset-x-0 top-0 h-1"
           style={{
@@ -725,378 +725,409 @@ function FlowReportContent() {
               "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
           }}
         />
-        <div className="pt-0.5">
-          <div className="text-[10px] font-black uppercase tracking-[0.12em] text-emerald-700">
-            Dashboard › Automation › WhatsApp Flows › Flow Report
-          </div>
-          <h1 className="text-xl font-black text-slate-950 tracking-tight mt-0.5">
-            WhatsApp Flow Detailed Report
-          </h1>
-          <p className="text-[11px] text-slate-500 mt-0.5">
-            WABA Number, WABA ID, customer ne kis field/option mein kya likha/chuna aur customer revert — Excel, CSV ya API JSON mein download karein.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-          <button
-            type="button"
-            onClick={handleDownloadExcel}
-            disabled={filteredResponses.length === 0}
-            className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
-          >
-            Download Excel
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadCsv}
-            disabled={filteredResponses.length === 0}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
-          >
-            Download CSV
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadAllJson}
-            disabled={filteredResponses.length === 0}
-            className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-slate-800 font-extrabold px-3.5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
-          >
-            API JSON
-          </button>
-          <button
-            type="button"
-            onClick={() => setAutoRefresh((prev) => !prev)}
-            className={`border font-extrabold px-3.5 py-2 rounded-xl cursor-pointer ${
-              autoRefresh
-                ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-                : "border-slate-200 bg-white text-slate-600"
-            }`}
-          >
-            {autoRefresh ? "Auto-Refresh: ON" : "Auto-Refresh: OFF"}
-          </button>
-          <button
-            type="button"
-            onClick={() => loadReport({ silent: false })}
-            disabled={loading}
-            className="border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-[#043629] font-extrabold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
-          >
-            {loading ? "Refreshing..." : "Refresh"}
-          </button>
-          <Link
-            href="/dashboard/automation/flows"
-            className="border border-slate-200 px-3.5 py-2 rounded-xl font-extrabold text-slate-700 hover:bg-[#f3f7f5] bg-white"
-          >
-            ← Back to Flows
-          </Link>
-        </div>
-      </div>
-
-      {errorMsg && (
-        <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl px-4 py-3 font-bold">
-          {errorMsg}
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className={`${cardBase} p-4`}>
-          <div className="text-[10px] font-black text-slate-500 uppercase tracking-wider">
-            Total Flow Responses
-          </div>
-          <div className="text-2xl font-black text-slate-950 mt-1 tabular-nums">
-            {totalSubmissions}
-          </div>
-        </div>
-        <div className={`${cardBase} p-4`}>
-          <div className="text-[10px] font-black text-emerald-700 uppercase tracking-wider">
-            Customer Reverted
-          </div>
-          <div className="text-2xl font-black text-[#043629] mt-1 tabular-nums">
-            {revertedCount}
-          </div>
-        </div>
-        <div className={`${cardBase} p-4`}>
-          <div className="text-[10px] font-black text-amber-700 uppercase tracking-wider">
-            Awaiting Revert
-          </div>
-          <div className="text-2xl font-black text-amber-700 mt-1 tabular-nums">
-            {pendingRevertCount}
-          </div>
-        </div>
-      </div>
-
-      <div className={`${cardBase} p-5 space-y-4`}>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
-                Onboarded Numbers (This Account)
-              </label>
-              <select
-                value={selectedNumberKey}
-                onChange={(e) => {
-                  const nextKey = e.target.value;
-                  setSelectedNumberKey(nextKey);
-                  selectedNumberKeyRef.current = nextKey;
-                  setActiveFlowId("");
-                  activeFlowIdRef.current = "";
-                  loadReport({ flowId: "", numberKey: nextKey, silent: false });
-                }}
-                className="border border-slate-200 rounded-xl px-3.5 py-2 bg-[#f3f7f5] font-bold text-slate-800 min-w-[260px] focus:bg-white focus:outline-none focus:border-emerald-600"
+        <div className="flex w-full flex-col gap-3 px-4 py-3.5 sm:px-6 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-800">
+              <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              <Link href="/dashboard" className="hover:text-[#043629]">
+                Dashboard
+              </Link>
+              <span>›</span>
+              <Link href="/dashboard/automation" className="hover:text-[#043629]">
+                Automation
+              </Link>
+              <span>›</span>
+              <Link
+                href="/dashboard/automation/flows"
+                className="hover:text-[#043629]"
               >
-                <option value="">All Onboarded Numbers</option>
-                {onboardedNumbers.map((num) => {
-                  const key = num.phoneNumberId || num.wabaId || num.id;
-                  return (
-                    <option key={key} value={key}>
-                      {num.label}
-                    </option>
-                  );
-                })}
-              </select>
+                WhatsApp Flows
+              </Link>
+              <span>›</span>
+              <span className="text-[#043629]">Flow Report</span>
             </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
-                Select WhatsApp Flow
-              </label>
-              <select
-                value={activeFlowId}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  setActiveFlowId(nextId);
-                  activeFlowIdRef.current = nextId;
-                  router.replace(
-                    `/dashboard/automation/flows/report${
-                      nextId ? `?flowId=${encodeURIComponent(nextId)}` : ""
-                    }${
-                      activeNumberObj?.wabaId
-                        ? `${nextId ? "&" : "?"}wabaId=${encodeURIComponent(
-                            activeNumberObj.wabaId
-                          )}`
-                        : ""
-                    }`
-                  );
-                  loadReport({
-                    flowId: nextId,
-                    numberKey: selectedNumberKeyRef.current,
-                    silent: false,
-                  });
-                }}
-                className="border border-slate-200 rounded-xl px-3.5 py-2 bg-[#f3f7f5] font-bold text-slate-800 min-w-[220px] focus:bg-white focus:outline-none focus:border-emerald-600"
-              >
-                {flows.length === 0 ? (
-                  <option value="">No Flows Found</option>
-                ) : (
-                  flows.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name} ({f.status})
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
-                Search Filled Details / WABA / Revert
-              </label>
-              <input
-                type="text"
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                placeholder="Name, option, number, revert..."
-                className="border border-slate-200 rounded-xl px-3.5 py-2 w-60 bg-[#f3f7f5] text-slate-800 focus:bg-white focus:outline-none focus:border-emerald-600"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
-                Revert Filter
-              </label>
-              <select
-                value={revertFilter}
-                onChange={(e) =>
-                  setRevertFilter(
-                    e.target.value as "ALL" | "REVERTED" | "PENDING"
-                  )
-                }
-                className="border border-slate-200 rounded-xl px-3.5 py-2 bg-[#f3f7f5] font-bold text-slate-700 focus:bg-white focus:outline-none focus:border-emerald-600"
-              >
-                <option value="ALL">All Submissions</option>
-                <option value="REVERTED">Reverted Only</option>
-                <option value="PENDING">No Revert Yet</option>
-              </select>
-            </div>
+            <h1 className="mt-1 text-lg sm:text-xl font-black tracking-tight text-slate-950">
+              WhatsApp Flow Detailed Report
+            </h1>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              WABA Number, WABA ID, customer ne kis field/option mein kya likha/chuna aur customer revert — Excel, CSV ya API JSON mein download karein.
+            </p>
           </div>
 
-          {selectedFlow && (
-            <div className="text-[11px] font-extrabold text-[#043629] bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
-              Flow: {selectedFlow.name}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-extrabold font-mono text-emerald-800 tabular-nums">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+              {filteredResponses.length} Responses
+            </span>
+            <button
+              type="button"
+              onClick={handleDownloadExcel}
+              disabled={filteredResponses.length === 0}
+              className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-3.5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+            >
+              Download Excel
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadCsv}
+              disabled={filteredResponses.length === 0}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3.5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+            >
+              Download CSV
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadAllJson}
+              disabled={filteredResponses.length === 0}
+              className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-slate-800 font-extrabold px-3 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+            >
+              API JSON
+            </button>
+            <button
+              type="button"
+              onClick={() => setAutoRefresh((prev) => !prev)}
+              className={`border font-extrabold px-3 py-2 rounded-xl cursor-pointer ${
+                autoRefresh
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                  : "border-slate-200 bg-white text-slate-600"
+              }`}
+            >
+              {autoRefresh ? "Auto-Refresh: ON" : "Auto-Refresh: OFF"}
+            </button>
+            <button
+              type="button"
+              onClick={() => loadReport({ silent: false })}
+              disabled={loading}
+              className="border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-[#043629] font-extrabold px-3.5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+            >
+              {loading ? "Refreshing..." : "Refresh"}
+            </button>
+            <Link
+              href="/dashboard/automation/flows"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-[#f3f7f5] px-3.5 py-2 text-xs font-extrabold text-slate-800 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-950"
+            >
+              ← Back to Flows
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <div className="space-y-4 w-full max-w-none px-4 py-5 sm:px-6">
+        {errorMsg && (
+          <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl px-4 py-3 font-bold">
+            {errorMsg}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className={`${cardBase} p-4 transition hover:-translate-y-0.5 hover:border-emerald-400`}>
+            <div className="text-[10px] font-black text-slate-500 uppercase tracking-wider">
+              Total Flow Responses
+            </div>
+            <div className="text-2xl font-black text-slate-950 mt-1 tabular-nums">
+              {totalSubmissions}
+            </div>
+          </div>
+          <div className={`${cardBase} p-4 transition hover:-translate-y-0.5 hover:border-emerald-400`}>
+            <div className="text-[10px] font-black text-emerald-700 uppercase tracking-wider">
+              Customer Reverted
+            </div>
+            <div className="text-2xl font-black text-[#043629] mt-1 tabular-nums">
+              {revertedCount}
+            </div>
+          </div>
+          <div className={`${cardBase} p-4 transition hover:-translate-y-0.5 hover:border-emerald-400`}>
+            <div className="text-[10px] font-black text-amber-700 uppercase tracking-wider">
+              Awaiting Revert
+            </div>
+            <div className="text-2xl font-black text-amber-700 mt-1 tabular-nums">
+              {pendingRevertCount}
+            </div>
+          </div>
+        </div>
+
+        <div className={`${cardBase} p-5 space-y-4 relative overflow-hidden`}>
+          <div
+            className="absolute inset-x-0 top-0 h-1"
+            style={{
+              background:
+                "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+            }}
+          />
+          <div className="flex flex-wrap items-end justify-between gap-3 pt-0.5">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-col gap-1">
+                <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
+                  Onboarded Numbers (This Account)
+                </label>
+                <select
+                  value={selectedNumberKey}
+                  onChange={(e) => {
+                    const nextKey = e.target.value;
+                    setSelectedNumberKey(nextKey);
+                    selectedNumberKeyRef.current = nextKey;
+                    setActiveFlowId("");
+                    activeFlowIdRef.current = "";
+                    loadReport({ flowId: "", numberKey: nextKey, silent: false });
+                  }}
+                  className="border border-slate-200 rounded-xl px-3.5 py-2 bg-[#f3f7f5] font-bold text-slate-800 min-w-[260px] focus:bg-white focus:outline-none focus:border-emerald-600"
+                >
+                  <option value="">All Onboarded Numbers</option>
+                  {onboardedNumbers.map((num) => {
+                    const key = num.phoneNumberId || num.wabaId || num.id;
+                    return (
+                      <option key={key} value={key}>
+                        {num.label}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
+                  Select WhatsApp Flow
+                </label>
+                <select
+                  value={activeFlowId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setActiveFlowId(nextId);
+                    activeFlowIdRef.current = nextId;
+                    router.replace(
+                      `/dashboard/automation/flows/report${
+                        nextId ? `?flowId=${encodeURIComponent(nextId)}` : ""
+                      }${
+                        activeNumberObj?.wabaId
+                          ? `${nextId ? "&" : "?"}wabaId=${encodeURIComponent(
+                              activeNumberObj.wabaId
+                            )}`
+                          : ""
+                      }`
+                    );
+                    loadReport({
+                      flowId: nextId,
+                      numberKey: selectedNumberKeyRef.current,
+                      silent: false,
+                    });
+                  }}
+                  className="border border-slate-200 rounded-xl px-3.5 py-2 bg-[#f3f7f5] font-bold text-slate-800 min-w-[220px] focus:bg-white focus:outline-none focus:border-emerald-600"
+                >
+                  {flows.length === 0 ? (
+                    <option value="">No Flows Found</option>
+                  ) : (
+                    flows.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name} ({f.status})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
+                  Search Filled Details / WABA / Revert
+                </label>
+                <input
+                  type="text"
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  placeholder="Name, option, number, revert..."
+                  className="border border-slate-200 rounded-xl px-3.5 py-2 w-60 bg-[#f3f7f5] text-slate-800 focus:bg-white focus:outline-none focus:border-emerald-600"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
+                  Revert Filter
+                </label>
+                <select
+                  value={revertFilter}
+                  onChange={(e) =>
+                    setRevertFilter(
+                      e.target.value as "ALL" | "REVERTED" | "PENDING"
+                    )
+                  }
+                  className="border border-slate-200 rounded-xl px-3.5 py-2 bg-[#f3f7f5] font-bold text-slate-700 focus:bg-white focus:outline-none focus:border-emerald-600"
+                >
+                  <option value="ALL">All Submissions</option>
+                  <option value="REVERTED">Reverted Only</option>
+                  <option value="PENDING">No Revert Yet</option>
+                </select>
+              </div>
+            </div>
+
+            {selectedFlow && (
+              <div className="text-[11px] font-extrabold text-[#043629] bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+                Flow: {selectedFlow.name}
+              </div>
+            )}
+          </div>
+
+          {loading && responses.length === 0 ? (
+            <div className="py-12 text-center font-semibold text-slate-400">
+              Loading flow report...
+            </div>
+          ) : filteredResponses.length === 0 ? (
+            <div className="py-12 text-center font-medium text-slate-400">
+              No responses found for this flow yet.
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+              <table className="w-full text-left border-collapse text-[11px]">
+                <thead>
+                  <tr className="bg-[#f3f7f5] text-[#043629] border-b border-slate-200">
+                    <th className="py-2.5 px-3 font-black">#</th>
+                    <th className="py-2.5 px-3 font-black">WABA Number &amp; ID</th>
+                    <th className="py-2.5 px-3 font-black">Flow &amp; Template</th>
+                    <th className="py-2.5 px-3 font-black">Sender Number</th>
+                    <th className="py-2.5 px-3 font-black">
+                      Customer Filled Inputs / Selected Options
+                    </th>
+                    {reportColumns.map((col) => (
+                      <th key={col.key} className="py-2.5 px-3 font-black">
+                        {col.label}
+                      </th>
+                    ))}
+                    <th className="py-2.5 px-3 font-black">Submitted At</th>
+                    <th className="py-2.5 px-3 font-black">Customer Revert</th>
+                    <th className="py-2.5 px-3 font-black text-right">API / JSON</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/80 bg-white">
+                  {filteredResponses.map((r, idx) => {
+                    const parsedObj = parsedResponsesMap.get(r.id) || {};
+                    const rawFormatted = formatRawJsonForModal(
+                      r.rawJson,
+                      parsedObj
+                    );
+                    const wabaNum = resolveRowWabaNumber(r);
+                    const wabaCode = resolveRowWabaId(r);
+                    const entries = getCustomerEntries(parsedObj);
+                    const hasFormInputs = entries.some((e) => !e.isTrace);
+
+                    return (
+                      <tr key={r.id} className="hover:bg-emerald-50/35 align-top">
+                        <td className="py-2.5 px-3 font-bold text-slate-500 tabular-nums">
+                          {idx + 1}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="font-bold text-slate-950 font-mono">
+                            {wabaNum}
+                          </div>
+                          <div className="text-[10px] font-mono text-slate-500">
+                            WABA ID: {wabaCode}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="font-bold text-slate-950">
+                            {r.flowName || selectedFlow?.name || "WhatsApp Flow"}
+                          </div>
+                          <div className="text-[10px] text-slate-500">
+                            Template: {r.templateName || "Flow Template"}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono font-bold text-slate-800 whitespace-nowrap">
+                          {r.customerPhone || "-"}
+                        </td>
+                        <td className="py-2.5 px-3 min-w-[240px] max-w-[320px]">
+                          {entries.length > 0 ? (
+                            <div className="space-y-1.5">
+                              <div className="flex flex-wrap gap-1.5">
+                                {entries.map((item, i) => (
+                                  <span
+                                    key={i}
+                                    className={`inline-block border rounded-lg px-2 py-1 text-[10px] ${
+                                      item.isTrace
+                                        ? "bg-amber-50 border-amber-200 text-amber-900"
+                                        : "bg-emerald-50 border-emerald-200 text-[#043629]"
+                                    }`}
+                                  >
+                                    <span className="font-bold opacity-80">
+                                      {item.field}:
+                                    </span>{" "}
+                                    <span className="font-semibold">
+                                      {renderFormattedValueNode(item.value)}
+                                    </span>
+                                  </span>
+                                ))}
+                              </div>
+                              {!hasFormInputs && (
+                                <div className="text-[10px] text-amber-700 font-medium">
+                                  Flow footer payload mein form fields attach nahi hain — sirf screen/token aaya hai.
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">
+                              No field data captured
+                            </span>
+                          )}
+                        </td>
+                        {reportColumns.map((col) => (
+                          <td
+                            key={col.key}
+                            className="py-2.5 px-3 font-semibold text-slate-800 max-w-[200px] break-words"
+                          >
+                            {renderFormattedValueNode(
+                              getFilledValue(parsedObj, col)
+                            )}
+                          </td>
+                        ))}
+                        <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap tabular-nums">
+                          {new Date(r.createdAt).toLocaleString()}
+                        </td>
+                        <td className="py-2.5 px-3 max-w-[240px]">
+                          {r.lastRevertText ? (
+                            <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5 text-emerald-950 space-y-1">
+                              <div className="font-semibold break-words">
+                                {r.lastRevertText}
+                              </div>
+                              <div className="flex items-center justify-between gap-2 text-[10px] text-emerald-700">
+                                <span className="tabular-nums">
+                                  {r.lastRevertAt
+                                    ? new Date(r.lastRevertAt).toLocaleString()
+                                    : ""}
+                                </span>
+                                <Link
+                                  href={`/dashboard/chats?phone=${encodeURIComponent(
+                                    r.customerPhone || ""
+                                  )}`}
+                                  className="font-bold underline hover:text-[#043629]"
+                                >
+                                  Open Chat ({r.revertCount || 1})
+                                </Link>
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">No revert yet</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCopiedJson(false);
+                              setJsonModalTitle(
+                                `API Payload JSON — ${r.customerPhone || r.id}`
+                              );
+                              setJsonModalBody(rawFormatted);
+                              setJsonModalOpen(true);
+                            }}
+                            className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 hover:border-emerald-300 text-[#043629] font-extrabold px-2.5 py-1 rounded-lg cursor-pointer"
+                          >
+                            JSON
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </div>
-
-        {loading && responses.length === 0 ? (
-          <div className="py-12 text-center font-semibold text-slate-400">
-            Loading flow report...
-          </div>
-        ) : filteredResponses.length === 0 ? (
-          <div className="py-12 text-center font-medium text-slate-400">
-            No responses found for this flow yet.
-          </div>
-        ) : (
-          <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-            <table className="w-full text-left border-collapse text-[11px]">
-              <thead>
-                <tr className="bg-[#f3f7f5] text-[#043629] border-b border-slate-200">
-                  <th className="py-2.5 px-3 font-black">#</th>
-                  <th className="py-2.5 px-3 font-black">WABA Number &amp; ID</th>
-                  <th className="py-2.5 px-3 font-black">Flow &amp; Template</th>
-                  <th className="py-2.5 px-3 font-black">Sender Number</th>
-                  <th className="py-2.5 px-3 font-black">
-                    Customer Filled Inputs / Selected Options
-                  </th>
-                  {reportColumns.map((col) => (
-                    <th key={col.key} className="py-2.5 px-3 font-black">
-                      {col.label}
-                    </th>
-                  ))}
-                  <th className="py-2.5 px-3 font-black">Submitted At</th>
-                  <th className="py-2.5 px-3 font-black">Customer Revert</th>
-                  <th className="py-2.5 px-3 font-black text-right">API / JSON</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/80 bg-white">
-                {filteredResponses.map((r, idx) => {
-                  const parsedObj = parsedResponsesMap.get(r.id) || {};
-                  const rawFormatted = formatRawJsonForModal(
-                    r.rawJson,
-                    parsedObj
-                  );
-                  const wabaNum = resolveRowWabaNumber(r);
-                  const wabaCode = resolveRowWabaId(r);
-                  const entries = getCustomerEntries(parsedObj);
-                  const hasFormInputs = entries.some((e) => !e.isTrace);
-
-                  return (
-                    <tr key={r.id} className="hover:bg-emerald-50/35 align-top">
-                      <td className="py-2.5 px-3 font-bold text-slate-500 tabular-nums">
-                        {idx + 1}
-                      </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        <div className="font-bold text-slate-950 font-mono">
-                          {wabaNum}
-                        </div>
-                        <div className="text-[10px] font-mono text-slate-500">
-                          WABA ID: {wabaCode}
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        <div className="font-bold text-slate-950">
-                          {r.flowName || selectedFlow?.name || "WhatsApp Flow"}
-                        </div>
-                        <div className="text-[10px] text-slate-500">
-                          Template: {r.templateName || "Flow Template"}
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-slate-800 whitespace-nowrap">
-                        {r.customerPhone || "-"}
-                      </td>
-                      <td className="py-2.5 px-3 min-w-[240px] max-w-[320px]">
-                        {entries.length > 0 ? (
-                          <div className="space-y-1.5">
-                            <div className="flex flex-wrap gap-1.5">
-                              {entries.map((item, i) => (
-                                <span
-                                  key={i}
-                                  className={`inline-block border rounded-lg px-2 py-1 text-[10px] ${
-                                    item.isTrace
-                                      ? "bg-amber-50 border-amber-200 text-amber-900"
-                                      : "bg-emerald-50 border-emerald-200 text-[#043629]"
-                                  }`}
-                                >
-                                  <span className="font-bold opacity-80">
-                                    {item.field}:
-                                  </span>{" "}
-                                  <span className="font-semibold">
-                                    {renderFormattedValueNode(item.value)}
-                                  </span>
-                                </span>
-                              ))}
-                            </div>
-                            {!hasFormInputs && (
-                              <div className="text-[10px] text-amber-700 font-medium">
-                                Flow footer payload mein form fields attach nahi hain — sirf screen/token aaya hai.
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">
-                            No field data captured
-                          </span>
-                        )}
-                      </td>
-                      {reportColumns.map((col) => (
-                        <td
-                          key={col.key}
-                          className="py-2.5 px-3 font-semibold text-slate-800 max-w-[200px] break-words"
-                        >
-                          {renderFormattedValueNode(
-                            getFilledValue(parsedObj, col)
-                          )}
-                        </td>
-                      ))}
-                      <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap tabular-nums">
-                        {new Date(r.createdAt).toLocaleString()}
-                      </td>
-                      <td className="py-2.5 px-3 max-w-[240px]">
-                        {r.lastRevertText ? (
-                          <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5 text-emerald-950 space-y-1">
-                            <div className="font-semibold break-words">
-                              {r.lastRevertText}
-                            </div>
-                            <div className="flex items-center justify-between gap-2 text-[10px] text-emerald-700">
-                              <span className="tabular-nums">
-                                {r.lastRevertAt
-                                  ? new Date(r.lastRevertAt).toLocaleString()
-                                  : ""}
-                              </span>
-                              <Link
-                                href={`/dashboard/chats?phone=${encodeURIComponent(
-                                  r.customerPhone || ""
-                                )}`}
-                                className="font-bold underline hover:text-[#043629]"
-                              >
-                                Open Chat ({r.revertCount || 1})
-                              </Link>
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">No revert yet</span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCopiedJson(false);
-                            setJsonModalTitle(
-                              `API Payload JSON — ${r.customerPhone || r.id}`
-                            );
-                            setJsonModalBody(rawFormatted);
-                            setJsonModalOpen(true);
-                          }}
-                          className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 hover:border-emerald-300 text-[#043629] font-extrabold px-2.5 py-1 rounded-lg cursor-pointer"
-                        >
-                          JSON
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
       </div>
 
       {jsonModalOpen && (

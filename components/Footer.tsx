@@ -125,31 +125,38 @@ export default function Footer({
 
   return (
     <footer
-      className="bg-white border-t border-slate-200/85 px-6 py-3 text-[11px] text-slate-600 flex flex-wrap items-center justify-between gap-2"
+      className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200/90 px-4 sm:px-6 py-3 text-[13px] sm:text-[14px] font-bold text-[#043629] shadow-[0_-4px_16px_rgba(4,54,41,0.06)]"
       style={UI_FONT}
     >
-      <span className="font-bold text-[#043629]">
-        © {COPYRIGHT_YEAR} {activeBrandName}
-      </span>
+      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center">
+        <span>
+          © {COPYRIGHT_YEAR} {activeBrandName}
+        </span>
 
-      <div className="flex flex-wrap items-center gap-4">
         {activePhone && (
-          <a
-            href={normalizeTelHref(activePhone)}
-            style={MONO_FONT}
-            className="text-[#043629] hover:text-emerald-700 font-semibold tabular-nums transition"
-          >
-            📞 {activePhone}
-          </a>
+          <>
+            <span className="text-slate-400">•</span>
+            <a
+              href={normalizeTelHref(activePhone)}
+              style={MONO_FONT}
+              className="text-[#043629] hover:text-emerald-700 font-bold tabular-nums transition"
+            >
+              📞 {activePhone}
+            </a>
+          </>
         )}
+
         {activeEmail && (
-          <a
-            href={`mailto:${activeEmail}`}
-            style={MONO_FONT}
-            className="text-[#043629] hover:text-emerald-700 font-semibold transition"
-          >
-            ✉️ {activeEmail}
-          </a>
+          <>
+            <span className="text-slate-400">•</span>
+            <a
+              href={`mailto:${activeEmail}`}
+              style={MONO_FONT}
+              className="text-[#043629] hover:text-emerald-700 font-bold transition break-all"
+            >
+              ✉️ {activeEmail}
+            </a>
+          </>
         )}
       </div>
     </footer>

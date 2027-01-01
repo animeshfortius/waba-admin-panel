@@ -43,7 +43,9 @@ export default function RootLayout({
         className="min-h-screen flex flex-col font-sans bg-[#f3f7f5] text-slate-900 antialiased overflow-x-hidden selection:bg-emerald-900 selection:text-white"
       >
         <PanelThemeProvider>
-          <div className="flex-1 flex flex-col min-w-0">{children}</div>
+          <div className="flex-1 flex flex-col min-w-0 pb-16 sm:pb-14">
+            {children}
+          </div>
           <PanelFooterGate />
         </PanelThemeProvider>
       </body>

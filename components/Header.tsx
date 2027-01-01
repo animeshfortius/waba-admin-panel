@@ -260,9 +260,10 @@ export default function Header() {
             {canAccessAdmin && (
               <Link
                 href="/admin"
+                aria-label="Admin"
                 className="bg-[#043629] hover:bg-[#064e3b] text-white px-3.5 py-1.5 rounded-xl font-extrabold flex items-center gap-1.5 shadow-xs transition"
               >
-                <span>⚙️</span>
+                <span aria-hidden="true">⚙️</span>
                 <span>Admin</span>
               </Link>
             )}

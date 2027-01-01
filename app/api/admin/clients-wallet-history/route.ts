@@ -52,17 +52,18 @@ function isWalletRechargeEntry(
     combined.includes("topup") ||
     combined.includes("top-up") ||
     combined.includes("manual") ||
-    combined.includes("wallet");
+    combined.includes("wallet") ||
+    combined.includes("unified");
 
   if (type === "CREDIT") {
     return hasRechargeSignal || !combined.trim();
   }
 
-  // For DEBIT, only keep explicit recharge reversal / clawback if present
   return (
     combined.includes("reversal") ||
     combined.includes("revoke") ||
-    combined.includes("recharge")
+    combined.includes("recharge") ||
+    combined.includes("unified")
   );
 }
 
@@ -247,41 +248,48 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const q = (searchParams.get("q") || "").trim().toLowerCase();
     const roleFilter = (searchParams.get("role") || "ALL").trim().toUpperCase();
-    const bucketFilter = (searchParams.get("bucket") || "ALL")
-      .trim()
-      .toUpperCase();
     const typeFilter = (searchParams.get("type") || "ALL").trim().toUpperCase();
-    const parentIdFilter = (searchParams.get("parentId") || "").trim();
+    const accountIdFilter = (
+      searchParams.get("accountId") ||
+      searchParams.get("parentId") ||
+      ""
+    ).trim();
     const fromDate = (searchParams.get("from") || "").trim();
     const toDate = (searchParams.get("to") || "").trim();
 
-    const selectableParents = Array.from(allowedScopeIds)
-      .map((id) => usersById.get(id))
-      .filter(Boolean)
-      .map((u: any) => ({
-        id: String(u.id),
-        name: u.name || u.username || u.email || String(u.id),
-        username: u.username || "",
-        email: u.email || "",
-        role: normalizeRole(u.role),
-        parentId: extractParentId(u),
-      }))
-      .filter(
-        (u) => u.role === "RESELLER" || u.role === "WHITE_LABEL_RESELLER"
-      )
-      .sort((a, b) => a.name.localeCompare(b.name));
-
     let targetUserIds = new Set<string>(allowedScopeIds);
+    let selectedAccount: {
+      id: string;
+      name: string;
+      role: string;
+      parentId: string | null;
+      parentName: string | null;
+    } | null = null;
 
-    if (parentIdFilter) {
-      if (!allowedScopeIds.has(parentIdFilter)) {
+    if (accountIdFilter) {
+      if (!allowedScopeIds.has(accountIdFilter)) {
         return NextResponse.json(
           { success: false, error: "Selected account is outside your scope." },
           { status: 403 }
         );
       }
-      const subtree = collectDescendants(parentIdFilter, childrenMap);
-      subtree.add(parentIdFilter);
+      const acc = usersById.get(accountIdFilter);
+      const pId = acc ? extractParentId(acc) : null;
+      const pUser = pId ? usersById.get(pId) : null;
+      if (acc) {
+        selectedAccount = {
+          id: String(acc.id),
+          name: acc.name || acc.username || acc.email || String(acc.id),
+          role: normalizeRole(acc.role),
+          parentId: pId,
+          parentName: pUser
+            ? pUser.name || pUser.username || pUser.email || String(pUser.id)
+            : null,
+        };
+      }
+
+      const subtree = collectDescendants(accountIdFilter, childrenMap);
+      subtree.add(accountIdFilter);
       targetUserIds = new Set<string>(
         Array.from(subtree).filter((id) => allowedScopeIds.has(id))
       );
@@ -291,16 +299,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         success: true,
         scope: isGlobalAdmin ? "ALL_ACCOUNTS" : "DOWNLINE",
-        selectableParents,
+        selectedAccount,
         entries: [],
-        summary: {
-          totalCredit: 0,
-          totalDebit: 0,
-          actualCredit: 0,
-          actualDebit: 0,
-          virtualCredit: 0,
-          virtualDebit: 0,
-        },
+        summary: { totalCredit: 0, totalDebit: 0 },
       });
     }
 
@@ -344,12 +345,7 @@ export async function GET(req: NextRequest) {
         const u = usersById.get(String(row.userId)) || null;
         const parentId = u ? extractParentId(u) : null;
         const parentUser = parentId ? usersById.get(parentId) || null : null;
-        const rawBucket = String(
-          row.walletType || row.bucket || row.balanceType || "VIRTUAL"
-        )
-          .trim()
-          .toUpperCase();
-        const bucket = rawBucket === "ACTUAL" ? "ACTUAL" : "VIRTUAL";
+        const uRole = normalizeRole(u?.role);
         const type: "CREDIT" | "DEBIT" =
           String(row.type || row.direction || "CREDIT")
             .trim()
@@ -367,7 +363,7 @@ export async function GET(req: NextRequest) {
           userId: String(row.userId),
           amount: Number(row.amount || 0),
           type,
-          bucket,
+          bucket: "Actual/Virtual",
           source,
           remarks,
           createdAt: row.createdAt,
@@ -377,7 +373,9 @@ export async function GET(req: NextRequest) {
                 name: u.name || null,
                 username: u.username || null,
                 email: u.email || null,
-                role: normalizeRole(u.role),
+                role: uRole,
+                isDrillable:
+                  uRole === "RESELLER" || uRole === "WHITE_LABEL_RESELLER",
                 parentId,
                 parentName: parentUser
                   ? parentUser.name || parentUser.username || parentUser.email
@@ -390,7 +388,6 @@ export async function GET(req: NextRequest) {
         if (!isWalletRechargeEntry(row.type, row.source, row.remarks)) {
           return false;
         }
-        if (bucketFilter !== "ALL" && row.bucket !== bucketFilter) return false;
         const uRole = normalizeRole(row.user?.role);
         if (roleFilter !== "ALL" && uRole !== roleFilter) return false;
         if (!q) return true;
@@ -401,7 +398,6 @@ export async function GET(req: NextRequest) {
           row.user?.parentName,
           row.source,
           row.remarks,
-          row.bucket,
           row.type,
         ]
           .filter(Boolean)
@@ -412,37 +408,18 @@ export async function GET(req: NextRequest) {
 
     let totalCredit = 0;
     let totalDebit = 0;
-    let actualCredit = 0;
-    let actualDebit = 0;
-    let virtualCredit = 0;
-    let virtualDebit = 0;
-
     for (const e of entries) {
       const amt = Number(e.amount || 0);
-      if (e.type === "DEBIT") {
-        totalDebit += amt;
-        if (e.bucket === "ACTUAL") actualDebit += amt;
-        else virtualDebit += amt;
-      } else {
-        totalCredit += amt;
-        if (e.bucket === "ACTUAL") actualCredit += amt;
-        else virtualCredit += amt;
-      }
+      if (e.type === "DEBIT") totalDebit += amt;
+      else totalCredit += amt;
     }
 
     return NextResponse.json({
       success: true,
       scope: isGlobalAdmin ? "ALL_ACCOUNTS" : "DOWNLINE",
-      selectableParents,
+      selectedAccount,
       entries,
-      summary: {
-        totalCredit,
-        totalDebit,
-        actualCredit,
-        actualDebit,
-        virtualCredit,
-        virtualDebit,
-      },
+      summary: { totalCredit, totalDebit },
     });
   } catch (err: any) {
     console.error("GET /api/admin/clients-wallet-history error:", err);

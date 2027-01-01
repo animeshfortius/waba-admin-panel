@@ -1,15 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-
-interface ParentOption {
-  id: string;
-  name: string;
-  username: string;
-  email: string;
-  role: "RESELLER" | "WHITE_LABEL_RESELLER" | "USER" | "SUPER_ADMIN" | "ADMIN";
-  parentId: string | null;
-}
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 
 interface LedgerUser {
   id: string;
@@ -17,6 +10,7 @@ interface LedgerUser {
   name?: string | null;
   email?: string | null;
   role?: string | null;
+  isDrillable?: boolean;
   parentId?: string | null;
   parentName?: string | null;
 }
@@ -26,20 +20,19 @@ interface LedgerEntry {
   userId: string;
   amount: number;
   type: "CREDIT" | "DEBIT";
-  bucket: "ACTUAL" | "VIRTUAL";
+  bucket: string;
   source?: string;
   remarks?: string;
   createdAt: string;
   user?: LedgerUser | null;
 }
 
-interface LedgerSummary {
-  totalCredit: number;
-  totalDebit: number;
-  actualCredit: number;
-  actualDebit: number;
-  virtualCredit: number;
-  virtualDebit: number;
+interface SelectedAccountInfo {
+  id: string;
+  name: string;
+  role: string;
+  parentId: string | null;
+  parentName: string | null;
 }
 
 function formatINR(value: number) {
@@ -54,22 +47,17 @@ function toIsoDate(d: Date) {
 }
 
 export default function ClientsWalletHistoryPage() {
+  const searchParams = useSearchParams();
+  const accountId = (searchParams.get("accountId") || "").trim();
+
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
-  const [selectableParents, setSelectableParents] = useState<ParentOption[]>([]);
+  const [selectedAccount, setSelectedAccount] =
+    useState<SelectedAccountInfo | null>(null);
   const [scope, setScope] = useState<"ALL_ACCOUNTS" | "DOWNLINE">("DOWNLINE");
-  const [summary, setSummary] = useState<LedgerSummary>({
-    totalCredit: 0,
-    totalDebit: 0,
-    actualCredit: 0,
-    actualDebit: 0,
-    virtualCredit: 0,
-    virtualDebit: 0,
-  });
+  const [summary, setSummary] = useState({ totalCredit: 0, totalDebit: 0 });
 
   const [q, setQ] = useState("");
-  const [parentId, setParentId] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
-  const [bucketFilter, setBucketFilter] = useState("ALL");
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -96,13 +84,12 @@ export default function ClientsWalletHistoryPage() {
     try {
       const params = new URLSearchParams({
         q,
-        parentId,
         role: roleFilter,
-        bucket: bucketFilter,
         type: typeFilter,
         from: fromDate,
         to: toDate,
       });
+      if (accountId) params.set("accountId", accountId);
 
       const res = await fetch(
         `/api/admin/clients-wallet-history?${params.toString()}`,
@@ -117,7 +104,7 @@ export default function ClientsWalletHistoryPage() {
       }
 
       setScope(data.scope === "ALL_ACCOUNTS" ? "ALL_ACCOUNTS" : "DOWNLINE");
-      setSelectableParents(data.selectableParents || []);
+      setSelectedAccount(data.selectedAccount || null);
       setEntries(data.entries || []);
       if (data.summary) setSummary(data.summary);
     } catch {
@@ -125,7 +112,7 @@ export default function ClientsWalletHistoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, parentId, roleFilter, bucketFilter, typeFilter, fromDate, toDate]);
+  }, [accountId, q, roleFilter, typeFilter, fromDate, toDate]);
 
   useEffect(() => {
     fetchHistory();
@@ -134,14 +121,38 @@ export default function ClientsWalletHistoryPage() {
   return (
     <div className="min-h-screen bg-[#f3f7f5] p-4 sm:p-6 space-y-5 text-slate-900">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-black text-[#043629]">
-            Clients Wallet History
-          </h1>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-black text-[#043629]">
+              {selectedAccount
+                ? `${selectedAccount.name} — Wallet Recharge History`
+                : "Clients Wallet History"}
+            </h1>
+            {selectedAccount && (
+              <Link
+                href="/dashboard/clients-wallet-history"
+                className="text-xs font-extrabold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 px-2.5 py-1 rounded-lg transition"
+              >
+                ← All Clients
+              </Link>
+            )}
+            {selectedAccount?.parentId && (
+              <Link
+                href={`/dashboard/clients-wallet-history?accountId=${encodeURIComponent(
+                  selectedAccount.parentId
+                )}`}
+                className="text-xs font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 px-2.5 py-1 rounded-lg transition"
+              >
+                ↑ {selectedAccount.parentName || "Upline"}
+              </Link>
+            )}
+          </div>
           <p className="text-xs text-slate-600 font-medium">
-            {scope === "ALL_ACCOUNTS"
-              ? "Admin view: All Resellers, White-Label Resellers & Users (Actual + Virtual, Credit & Debit)."
-              : "Hierarchy view: Accounts under your Reseller / White-Label tree (Actual + Virtual, Credit & Debit)."}
+            {selectedAccount
+              ? `Showing wallet recharge entries for ${selectedAccount.name} and its downline Resellers, White-Label Resellers & Users.`
+              : scope === "ALL_ACCOUNTS"
+              ? "Admin view: Wallet recharge history across Resellers, White-Label Resellers & Users."
+              : "Hierarchy view: Wallet recharge history for accounts under your Reseller / White-Label tree."}
           </p>
         </div>
 
@@ -177,37 +188,21 @@ export default function ClientsWalletHistoryPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 font-mono text-xs">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono text-xs">
         <div className="bg-white border border-emerald-200 rounded-2xl p-4">
           <div className="text-[10px] font-extrabold uppercase text-emerald-700">
-            Total Credit (Actual + Virtual)
+            Total Credit (Actual/Virtual)
           </div>
-          <div className="text-base font-black text-[#043629] mt-1">
+          <div className="text-lg font-black text-[#043629] mt-1">
             +{formatINR(summary.totalCredit)}
           </div>
         </div>
         <div className="bg-white border border-rose-200 rounded-2xl p-4">
           <div className="text-[10px] font-extrabold uppercase text-rose-700">
-            Total Debit (Actual + Virtual)
+            Total Debit (Actual/Virtual)
           </div>
-          <div className="text-base font-black text-rose-800 mt-1">
+          <div className="text-lg font-black text-rose-800 mt-1">
             -{formatINR(summary.totalDebit)}
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-[10px] font-extrabold uppercase text-slate-600">
-            Actual (+ / -)
-          </div>
-          <div className="text-xs font-black text-slate-900 mt-1">
-            +{formatINR(summary.actualCredit)} / -{formatINR(summary.actualDebit)}
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-[10px] font-extrabold uppercase text-slate-600">
-            Virtual (+ / -)
-          </div>
-          <div className="text-xs font-black text-slate-900 mt-1">
-            +{formatINR(summary.virtualCredit)} / -{formatINR(summary.virtualDebit)}
           </div>
         </div>
       </div>
@@ -218,21 +213,8 @@ export default function ClientsWalletHistoryPage() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search account, parent, email, remarks..."
-          className="border border-slate-300 rounded-xl px-3.5 py-2 text-xs flex-1 min-w-[210px]"
+          className="border border-slate-300 rounded-xl px-3.5 py-2 text-xs flex-1 min-w-[220px]"
         />
-
-        <select
-          value={parentId}
-          onChange={(e) => setParentId(e.target.value)}
-          className="border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold min-w-[220px]"
-        >
-          <option value="">All Accounts in Scope (Drill-Down)</option>
-          {selectableParents.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} ({p.role === "WHITE_LABEL_RESELLER" ? "White-Label Reseller" : "Reseller"})
-            </option>
-          ))}
-        </select>
 
         <select
           value={roleFilter}
@@ -243,16 +225,6 @@ export default function ClientsWalletHistoryPage() {
           <option value="RESELLER">Reseller</option>
           <option value="WHITE_LABEL_RESELLER">White-Label Reseller</option>
           <option value="USER">User</option>
-        </select>
-
-        <select
-          value={bucketFilter}
-          onChange={(e) => setBucketFilter(e.target.value)}
-          className="border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold"
-        >
-          <option value="ALL">Actual + Virtual</option>
-          <option value="ACTUAL">Actual Only</option>
-          <option value="VIRTUAL">Virtual Only</option>
         </select>
 
         <select
@@ -286,7 +258,7 @@ export default function ClientsWalletHistoryPage() {
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
         {loading ? (
           <div className="p-8 text-center text-xs font-bold text-slate-500">
-            Loading wallet history...
+            Loading wallet recharge history...
           </div>
         ) : error ? (
           <div className="p-8 text-center text-xs font-bold text-rose-700">
@@ -294,7 +266,7 @@ export default function ClientsWalletHistoryPage() {
           </div>
         ) : entries.length === 0 ? (
           <div className="p-8 text-center text-xs font-bold text-slate-500">
-            No wallet history records found for this filter.
+            No wallet recharge records found for this filter.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -314,29 +286,54 @@ export default function ClientsWalletHistoryPage() {
               <tbody className="divide-y divide-slate-100">
                 {entries.map((item) => {
                   const isDebit = item.type === "DEBIT";
+                  const accName =
+                    item.user?.name ||
+                    item.user?.username ||
+                    item.user?.email ||
+                    item.userId;
                   const roleLabel =
                     item.user?.role === "WHITE_LABEL_RESELLER"
                       ? "White-Label Reseller"
                       : item.user?.role || "USER";
+
                   return (
                     <tr key={item.id} className="hover:bg-emerald-50/40">
                       <td className="px-4 py-3 font-mono whitespace-nowrap">
                         {new Date(item.createdAt).toLocaleString("en-IN")}
                       </td>
                       <td className="px-4 py-3 font-bold text-slate-900">
-                        {item.user?.name ||
-                          item.user?.username ||
-                          item.user?.email ||
-                          item.userId}
+                        {item.user?.isDrillable ? (
+                          <Link
+                            href={`/dashboard/clients-wallet-history?accountId=${encodeURIComponent(
+                              item.user.id
+                            )}`}
+                            className="text-[#043629] underline decoration-emerald-500/60 underline-offset-2 hover:text-emerald-700"
+                          >
+                            {accName}
+                          </Link>
+                        ) : (
+                          accName
+                        )}
                       </td>
                       <td className="px-4 py-3 text-slate-600 font-medium">
-                        {item.user?.parentName || "—"}
+                        {item.user?.parentId ? (
+                          <Link
+                            href={`/dashboard/clients-wallet-history?accountId=${encodeURIComponent(
+                              item.user.parentId
+                            )}`}
+                            className="hover:text-[#043629] hover:underline"
+                          >
+                            {item.user.parentName || item.user.parentId}
+                          </Link>
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td className="px-4 py-3 font-semibold text-slate-700">
                         {roleLabel}
                       </td>
-                      <td className="px-4 py-3 font-mono font-bold text-[#043629]">
-                        {item.bucket}
+                      <td className="px-4 py-3 font-mono font-bold text-[#043629] whitespace-nowrap">
+                        Actual/Virtual
                       </td>
                       <td className="px-4 py-3">
                         <span

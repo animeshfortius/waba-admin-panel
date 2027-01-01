@@ -346,6 +346,17 @@ function resolveResponseCellValue(
   return undefined;
 }
 
+const TOP_ACCENT_STYLE = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
+
+const HEADING_FONT_STYLE = {
+  fontFamily: "var(--font-jakarta), system-ui, sans-serif",
+};
+
+const CARD_SHELL =
+  "bg-white rounded-2xl border border-slate-200/85 shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
 export default function WhatsAppFlowsPage() {
   const [viewMode, setViewMode] = useState<"list" | "editor">("list");
   const [activeTab, setActiveTab] = useState<"build" | "responses">("build");
@@ -1376,456 +1387,390 @@ export default function WhatsAppFlowsPage() {
   return (
     <>
       {viewMode === "list" ? (
-        <div className="space-y-5 w-full max-w-none min-w-0 text-xs font-sans">
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <div className="text-[11px] font-medium text-slate-400">
-                Dashboard › Automation › WhatsApp Flows
-              </div>
-              <h1 className="text-xl font-bold text-slate-900 mt-0.5">
-                3. WhatsApp Flows
-              </h1>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Build interactive WhatsApp Flows with Meta-supported components, multi-URL capture (up to 5 links), and optional endpoint setup.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={openNewFlowBuilder}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
-              >
-                + New Flow
-              </button>
-              <Link
-                href={`/dashboard/automation/flows/report${
-                  selectedWabaId
-                    ? `?wabaId=${encodeURIComponent(selectedWabaId)}`
-                    : ""
-                }`}
-                className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-4 py-2 rounded-xl"
-              >
-                Flow Report
-              </Link>
-              <button
-                type="button"
-                disabled={loadingFlows}
-                onClick={() => fetchFlows(true)}
-                className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
-              >
-                {loadingFlows ? "Syncing..." : "Refresh Meta Flows"}
-              </button>
-              <Link
-                href="/dashboard/automation"
-                className="border border-slate-200 px-3.5 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50"
-              >
-                ← Back
-              </Link>
-            </div>
-          </div>
-
-          {bannerError && (
-            <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-3 font-medium">
-              {bannerError}
-            </div>
-          )}
-          {bannerSuccess && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-4 py-3 font-medium">
-              {bannerSuccess}
-            </div>
-          )}
-
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase">
-                    Onboarded WABA Channel
-                  </label>
-                  <select
-                    value={selectedWabaId}
-                    onChange={(e) => {
-                      const nextWaba = e.target.value;
-                      setSelectedWabaId(nextWaba);
-                      fetchFlows(false, nextWaba);
-                    }}
-                    className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-semibold text-slate-800 min-w-[260px]"
-                  >
-                    <option value="">All Onboarded WABA Channels</option>
-                    {wabaAccounts.map((acc) => (
-                      <option key={acc.id} value={acc.wabaId}>
-                        {formatChannelLabel(acc)}
-                      </option>
-                    ))}
-                  </select>
+        <div
+          className="w-full max-w-none min-w-0 min-h-screen bg-[#f3f7f5] text-xs text-slate-900"
+          style={HEADING_FONT_STYLE}
+        >
+          <header className="sticky top-0 z-30 w-full border-b border-slate-200/90 bg-white/95 backdrop-blur relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_ACCENT_STYLE} />
+            <div className="flex w-full flex-col gap-3 px-4 py-3.5 sm:px-6 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-800">
+                  <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                  <Link href="/dashboard" className="hover:text-[#043629]">
+                    Dashboard
+                  </Link>
+                  <span>›</span>
+                  <Link href="/dashboard/automation" className="hover:text-[#043629]">
+                    Automation
+                  </Link>
+                  <span>›</span>
+                  <span className="text-[#043629]">WhatsApp Flows</span>
                 </div>
-
-                <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase">
-                    Search Flow
-                  </label>
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search flow name..."
-                    className="border border-slate-300 rounded-xl px-3.5 py-2 w-60 bg-white text-slate-800 focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase">
-                    Status
-                  </label>
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-semibold text-slate-700"
-                  >
-                    <option value="ALL">All Statuses</option>
-                    <option value="DRAFT">DRAFT</option>
-                    <option value="PUBLISHED">PUBLISHED</option>
-                    <option value="DEPRECATED">DEPRECATED</option>
-                    <option value="APPROVED">APPROVED</option>
-                  </select>
-                </div>
+                <h1 className="mt-1 text-lg sm:text-xl font-black tracking-tight text-slate-950">
+                  3. WhatsApp Flows
+                </h1>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Build interactive WhatsApp Flows with Meta-supported components, multi-URL capture (up to 5 links), and optional endpoint setup.
+                </p>
               </div>
 
-              <div className="text-[11px] font-semibold text-slate-500">
-                Total Flows:{" "}
-                <span className="text-slate-800 font-bold">
-                  {filteredFlows.length}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-extrabold font-mono text-emerald-800 tabular-nums">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                  {filteredFlows.length} Flows
                 </span>
-              </div>
-            </div>
-
-            {loadingFlows ? (
-              <div className="py-12 text-center text-slate-400">
-                Loading WhatsApp Flows...
-              </div>
-            ) : filteredFlows.length === 0 ? (
-              <div className="py-14 text-center text-slate-400 space-y-3">
-                <div className="text-sm font-semibold text-slate-600">
-                  No WhatsApp Flows found
-                </div>
                 <button
                   type="button"
                   onClick={openNewFlowBuilder}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
+                  className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-3.5 py-2 rounded-xl cursor-pointer"
                 >
                   + New Flow
                 </button>
+                <Link
+                  href={`/dashboard/automation/flows/report${
+                    selectedWabaId
+                      ? `?wabaId=${encodeURIComponent(selectedWabaId)}`
+                      : ""
+                  }`}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3.5 py-2 rounded-xl"
+                >
+                  Flow Report
+                </Link>
+                <button
+                  type="button"
+                  disabled={loadingFlows}
+                  onClick={() => fetchFlows(true)}
+                  className="border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-[#043629] font-extrabold px-3.5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+                >
+                  {loadingFlows ? "Syncing..." : "Refresh Meta Flows"}
+                </button>
+                <Link
+                  href="/dashboard/automation"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-[#f3f7f5] px-3.5 py-2 text-xs font-extrabold text-slate-800 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-950"
+                >
+                  ← Back
+                </Link>
               </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {filteredFlows.map((flow) => {
-                  const matchedCh = flow.wabaId
-                    ? channelMap.get(flow.wabaId)
-                    : undefined;
-                  const upperStatus = String(flow.status || "").toUpperCase();
-                  const isPublished = upperStatus === "PUBLISHED";
-                  const canTestSend =
-                    upperStatus === "PUBLISHED" || Boolean(flow.metaFlowId);
-                  return (
-                    <div
-                      key={flow.id}
-                      className="border border-slate-200 rounded-2xl p-4 bg-slate-50/40 flex flex-col justify-between gap-3"
-                    >
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-sm text-slate-900 truncate">
-                            {flow.name}
-                          </span>
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
-                              upperStatus === "DEPRECATED"
-                                ? "bg-amber-50 text-amber-800 border-amber-200"
-                                : isPublished
-                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                : "bg-sky-50 text-sky-700 border-sky-200"
-                            }`}
-                          >
-                            {flow.status || "DRAFT"}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          Category:{" "}
-                          <span className="font-semibold text-slate-700">
-                            {resolveFlowCategory(flow)}
-                          </span>
-                        </div>
-                        {flow.wabaId && (
-                          <div className="text-[10px] text-slate-500">
-                            Channel:{" "}
-                            <span className="font-semibold text-slate-700">
-                              {matchedCh?.displayName || "WABA"}
-                            </span>{" "}
-                            • <span className="font-mono">{flow.wabaId}</span>
-                          </div>
-                        )}
-                        {flow.endpointUri && (
-                          <div className="text-[10px] text-indigo-700 truncate">
-                            Endpoint:{" "}
-                            <span className="font-mono">{flow.endpointUri}</span>
-                          </div>
-                        )}
-                        {flow.metaFlowId ? (
-                          <div className="text-[10px] font-mono text-emerald-700">
-                            Meta Flow ID: {flow.metaFlowId}
-                          </div>
-                        ) : (
-                          <div className="text-[10px] font-semibold text-amber-700">
-                            Not yet synced or published on Meta
-                          </div>
-                        )}
-                      </div>
+            </div>
+          </header>
 
-                      <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                        <Link
-                          href={`/dashboard/automation/flows/report?flowId=${encodeURIComponent(
-                            flow.id
-                          )}${
-                            flow.metaFlowId
-                              ? `&metaFlowId=${encodeURIComponent(flow.metaFlowId)}`
-                              : ""
-                          }`}
-                          className="border border-emerald-600 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold px-3 py-1.5 rounded-xl text-[11px]"
-                        >
-                          Flow Report
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => openJsonViewerFromCard(flow)}
-                          className="border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-bold px-2.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                        >
-                          JSON
-                        </button>
-                        {!isPublished && (
-                          <button
-                            type="button"
-                            onClick={() => openPublishForFlow(flow)}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                          >
-                            Publish
-                          </button>
-                        )}
-                        {isPublished && flow.metaFlowId && (
-                          <button
-                            type="button"
-                            disabled={unpublishingFlowId === flow.id}
-                            onClick={() => handleUnpublishFlow(flow)}
-                            className="border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
-                          >
-                            {unpublishingFlowId === flow.id
-                              ? "Unpublishing..."
-                              : "Unpublish"}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={deletingFlowId === flow.id}
-                          onClick={() => handleDeleteFlow(flow)}
-                          className="border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
-                        >
-                          {deletingFlowId === flow.id ? "Deleting..." : "Delete"}
-                        </button>
-                        {canTestSend && (
-                          <button
-                            type="button"
-                            onClick={() => openTestFlowModal(flow)}
-                            className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                          >
-                            Test Send
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => openExistingFlow(flow)}
-                          className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                        >
-                          Open Builder
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+          <div className="space-y-4 w-full max-w-none px-4 py-5 sm:px-6">
+            {bannerError && (
+              <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl px-4 py-3 font-bold">
+                {bannerError}
               </div>
             )}
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-4 w-full max-w-none min-w-0 text-xs font-sans">
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setViewMode("list")}
-                className="border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold px-3 py-1.5 rounded-xl cursor-pointer"
-              >
-                ← Back
-              </button>
+            {bannerSuccess && (
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl px-4 py-3 font-bold">
+                {bannerSuccess}
+              </div>
+            )}
 
-              {editingFlowName ? (
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={flowName}
-                    onChange={(e) => setFlowName(e.target.value)}
-                    className="border border-emerald-500 rounded-lg px-2.5 py-1 font-bold text-slate-900"
-                  />
+            <div className={`${CARD_SHELL} p-5 space-y-4 relative overflow-hidden`}>
+              <div className="absolute inset-x-0 top-0 h-1" style={TOP_ACCENT_STYLE} />
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
+                      Onboarded WABA Channel
+                    </label>
+                    <select
+                      value={selectedWabaId}
+                      onChange={(e) => {
+                        const nextWaba = e.target.value;
+                        setSelectedWabaId(nextWaba);
+                        fetchFlows(false, nextWaba);
+                      }}
+                      className="border border-slate-200 rounded-xl px-3.5 py-2 bg-[#f3f7f5] font-bold text-slate-800 min-w-[260px] focus:bg-white focus:outline-none focus:border-emerald-600"
+                    >
+                      <option value="">All Onboarded WABA Channels</option>
+                      {wabaAccounts.map((acc) => (
+                        <option key={acc.id} value={acc.wabaId}>
+                          {formatChannelLabel(acc)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
+                      Search Flow
+                    </label>
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search flow name..."
+                      className="border border-slate-200 rounded-xl px-3.5 py-2 w-60 bg-[#f3f7f5] text-slate-800 focus:bg-white focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
+                      Status
+                    </label>
+                    <select
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value)}
+                      className="border border-slate-200 rounded-xl px-3.5 py-2 bg-[#f3f7f5] font-bold text-slate-700 focus:bg-white focus:outline-none focus:border-emerald-600"
+                    >
+                      <option value="ALL">All Statuses</option>
+                      <option value="DRAFT">DRAFT</option>
+                      <option value="PUBLISHED">PUBLISHED</option>
+                      <option value="DEPRECATED">DEPRECATED</option>
+                      <option value="APPROVED">APPROVED</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="text-[11px] font-bold text-slate-500 tabular-nums">
+                  Total Flows:{" "}
+                  <span className="text-slate-950 font-black">
+                    {filteredFlows.length}
+                  </span>
+                </div>
+              </div>
+
+              {loadingFlows ? (
+                <div className="py-12 text-center font-semibold text-slate-400">
+                  Loading WhatsApp Flows...
+                </div>
+              ) : filteredFlows.length === 0 ? (
+                <div className="py-14 text-center text-slate-400 space-y-3">
+                  <div className="text-sm font-bold text-slate-600">
+                    No WhatsApp Flows found
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setEditingFlowName(false)}
-                    className="bg-emerald-600 text-white font-bold px-2.5 py-1 rounded-lg cursor-pointer"
+                    onClick={openNewFlowBuilder}
+                    className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer"
                   >
-                    ✓
+                    + New Flow
                   </button>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setEditingFlowName(true)}
-                  className="text-sm font-bold text-slate-900 hover:text-emerald-700 flex items-center gap-1.5 cursor-pointer"
-                >
-                  <span>{flowName}</span>
-                  <span className="text-slate-400 text-[11px]">✎</span>
-                </button>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {filteredFlows.map((flow) => {
+                    const matchedCh = flow.wabaId
+                      ? channelMap.get(flow.wabaId)
+                      : undefined;
+                    const upperStatus = String(flow.status || "").toUpperCase();
+                    const isPublished = upperStatus === "PUBLISHED";
+                    const canTestSend =
+                      upperStatus === "PUBLISHED" || Boolean(flow.metaFlowId);
+                    return (
+                      <div
+                        key={flow.id}
+                        className="border border-slate-200/90 rounded-2xl p-4 bg-white flex flex-col justify-between gap-3 transition hover:-translate-y-0.5 hover:border-emerald-400 shadow-[0_4px_14px_rgba(4,54,41,0.03)]"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-black text-sm text-slate-950 truncate">
+                              {flow.name}
+                            </span>
+                            <span
+                              className={`text-[10px] font-extrabold px-2 py-0.5 rounded border ${
+                                upperStatus === "DEPRECATED"
+                                  ? "bg-amber-50 text-amber-800 border-amber-200"
+                                  : isPublished
+                                  ? "bg-emerald-50 text-[#043629] border-emerald-200"
+                                  : "bg-sky-50 text-sky-700 border-sky-200"
+                              }`}
+                            >
+                              {flow.status || "DRAFT"}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            Category:{" "}
+                            <span className="font-bold text-slate-800">
+                              {resolveFlowCategory(flow)}
+                            </span>
+                          </div>
+                          {flow.wabaId && (
+                            <div className="text-[10px] text-slate-500">
+                              Channel:{" "}
+                              <span className="font-bold text-slate-700">
+                                {matchedCh?.displayName || "WABA"}
+                              </span>{" "}
+                              • <span className="font-mono">{flow.wabaId}</span>
+                            </div>
+                          )}
+                          {flow.endpointUri && (
+                            <div className="text-[10px] text-emerald-800 truncate">
+                              Endpoint:{" "}
+                              <span className="font-mono">{flow.endpointUri}</span>
+                            </div>
+                          )}
+                          {flow.metaFlowId ? (
+                            <div className="text-[10px] font-mono text-emerald-700 font-semibold">
+                              Meta Flow ID: {flow.metaFlowId}
+                            </div>
+                          ) : (
+                            <div className="text-[10px] font-semibold text-amber-700">
+                              Not yet synced or published on Meta
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2.5 border-t border-slate-100">
+                          <Link
+                            href={`/dashboard/automation/flows/report?flowId=${encodeURIComponent(
+                              flow.id
+                            )}${
+                              flow.metaFlowId
+                                ? `&metaFlowId=${encodeURIComponent(flow.metaFlowId)}`
+                                : ""
+                            }`}
+                            className="border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-[#043629] font-extrabold px-2.5 py-1.5 rounded-xl text-[11px]"
+                          >
+                            Flow Report
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => openJsonViewerFromCard(flow)}
+                            className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-slate-800 font-extrabold px-2.5 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                          >
+                            JSON
+                          </button>
+                          {!isPublished && (
+                            <button
+                              type="button"
+                              onClick={() => openPublishForFlow(flow)}
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                            >
+                              Publish
+                            </button>
+                          )}
+                          {isPublished && flow.metaFlowId && (
+                            <button
+                              type="button"
+                              disabled={unpublishingFlowId === flow.id}
+                              onClick={() => handleUnpublishFlow(flow)}
+                              className="border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-extrabold px-2.5 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                            >
+                              {unpublishingFlowId === flow.id
+                                ? "Unpublishing..."
+                                : "Unpublish"}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={deletingFlowId === flow.id}
+                            onClick={() => handleDeleteFlow(flow)}
+                            className="border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-extrabold px-2.5 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                          >
+                            {deletingFlowId === flow.id ? "Deleting..." : "Delete"}
+                          </button>
+                          {canTestSend && (
+                            <button
+                              type="button"
+                              onClick={() => openTestFlowModal(flow)}
+                              className="bg-blue-600 hover:bg-blue-700 text-white font-extrabold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                            >
+                              Test Send
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openExistingFlow(flow)}
+                            className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                          >
+                            Open Builder
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
-
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                {flowStatus}
-              </span>
-
-              {currentMetaFlowId && (
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  Meta ID: {currentMetaFlowId}
-                </span>
-              )}
-
-              <select
-                value={selectedWabaId}
-                onChange={(e) => setSelectedWabaId(e.target.value)}
-                aria-label="Select WABA Channel"
-                className="border border-slate-300 rounded-xl px-2.5 py-1.5 bg-slate-50 font-semibold text-slate-800 text-[11px] max-w-[300px]"
-              >
-                {wabaAccounts.length === 0 ? (
-                  <option value="">No Onboarded WABA Channel Found</option>
-                ) : (
-                  wabaAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.wabaId}>
-                      {formatChannelLabel(acc)}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-
-            <div className="flex items-center gap-6 font-bold text-slate-600">
-              <button
-                type="button"
-                onClick={() => setActiveTab("build")}
-                className={`pb-1 border-b-2 cursor-pointer ${
-                  activeTab === "build"
-                    ? "border-slate-900 text-slate-900"
-                    : "border-transparent text-slate-400"
-                }`}
-              >
-                Build
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab("responses");
-                  setNewResponseCount(0);
-                  fetchFlowResponses(false);
-                }}
-                className={`pb-1 border-b-2 cursor-pointer flex items-center gap-1.5 ${
-                  activeTab === "responses"
-                    ? "border-slate-900 text-slate-900"
-                    : "border-transparent text-slate-400"
-                }`}
-              >
-                <span>Responses</span>
-                {responses.length > 0 && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">
-                    {responses.length}
-                  </span>
-                )}
-                {newResponseCount > 0 && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-600 text-white font-bold">
-                    +{newResponseCount}
-                  </span>
-                )}
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={openJsonViewerFromBuilder}
-                className="border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
-              >
-                View / Copy JSON
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEndpointEnabled(false);
-                  setKeyStatusText("");
-                }}
-                className={`border font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] ${
-                  !endpointEnabled
-                    ? "border-amber-400 bg-amber-50 text-amber-800"
-                    : "border-slate-200 bg-white text-slate-600"
-                }`}
-              >
-                Without endpoint
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEndpointEnabled(true);
-                  setKeyStatusText("");
-                }}
-                className={`border font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] ${
-                  endpointEnabled
-                    ? "border-emerald-500 bg-emerald-50 text-emerald-800"
-                    : "border-slate-200 bg-white text-slate-600"
-                }`}
-              >
-                With endpoint
-              </button>
-              <button
-                type="button"
-                disabled={savingDraft}
-                onClick={() => handleSaveDraft()}
-                className="border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-bold px-3.5 py-1.5 rounded-xl cursor-pointer disabled:opacity-50"
-              >
-                {savingDraft ? "Saving..." : "Save as draft"}
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  openPublishModal({
-                    name: flowName === "New Flow" ? "" : flowName,
-                    category: flowCategory,
-                  })
-                }
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-1.5 rounded-xl cursor-pointer"
-              >
-                Publish Flow
-              </button>
             </div>
           </div>
+        </div>
+      ) : (
+        <div
+          className="w-full max-w-none min-w-0 min-h-screen bg-[#f3f7f5] text-xs text-slate-900"
+          style={HEADING_FONT_STYLE}
+        >
+          <header className="sticky top-0 z-30 w-full border-b border-slate-200/90 bg-white/95 backdrop-blur relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_ACCENT_STYLE} />
+            <div className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("list")}
+                  className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-slate-800 font-extrabold px-3 py-1.5 rounded-xl cursor-pointer"
+                >
+                  ← Back
+                </button>
 
-          {newResponseCount > 0 && (
-            <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3">
-              <span className="font-semibold">
-                New Flow submission received ({newResponseCount} new response
-                {newResponseCount > 1 ? "s" : ""}).
-              </span>
-              <div className="flex items-center gap-2">
+                {editingFlowName ? (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={flowName}
+                      onChange={(e) => setFlowName(e.target.value)}
+                      className="border border-emerald-500 rounded-lg px-2.5 py-1 font-bold text-slate-950 bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setEditingFlowName(false)}
+                      className="bg-[#043629] text-white font-extrabold px-2.5 py-1 rounded-lg cursor-pointer"
+                    >
+                      ✓
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setEditingFlowName(true)}
+                    className="text-sm font-black text-slate-950 hover:text-emerald-700 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span>{flowName}</span>
+                    <span className="text-slate-400 text-[11px]">✎</span>
+                  </button>
+                )}
+
+                <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-[#f3f7f5] border border-slate-200 text-slate-700">
+                  {flowStatus}
+                </span>
+
+                {currentMetaFlowId && (
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-50 text-[#043629] border border-emerald-200 font-bold">
+                    Meta ID: {currentMetaFlowId}
+                  </span>
+                )}
+
+                <select
+                  value={selectedWabaId}
+                  onChange={(e) => setSelectedWabaId(e.target.value)}
+                  aria-label="Select WABA Channel"
+                  className="border border-slate-200 rounded-xl px-2.5 py-1.5 bg-[#f3f7f5] font-bold text-slate-800 text-[11px] max-w-[300px] focus:bg-white focus:outline-none focus:border-emerald-600"
+                >
+                  {wabaAccounts.length === 0 ? (
+                    <option value="">No Onboarded WABA Channel Found</option>
+                  ) : (
+                    wabaAccounts.map((acc) => (
+                      <option key={acc.id} value={acc.wabaId}>
+                        {formatChannelLabel(acc)}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-6 font-extrabold text-slate-600">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("build")}
+                  className={`pb-1 border-b-2 cursor-pointer ${
+                    activeTab === "build"
+                      ? "border-[#043629] text-[#043629]"
+                      : "border-transparent text-slate-400"
+                  }`}
+                >
+                  Build
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -1833,581 +1778,589 @@ export default function WhatsAppFlowsPage() {
                     setNewResponseCount(0);
                     fetchFlowResponses(false);
                   }}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1 rounded-lg cursor-pointer text-[11px]"
+                  className={`pb-1 border-b-2 cursor-pointer flex items-center gap-1.5 ${
+                    activeTab === "responses"
+                      ? "border-[#043629] text-[#043629]"
+                      : "border-transparent text-slate-400"
+                  }`}
                 >
-                  Open Responses
+                  <span>Responses</span>
+                  {responses.length > 0 && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-100 text-[#043629] font-extrabold tabular-nums">
+                      {responses.length}
+                    </span>
+                  )}
+                  {newResponseCount > 0 && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-600 text-white font-extrabold tabular-nums">
+                      +{newResponseCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={openJsonViewerFromBuilder}
+                  className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-slate-800 font-extrabold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                >
+                  View / Copy JSON
                 </button>
                 <button
                   type="button"
-                  onClick={() => setNewResponseCount(0)}
-                  className="border border-emerald-300 bg-white text-emerald-800 font-bold px-2.5 py-1 rounded-lg cursor-pointer text-[11px]"
+                  onClick={() => {
+                    setEndpointEnabled(false);
+                    setKeyStatusText("");
+                  }}
+                  className={`border font-extrabold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] ${
+                    !endpointEnabled
+                      ? "border-amber-400 bg-amber-50 text-amber-800"
+                      : "border-slate-200 bg-white text-slate-600"
+                  }`}
                 >
-                  Dismiss
+                  Without endpoint
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEndpointEnabled(true);
+                    setKeyStatusText("");
+                  }}
+                  className={`border font-extrabold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] ${
+                    endpointEnabled
+                      ? "border-emerald-400 bg-emerald-50 text-[#043629]"
+                      : "border-slate-200 bg-white text-slate-600"
+                  }`}
+                >
+                  With endpoint
+                </button>
+                <button
+                  type="button"
+                  disabled={savingDraft}
+                  onClick={() => handleSaveDraft()}
+                  className="border border-emerald-400 bg-emerald-50 text-[#043629] hover:bg-emerald-100 font-extrabold px-3.5 py-1.5 rounded-xl cursor-pointer disabled:opacity-50"
+                >
+                  {savingDraft ? "Saving..." : "Save as draft"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openPublishModal({
+                      name: flowName === "New Flow" ? "" : flowName,
+                      category: flowCategory,
+                    })
+                  }
+                  className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-1.5 rounded-xl cursor-pointer"
+                >
+                  Publish Flow
                 </button>
               </div>
             </div>
-          )}
+          </header>
 
-          {bannerError && (
-            <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-2.5 font-medium">
-              {bannerError}
-            </div>
-          )}
-          {bannerSuccess && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-4 py-2.5 font-medium">
-              {bannerSuccess}
-            </div>
-          )}
-
-          {activeTab === "responses" ? (
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-bold text-sm text-slate-900">
-                    {flowName} — Flow Response Report ({responses.length})
-                  </h2>
-                  <p className="text-[11px] text-slate-500">
-                    View customer submissions mapped to flow fields, revert activity, and export data as CSV or JSON.
-                  </p>
-                </div>
-
+          <div className="space-y-4 w-full max-w-none px-4 py-5 sm:px-6">
+            {newResponseCount > 0 && (
+              <div className="bg-emerald-50 border border-emerald-300 text-emerald-950 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3">
+                <span className="font-bold">
+                  New Flow submission received ({newResponseCount} new response
+                  {newResponseCount > 1 ? "s" : ""}).
+                </span>
                 <div className="flex items-center gap-2">
-                  <Link
-                    href={`/dashboard/automation/flows/report${
-                      currentFlowId
-                        ? `?flowId=${encodeURIComponent(currentFlowId)}${
-                            currentMetaFlowId
-                              ? `&metaFlowId=${encodeURIComponent(currentMetaFlowId)}`
-                              : ""
-                          }`
-                        : ""
-                    }`}
-                    className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3 py-1.5 rounded-xl text-[11px]"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab("responses");
+                      setNewResponseCount(0);
+                      fetchFlowResponses(false);
+                    }}
+                    className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-3 py-1 rounded-lg cursor-pointer text-[11px]"
                   >
-                    Open Full Flow Report
-                  </Link>
-                  {responses.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleExportFlowReportCsv}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
+                    Open Responses
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewResponseCount(0)}
+                    className="border border-emerald-300 bg-white text-[#043629] font-extrabold px-2.5 py-1 rounded-lg cursor-pointer text-[11px]"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {bannerError && (
+              <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl px-4 py-2.5 font-bold">
+                {bannerError}
+              </div>
+            )}
+            {bannerSuccess && (
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl px-4 py-2.5 font-bold">
+                {bannerSuccess}
+              </div>
+            )}
+
+            {activeTab === "responses" ? (
+              <div className={`${CARD_SHELL} p-6 space-y-4 relative overflow-hidden`}>
+                <div className="absolute inset-x-0 top-0 h-1" style={TOP_ACCENT_STYLE} />
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <div>
+                    <h2 className="font-black text-sm text-slate-950">
+                      {flowName} — Flow Response Report ({responses.length})
+                    </h2>
+                    <p className="text-[11px] text-slate-500">
+                      View customer submissions mapped to flow fields, revert activity, and export data as CSV or JSON.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/dashboard/automation/flows/report${
+                        currentFlowId
+                          ? `?flowId=${encodeURIComponent(currentFlowId)}${
+                              currentMetaFlowId
+                                ? `&metaFlowId=${encodeURIComponent(currentMetaFlowId)}`
+                                : ""
+                            }`
+                          : ""
+                      }`}
+                      className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-3 py-1.5 rounded-xl text-[11px]"
                     >
-                      Export CSV Report
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={loadingResponses}
-                    onClick={() => fetchFlowResponses(false)}
-                    className="border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
-                  >
-                    {loadingResponses ? "Refreshing..." : "Refresh Responses"}
-                  </button>
-                </div>
-              </div>
-
-              {loadingResponses && responses.length === 0 ? (
-                <div className="py-10 text-center text-slate-400">
-                  Loading flow responses...
-                </div>
-              ) : responses.length === 0 ? (
-                <div className="py-10 text-center text-slate-400">
-                  No responses submitted for this flow yet.
-                </div>
-              ) : (
-                <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                  <table className="w-full text-left border-collapse text-[11px]">
-                    <thead>
-                      <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
-                        <th className="py-2.5 px-3 font-bold">#</th>
-                        <th className="py-2.5 px-3 font-bold">Customer</th>
-                        <th className="py-2.5 px-3 font-bold">Submitted At</th>
-                        {flowReportColumns.map((col) => (
-                          <th key={col.key} className="py-2.5 px-3 font-bold">
-                            {col.label}
-                          </th>
-                        ))}
-                        <th className="py-2.5 px-3 font-bold">Customer Revert</th>
-                        <th className="py-2.5 px-3 font-bold text-right">
-                          Actions
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {responses.map((r, idx) => {
-                        let parsedObj: Record<string, any> =
-                          r.parsedData && typeof r.parsedData === "object"
-                            ? r.parsedData
-                            : {};
-
-                        if (Object.keys(parsedObj).length === 0 && r.rawJson) {
-                          try {
-                            parsedObj = JSON.parse(r.rawJson) || {};
-                          } catch {
-                            parsedObj = {};
-                          }
-                        }
-
-                        const formattedRaw =
-                          r.rawJson || JSON.stringify(r, null, 2);
-
-                        return (
-                          <tr
-                            key={r.id}
-                            className="hover:bg-slate-50/80 align-top"
-                          >
-                            <td className="py-2.5 px-3 font-semibold text-slate-500">
-                              {idx + 1}
-                            </td>
-                            <td className="py-2.5 px-3">
-                              <div className="font-bold text-slate-900">
-                                {r.customerName || "Customer"}
-                              </div>
-                              <div className="font-mono text-slate-500">
-                                {r.customerPhone || "-"}
-                              </div>
-                            </td>
-                            <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
-                              {new Date(r.createdAt).toLocaleString()}
-                            </td>
-                            {flowReportColumns.map((col) => {
-                              const rawVal = resolveResponseCellValue(
-                                parsedObj,
-                                col
-                              );
-                              const displayVal =
-                                rawVal === undefined ||
-                                rawVal === null ||
-                                rawVal === ""
-                                  ? "-"
-                                  : typeof rawVal === "object"
-                                  ? JSON.stringify(rawVal)
-                                  : String(rawVal);
-                              return (
-                                <td
-                                  key={col.key}
-                                  className="py-2.5 px-3 font-semibold text-slate-800 max-w-[200px] break-words"
-                                >
-                                  {displayVal}
-                                </td>
-                              );
-                            })}
-                            <td className="py-2.5 px-3 max-w-[220px]">
-                              {r.lastRevertText ? (
-                                <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 text-emerald-900">
-                                  <div className="font-semibold break-words">
-                                    {r.lastRevertText}
-                                  </div>
-                                  {r.lastRevertAt && (
-                                    <div className="text-[10px] text-emerald-700 mt-0.5">
-                                      {new Date(r.lastRevertAt).toLocaleString()}
-                                    </div>
-                                  )}
-                                </div>
-                              ) : (
-                                <span className="text-slate-400">
-                                  No revert yet
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setCopiedJson(false);
-                                    setJsonModalTitle(
-                                      `Response JSON — ${r.customerPhone || r.id}`
-                                    );
-                                    setJsonContent(formattedRaw);
-                                    setJsonModalOpen(true);
-                                  }}
-                                  className="border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-bold px-2.5 py-1 rounded-lg cursor-pointer"
-                                >
-                                  JSON
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDownloadFlowResponse(r)}
-                                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded-lg cursor-pointer"
-                                >
-                                  Download
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div
-              className={`grid grid-cols-1 gap-4 items-start ${
-                showSideBySideEndpoint
-                  ? "xl:grid-cols-12"
-                  : "lg:grid-cols-12"
-              }`}
-            >
-              {/* Screens Sidebar */}
-              <div
-                className={`${
-                  showSideBySideEndpoint ? "xl:col-span-2" : "lg:col-span-2"
-                } bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-3 space-y-2`}
-              >
-                <div className="flex items-center justify-between px-1">
-                  <span className="font-bold text-slate-700">Screens</span>
-                  <button
-                    type="button"
-                    onClick={addNewScreen}
-                    className="text-emerald-700 hover:text-emerald-800 font-bold text-[11px] cursor-pointer"
-                  >
-                    + New Screen
-                  </button>
-                </div>
-
-                <div className="space-y-1.5">
-                  {screens.map((scr) => {
-                    const isSelected = scr.id === activeScreen?.id;
-                    return (
-                      <div
-                        key={scr.id}
-                        className={`flex items-center justify-between px-3 py-2 rounded-xl font-bold ${
-                          isSelected
-                            ? "bg-emerald-600 text-white"
-                            : "bg-slate-50 hover:bg-slate-100 text-slate-700"
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setActiveScreenId(scr.id)}
-                          className="truncate text-left flex-1 cursor-pointer"
-                        >
-                          {scr.title}
-                        </button>
-                        {screens.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => setScreenToDeleteId(scr.id)}
-                            className={`ml-2 text-xs cursor-pointer ${
-                              isSelected
-                                ? "text-white/80 hover:text-white"
-                                : "text-rose-500 hover:text-rose-700"
-                            }`}
-                            title="Delete Screen"
-                          >
-                            🗑
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Screen Components Editor */}
-              <div
-                className={`${
-                  showSideBySideEndpoint ? "xl:col-span-4" : "lg:col-span-6"
-                } bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4 relative`}
-              >
-                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                  {editingScreenTitle && activeScreen ? (
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={activeScreen.title}
-                        onChange={(e) =>
-                          updateActiveScreen((s) => ({
-                            ...s,
-                            title: e.target.value,
-                          }))
-                        }
-                        className="border border-emerald-500 rounded-lg px-2.5 py-1 font-bold text-slate-900"
-                      />
+                      Open Full Flow Report
+                    </Link>
+                    {responses.length > 0 && (
                       <button
                         type="button"
-                        onClick={() => setEditingScreenTitle(false)}
-                        className="bg-emerald-600 text-white font-bold px-2.5 py-1 rounded-lg cursor-pointer"
+                        onClick={handleExportFlowReportCsv}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
                       >
-                        ✓
+                        Export CSV Report
                       </button>
-                    </div>
-                  ) : (
+                    )}
                     <button
                       type="button"
-                      onClick={() => setEditingScreenTitle(true)}
-                      className="font-bold text-sm text-slate-900 flex items-center gap-1.5 cursor-pointer"
+                      disabled={loadingResponses}
+                      onClick={() => fetchFlowResponses(false)}
+                      className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-slate-800 font-extrabold px-3 py-1.5 rounded-xl cursor-pointer text-[11px]"
                     >
-                      <span>{activeScreen?.title}</span>
-                      <span className="text-slate-400 text-xs">✎</span>
+                      {loadingResponses ? "Refreshing..." : "Refresh Responses"}
                     </button>
-                  )}
+                  </div>
                 </div>
 
-                <div className="space-y-3">
-                  {activeScreen?.components.map((comp) => {
-                    const isTextBlock = [
-                      "large_heading",
-                      "small_heading",
-                      "caption",
-                      "body",
-                    ].includes(comp.type);
-                    const isImageBlock = comp.type === "image";
-                    const isUrlInputBlock = comp.type === "url_input";
-                    const isSelectionWithOptions = [
-                      "single_choice",
-                      "multi_choice",
-                      "dropdown",
-                    ].includes(comp.type);
-                    const isInputField = [
-                      "text_input",
-                      "number_input",
-                      "password_input",
-                      "email_input",
-                      "phone_input",
-                      "paragraph_input",
-                      "date_picker",
-                    ].includes(comp.type);
+                {loadingResponses && responses.length === 0 ? (
+                  <div className="py-10 text-center font-semibold text-slate-400">
+                    Loading flow responses...
+                  </div>
+                ) : responses.length === 0 ? (
+                  <div className="py-10 text-center font-medium text-slate-400">
+                    No responses submitted for this flow yet.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+                    <table className="w-full text-left border-collapse text-[11px]">
+                      <thead>
+                        <tr className="bg-[#f3f7f5] text-[#043629] border-b border-slate-200">
+                          <th className="py-2.5 px-3 font-black">#</th>
+                          <th className="py-2.5 px-3 font-black">Customer</th>
+                          <th className="py-2.5 px-3 font-black">Submitted At</th>
+                          {flowReportColumns.map((col) => (
+                            <th key={col.key} className="py-2.5 px-3 font-black">
+                              {col.label}
+                            </th>
+                          ))}
+                          <th className="py-2.5 px-3 font-black">Customer Revert</th>
+                          <th className="py-2.5 px-3 font-black text-right">
+                            Actions
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200/80 bg-white">
+                        {responses.map((r, idx) => {
+                          let parsedObj: Record<string, any> =
+                            r.parsedData && typeof r.parsedData === "object"
+                              ? r.parsedData
+                              : {};
 
-                    const currentImageUrl =
-                      comp.mediaUrl || comp.imageUrl || "";
-                    const effectiveMaxUrls = clampUrlCount(comp);
+                          if (Object.keys(parsedObj).length === 0 && r.rawJson) {
+                            try {
+                              parsedObj = JSON.parse(r.rawJson) || {};
+                            } catch {
+                              parsedObj = {};
+                            }
+                          }
 
-                    return (
-                      <div
-                        key={comp.id}
-                        className="border border-slate-200 rounded-xl p-3.5 bg-slate-50/40 space-y-2.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 flex-1">
-                            <span className="text-slate-400 font-bold select-none">
-                              ⋮⋮
-                            </span>
-                            <select
-                              value={comp.type}
-                              onChange={(e) =>
-                                updateComponent(comp.id, {
-                                  type: e.target.value as ComponentType,
-                                })
-                              }
-                              className="border border-slate-200 rounded-lg px-2 py-1 bg-white font-bold text-[11px] text-slate-700"
+                          const formattedRaw =
+                            r.rawJson || JSON.stringify(r, null, 2);
+
+                          return (
+                            <tr
+                              key={r.id}
+                              className="hover:bg-emerald-50/35 align-top"
                             >
-                              {COMPONENT_PALETTE.map((item) => (
-                                <option key={item.type} value={item.type}>
-                                  {item.title}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
+                              <td className="py-2.5 px-3 font-bold text-slate-500 tabular-nums">
+                                {idx + 1}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <div className="font-bold text-slate-950">
+                                  {r.customerName || "Customer"}
+                                </div>
+                                <div className="font-mono text-slate-500">
+                                  {r.customerPhone || "-"}
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap tabular-nums">
+                                {new Date(r.createdAt).toLocaleString()}
+                              </td>
+                              {flowReportColumns.map((col) => {
+                                const rawVal = resolveResponseCellValue(
+                                  parsedObj,
+                                  col
+                                );
+                                const displayVal =
+                                  rawVal === undefined ||
+                                  rawVal === null ||
+                                  rawVal === ""
+                                    ? "-"
+                                    : typeof rawVal === "object"
+                                    ? JSON.stringify(rawVal)
+                                    : String(rawVal);
+                                return (
+                                  <td
+                                    key={col.key}
+                                    className="py-2.5 px-3 font-semibold text-slate-800 max-w-[200px] break-words"
+                                  >
+                                    {displayVal}
+                                  </td>
+                                );
+                              })}
+                              <td className="py-2.5 px-3 max-w-[220px]">
+                                {r.lastRevertText ? (
+                                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5 text-emerald-950">
+                                    <div className="font-semibold break-words">
+                                      {r.lastRevertText}
+                                    </div>
+                                    {r.lastRevertAt && (
+                                      <div className="text-[10px] text-emerald-700 mt-0.5 tabular-nums">
+                                        {new Date(r.lastRevertAt).toLocaleString()}
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-400">
+                                    No revert yet
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCopiedJson(false);
+                                      setJsonModalTitle(
+                                        `Response JSON — ${r.customerPhone || r.id}`
+                                      );
+                                      setJsonContent(formattedRaw);
+                                      setJsonModalOpen(true);
+                                    }}
+                                    className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-[#043629] font-extrabold px-2.5 py-1 rounded-lg cursor-pointer"
+                                  >
+                                    JSON
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDownloadFlowResponse(r)}
+                                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-2.5 py-1 rounded-lg cursor-pointer"
+                                  >
+                                    Download
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div
+                className={`grid grid-cols-1 gap-4 items-start ${
+                  showSideBySideEndpoint
+                    ? "xl:grid-cols-12"
+                    : "lg:grid-cols-12"
+                }`}
+              >
+                {/* Screens Sidebar */}
+                <div
+                  className={`${
+                    showSideBySideEndpoint ? "xl:col-span-2" : "lg:col-span-2"
+                  } ${CARD_SHELL} p-3 space-y-2`}
+                >
+                  <div className="flex items-center justify-between px-1">
+                    <span className="font-black text-slate-800">Screens</span>
+                    <button
+                      type="button"
+                      onClick={addNewScreen}
+                      className="text-emerald-700 hover:text-[#043629] font-extrabold text-[11px] cursor-pointer"
+                    >
+                      + New Screen
+                    </button>
+                  </div>
 
-                          <div className="flex items-center gap-3">
-                            {!isTextBlock && !isImageBlock && (
-                              <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={Boolean(comp.required)}
-                                  onChange={(e) =>
-                                    updateComponent(comp.id, {
-                                      required: e.target.checked,
-                                    })
-                                  }
-                                />
-                                <span>Required</span>
-                              </label>
-                            )}
+                  <div className="space-y-1.5">
+                    {screens.map((scr) => {
+                      const isSelected = scr.id === activeScreen?.id;
+                      return (
+                        <div
+                          key={scr.id}
+                          className={`flex items-center justify-between px-3 py-2 rounded-xl font-bold ${
+                            isSelected
+                              ? "bg-[#043629] text-white"
+                              : "bg-[#f3f7f5] hover:bg-emerald-50 text-slate-700"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setActiveScreenId(scr.id)}
+                            className="truncate text-left flex-1 cursor-pointer"
+                          >
+                            {scr.title}
+                          </button>
+                          {screens.length > 1 && (
                             <button
                               type="button"
-                              onClick={() => deleteComponent(comp.id)}
-                              className="text-rose-600 hover:text-rose-700 font-bold text-xs cursor-pointer"
-                              title="Remove component"
+                              onClick={() => setScreenToDeleteId(scr.id)}
+                              className={`ml-2 text-xs cursor-pointer ${
+                                isSelected
+                                  ? "text-white/80 hover:text-white"
+                                  : "text-rose-500 hover:text-rose-700"
+                              }`}
+                              title="Delete Screen"
                             >
                               🗑
                             </button>
-                          </div>
+                          )}
                         </div>
+                      );
+                    })}
+                  </div>
+                </div>
 
-                        {isTextBlock ? (
-                          <div className="space-y-1">
-                            <input
-                              type="text"
-                              value={comp.text}
-                              maxLength={80}
-                              onChange={(e) =>
-                                updateComponent(comp.id, { text: e.target.value })
-                              }
-                              className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
-                            />
-                            <div className="text-right text-[10px] text-slate-400">
-                              {comp.text.length}/80
-                            </div>
-                          </div>
-                        ) : isImageBlock ? (
-                          <div className="space-y-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <label className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg cursor-pointer text-[11px]">
-                                {uploadingCompId === comp.id
-                                  ? "Uploading..."
-                                  : "Upload Image"}
-                                <input
-                                  type="file"
-                                  accept="image/png,image/jpeg,image/jpg,image/webp"
-                                  className="hidden"
-                                  onChange={(e) => {
-                                    handleImageFileUpload(
-                                      comp,
-                                      e.target.files?.[0]
-                                    );
-                                    e.target.value = "";
-                                  }}
-                                />
-                              </label>
+                {/* Screen Components Editor */}
+                <div
+                  className={`${
+                    showSideBySideEndpoint ? "xl:col-span-4" : "lg:col-span-6"
+                  } ${CARD_SHELL} p-5 space-y-4 relative overflow-hidden`}
+                >
+                  <div className="absolute inset-x-0 top-0 h-1" style={TOP_ACCENT_STYLE} />
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3 pt-0.5">
+                    {editingScreenTitle && activeScreen ? (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={activeScreen.title}
+                          onChange={(e) =>
+                            updateActiveScreen((s) => ({
+                              ...s,
+                              title: e.target.value,
+                            }))
+                          }
+                          className="border border-emerald-500 rounded-lg px-2.5 py-1 font-bold text-slate-950"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setEditingScreenTitle(false)}
+                          className="bg-[#043629] text-white font-extrabold px-2.5 py-1 rounded-lg cursor-pointer"
+                        >
+                          ✓
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setEditingScreenTitle(true)}
+                        className="font-black text-sm text-slate-950 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <span>{activeScreen?.title}</span>
+                        <span className="text-slate-400 text-xs">✎</span>
+                      </button>
+                    )}
+                  </div>
 
-                              {currentImageUrl && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateComponent(comp.id, {
-                                      mediaUrl: "",
-                                      imageUrl: "",
-                                      mediaName: "",
-                                    })
-                                  }
-                                  className="border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-2.5 py-1.5 rounded-lg cursor-pointer text-[11px]"
-                                >
-                                  Clear
-                                </button>
-                              )}
+                  <div className="space-y-3">
+                    {activeScreen?.components.map((comp) => {
+                      const isTextBlock = [
+                        "large_heading",
+                        "small_heading",
+                        "caption",
+                        "body",
+                      ].includes(comp.type);
+                      const isImageBlock = comp.type === "image";
+                      const isUrlInputBlock = comp.type === "url_input";
+                      const isSelectionWithOptions = [
+                        "single_choice",
+                        "multi_choice",
+                        "dropdown",
+                      ].includes(comp.type);
+                      const isInputField = [
+                        "text_input",
+                        "number_input",
+                        "password_input",
+                        "email_input",
+                        "phone_input",
+                        "paragraph_input",
+                        "date_picker",
+                      ].includes(comp.type);
 
-                              {comp.mediaName && (
-                                <span className="text-[11px] font-semibold text-slate-600 truncate max-w-[200px]">
-                                  {comp.mediaName}
-                                </span>
-                              )}
-                            </div>
+                      const currentImageUrl =
+                        comp.mediaUrl || comp.imageUrl || "";
+                      const effectiveMaxUrls = clampUrlCount(comp);
 
-                            <input
-                              type="text"
-                              value={currentImageUrl}
-                              onChange={(e) =>
-                                updateComponent(comp.id, {
-                                  mediaUrl: e.target.value,
-                                  imageUrl: e.target.value,
-                                })
-                              }
-                              placeholder="Paste Image URL (JPG/PNG/WEBP) or upload an image..."
-                              className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
-                            />
-                          </div>
-                        ) : isUrlInputBlock ? (
-                          <div className="space-y-2.5">
-                            <div>
-                              <input
-                                type="text"
-                                value={comp.label}
-                                maxLength={20}
-                                onChange={(e) =>
-                                  updateComponent(comp.id, { label: e.target.value })
-                                }
-                                placeholder="URL Field Label"
-                                className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
-                              />
-                              <div className="text-right text-[10px] text-slate-400">
-                                {comp.label.length}/20
-                              </div>
-                            </div>
-
-                            <div>
-                              <input
-                                type="text"
-                                value={comp.helperText || ""}
-                                maxLength={30}
+                      return (
+                        <div
+                          key={comp.id}
+                          className="border border-slate-200 rounded-xl p-3.5 bg-[#f3f7f5]/60 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 flex-1">
+                              <span className="text-slate-400 font-bold select-none">
+                                ⋮⋮
+                              </span>
+                              <select
+                                value={comp.type}
                                 onChange={(e) =>
                                   updateComponent(comp.id, {
-                                    helperText: e.target.value,
+                                    type: e.target.value as ComponentType,
                                   })
                                 }
-                                placeholder="Helper text (e.g. https://example.com)"
-                                className="w-full border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-[11px] text-slate-700"
-                              />
-                              <div className="text-right text-[10px] text-slate-400">
-                                {(comp.helperText || "").length}/30
-                              </div>
+                                className="border border-slate-200 rounded-lg px-2 py-1 bg-white font-bold text-[11px] text-slate-700"
+                              >
+                                {COMPONENT_PALETTE.map((item) => (
+                                  <option key={item.type} value={item.type}>
+                                    {item.title}
+                                  </option>
+                                ))}
+                              </select>
                             </div>
 
-                            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <label className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-950 cursor-pointer">
+                            <div className="flex items-center gap-3">
+                              {!isTextBlock && !isImageBlock && (
+                                <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
                                   <input
                                     type="checkbox"
-                                    checked={comp.allowMultipleUrls !== false}
+                                    checked={Boolean(comp.required)}
                                     onChange={(e) =>
                                       updateComponent(comp.id, {
-                                        allowMultipleUrls: e.target.checked,
-                                        maxUrls: e.target.checked
-                                          ? Math.max(2, comp.maxUrls || MAX_URL_LINKS)
-                                          : 1,
+                                        required: e.target.checked,
                                       })
                                     }
                                   />
-                                  <span>Multiple URLs (Max {MAX_URL_LINKS} Links)</span>
+                                  <span>Required</span>
                                 </label>
-
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-[10px] font-bold text-slate-600 uppercase">
-                                    Links Count:
-                                  </span>
-                                  <select
-                                    disabled={comp.allowMultipleUrls === false}
-                                    value={effectiveMaxUrls}
-                                    onChange={(e) =>
-                                      updateComponent(comp.id, {
-                                        maxUrls: Math.max(
-                                          1,
-                                          Math.min(
-                                            MAX_URL_LINKS,
-                                            Number(e.target.value) || MAX_URL_LINKS
-                                          )
-                                        ),
-                                      })
-                                    }
-                                    className="border border-slate-300 rounded-lg px-2 py-1 bg-white font-bold text-[11px] text-slate-800 disabled:opacity-50"
-                                  >
-                                    {[1, 2, 3, 4, 5].map((num) => (
-                                      <option key={num} value={num}>
-                                        {num} {num === 1 ? "Link" : "Links"}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
-                              </div>
-                              <div className="text-[10px] text-emerald-900">
-                                Renders {effectiveMaxUrls} URL input box
-                                {effectiveMaxUrls > 1 ? "es" : ""} (up to {MAX_URL_LINKS} links maximum) for customer submission.
-                              </div>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => deleteComponent(comp.id)}
+                                className="text-rose-600 hover:text-rose-700 font-bold text-xs cursor-pointer"
+                                title="Remove component"
+                              >
+                                🗑
+                              </button>
                             </div>
                           </div>
-                        ) : (
-                          <div className="space-y-2">
-                            <div>
+
+                          {isTextBlock ? (
+                            <div className="space-y-1">
                               <input
                                 type="text"
-                                value={comp.label}
-                                maxLength={20}
+                                value={comp.text}
+                                maxLength={80}
                                 onChange={(e) =>
-                                  updateComponent(comp.id, { label: e.target.value })
+                                  updateComponent(comp.id, { text: e.target.value })
                                 }
-                                placeholder="Label"
-                                className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-800"
+                                className="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white text-slate-800"
                               />
-                              <div className="text-right text-[10px] text-slate-400">
-                                {comp.label.length}/20
+                              <div className="text-right text-[10px] text-slate-400 tabular-nums">
+                                {comp.text.length}/80
                               </div>
                             </div>
+                          ) : isImageBlock ? (
+                            <div className="space-y-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <label className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg cursor-pointer text-[11px]">
+                                  {uploadingCompId === comp.id
+                                    ? "Uploading..."
+                                    : "Upload Image"}
+                                  <input
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/jpg,image/webp"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      handleImageFileUpload(
+                                        comp,
+                                        e.target.files?.[0]
+                                      );
+                                      e.target.value = "";
+                                    }}
+                                  />
+                                </label>
 
-                            {isInputField && (
+                                {currentImageUrl && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateComponent(comp.id, {
+                                        mediaUrl: "",
+                                        imageUrl: "",
+                                        mediaName: "",
+                                      })
+                                    }
+                                    className="border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-2.5 py-1.5 rounded-lg cursor-pointer text-[11px]"
+                                  >
+                                    Clear
+                                  </button>
+                                )}
+
+                                {comp.mediaName && (
+                                  <span className="text-[11px] font-semibold text-slate-600 truncate max-w-[200px]">
+                                    {comp.mediaName}
+                                  </span>
+                                )}
+                              </div>
+
+                              <input
+                                type="text"
+                                value={currentImageUrl}
+                                onChange={(e) =>
+                                  updateComponent(comp.id, {
+                                    mediaUrl: e.target.value,
+                                    imageUrl: e.target.value,
+                                  })
+                                }
+                                placeholder="Paste Image URL (JPG/PNG/WEBP) or upload an image..."
+                                className="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white text-slate-800"
+                              />
+                            </div>
+                          ) : isUrlInputBlock ? (
+                            <div className="space-y-2.5">
+                              <div>
+                                <input
+                                  type="text"
+                                  value={comp.label}
+                                  maxLength={20}
+                                  onChange={(e) =>
+                                    updateComponent(comp.id, { label: e.target.value })
+                                  }
+                                  placeholder="URL Field Label"
+                                  className="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white text-slate-800"
+                                />
+                                <div className="text-right text-[10px] text-slate-400 tabular-nums">
+                                  {comp.label.length}/20
+                                </div>
+                              </div>
+
                               <div>
                                 <input
                                   type="text"
@@ -2418,492 +2371,584 @@ export default function WhatsAppFlowsPage() {
                                       helperText: e.target.value,
                                     })
                                   }
-                                  placeholder="Helper text (optional)"
+                                  placeholder="Helper text (e.g. https://example.com)"
                                   className="w-full border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-[11px] text-slate-700"
                                 />
-                                <div className="text-right text-[10px] text-slate-400">
+                                <div className="text-right text-[10px] text-slate-400 tabular-nums">
                                   {(comp.helperText || "").length}/30
                                 </div>
                               </div>
-                            )}
 
-                            {isSelectionWithOptions && (
-                              <div className="space-y-1.5">
-                                {(comp.options || ["Option 1", "Option 2"]).map(
-                                  (opt, idx) => (
-                                    <div
-                                      key={idx}
-                                      className="flex items-center gap-2"
+                              <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <label className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-950 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={comp.allowMultipleUrls !== false}
+                                      onChange={(e) =>
+                                        updateComponent(comp.id, {
+                                          allowMultipleUrls: e.target.checked,
+                                          maxUrls: e.target.checked
+                                            ? Math.max(2, comp.maxUrls || MAX_URL_LINKS)
+                                            : 1,
+                                        })
+                                      }
+                                    />
+                                    <span>Multiple URLs (Max {MAX_URL_LINKS} Links)</span>
+                                  </label>
+
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-[10px] font-bold text-slate-600 uppercase">
+                                      Links Count:
+                                    </span>
+                                    <select
+                                      disabled={comp.allowMultipleUrls === false}
+                                      value={effectiveMaxUrls}
+                                      onChange={(e) =>
+                                        updateComponent(comp.id, {
+                                          maxUrls: Math.max(
+                                            1,
+                                            Math.min(
+                                              MAX_URL_LINKS,
+                                              Number(e.target.value) || MAX_URL_LINKS
+                                            )
+                                          ),
+                                        })
+                                      }
+                                      className="border border-slate-200 rounded-lg px-2 py-1 bg-white font-bold text-[11px] text-slate-800 disabled:opacity-50"
                                     >
-                                      <input
-                                        type="text"
-                                        value={opt}
-                                        maxLength={30}
-                                        onChange={(e) =>
-                                          updateOptionValue(
-                                            comp.id,
-                                            idx,
-                                            e.target.value
-                                          )
-                                        }
-                                        className="flex-1 border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-[11px] text-slate-700"
-                                      />
-                                      <span className="text-[10px] text-slate-400">
-                                        {opt.length}/30
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          deleteOptionValue(comp.id, idx)
-                                        }
-                                        className="text-slate-400 hover:text-rose-600 text-xs cursor-pointer"
-                                      >
-                                        🗑
-                                      </button>
-                                    </div>
-                                  )
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => addOptionToComponent(comp.id)}
-                                  className="text-emerald-700 hover:text-emerald-800 font-bold text-[11px] cursor-pointer"
-                                >
-                                  + Add option
-                                </button>
+                                      {[1, 2, 3, 4, 5].map((num) => (
+                                        <option key={num} value={num}>
+                                          {num} {num === 1 ? "Link" : "Links"}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                </div>
+                                <div className="text-[10px] text-emerald-900">
+                                  Renders {effectiveMaxUrls} URL input box
+                                  {effectiveMaxUrls > 1 ? "es" : ""} (up to {MAX_URL_LINKS} links maximum) for customer submission.
+                                </div>
                               </div>
-                            )}
-
-                            {comp.type === "opt_in" && (
-                              <div className="flex items-center justify-between pt-1">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateComponent(comp.id, {
-                                      readMoreEnabled: !comp.readMoreEnabled,
-                                    })
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <div>
+                                <input
+                                  type="text"
+                                  value={comp.label}
+                                  maxLength={20}
+                                  onChange={(e) =>
+                                    updateComponent(comp.id, { label: e.target.value })
                                   }
-                                  className="text-slate-600 hover:text-slate-900 font-semibold text-[11px] cursor-pointer"
-                                >
-                                  {comp.readMoreEnabled
-                                    ? "✓ Read more screen enabled"
-                                    : 'Add "Read more" screen'}
-                                </button>
+                                  placeholder="Label"
+                                  className="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white text-slate-800"
+                                />
+                                <div className="text-right text-[10px] text-slate-400 tabular-nums">
+                                  {comp.label.length}/20
+                                </div>
                               </div>
-                            )}
-                          </div>
+
+                              {isInputField && (
+                                <div>
+                                  <input
+                                    type="text"
+                                    value={comp.helperText || ""}
+                                    maxLength={30}
+                                    onChange={(e) =>
+                                      updateComponent(comp.id, {
+                                        helperText: e.target.value,
+                                      })
+                                    }
+                                    placeholder="Helper text (optional)"
+                                    className="w-full border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-[11px] text-slate-700"
+                                  />
+                                  <div className="text-right text-[10px] text-slate-400 tabular-nums">
+                                    {(comp.helperText || "").length}/30
+                                  </div>
+                                </div>
+                              )}
+
+                              {isSelectionWithOptions && (
+                                <div className="space-y-1.5">
+                                  {(comp.options || ["Option 1", "Option 2"]).map(
+                                    (opt, idx) => (
+                                      <div
+                                        key={idx}
+                                        className="flex items-center gap-2"
+                                      >
+                                        <input
+                                          type="text"
+                                          value={opt}
+                                          maxLength={30}
+                                          onChange={(e) =>
+                                            updateOptionValue(
+                                              comp.id,
+                                              idx,
+                                              e.target.value
+                                            )
+                                          }
+                                          className="flex-1 border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-[11px] text-slate-700"
+                                        />
+                                        <span className="text-[10px] text-slate-400 tabular-nums">
+                                          {opt.length}/30
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            deleteOptionValue(comp.id, idx)
+                                          }
+                                          className="text-slate-400 hover:text-rose-600 text-xs cursor-pointer"
+                                        >
+                                          🗑
+                                        </button>
+                                      </div>
+                                    )
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => addOptionToComponent(comp.id)}
+                                    className="text-emerald-700 hover:text-[#043629] font-bold text-[11px] cursor-pointer"
+                                  >
+                                    + Add option
+                                  </button>
+                                </div>
+                              )}
+
+                              {comp.type === "opt_in" && (
+                                <div className="flex items-center justify-between pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateComponent(comp.id, {
+                                        readMoreEnabled: !comp.readMoreEnabled,
+                                      })
+                                    }
+                                    className="text-slate-600 hover:text-slate-900 font-semibold text-[11px] cursor-pointer"
+                                  >
+                                    {comp.readMoreEnabled
+                                      ? "✓ Read more screen enabled"
+                                      : 'Add "Read more" screen'}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {activeScreen && (
+                    <div className="border border-slate-200 rounded-xl p-3 bg-[#f3f7f5] space-y-1">
+                      <label className="block text-[11px] font-bold text-slate-700">
+                        Footer Button
+                      </label>
+                      <input
+                        type="text"
+                        value={activeScreen.footerLabel}
+                        maxLength={35}
+                        onChange={(e) =>
+                          updateActiveScreen((scr) => ({
+                            ...scr,
+                            footerLabel: e.target.value,
+                          }))
+                        }
+                        className="w-full border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-slate-800"
+                      />
+                      <div className="text-right text-[10px] text-slate-400 tabular-nums">
+                        {activeScreen.footerLabel.length}/35
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="pt-1 relative">
+                    <button
+                      type="button"
+                      onClick={() => setPickerOpen((prev) => !prev)}
+                      className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer"
+                    >
+                      + Add content
+                    </button>
+
+                    {pickerOpen && (
+                      <div className="mt-2 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 space-y-3 z-30">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                          <span className="font-bold text-slate-800">
+                            Select Meta Flow Component
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPickerOpen(false)}
+                            className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                          >
+                            ✕
+                          </button>
+                        </div>
+
+                        {(["TEXT", "TEXT ANSWER", "SELECTION", "MEDIA"] as const).map(
+                          (grp) => (
+                            <div key={grp} className="space-y-1.5">
+                              <div className="text-[10px] font-black text-slate-400">
+                                {grp}
+                              </div>
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                {COMPONENT_PALETTE.filter(
+                                  (p) => p.group === grp
+                                ).map((item) => (
+                                  <button
+                                    key={item.type}
+                                    type="button"
+                                    onClick={() => addComponentToScreen(item.type)}
+                                    className="border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/40 rounded-xl p-2.5 text-center space-y-1 cursor-pointer"
+                                  >
+                                    <div className="text-sm font-bold text-slate-700">
+                                      {item.badge}
+                                    </div>
+                                    <div className="text-[11px] font-semibold text-slate-700">
+                                      {item.title}
+                                    </div>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )
                         )}
                       </div>
-                    );
-                  })}
+                    )}
+                  </div>
                 </div>
 
-                {activeScreen && (
-                  <div className="border border-slate-200 rounded-xl p-3 bg-slate-50 space-y-1">
-                    <label className="block text-[11px] font-bold text-slate-600">
-                      Footer Button
-                    </label>
-                    <input
-                      type="text"
-                      value={activeScreen.footerLabel}
-                      maxLength={35}
-                      onChange={(e) =>
-                        updateActiveScreen((scr) => ({
-                          ...scr,
-                          footerLabel: e.target.value,
-                        }))
-                      }
-                      className="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white text-slate-800"
-                    />
-                    <div className="text-right text-[10px] text-slate-400">
-                      {activeScreen.footerLabel.length}/35
+                {/* Side-by-Side Endpoint Setup Panel (when "With endpoint" is active) */}
+                {showSideBySideEndpoint && (
+                  <div className={`xl:col-span-3 ${CARD_SHELL} p-4 space-y-3.5 relative overflow-hidden`}>
+                    <div className="absolute inset-x-0 top-0 h-1" style={TOP_ACCENT_STYLE} />
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 pt-0.5">
+                      <div>
+                        <h3 className="text-xs font-black text-slate-950">
+                          Endpoint Setup
+                        </h3>
+                        <p className="text-[10px] text-slate-500">
+                          RSA encryption key, endpoint URI, app link &amp; health check
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setEndpointEnabled(false)}
+                        className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                        title="Hide Endpoint Panel"
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    {keyStatusText && (
+                      <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-[11px] font-semibold text-emerald-950">
+                        {keyStatusText}
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <div className="font-bold text-slate-800 text-[11px]">
+                        1. Generate &amp; Register Key Pair
+                      </div>
+                      <button
+                        type="button"
+                        disabled={endpointActionLoading}
+                        onClick={() => handleEndpointAction("generate_key")}
+                        className="w-full bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                      >
+                        Generate &amp; Register Key Pair
+                      </button>
+                    </div>
+
+                    <div className="space-y-1 pt-2 border-t border-slate-100">
+                      <div className="font-bold text-slate-800 text-[11px]">
+                        2. Verify Public Key
+                      </div>
+                      <button
+                        type="button"
+                        disabled={endpointActionLoading}
+                        onClick={() => handleEndpointAction("check_key")}
+                        className="w-full border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-slate-800 font-extrabold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                      >
+                        Check Key Status
+                      </button>
+                    </div>
+
+                    <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                      <div className="font-bold text-slate-800 text-[11px]">
+                        3. Set Endpoint URI
+                      </div>
+                      <input
+                        type="url"
+                        value={endpointUri}
+                        onChange={(e) => setEndpointUri(e.target.value)}
+                        placeholder="https://your-domain.com/api/v1/meta/webhook"
+                        className="w-full border border-slate-200 rounded-xl px-2.5 py-1.5 bg-[#f3f7f5] focus:bg-white text-slate-800 text-[11px]"
+                      />
+                      <button
+                        type="button"
+                        disabled={endpointActionLoading}
+                        onClick={() => handleEndpointAction("save_uri")}
+                        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                      >
+                        Save Endpoint URI
+                      </button>
+                    </div>
+
+                    <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                      <div className="font-bold text-slate-800 text-[11px]">
+                        4. Connect WhatsApp App
+                      </div>
+                      <input
+                        type="text"
+                        value={selectedApp}
+                        onChange={(e) => setSelectedApp(e.target.value)}
+                        placeholder="Enter Meta App ID or App Name"
+                        className="w-full border border-slate-200 rounded-xl px-2.5 py-1.5 bg-[#f3f7f5] focus:bg-white text-slate-800 text-[11px]"
+                      />
+                      <button
+                        type="button"
+                        disabled={endpointActionLoading}
+                        onClick={() => handleEndpointAction("connect_app")}
+                        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                      >
+                        Connect to App
+                      </button>
+                    </div>
+
+                    <div className="space-y-1 pt-2 border-t border-slate-100">
+                      <div className="font-bold text-slate-800 text-[11px]">
+                        5. Health Check
+                      </div>
+                      <button
+                        type="button"
+                        disabled={endpointActionLoading}
+                        onClick={() => handleEndpointAction("health_check")}
+                        className="w-full border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-slate-800 font-extrabold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
+                      >
+                        Run Health Check
+                      </button>
                     </div>
                   </div>
                 )}
 
-                <div className="pt-1 relative">
-                  <button
-                    type="button"
-                    onClick={() => setPickerOpen((prev) => !prev)}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
-                  >
-                    + Add content
-                  </button>
+                {/* Live Phone Preview */}
+                <div
+                  className={`${
+                    showSideBySideEndpoint ? "xl:col-span-3" : "lg:col-span-4"
+                  } flex flex-col items-center space-y-3`}
+                >
+                  <div className="w-[290px] rounded-[34px] border-[6px] border-[#043629] bg-white shadow-lg overflow-hidden">
+                    <div className="bg-[#043629] text-white px-4 py-2.5 flex items-center justify-between text-[11px] font-bold">
+                      <span>✕</span>
+                      <span>{activeScreen?.title || "Screen 1"}</span>
+                      <span>⋮</span>
+                    </div>
 
-                  {pickerOpen && (
-                    <div className="mt-2 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 space-y-3 z-30">
-                      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                        <span className="font-bold text-slate-800">
-                          Select Meta Flow Component
-                        </span>
+                    <div className="p-3.5 min-h-[380px] flex flex-col justify-between bg-white">
+                      <div className="space-y-2.5">
+                        {activeScreen?.components.map((comp) => {
+                          if (comp.type === "large_heading") {
+                            return (
+                              <div
+                                key={comp.id}
+                                className="text-base font-bold text-slate-900 break-words"
+                              >
+                                {comp.text || "Large heading"}
+                              </div>
+                            );
+                          }
+                          if (comp.type === "small_heading") {
+                            return (
+                              <div
+                                key={comp.id}
+                                className="text-sm font-bold text-slate-800 break-words"
+                              >
+                                {comp.text || "Small heading"}
+                              </div>
+                            );
+                          }
+                          if (comp.type === "caption") {
+                            return (
+                              <div
+                                key={comp.id}
+                                className="text-[11px] text-slate-500 break-words"
+                              >
+                                {comp.text || "Caption"}
+                              </div>
+                            );
+                          }
+                          if (comp.type === "body") {
+                            return (
+                              <div
+                                key={comp.id}
+                                className="text-xs text-slate-700 break-words"
+                              >
+                                {comp.text || "Body"}
+                              </div>
+                            );
+                          }
+                          if (comp.type === "image") {
+                            const imgSrc = resolvePreviewUrl(
+                              comp.mediaUrl || comp.imageUrl || ""
+                            );
+                            return (
+                              <div
+                                key={comp.id}
+                                className="border border-slate-200 rounded-xl p-2 bg-[#f3f7f5] text-center"
+                              >
+                                {imgSrc ? (
+                                  <img
+                                    src={imgSrc}
+                                    alt={comp.label}
+                                    className="w-full h-28 object-cover rounded-lg"
+                                  />
+                                ) : (
+                                  <div className="h-24 flex items-center justify-center text-[11px] text-slate-400">
+                                    Image Preview
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }
+                          if (comp.type === "url_input") {
+                            const slotCount = clampUrlCount(comp);
+                            const baseLbl = (comp.label || "URL")
+                              .trim()
+                              .slice(0, 16);
+                            return (
+                              <div
+                                key={comp.id}
+                                className="space-y-2 text-left"
+                              >
+                                {Array.from({ length: slotCount }).map(
+                                  (_, sIdx) => (
+                                    <div key={sIdx} className="space-y-1">
+                                      <div className="text-[11px] font-semibold text-slate-700">
+                                        {slotCount > 1
+                                          ? `${baseLbl} ${sIdx + 1}`
+                                          : baseLbl}
+                                        {!(comp.required && sIdx === 0) && (
+                                          <span className="text-slate-400 font-normal">
+                                            {" "}
+                                            (optional)
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-[10px] text-slate-400 truncate">
+                                        {comp.helperText || "https://..."}
+                                      </div>
+                                    </div>
+                                  )
+                                )}
+                              </div>
+                            );
+                          }
+                          if (comp.type === "dropdown") {
+                            return (
+                              <div key={comp.id} className="space-y-1">
+                                <div className="text-[11px] font-semibold text-slate-700">
+                                  {comp.label}
+                                </div>
+                                <div className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-500 flex justify-between">
+                                  <span>Select</span>
+                                  <span>▾</span>
+                                </div>
+                              </div>
+                            );
+                          }
+                          if (
+                            comp.type === "single_choice" ||
+                            comp.type === "multi_choice"
+                          ) {
+                            return (
+                              <div key={comp.id} className="space-y-1">
+                                <div className="text-[11px] font-semibold text-slate-700">
+                                  {comp.label}
+                                </div>
+                                {(comp.options || ["Option 1", "Option 2"]).map(
+                                  (opt, idx) => (
+                                    <div
+                                      key={idx}
+                                      className="flex items-center gap-2 text-[11px] text-slate-600"
+                                    >
+                                      <span>
+                                        {comp.type === "single_choice" ? "○" : "☐"}
+                                      </span>
+                                      <span>{opt}</span>
+                                    </div>
+                                  )
+                                )}
+                              </div>
+                            );
+                          }
+                          if (comp.type === "opt_in") {
+                            return (
+                              <div
+                                key={comp.id}
+                                className="flex items-center gap-2 text-[11px] text-slate-700"
+                              >
+                                <span>☐</span>
+                                <span>{comp.label || "Opt-in"}</span>
+                              </div>
+                            );
+                          }
+                          return (
+                            <div key={comp.id} className="space-y-1">
+                              <div className="text-[11px] font-semibold text-slate-700">
+                                {comp.label || "Label"}
+                                {!comp.required && (
+                                  <span className="text-slate-400 font-normal">
+                                    {" "}
+                                    (optional)
+                                  </span>
+                                )}
+                              </div>
+                              <div className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-400">
+                                {comp.helperText || comp.label || "Enter value"}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="pt-3 space-y-2">
                         <button
                           type="button"
-                          onClick={() => setPickerOpen(false)}
-                          className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                          className="w-full bg-emerald-600 text-white font-bold py-2 rounded-xl text-xs"
                         >
-                          ✕
+                          {activeScreen?.footerLabel || "Continue"}
                         </button>
-                      </div>
-
-                      {(["TEXT", "TEXT ANSWER", "SELECTION", "MEDIA"] as const).map(
-                        (grp) => (
-                          <div key={grp} className="space-y-1.5">
-                            <div className="text-[10px] font-bold text-slate-400">
-                              {grp}
-                            </div>
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                              {COMPONENT_PALETTE.filter(
-                                (p) => p.group === grp
-                              ).map((item) => (
-                                <button
-                                  key={item.type}
-                                  type="button"
-                                  onClick={() => addComponentToScreen(item.type)}
-                                  className="border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/40 rounded-xl p-2.5 text-center space-y-1 cursor-pointer"
-                                >
-                                  <div className="text-sm font-bold text-slate-700">
-                                    {item.badge}
-                                  </div>
-                                  <div className="text-[11px] font-semibold text-slate-700">
-                                    {item.title}
-                                  </div>
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Side-by-Side Endpoint Setup Panel (when "With endpoint" is active) */}
-              {showSideBySideEndpoint && (
-                <div className="xl:col-span-3 bg-white rounded-2xl border border-emerald-200 shadow-2xs p-4 space-y-3.5">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                    <div>
-                      <h3 className="text-xs font-bold text-slate-900">
-                        Endpoint Setup
-                      </h3>
-                      <p className="text-[10px] text-slate-500">
-                        RSA encryption key, endpoint URI, app link &amp; health check
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setEndpointEnabled(false)}
-                      className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
-                      title="Hide Endpoint Panel"
-                    >
-                      ✕
-                    </button>
-                  </div>
-
-                  {keyStatusText && (
-                    <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-[11px] font-semibold text-emerald-900">
-                      {keyStatusText}
-                    </div>
-                  )}
-
-                  <div className="space-y-1">
-                    <div className="font-bold text-slate-800 text-[11px]">
-                      1. Generate &amp; Register Key Pair
-                    </div>
-                    <button
-                      type="button"
-                      disabled={endpointActionLoading}
-                      onClick={() => handleEndpointAction("generate_key")}
-                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
-                    >
-                      Generate &amp; Register Key Pair
-                    </button>
-                  </div>
-
-                  <div className="space-y-1 pt-2 border-t border-slate-100">
-                    <div className="font-bold text-slate-800 text-[11px]">
-                      2. Verify Public Key
-                    </div>
-                    <button
-                      type="button"
-                      disabled={endpointActionLoading}
-                      onClick={() => handleEndpointAction("check_key")}
-                      className="w-full border border-slate-300 hover:bg-slate-50 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
-                    >
-                      Check Key Status
-                    </button>
-                  </div>
-
-                  <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                    <div className="font-bold text-slate-800 text-[11px]">
-                      3. Set Endpoint URI
-                    </div>
-                    <input
-                      type="url"
-                      value={endpointUri}
-                      onChange={(e) => setEndpointUri(e.target.value)}
-                      placeholder="https://your-domain.com/api/v1/meta/webhook"
-                      className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white text-slate-800 text-[11px]"
-                    />
-                    <button
-                      type="button"
-                      disabled={endpointActionLoading}
-                      onClick={() => handleEndpointAction("save_uri")}
-                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
-                    >
-                      Save Endpoint URI
-                    </button>
-                  </div>
-
-                  <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                    <div className="font-bold text-slate-800 text-[11px]">
-                      4. Connect WhatsApp App
-                    </div>
-                    <input
-                      type="text"
-                      value={selectedApp}
-                      onChange={(e) => setSelectedApp(e.target.value)}
-                      placeholder="Enter Meta App ID or App Name"
-                      className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white text-slate-800 text-[11px]"
-                    />
-                    <button
-                      type="button"
-                      disabled={endpointActionLoading}
-                      onClick={() => handleEndpointAction("connect_app")}
-                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
-                    >
-                      Connect to App
-                    </button>
-                  </div>
-
-                  <div className="space-y-1 pt-2 border-t border-slate-100">
-                    <div className="font-bold text-slate-800 text-[11px]">
-                      5. Health Check
-                    </div>
-                    <button
-                      type="button"
-                      disabled={endpointActionLoading}
-                      onClick={() => handleEndpointAction("health_check")}
-                      className="w-full border border-slate-300 hover:bg-slate-50 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer text-[11px] disabled:opacity-50"
-                    >
-                      Run Health Check
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Live Phone Preview */}
-              <div
-                className={`${
-                  showSideBySideEndpoint ? "xl:col-span-3" : "lg:col-span-4"
-                } flex flex-col items-center space-y-3`}
-              >
-                <div className="w-[290px] rounded-[34px] border-[6px] border-slate-900 bg-white shadow-lg overflow-hidden">
-                  <div className="bg-emerald-700 text-white px-4 py-2.5 flex items-center justify-between text-[11px] font-bold">
-                    <span>✕</span>
-                    <span>{activeScreen?.title || "Screen 1"}</span>
-                    <span>⋮</span>
-                  </div>
-
-                  <div className="p-3.5 min-h-[380px] flex flex-col justify-between bg-white">
-                    <div className="space-y-2.5">
-                      {activeScreen?.components.map((comp) => {
-                        if (comp.type === "large_heading") {
-                          return (
-                            <div
-                              key={comp.id}
-                              className="text-base font-bold text-slate-900 break-words"
-                            >
-                              {comp.text || "Large heading"}
-                            </div>
-                          );
-                        }
-                        if (comp.type === "small_heading") {
-                          return (
-                            <div
-                              key={comp.id}
-                              className="text-sm font-bold text-slate-800 break-words"
-                            >
-                              {comp.text || "Small heading"}
-                            </div>
-                          );
-                        }
-                        if (comp.type === "caption") {
-                          return (
-                            <div
-                              key={comp.id}
-                              className="text-[11px] text-slate-500 break-words"
-                            >
-                              {comp.text || "Caption"}
-                            </div>
-                          );
-                        }
-                        if (comp.type === "body") {
-                          return (
-                            <div
-                              key={comp.id}
-                              className="text-xs text-slate-700 break-words"
-                            >
-                              {comp.text || "Body"}
-                            </div>
-                          );
-                        }
-                        if (comp.type === "image") {
-                          const imgSrc = resolvePreviewUrl(
-                            comp.mediaUrl || comp.imageUrl || ""
-                          );
-                          return (
-                            <div
-                              key={comp.id}
-                              className="border border-slate-200 rounded-xl p-2 bg-slate-50 text-center"
-                            >
-                              {imgSrc ? (
-                                <img
-                                  src={imgSrc}
-                                  alt={comp.label}
-                                  className="w-full h-28 object-cover rounded-lg"
-                                />
-                              ) : (
-                                <div className="h-24 flex items-center justify-center text-[11px] text-slate-400">
-                                  Image Preview
-                                </div>
-                              )}
-                            </div>
-                          );
-                        }
-                        if (comp.type === "url_input") {
-                          const slotCount = clampUrlCount(comp);
-                          const baseLbl = (comp.label || "URL")
-                            .trim()
-                            .slice(0, 16);
-                          return (
-                            <div
-                              key={comp.id}
-                              className="space-y-2 text-left"
-                            >
-                              {Array.from({ length: slotCount }).map(
-                                (_, sIdx) => (
-                                  <div key={sIdx} className="space-y-1">
-                                    <div className="text-[11px] font-semibold text-slate-700">
-                                      {slotCount > 1
-                                        ? `${baseLbl} ${sIdx + 1}`
-                                        : baseLbl}
-                                      {!(comp.required && sIdx === 0) && (
-                                        <span className="text-slate-400 font-normal">
-                                          {" "}
-                                          (optional)
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-[10px] text-slate-400 truncate">
-                                      {comp.helperText || "https://..."}
-                                    </div>
-                                  </div>
-                                )
-                              )}
-                            </div>
-                          );
-                        }
-                        if (comp.type === "dropdown") {
-                          return (
-                            <div key={comp.id} className="space-y-1">
-                              <div className="text-[11px] font-semibold text-slate-700">
-                                {comp.label}
-                              </div>
-                              <div className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-500 flex justify-between">
-                                <span>Select</span>
-                                <span>▾</span>
-                              </div>
-                            </div>
-                          );
-                        }
-                        if (
-                          comp.type === "single_choice" ||
-                          comp.type === "multi_choice"
-                        ) {
-                          return (
-                            <div key={comp.id} className="space-y-1">
-                              <div className="text-[11px] font-semibold text-slate-700">
-                                {comp.label}
-                              </div>
-                              {(comp.options || ["Option 1", "Option 2"]).map(
-                                (opt, idx) => (
-                                  <div
-                                    key={idx}
-                                    className="flex items-center gap-2 text-[11px] text-slate-600"
-                                  >
-                                    <span>
-                                      {comp.type === "single_choice" ? "○" : "☐"}
-                                    </span>
-                                    <span>{opt}</span>
-                                  </div>
-                                )
-                              )}
-                            </div>
-                          );
-                        }
-                        if (comp.type === "opt_in") {
-                          return (
-                            <div
-                              key={comp.id}
-                              className="flex items-center gap-2 text-[11px] text-slate-700"
-                            >
-                              <span>☐</span>
-                              <span>{comp.label || "Opt-in"}</span>
-                            </div>
-                          );
-                        }
-                        return (
-                          <div key={comp.id} className="space-y-1">
-                            <div className="text-[11px] font-semibold text-slate-700">
-                              {comp.label || "Label"}
-                              {!comp.required && (
-                                <span className="text-slate-400 font-normal">
-                                  {" "}
-                                  (optional)
-                                </span>
-                              )}
-                            </div>
-                            <div className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-400">
-                              {comp.helperText || comp.label || "Enter value"}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="pt-3 space-y-2">
-                      <button
-                        type="button"
-                        className="w-full bg-emerald-600 text-white font-bold py-2 rounded-xl text-xs"
-                      >
-                        {activeScreen?.footerLabel || "Continue"}
-                      </button>
-                      <div className="text-center text-[10px] text-slate-400">
-                        Managed by WhatsApp
+                        <div className="text-center text-[10px] text-slate-400">
+                          Managed by WhatsApp
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
 
-                <button
-                  type="button"
-                  disabled={savingDraft}
-                  onClick={() => handleSaveDraft()}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
-                >
-                  {savingDraft ? "Saving..." : "Save as draft"}
-                </button>
+                  <button
+                    type="button"
+                    disabled={savingDraft}
+                    onClick={() => handleSaveDraft()}
+                    className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-5 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+                  >
+                    {savingDraft ? "Saving..." : "Save as draft"}
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 
       {jsonModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 text-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden relative">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_ACCENT_STYLE} />
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="text-sm font-black text-slate-950">
                 {jsonModalTitle}
               </h3>
               <button
@@ -2920,7 +2965,7 @@ export default function WhatsAppFlowsPage() {
                   Generating Publish Flow JSON...
                 </div>
               ) : (
-                <pre className="bg-slate-950 text-emerald-300 rounded-xl p-4 text-[11px] font-mono max-h-[380px] overflow-auto">
+                <pre className="bg-[#043629] text-emerald-200 rounded-xl p-4 text-[11px] font-mono max-h-[380px] overflow-auto">
                   {jsonContent}
                 </pre>
               )}
@@ -2928,14 +2973,14 @@ export default function WhatsAppFlowsPage() {
                 <button
                   type="button"
                   onClick={handleCopyJson}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer"
                 >
                   {copiedJson ? "Copied ✓" : "Copy JSON"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setJsonModalOpen(false)}
-                  className="border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
+                  className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-slate-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
                 >
                   Close
                 </button>
@@ -2946,10 +2991,11 @@ export default function WhatsAppFlowsPage() {
       )}
 
       {testModalOpen && testTargetFlow && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 text-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden relative">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_ACCENT_STYLE} />
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="text-sm font-black text-slate-950">
                 Test Flow — {testTargetFlow.name}
               </h3>
               <button
@@ -2971,7 +3017,7 @@ export default function WhatsAppFlowsPage() {
                   value={testPhoneNumber}
                   onChange={(e) => setTestPhoneNumber(e.target.value)}
                   placeholder="91XXXXXXXXXX"
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white text-slate-800"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] focus:bg-white text-slate-800"
                 />
               </div>
 
@@ -2985,7 +3031,7 @@ export default function WhatsAppFlowsPage() {
                   maxLength={20}
                   onChange={(e) => setTestCtaText(e.target.value)}
                   placeholder="Open Form"
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white text-slate-800"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] focus:bg-white text-slate-800"
                 />
               </div>
 
@@ -2998,7 +3044,7 @@ export default function WhatsAppFlowsPage() {
                   value={testScreenName}
                   onChange={(e) => setTestScreenName(e.target.value)}
                   placeholder="WELCOME_SCREEN"
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white font-mono text-slate-800"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] focus:bg-white font-mono text-slate-800"
                 />
               </div>
 
@@ -3006,14 +3052,14 @@ export default function WhatsAppFlowsPage() {
                 <button
                   type="button"
                   onClick={() => setTestModalOpen(false)}
-                  className="border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
+                  className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-slate-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={sendingTestFlow}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+                  className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   {sendingTestFlow ? "Sending..." : "Send Test Flow"}
                 </button>
@@ -3024,9 +3070,10 @@ export default function WhatsAppFlowsPage() {
       )}
 
       {screenToDeleteId && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-sm p-5 space-y-4">
-            <h3 className="text-sm font-bold text-slate-900">Delete Screen</h3>
+        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 text-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-5 space-y-4 relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_ACCENT_STYLE} />
+            <h3 className="text-sm font-black text-slate-950">Delete Screen</h3>
             <p className="text-xs text-slate-600">
               Are you sure you want to delete this screen? This action cannot be undone.
             </p>
@@ -3041,7 +3088,7 @@ export default function WhatsAppFlowsPage() {
               <button
                 type="button"
                 onClick={confirmDeleteScreen}
-                className="bg-rose-600 hover:bg-rose-700 text-white px-4 py-1.5 rounded-xl font-bold cursor-pointer"
+                className="bg-rose-600 hover:bg-rose-700 text-white px-4 py-1.5 rounded-xl font-extrabold cursor-pointer"
               >
                 Delete
               </button>
@@ -3051,10 +3098,11 @@ export default function WhatsAppFlowsPage() {
       )}
 
       {publishModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 text-xs font-sans">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 text-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden relative">
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_ACCENT_STYLE} />
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="text-sm font-black text-slate-950">
                 WhatsApp Form
               </h3>
               <button
@@ -3074,7 +3122,7 @@ export default function WhatsAppFlowsPage() {
                 <select
                   value={selectedWabaId}
                   onChange={(e) => setSelectedWabaId(e.target.value)}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white font-semibold text-slate-800"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] focus:bg-white font-semibold text-slate-800"
                 >
                   {wabaAccounts.map((acc) => (
                     <option key={acc.id} value={acc.wabaId}>
@@ -3094,9 +3142,9 @@ export default function WhatsAppFlowsPage() {
                   maxLength={200}
                   onChange={(e) => setModalFlowName(e.target.value)}
                   placeholder="Enter Flow Name"
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white text-slate-800"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] focus:bg-white text-slate-800"
                 />
-                <div className="text-right text-[10px] text-slate-400">
+                <div className="text-right text-[10px] text-slate-400 tabular-nums">
                   {modalFlowName.length}/200
                 </div>
               </div>
@@ -3108,7 +3156,7 @@ export default function WhatsAppFlowsPage() {
                 <select
                   value={modalFlowCategory}
                   onChange={(e) => setModalFlowCategory(e.target.value)}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white font-semibold text-slate-800"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 bg-[#f3f7f5] focus:bg-white font-semibold text-slate-800"
                 >
                   {FLOW_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
@@ -3122,14 +3170,14 @@ export default function WhatsAppFlowsPage() {
                 <button
                   type="button"
                   onClick={() => setPublishModalOpen(false)}
-                  className="border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
+                  className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-slate-700 font-bold px-4 py-2 rounded-xl cursor-pointer"
                 >
                   Discard
                 </button>
                 <button
                   type="submit"
                   disabled={publishing}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+                  className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   {publishing ? "Publishing..." : "Proceed and publish"}
                 </button>

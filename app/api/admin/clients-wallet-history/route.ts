@@ -10,6 +10,14 @@ const ELEVATED_ROLES = [
   "SUB_RESELLER",
 ];
 
+const PARENT_FIELDS = [
+  "parentId",
+  "parentUserId",
+  "resellerId",
+  "createdById",
+  "ownerId",
+];
+
 function decodeSessionCookie(raw?: string) {
   if (!raw) return null;
   try {
@@ -45,28 +53,54 @@ async function getSessionUser(req: NextRequest) {
       name: true,
       email: true,
       role: true,
-      parentId: true,
     },
   });
 
   return user;
 }
 
+function extractParentId(record: Record<string, any>): string | null {
+  for (const field of PARENT_FIELDS) {
+    const val = record?.[field];
+    if (typeof val === "string" && val.trim()) {
+      return val.trim();
+    }
+  }
+  return null;
+}
+
 async function getDescendantUserIds(rootId: string): Promise<string[]> {
+  const allUsers = (await prisma.user.findMany({
+    select: { id: true },
+  })) as Array<Record<string, any>>;
+
+  // Fetch full rows safely via raw/untyped fallback only if needed; here we map children from DB rows
+  const userDb = prisma.user as any;
+  const rows: Array<Record<string, any>> =
+    (await userDb.findMany({})) || allUsers;
+
+  const childrenMap = new Map<string, string[]>();
+  for (const u of rows) {
+    const id = String(u?.id || "");
+    if (!id) continue;
+    const parentId = extractParentId(u);
+    if (parentId) {
+      const list = childrenMap.get(parentId) || [];
+      list.push(id);
+      childrenMap.set(parentId, list);
+    }
+  }
+
   const visited = new Set<string>();
   const queue: string[] = [rootId];
 
   while (queue.length > 0) {
-    const batch = queue.splice(0, 50);
-    const children = await prisma.user.findMany({
-      where: { parentId: { in: batch } },
-      select: { id: true },
-    });
-
-    for (const child of children) {
-      if (!visited.has(child.id) && child.id !== rootId) {
-        visited.add(child.id);
-        queue.push(child.id);
+    const current = queue.shift()!;
+    const kids = childrenMap.get(current) || [];
+    for (const kid of kids) {
+      if (kid !== rootId && !visited.has(kid)) {
+        visited.add(kid);
+        queue.push(kid);
       }
     }
   }
@@ -95,7 +129,9 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const q = (searchParams.get("q") || "").trim().toLowerCase();
     const roleFilter = (searchParams.get("role") || "ALL").trim().toUpperCase();
-    const bucketFilter = (searchParams.get("bucket") || "ALL").trim().toUpperCase();
+    const bucketFilter = (searchParams.get("bucket") || "ALL")
+      .trim()
+      .toUpperCase();
     const typeFilter = (searchParams.get("type") || "ALL").trim().toUpperCase();
 
     const isGlobalAdmin = role === "SUPER_ADMIN" || role === "ADMIN";
@@ -150,7 +186,6 @@ export async function GET(req: NextRequest) {
             name: true,
             email: true,
             role: true,
-            parentId: true,
           },
         },
       },

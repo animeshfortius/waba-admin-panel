@@ -21,6 +21,12 @@ const DESIGN_STORAGE_KEY = "waba_panel_design";
 const THEME_EVENT_NAME = "waba-panel-theme-updated";
 const DESIGN_EVENT_NAME = "waba-panel-design-updated";
 
+export const PANEL_SURFACE_BG = "#f3f7f5";
+export const PANEL_CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+export const PANEL_TOP_BAR_GRADIENT =
+  "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)";
+
 export function normalizePanelDesign(raw?: string | null): PanelDesignId {
   const key = String(raw || "").trim().toLowerCase() as PanelDesignId;
   return key === "saas" || key === "corporate" || key === "midnight-pro"
@@ -40,18 +46,20 @@ const THEME_CSS_VARS: Record<
     mid: string;
     core: string;
     tint: string;
+    barGradient: string;
   }
 > = {
   emerald: {
-    primary: "#059669",
-    primaryHover: "#047857",
-    softBg: "#ecfdf5",
-    border: "#a7f3d0",
-    text: "#047857",
+    primary: "#043629",
+    primaryHover: "#064e3b",
+    softBg: "#f3f7f5",
+    border: "#cbd5e1",
+    text: "#043629",
     swatch: "#059669",
-    mid: "#0b6e4f",
-    core: "#064e3b",
+    mid: "#047857",
+    core: "#043629",
     tint: "#ecfdf5",
+    barGradient: PANEL_TOP_BAR_GRADIENT,
   },
   midnight: {
     primary: "#0f766e",
@@ -63,6 +71,7 @@ const THEME_CSS_VARS: Record<
     mid: "#115e59",
     core: "#134e4a",
     tint: "#f0fdfa",
+    barGradient: "linear-gradient(90deg, #134e4a 0%, #0f766e 55%, #2dd4bf 100%)",
   },
   indigo: {
     primary: "#4f46e5",
@@ -74,6 +83,7 @@ const THEME_CSS_VARS: Record<
     mid: "#3730a3",
     core: "#312e81",
     tint: "#eef2ff",
+    barGradient: "linear-gradient(90deg, #312e81 0%, #4f46e5 55%, #818cf8 100%)",
   },
   ocean: {
     primary: "#0284c7",
@@ -85,6 +95,7 @@ const THEME_CSS_VARS: Record<
     mid: "#0369a1",
     core: "#0c4a6e",
     tint: "#f0f9ff",
+    barGradient: "linear-gradient(90deg, #0c4a6e 0%, #0284c7 55%, #38bdf8 100%)",
   },
   amber: {
     primary: "#d97706",
@@ -96,6 +107,7 @@ const THEME_CSS_VARS: Record<
     mid: "#b45309",
     core: "#78350f",
     tint: "#fffbeb",
+    barGradient: "linear-gradient(90deg, #78350f 0%, #d97706 55%, #fbbf24 100%)",
   },
 };
 
@@ -127,8 +139,19 @@ function applyThemeToDocument(id: PanelThemeId) {
   root.style.setProperty("--panel-primary", vars.primary);
   root.style.setProperty("--panel-primary-hover", vars.primaryHover);
   root.style.setProperty("--panel-soft-bg", vars.softBg);
+  root.style.setProperty("--panel-surface", PANEL_SURFACE_BG);
   root.style.setProperty("--panel-border", vars.border);
   root.style.setProperty("--panel-text", vars.text);
+  root.style.setProperty("--panel-card-shadow", "0 6px 22px rgba(4, 54, 41, 0.04)");
+  root.style.setProperty("--panel-top-bar", vars.barGradient);
+  root.style.setProperty(
+    "--panel-font-ui",
+    "var(--font-jakarta), system-ui, -apple-system, sans-serif"
+  );
+  root.style.setProperty(
+    "--panel-font-mono",
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+  );
 
   root.style.setProperty("--wa-swatch", vars.swatch);
   root.style.setProperty("--wa-mid", vars.mid);

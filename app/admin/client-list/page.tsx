@@ -19,6 +19,22 @@ interface ClientRow {
   isActive: boolean;
 }
 
+const CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
+const UI_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, -apple-system, sans-serif",
+};
+
+const MONO_FONT = {
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+};
+
+const TOP_BAR_GRADIENT = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
+
 function formatDateDisplay(val?: string | null, fallback = "N/A"): string {
   if (!val) return fallback;
   const d = new Date(val);
@@ -177,29 +193,64 @@ export default function ClientListPage() {
   };
 
   return (
-    <div className="w-full max-w-none min-w-0 space-y-6 p-4 text-xs font-sans">
-      <div className="w-full bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-wrap justify-between items-center gap-3">
-        <div>
-          <div className="text-[11px] text-slate-400 font-medium">
-            Admin Home › Client List
+    <div
+      className="min-h-screen bg-[#f3f7f5] w-full max-w-none min-w-0 space-y-4 p-4 sm:p-6 text-xs text-slate-900"
+      style={UI_FONT}
+    >
+      {/* Sticky Top Header */}
+      <header
+        className={`${CARD_CLASS} sticky top-0 z-30 w-full px-5 py-4 bg-white/95 backdrop-blur flex flex-wrap justify-between items-center gap-3 relative overflow-hidden`}
+      >
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={TOP_BAR_GRADIENT}
+        />
+        <div className="pt-0.5">
+          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-800">
+            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            <span>Admin Home › Client List</span>
           </div>
-          <h1 className="text-xl font-bold text-slate-900 mt-0.5">
+          <h1 className="text-xl font-black text-slate-950 tracking-tight mt-0.5">
             Client List Management
           </h1>
         </div>
-        <Link
-          href="/admin"
-          className="border border-slate-200 px-3.5 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50 shadow-2xs bg-white transition"
-        >
-          ⬅ Back to Admin Hub
-        </Link>
-      </div>
 
-      <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-        <div className="p-3.5 bg-slate-50 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
-          <div className="font-bold text-slate-700 flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-extrabold text-emerald-800 tabular-nums"
+            style={MONO_FONT}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+            {visibleClients.length} Clients
+          </span>
+          <Link
+            href="/admin"
+            className="border border-slate-200 px-3.5 py-2 rounded-xl font-extrabold text-[#043629] hover:bg-emerald-50 bg-[#f3f7f5] transition"
+          >
+            ⬅ Back to Admin Hub
+          </Link>
+        </div>
+      </header>
+
+      {/* Main Table Card */}
+      <div
+        className={`${CARD_CLASS} w-full overflow-hidden relative`}
+      >
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={TOP_BAR_GRADIENT}
+        />
+
+        <div className="p-4 bg-[#f3f7f5] border-b border-slate-200/85 flex flex-wrap items-center justify-between gap-3">
+          <div className="font-black text-[#043629] flex items-center gap-1.5">
             <span>🎛️</span>
-            <span>Filter Records ({visibleClients.length})</span>
+            <span>Filter Records</span>
+            <span
+              className="tabular-nums text-emerald-800"
+              style={MONO_FONT}
+            >
+              ({visibleClients.length})
+            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -208,13 +259,13 @@ export default function ClientListPage() {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search name, email, phone, domain..."
-              className="border border-slate-300 rounded-xl px-3 py-1.5 bg-white text-xs focus:outline-none focus:border-emerald-500 min-w-[220px]"
+              className="border border-slate-200 rounded-xl px-3 py-2 bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-600 min-w-[220px]"
             />
 
             <select
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
-              className="border border-slate-300 rounded-xl px-3 py-1.5 bg-white text-xs font-semibold text-slate-700"
+              className="border border-emerald-500/80 rounded-xl px-3 py-2 bg-white text-xs font-bold text-[#043629] focus:outline-none cursor-pointer"
             >
               <option value="ALL">All Roles</option>
               {isSuperAdminViewer && (
@@ -228,18 +279,24 @@ export default function ClientListPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-50 text-slate-500 uppercase border-b border-slate-200/80 font-bold text-[10px]">
-                <th className="p-3.5">USER NAME</th>
-                <th className="p-3.5">MOBILE NUMBER</th>
-                <th className="p-3.5">EMAIL ID</th>
-                <th className="p-3.5">ROLE</th>
-                <th className="p-3.5">BALANCES (ACTUAL / VIRTUAL)</th>
-                <th className="p-3.5">IS ACTIVE</th>
-                <th className="p-3.5">REGISTRATION DATE</th>
-                <th className="p-3.5">EXPIRY DATE</th>
-                {canDelete && <th className="p-3.5 text-center">ACTION</th>}
+              <tr className="bg-[#f3f7f5] text-[#043629] uppercase tracking-[0.1em] border-b border-slate-200 font-black text-[10px]">
+                <th className="p-3.5 whitespace-nowrap">USER NAME</th>
+                <th className="p-3.5 whitespace-nowrap">MOBILE NUMBER</th>
+                <th className="p-3.5 whitespace-nowrap">EMAIL ID</th>
+                <th className="p-3.5 whitespace-nowrap">ROLE</th>
+                <th className="p-3.5 whitespace-nowrap">
+                  BALANCES (ACTUAL / VIRTUAL)
+                </th>
+                <th className="p-3.5 whitespace-nowrap">IS ACTIVE</th>
+                <th className="p-3.5 whitespace-nowrap">REGISTRATION DATE</th>
+                <th className="p-3.5 whitespace-nowrap">EXPIRY DATE</th>
+                {canDelete && (
+                  <th className="p-3.5 text-center whitespace-nowrap">
+                    ACTION
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -247,7 +304,7 @@ export default function ClientListPage() {
                 <tr>
                   <td
                     colSpan={canDelete ? 9 : 8}
-                    className="p-8 text-center text-slate-400"
+                    className="p-8 text-center text-slate-400 font-semibold"
                   >
                     Loading clients...
                   </td>
@@ -256,67 +313,85 @@ export default function ClientListPage() {
                 <tr>
                   <td
                     colSpan={canDelete ? 9 : 8}
-                    className="p-8 text-center text-slate-400"
+                    className="p-8 text-center text-slate-400 font-semibold"
                   >
                     No matching clients found.
                   </td>
                 </tr>
               ) : (
                 visibleClients.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/80 transition">
+                  <tr
+                    key={c.id}
+                    className="hover:bg-[#f3f7f5]/80 transition"
+                  >
                     <td className="p-3.5">
-                      <div className="font-bold text-slate-800">
+                      <div className="font-bold text-slate-950">
                         {c.clientName}
                       </div>
                       {c.customDomain && (
-                        <div className="text-[10px] font-mono text-indigo-600">
+                        <div
+                          className="text-[10px] text-emerald-700 font-semibold"
+                          style={MONO_FONT}
+                        >
                           {c.customDomain}
                         </div>
                       )}
                     </td>
-                    <td className="p-3.5 font-mono text-slate-700">
+                    <td
+                      className="p-3.5 text-slate-700 whitespace-nowrap tabular-nums"
+                      style={MONO_FONT}
+                    >
                       {c.phone !== "N/A"
                         ? `+${c.phone.replace(/^\+/, "")}`
                         : "N/A"}
                     </td>
-                    <td className="p-3.5 text-slate-600">{c.email}</td>
-                    <td className="p-3.5">
-                      <span className="font-bold text-[10px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                    <td className="p-3.5 text-slate-700">{c.email}</td>
+                    <td className="p-3.5 whitespace-nowrap">
+                      <span className="font-extrabold text-[10px] tracking-wide px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#043629] border border-emerald-200">
                         {c.role}
                       </span>
                     </td>
-                    <td className="p-3.5 font-mono text-[11px] leading-relaxed">
-                      <div className="text-emerald-700 font-semibold">
+                    <td
+                      className="p-3.5 text-[11px] leading-relaxed whitespace-nowrap tabular-nums"
+                      style={MONO_FONT}
+                    >
+                      <div className="text-emerald-700 font-bold">
                         A: ₹{c.actualBalance.toFixed(2)}
                       </div>
-                      <div className="text-sky-700 font-semibold">
+                      <div className="text-sky-700 font-bold">
                         V: ₹{c.virtualBalance.toFixed(2)}
                       </div>
                     </td>
-                    <td className="p-3.5">
+                    <td className="p-3.5 whitespace-nowrap">
                       {c.isActive ? (
-                        <span className="text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                          ✔
+                        <span className="text-emerald-700 font-extrabold bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full text-[10px]">
+                          ✔ Active
                         </span>
                       ) : (
-                        <span className="text-rose-700 font-bold bg-rose-50 border border-rose-200 px-2 py-0.5 rounded">
-                          ✕
+                        <span className="text-rose-700 font-extrabold bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full text-[10px]">
+                          ✕ Inactive
                         </span>
                       )}
                     </td>
-                    <td className="p-3.5 font-mono text-slate-500">
+                    <td
+                      className="p-3.5 text-slate-600 whitespace-nowrap tabular-nums"
+                      style={MONO_FONT}
+                    >
                       {formatDateDisplay(c.createdAt)}
                     </td>
-                    <td className="p-3.5 font-mono text-slate-500">
+                    <td
+                      className="p-3.5 text-slate-600 whitespace-nowrap tabular-nums"
+                      style={MONO_FONT}
+                    >
                       {formatDateDisplay(c.expiryDate)}
                     </td>
                     {canDelete && (
-                      <td className="p-3.5 text-center">
+                      <td className="p-3.5 text-center whitespace-nowrap">
                         {c.role !== "SUPER_ADMIN" ? (
                           <button
                             type="button"
                             onClick={() => handleDeleteUser(c.id)}
-                            className="bg-rose-500 hover:bg-rose-600 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold transition shadow-2xs cursor-pointer"
+                            className="bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 px-3 py-1 rounded-xl text-[10px] font-extrabold transition cursor-pointer"
                           >
                             Delete
                           </button>

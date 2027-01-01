@@ -7,6 +7,18 @@ interface LogoUploaderProps {
   onChange: (logoDataUrl: string) => void;
 }
 
+const CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
+const UI_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, -apple-system, sans-serif",
+};
+
+const MONO_FONT = {
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+};
+
 const MAX_FILE_BYTES = 50 * 1024; // 50 KB
 const MAX_WIDTH = 180;
 const MAX_HEIGHT = 50;
@@ -19,7 +31,12 @@ export default function LogoUploader({ value, onChange }: LogoUploaderProps) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const allowedTypes = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+    const allowedTypes = [
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "image/svg+xml",
+    ];
     if (!allowedTypes.includes(file.type)) {
       setErrorMsg("Sirf PNG, JPG, WEBP ya SVG image allow hai.");
       e.target.value = "";
@@ -68,8 +85,8 @@ export default function LogoUploader({ value, onChange }: LogoUploaderProps) {
   }
 
   return (
-    <div className="space-y-2">
-      <label className="block text-xs font-semibold text-gray-700">
+    <div className="space-y-2.5 text-xs text-slate-900" style={UI_FONT}>
+      <label className="block text-[10px] font-black uppercase tracking-[0.12em] text-[#043629]">
         Brand Logo Upload
       </label>
 
@@ -77,37 +94,40 @@ export default function LogoUploader({ value, onChange }: LogoUploaderProps) {
         type="file"
         accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"
         onChange={handleFileChange}
-        className="block w-full text-xs text-gray-700 border border-gray-300 rounded-lg p-2 bg-white file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer"
+        className="block w-full text-xs text-slate-700 border border-slate-200 rounded-xl p-2 bg-[#f3f7f5] focus:bg-white file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-[#043629] file:text-white hover:file:bg-[#064e3b] cursor-pointer transition"
       />
 
-      <p className="text-[11px] text-gray-500">
-        Max size: <span className="font-semibold">50 KB</span> | Max dimensions:{" "}
-        <span className="font-semibold">180px (Width) × 50px (Height)</span>
+      <p className="text-[11px] text-slate-500" style={MONO_FONT}>
+        Max size: <span className="font-bold text-[#043629]">50 KB</span> | Max
+        dimensions:{" "}
+        <span className="font-bold text-[#043629]">180px × 50px</span>
       </p>
 
       {errorMsg && (
-        <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+        <div className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5">
           {errorMsg}
         </div>
       )}
 
       {value && !errorMsg && (
-        <div className="flex items-center justify-between bg-gray-50 border rounded-lg p-2.5">
-          <div className="flex items-center gap-3">
+        <div
+          className={`${CARD_CLASS} flex items-center justify-between gap-3 bg-[#f3f7f5] px-4 py-3`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
             <img
               src={value}
               alt="Logo Preview"
               style={{ maxWidth: "180px", maxHeight: "50px" }}
-              className="object-contain"
+              className="object-contain rounded bg-white p-1 border border-slate-200/80"
             />
-            <span className="text-[11px] text-emerald-700 font-medium">
+            <span className="text-[11px] text-emerald-800 font-extrabold bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full shrink-0">
               Logo ready
             </span>
           </div>
           <button
             type="button"
             onClick={() => onChange("")}
-            className="text-xs text-red-600 hover:underline cursor-pointer"
+            className="text-xs font-extrabold text-rose-700 hover:underline cursor-pointer shrink-0"
           >
             Remove
           </button>

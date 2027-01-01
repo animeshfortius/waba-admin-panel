@@ -26,6 +26,22 @@ interface TreeNode extends ClientNodeData {
   descendantCount: number;
 }
 
+const CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
+const UI_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, -apple-system, sans-serif",
+};
+
+const MONO_FONT = {
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+};
+
+const TOP_BAR_GRADIENT = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
+
 function formatINR(amount: number): string {
   return `₹${Number(amount || 0).toLocaleString("en-IN", {
     minimumFractionDigits: 2,
@@ -58,27 +74,27 @@ function getRoleBadgeStyle(role?: string): {
   if (r === "SUPER_ADMIN") {
     return {
       label: "SUPER ADMIN",
-      badgeClass: "bg-purple-100 text-purple-800 border-purple-200",
-      cardBorderClass: "border-purple-200/90 bg-purple-50/30",
+      badgeClass: "bg-purple-50 text-purple-800 border-purple-200",
+      cardBorderClass: "border-purple-200/90 bg-purple-50/25",
     };
   }
   if (r === "WHITE_LABEL_RESELLER") {
     return {
       label: "WHITE LABEL RESELLER",
-      badgeClass: "bg-indigo-100 text-indigo-800 border-indigo-200",
-      cardBorderClass: "border-indigo-200/90 bg-indigo-50/25",
+      badgeClass: "bg-indigo-50 text-indigo-800 border-indigo-200",
+      cardBorderClass: "border-indigo-200/90 bg-indigo-50/20",
     };
   }
   if (r === "RESELLER") {
     return {
       label: "RESELLER",
-      badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-200",
-      cardBorderClass: "border-emerald-200/90 bg-emerald-50/20",
+      badgeClass: "bg-emerald-50 text-[#043629] border-emerald-200",
+      cardBorderClass: "border-emerald-200/90 bg-[#f3f7f5]/60",
     };
   }
   return {
     label: "USER",
-    badgeClass: "bg-sky-100 text-sky-800 border-sky-200",
+    badgeClass: "bg-sky-50 text-sky-800 border-sky-200",
     cardBorderClass: "border-slate-200/90 bg-white",
   };
 }
@@ -327,10 +343,12 @@ export default function ClientTreePage() {
     return (
       <div key={node.id} className="relative">
         <div
-          className={`rounded-xl border p-3.5 transition shadow-2xs ${
+          className={`rounded-xl border p-3.5 transition shadow-[0_2px_10px_rgba(4,54,41,0.03)] ${
             badge.cardBorderClass
           } ${
-            isHighlighted ? "ring-2 ring-emerald-500 border-emerald-500" : ""
+            isHighlighted
+              ? "ring-2 ring-emerald-600 border-emerald-600"
+              : ""
           }`}
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -339,32 +357,38 @@ export default function ClientTreePage() {
                 <button
                   type="button"
                   onClick={() => toggleExpand(node.id)}
-                  className="mt-0.5 w-6 h-6 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center text-xs shrink-0 cursor-pointer"
+                  className="mt-0.5 w-6 h-6 rounded-lg border border-emerald-300 bg-white hover:bg-emerald-50 text-[#043629] font-black flex items-center justify-center text-xs shrink-0 cursor-pointer transition"
                   title={isExpanded ? "Collapse branch" : "Expand branch"}
                 >
                   {isExpanded ? "−" : "+"}
                 </button>
               ) : (
-                <span className="mt-2 w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0 ml-1.5 mr-1" />
+                <span className="mt-2 w-2.5 h-2.5 rounded-full bg-emerald-400/70 shrink-0 ml-1.5 mr-1" />
               )}
 
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-slate-900 text-sm">
+                  <span className="font-black text-slate-950 text-sm tracking-tight">
                     {node.clientName}
                   </span>
                   {node.username && node.username !== node.clientName && (
-                    <span className="text-[11px] font-mono text-slate-500">
+                    <span
+                      className="text-[11px] text-slate-500"
+                      style={MONO_FONT}
+                    >
                       @{node.username}
                     </span>
                   )}
                   <span
-                    className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.badgeClass}`}
+                    className={`px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold tracking-wide ${badge.badgeClass}`}
                   >
                     {badge.label}
                   </span>
                   {hasChildren && (
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold">
+                    <span
+                      className="px-2.5 py-0.5 rounded-full bg-white text-[#043629] border border-slate-200 text-[10px] font-bold tabular-nums"
+                      style={MONO_FONT}
+                    >
                       {node.children.length} direct · {node.descendantCount}{" "}
                       total under
                     </span>
@@ -373,7 +397,7 @@ export default function ClientTreePage() {
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600">
                   {node.phone && node.phone !== "N/A" && (
-                    <span className="font-mono">
+                    <span className="tabular-nums" style={MONO_FONT}>
                       +{node.phone.replace(/^\+/, "")}
                     </span>
                   )}
@@ -381,12 +405,15 @@ export default function ClientTreePage() {
                     <span>{node.email}</span>
                   )}
                   {node.customDomain && (
-                    <span className="font-mono text-indigo-700 font-semibold">
+                    <span
+                      className="text-emerald-800 font-semibold"
+                      style={MONO_FONT}
+                    >
                       🌐 {node.customDomain}
                     </span>
                   )}
                   {node.brandName && (
-                    <span className="text-slate-700 font-medium">
+                    <span className="text-slate-700 font-semibold">
                       Brand: {node.brandName}
                     </span>
                   )}
@@ -395,7 +422,10 @@ export default function ClientTreePage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3 ml-auto">
-              <div className="text-right font-mono text-[11px] bg-white/90 px-3 py-1.5 rounded-lg border border-slate-200/80">
+              <div
+                className="text-right text-[11px] bg-white px-3 py-1.5 rounded-xl border border-slate-200/85 tabular-nums"
+                style={MONO_FONT}
+              >
                 <div className="text-emerald-700 font-bold">
                   Actual: {formatINR(node.actualBalance)}
                 </div>
@@ -405,17 +435,19 @@ export default function ClientTreePage() {
               </div>
 
               <div className="text-right text-[10px] text-slate-500 hidden sm:block">
-                <div className="text-emerald-700 font-bold">
+                <div className="text-emerald-700 font-extrabold">
                   ✔ {node.status}
                 </div>
-                <div>Exp: {formatDateDisplay(node.expiryDate)}</div>
+                <div className="tabular-nums" style={MONO_FONT}>
+                  Exp: {formatDateDisplay(node.expiryDate)}
+                </div>
               </div>
             </div>
           </div>
         </div>
 
         {hasChildren && isExpanded && (
-          <div className="ml-4 sm:ml-6 pl-4 sm:pl-5 mt-2.5 border-l-2 border-slate-300/80 space-y-2.5">
+          <div className="ml-4 sm:ml-6 pl-4 sm:pl-5 mt-2.5 border-l-2 border-emerald-200/90 space-y-2.5">
             {node.children.map((child) => renderTreeNode(child))}
           </div>
         )}
@@ -424,14 +456,25 @@ export default function ClientTreePage() {
   };
 
   return (
-    <div className="w-full max-w-none min-w-0 space-y-6 p-4 text-xs font-sans">
-      <div className="w-full bg-white p-4 rounded-xl border border-slate-200/80 shadow-2xs flex flex-wrap justify-between items-center gap-3">
-        <div>
-          <div className="text-[11px] text-slate-400 font-medium">
-            Admin Home › Client Hierarchy Tree
+    <div
+      className="min-h-screen bg-[#f3f7f5] w-full max-w-none min-w-0 space-y-4 p-4 sm:p-6 text-xs text-slate-900"
+      style={UI_FONT}
+    >
+      {/* Sticky Top Header */}
+      <header
+        className={`${CARD_CLASS} sticky top-0 z-30 w-full px-5 py-4 bg-white/95 backdrop-blur flex flex-wrap justify-between items-center gap-3 relative overflow-hidden`}
+      >
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={TOP_BAR_GRADIENT}
+        />
+        <div className="pt-0.5">
+          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-800">
+            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            <span>Admin Home › Client Hierarchy Tree</span>
           </div>
-          <h1 className="text-xl font-bold text-slate-900 mt-0.5">
-            Account & Reseller Hierarchy Tree
+          <h1 className="text-xl font-black text-slate-950 tracking-tight mt-0.5">
+            Account &amp; Reseller Hierarchy Tree
           </h1>
           <p className="text-[11px] text-slate-500 mt-0.5">
             Visual hierarchy showing accounts under Admin, White-Label
@@ -439,39 +482,51 @@ export default function ClientTreePage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
           <Link
             href="/admin/client-list"
-            className="border border-slate-200 px-3.5 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50 shadow-2xs bg-white transition"
+            className="border border-slate-200 px-3.5 py-2 rounded-xl font-extrabold text-[#043629] hover:bg-emerald-50 bg-[#f3f7f5] transition"
           >
             📋 List View
           </Link>
           <Link
             href="/admin"
-            className="border border-slate-200 px-3.5 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50 shadow-2xs bg-white transition"
+            className="border border-slate-200 px-3.5 py-2 rounded-xl font-extrabold text-[#043629] hover:bg-emerald-50 bg-[#f3f7f5] transition"
           >
             ⬅ Back to Admin Hub
           </Link>
         </div>
-      </div>
+      </header>
 
-      <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-        <div className="p-3.5 bg-slate-50 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+      {/* Main Hierarchy Card */}
+      <div className={`${CARD_CLASS} w-full overflow-hidden relative`}>
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={TOP_BAR_GRADIENT}
+        />
+
+        <div className="p-4 bg-[#f3f7f5] border-b border-slate-200/85 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-bold text-slate-700">
-              🌲 Hierarchy Tree ({scopedClients.length} Accounts)
+            <span className="font-black text-[#043629]">
+              🌲 Hierarchy Tree
+            </span>
+            <span
+              className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-800 tabular-nums"
+              style={MONO_FONT}
+            >
+              {scopedClients.length} Accounts
             </span>
             <button
               type="button"
               onClick={expandAll}
-              className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
+              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-emerald-50 text-[11px] font-extrabold text-[#043629] cursor-pointer transition"
             >
               Expand All
             </button>
             <button
               type="button"
               onClick={collapseAll}
-              className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
+              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-emerald-50 text-[11px] font-extrabold text-[#043629] cursor-pointer transition"
             >
               Collapse All
             </button>
@@ -483,13 +538,13 @@ export default function ClientTreePage() {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search account, role, email, phone, domain..."
-              className="border border-slate-300 rounded-xl px-3 py-1.5 bg-white text-xs focus:outline-none focus:border-emerald-500 min-w-[230px]"
+              className="border border-slate-200 rounded-xl px-3 py-2 bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-600 min-w-[230px]"
             />
 
             <select
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
-              className="border border-slate-300 rounded-xl px-3 py-1.5 bg-white text-xs font-semibold text-slate-700"
+              className="border border-emerald-500/80 rounded-xl px-3 py-2 bg-white text-xs font-bold text-[#043629] focus:outline-none cursor-pointer"
             >
               <option value="ALL">All Roles</option>
               {isSuperAdminViewer && (
@@ -504,11 +559,11 @@ export default function ClientTreePage() {
 
         <div className="p-4 sm:p-5">
           {loading ? (
-            <div className="p-10 text-center text-slate-400">
+            <div className="p-10 text-center text-slate-400 font-semibold">
               Loading account hierarchy tree...
             </div>
           ) : treeRoots.length === 0 ? (
-            <div className="p-10 text-center text-slate-400">
+            <div className="p-10 text-center text-slate-400 font-semibold">
               No matching hierarchy accounts found.
             </div>
           ) : (

@@ -12,6 +12,22 @@ interface BaseRates {
   marketing: number;
 }
 
+const CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
+const UI_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, -apple-system, sans-serif",
+};
+
+const MONO_FONT = {
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+};
+
+const TOP_BAR_GRADIENT = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
+
 function toSafeRate(raw: string, fallback: number): number {
   if (raw.trim() === "") return 0;
   const parsed = parseFloat(raw);
@@ -151,11 +167,17 @@ function ManageRatesModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl border border-slate-200 max-w-4xl w-full p-6 shadow-2xl space-y-4">
+    <div
+      className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4 text-xs"
+      style={UI_FONT}
+    >
+      <div
+        className={`${CARD_CLASS} max-w-4xl w-full p-6 shadow-2xl space-y-4 relative overflow-hidden`}
+      >
+        <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
         <div className="flex justify-between items-center border-b border-slate-100 pb-3">
           <div>
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-base font-black text-slate-950 tracking-tight">
               Manage User Rates ({user?.username || user?.name || "User"})
             </h3>
             <p className="text-[11px] text-slate-500">
@@ -172,10 +194,10 @@ function ManageRatesModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+          <div className="overflow-x-auto rounded-xl border border-slate-200/85">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-slate-50 text-slate-600 border-b text-[10px] uppercase">
+                <tr className="bg-[#f3f7f5] text-[#043629] border-b text-[10px] uppercase tracking-[0.1em] font-black">
                   <th className="p-3">COUNTRY INFO</th>
                   <th className="p-3">CHANNEL TYPE</th>
                   <th className="p-3">MY RATE / UNIT</th>
@@ -184,12 +206,15 @@ function ManageRatesModal({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 <tr>
-                  <td className="p-3 font-medium text-slate-800">
+                  <td className="p-3 font-semibold text-slate-800">
                     🇮🇳 (91) INDIA – IN
                   </td>
                   <td className="p-3 text-slate-600">Utility</td>
                   <td className="p-3">
-                    <span className="bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full font-semibold font-mono">
+                    <span
+                      className="bg-emerald-50 text-[#043629] border border-emerald-200 px-2.5 py-1 rounded-full font-bold tabular-nums"
+                      style={MONO_FONT}
+                    >
                       {baseRates.utility.toFixed(4)}
                     </span>
                   </td>
@@ -202,19 +227,23 @@ function ManageRatesModal({
                       onChange={(e) =>
                         setUtilityRate(toSafeRate(e.target.value, utilityRate))
                       }
-                      className="border border-slate-300 rounded-lg p-2 w-32 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 font-mono font-medium"
+                      className="border border-slate-200 rounded-xl p-2 w-32 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-semibold tabular-nums"
+                      style={MONO_FONT}
                       required
                     />
                   </td>
                 </tr>
 
                 <tr>
-                  <td className="p-3 font-medium text-slate-800">
+                  <td className="p-3 font-semibold text-slate-800">
                     🇮🇳 (91) INDIA – IN
                   </td>
                   <td className="p-3 text-slate-600">Service</td>
                   <td className="p-3">
-                    <span className="bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full font-semibold font-mono">
+                    <span
+                      className="bg-emerald-50 text-[#043629] border border-emerald-200 px-2.5 py-1 rounded-full font-bold tabular-nums"
+                      style={MONO_FONT}
+                    >
                       {baseRates.service.toFixed(4)}
                     </span>
                   </td>
@@ -227,19 +256,23 @@ function ManageRatesModal({
                       onChange={(e) =>
                         setServiceRate(toSafeRate(e.target.value, serviceRate))
                       }
-                      className="border border-slate-300 rounded-lg p-2 w-32 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 font-mono font-medium"
+                      className="border border-slate-200 rounded-xl p-2 w-32 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-semibold tabular-nums"
+                      style={MONO_FONT}
                       required
                     />
                   </td>
                 </tr>
 
                 <tr>
-                  <td className="p-3 font-medium text-slate-800">
+                  <td className="p-3 font-semibold text-slate-800">
                     🇮🇳 (91) INDIA – IN
                   </td>
                   <td className="p-3 text-slate-600">Authentication</td>
                   <td className="p-3">
-                    <span className="bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full font-semibold font-mono">
+                    <span
+                      className="bg-emerald-50 text-[#043629] border border-emerald-200 px-2.5 py-1 rounded-full font-bold tabular-nums"
+                      style={MONO_FONT}
+                    >
                       {baseRates.authentication.toFixed(4)}
                     </span>
                   </td>
@@ -252,19 +285,23 @@ function ManageRatesModal({
                       onChange={(e) =>
                         setAuthRate(toSafeRate(e.target.value, authRate))
                       }
-                      className="border border-slate-300 rounded-lg p-2 w-32 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 font-mono font-medium"
+                      className="border border-slate-200 rounded-xl p-2 w-32 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-semibold tabular-nums"
+                      style={MONO_FONT}
                       required
                     />
                   </td>
                 </tr>
 
                 <tr>
-                  <td className="p-3 font-medium text-slate-800">
+                  <td className="p-3 font-semibold text-slate-800">
                     🇮🇳 (91) INDIA – IN
                   </td>
                   <td className="p-3 text-slate-600">Marketing</td>
                   <td className="p-3">
-                    <span className="bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full font-semibold font-mono">
+                    <span
+                      className="bg-emerald-50 text-[#043629] border border-emerald-200 px-2.5 py-1 rounded-full font-bold tabular-nums"
+                      style={MONO_FONT}
+                    >
                       {baseRates.marketing.toFixed(4)}
                     </span>
                   </td>
@@ -277,7 +314,8 @@ function ManageRatesModal({
                       onChange={(e) =>
                         setMarketingRate(toSafeRate(e.target.value, marketingRate))
                       }
-                      className="border border-slate-300 rounded-lg p-2 w-32 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 font-mono font-medium"
+                      className="border border-slate-200 rounded-xl p-2 w-32 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-semibold tabular-nums"
+                      style={MONO_FONT}
                       required
                     />
                   </td>
@@ -290,14 +328,14 @@ function ManageRatesModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl font-medium hover:bg-slate-200 cursor-pointer"
+              className="px-4 py-2 bg-[#f3f7f5] border border-slate-200 text-[#043629] rounded-xl font-extrabold hover:bg-emerald-50 cursor-pointer transition"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold disabled:opacity-50 shadow-2xs cursor-pointer"
+              className="px-5 py-2 bg-[#043629] hover:bg-[#064e3b] text-white rounded-xl font-extrabold disabled:opacity-50 shadow-xs cursor-pointer transition"
             >
               {loading ? "Saving..." : "Save Rates"}
             </button>
@@ -1134,25 +1172,46 @@ export default function UserManagementPage() {
   const rechargeTransactions = transactions.filter(isRechargeOnlyTransaction);
 
   return (
-    <div className="w-full max-w-none space-y-6 text-xs font-sans">
-      <div className="flex flex-wrap justify-between items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-        <div>
-          <div className="text-[11px] text-slate-400 font-medium">
-            Admin Home › User Management
+    <div
+      className="min-h-screen bg-[#f3f7f5] p-4 sm:p-6 w-full max-w-none space-y-5 text-xs text-slate-900"
+      style={UI_FONT}
+    >
+      {/* Sticky Header */}
+      <header
+        className={`${CARD_CLASS} sticky top-0 z-30 flex flex-wrap justify-between items-center gap-4 px-5 py-4 bg-white/95 backdrop-blur relative overflow-hidden`}
+      >
+        <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+        <div className="pt-0.5">
+          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-800">
+            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            <span>Admin Home › User Management</span>
           </div>
-          <h1 className="text-xl font-bold text-slate-900 mt-0.5">
+          <h1 className="text-xl font-black text-slate-950 tracking-tight mt-0.5">
             Manage User
           </h1>
         </div>
-        <Link
-          href="/admin"
-          className="border border-slate-200 px-4 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50 shadow-2xs bg-white transition"
-        >
-          ⬅ Back to Admin Hub
-        </Link>
-      </div>
 
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-4 relative">
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-extrabold text-emerald-800 tabular-nums"
+            style={MONO_FONT}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+            {allUsers.length} Accounts
+          </span>
+          <Link
+            href="/admin"
+            className="border border-slate-200 px-4 py-2 rounded-xl font-extrabold text-[#043629] hover:bg-emerald-50 bg-[#f3f7f5] transition"
+          >
+            ⬅ Back to Admin Hub
+          </Link>
+        </div>
+      </header>
+
+      {/* Search & Add User Bar */}
+      <div
+        className={`${CARD_CLASS} p-4 flex flex-wrap items-center justify-between gap-4 relative overflow-visible`}
+      >
         <div className="flex items-center gap-2.5 flex-1 min-w-[260px] max-w-xl relative">
           <div className="w-full relative">
             <input
@@ -1162,7 +1221,7 @@ export default function UserManagementPage() {
               onChange={handleInputChange}
               onKeyDown={(e) => e.key === "Enter" && handleSearchClick()}
               onFocus={() => searchQuery && setShowSuggestions(true)}
-              className="border border-slate-300 rounded-xl px-3.5 py-2.5 w-full bg-slate-50 focus:outline-none focus:bg-white focus:border-emerald-500 text-xs"
+              className="border border-slate-200 rounded-xl px-3.5 py-2.5 w-full bg-[#f3f7f5] focus:outline-none focus:bg-white focus:border-emerald-600 text-xs"
             />
 
             {showSuggestions && suggestions.length > 0 && (
@@ -1174,14 +1233,14 @@ export default function UserManagementPage() {
                     className="p-3 hover:bg-emerald-50/70 cursor-pointer flex justify-between items-center"
                   >
                     <div>
-                      <div className="font-bold text-slate-800">
+                      <div className="font-bold text-slate-900">
                         {u.username || u.name}
                       </div>
                       <div className="text-[10px] text-slate-400">
                         {u.email}
                       </div>
                     </div>
-                    <span className="bg-emerald-100 text-emerald-800 text-[10px] px-2 py-0.5 rounded font-bold">
+                    <span className="bg-emerald-50 text-[#043629] border border-emerald-200 text-[10px] px-2.5 py-0.5 rounded-full font-extrabold">
                       {u.role || "USER"}
                     </span>
                   </div>
@@ -1194,7 +1253,7 @@ export default function UserManagementPage() {
             type="button"
             onClick={handleSearchClick}
             disabled={searchLoading}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2.5 rounded-xl shadow-2xs cursor-pointer text-xs flex items-center gap-1.5 transition disabled:opacity-50"
+            className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-5 py-2.5 rounded-xl shadow-xs cursor-pointer text-xs flex items-center gap-1.5 transition disabled:opacity-50"
           >
             🔍 {searchLoading ? "Searching..." : "Search"}
           </button>
@@ -1203,24 +1262,32 @@ export default function UserManagementPage() {
         <button
           type="button"
           onClick={handleOpenAddUserModal}
-          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 rounded-xl shadow-2xs cursor-pointer text-xs transition"
+          className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2.5 rounded-xl shadow-xs cursor-pointer text-xs transition"
         >
           + Add User
         </button>
       </div>
 
       {!selectedUser ? (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-16 text-center space-y-3">
+        <div
+          className={`${CARD_CLASS} p-16 text-center space-y-3 relative overflow-hidden`}
+        >
+          <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
           <div className="text-4xl">🔍</div>
-          <h3 className="text-sm font-bold text-slate-800">No User Selected</h3>
-          <p className="text-slate-400 max-w-sm mx-auto">
+          <h3 className="text-sm font-black text-slate-950">No User Selected</h3>
+          <p className="text-slate-500 max-w-sm mx-auto">
             Search for a White-Label Reseller, Reseller, or User by typing their
             username, email, or mobile number above.
           </p>
         </div>
       ) : (
-        <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-6 space-y-6">
-          <div className="flex flex-wrap border-b border-slate-200 gap-6 font-semibold text-slate-500 text-xs">
+        <div
+          className={`${CARD_CLASS} w-full p-6 space-y-6 relative overflow-hidden`}
+        >
+          <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+
+          {/* Main Tabs */}
+          <div className="flex flex-wrap gap-2 bg-[#f3f7f5] p-1.5 rounded-xl border border-slate-200/80 font-bold text-slate-600 text-xs">
             {[
               { id: "profile", label: "👤 Profile" },
               { id: "whatsapp", label: "💬 WhatsApp" },
@@ -1232,10 +1299,10 @@ export default function UserManagementPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`pb-3 border-b-2 transition cursor-pointer ${
+                className={`px-4 py-2 rounded-xl transition cursor-pointer font-extrabold ${
                   activeTab === tab.id
-                    ? "border-emerald-600 text-emerald-700 font-bold"
-                    : "border-transparent hover:text-slate-800"
+                    ? "bg-[#043629] text-white shadow-xs"
+                    : "text-slate-600 hover:bg-white hover:text-[#043629]"
                 }`}
               >
                 {tab.label}
@@ -1245,19 +1312,19 @@ export default function UserManagementPage() {
 
           {activeTab === "profile" && (
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-              <div className="lg:col-span-1 border border-slate-200/80 rounded-2xl p-6 text-center space-y-3 bg-slate-50/60">
-                <div className="w-20 h-20 mx-auto bg-amber-100 border-2 border-amber-500 rounded-2xl flex items-center justify-center text-3xl shadow-2xs">
+              <div className="lg:col-span-1 border border-slate-200/85 rounded-2xl p-6 text-center space-y-3 bg-[#f3f7f5]/70">
+                <div className="w-20 h-20 mx-auto bg-emerald-50 border-2 border-emerald-600 rounded-2xl flex items-center justify-center text-3xl shadow-xs">
                   🧑‍💼
                 </div>
                 <div>
-                  <h4 className="font-bold text-slate-900 text-sm flex items-center justify-center gap-1">
+                  <h4 className="font-black text-slate-950 text-sm flex items-center justify-center gap-1">
                     {formData.name || selectedUser.username || "User"}{" "}
-                    <span className="text-emerald-600">✔</span>
+                    <span className="text-emerald-700">✔</span>
                   </h4>
                   <p className="text-[11px] text-slate-500">
                     {formData.email || selectedUser.email}
                   </p>
-                  <span className="inline-block mt-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  <span className="inline-block mt-2 px-3 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-[#043629] border border-emerald-200">
                     {formData.role}
                   </span>
                 </div>
@@ -1266,7 +1333,7 @@ export default function UserManagementPage() {
               <div className="lg:col-span-3 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <label className="block font-semibold text-slate-700">
+                    <label className="block font-bold text-[#043629]">
                       User Name
                     </label>
                     <input
@@ -1275,12 +1342,12 @@ export default function UserManagementPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, name: e.target.value })
                       }
-                      className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none"
+                      className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="block font-semibold text-slate-700">
+                    <label className="block font-bold text-[#043629]">
                       Account Status
                     </label>
                     <select
@@ -1288,7 +1355,7 @@ export default function UserManagementPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, status: e.target.value })
                       }
-                      className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:outline-none font-medium"
+                      className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:outline-none focus:border-emerald-600 font-semibold"
                     >
                       <option value="Active">Active</option>
                       <option value="Inactive">Inactive</option>
@@ -1296,19 +1363,20 @@ export default function UserManagementPage() {
                   </div>
 
                   <div className="md:col-span-2 space-y-1">
-                    <label className="block font-semibold text-slate-700">
+                    <label className="block font-bold text-[#043629]">
                       API Key
                     </label>
                     <input
                       type="text"
                       readOnly
                       value={selectedUser.apiKey || selectedUser.id || ""}
-                      className="w-full border border-slate-200 rounded-xl p-2.5 bg-slate-100 font-mono text-slate-500"
+                      className="w-full border border-slate-200 rounded-xl p-2.5 bg-slate-100 text-slate-600"
+                      style={MONO_FONT}
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="block font-semibold text-slate-700">
+                    <label className="block font-bold text-[#043629]">
                       Account Type
                     </label>
                     <select
@@ -1316,7 +1384,7 @@ export default function UserManagementPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, role: e.target.value })
                       }
-                      className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:outline-none font-medium"
+                      className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:outline-none focus:border-emerald-600 font-semibold"
                     >
                       {isSuperAdmin && (
                         <option value="SUPER_ADMIN">Super Admin</option>
@@ -1330,7 +1398,7 @@ export default function UserManagementPage() {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="block font-semibold text-slate-700">
+                    <label className="block font-bold text-[#043629]">
                       Mobile Number
                     </label>
                     <input
@@ -1339,12 +1407,13 @@ export default function UserManagementPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, phone: e.target.value })
                       }
-                      className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:outline-none font-mono"
+                      className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:outline-none focus:border-emerald-600 tabular-nums"
+                      style={MONO_FONT}
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="block font-semibold text-slate-700">
+                    <label className="block font-bold text-[#043629]">
                       Account Expiry Date
                     </label>
                     <input
@@ -1353,13 +1422,14 @@ export default function UserManagementPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, expiryDate: e.target.value })
                       }
-                      className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:outline-none"
+                      className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:outline-none focus:border-emerald-600 tabular-nums"
+                      style={MONO_FONT}
                     />
                   </div>
 
-                  <div className="space-y-2 md:col-span-2 border border-slate-200/80 p-4 rounded-xl bg-slate-50/60">
+                  <div className="space-y-2 md:col-span-2 border border-slate-200/85 p-4 rounded-xl bg-[#f3f7f5]/70">
                     <div className="flex justify-between items-center mb-2">
-                      <label className="font-semibold text-slate-700">
+                      <label className="font-bold text-[#043629]">
                         Password Management
                       </label>
                       <label className="flex items-center space-x-2 cursor-pointer">
@@ -1369,9 +1439,9 @@ export default function UserManagementPage() {
                           onChange={(e) =>
                             setChangePasswordToggle(e.target.checked)
                           }
-                          className="toggle toggle-success"
+                          className="accent-[#043629]"
                         />
-                        <span className="text-xs font-bold text-slate-600">
+                        <span className="text-xs font-bold text-slate-700">
                           Change Password?
                         </span>
                       </label>
@@ -1384,7 +1454,8 @@ export default function UserManagementPage() {
                           placeholder="Enter new password to update..."
                           value={newPasswordInput}
                           onChange={(e) => setNewPasswordInput(e.target.value)}
-                          className="w-full border border-slate-300 rounded-xl p-2.5 bg-white focus:outline-none font-mono"
+                          className="w-full border border-slate-200 rounded-xl p-2.5 bg-white focus:outline-none focus:border-emerald-600"
+                          style={MONO_FONT}
                         />
                         <button
                           type="button"
@@ -1406,7 +1477,7 @@ export default function UserManagementPage() {
                               setChangePasswordToggle(false);
                             }
                           }}
-                          className="bg-emerald-600 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-2xs cursor-pointer"
+                          className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl text-xs shadow-xs cursor-pointer transition"
                         >
                           💾 Save New Password
                         </button>
@@ -1416,13 +1487,14 @@ export default function UserManagementPage() {
                         type="password"
                         disabled
                         defaultValue="************************"
-                        className="w-full border border-slate-200 rounded-xl p-2.5 bg-slate-100 text-slate-400 font-mono"
+                        className="w-full border border-slate-200 rounded-xl p-2.5 bg-slate-100 text-slate-400"
+                        style={MONO_FONT}
                       />
                     )}
                   </div>
 
                   <div className="space-y-1 md:col-span-2">
-                    <label className="block font-semibold text-slate-700">
+                    <label className="block font-bold text-[#043629]">
                       Email Id
                     </label>
                     <input
@@ -1431,7 +1503,7 @@ export default function UserManagementPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, email: e.target.value })
                       }
-                      className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:outline-none"
+                      className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                     />
                   </div>
                 </div>
@@ -1440,7 +1512,7 @@ export default function UserManagementPage() {
                   <button
                     type="button"
                     onClick={handleDeleteUser}
-                    className="bg-rose-600 hover:bg-rose-700 text-white font-bold px-4 py-2.5 rounded-xl shadow-2xs cursor-pointer text-xs"
+                    className="bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 font-extrabold px-4 py-2.5 rounded-xl cursor-pointer text-xs transition"
                   >
                     🗑️ Delete Account
                   </button>
@@ -1449,14 +1521,14 @@ export default function UserManagementPage() {
                     <button
                       type="button"
                       onClick={handleLoginAsUser}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2.5 rounded-xl shadow-2xs cursor-pointer text-xs flex items-center gap-1.5"
+                      className="bg-[#f3f7f5] hover:bg-emerald-50 text-[#043629] border border-emerald-300 font-extrabold px-5 py-2.5 rounded-xl cursor-pointer text-xs flex items-center gap-1.5 transition"
                     >
                       🚀 Login as User
                     </button>
                     <button
                       type="button"
                       onClick={handleUpdateSettings}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-2xs cursor-pointer text-xs"
+                      className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-6 py-2.5 rounded-xl shadow-xs cursor-pointer text-xs transition"
                     >
                       💾 Update Settings
                     </button>
@@ -1468,8 +1540,8 @@ export default function UserManagementPage() {
 
           {activeTab === "whatsapp" && (
             <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-2 border-b lg:border-b-0 lg:border-r border-slate-200 pb-4 lg:pb-0 lg:pr-4 space-y-2 text-slate-700 font-semibold">
-                <div className="text-[10px] text-slate-400 uppercase tracking-wider mb-2">
+              <div className="lg:col-span-2 border-b lg:border-b-0 lg:border-r border-slate-200 pb-4 lg:pb-0 lg:pr-4 space-y-1.5 text-slate-700 font-bold">
+                <div className="text-[10px] text-emerald-800 uppercase tracking-[0.12em] font-black mb-2">
                   Account Settings
                 </div>
                 {allowedWhatsappSubTabs.map((sub) => (
@@ -1477,10 +1549,10 @@ export default function UserManagementPage() {
                     key={sub.id}
                     type="button"
                     onClick={() => setWhatsappSubTab(sub.id)}
-                    className={`w-full text-left px-3 py-2 rounded-xl cursor-pointer ${
+                    className={`w-full text-left px-3 py-2 rounded-xl cursor-pointer transition ${
                       whatsappSubTab === sub.id
-                        ? "bg-emerald-50 text-emerald-700 font-bold"
-                        : "hover:bg-slate-50"
+                        ? "bg-[#043629] text-white font-extrabold"
+                        : "hover:bg-[#f3f7f5] text-slate-700"
                     }`}
                   >
                     {sub.label}
@@ -1493,14 +1565,14 @@ export default function UserManagementPage() {
                   whatsappSubTab === "channelList" && (
                     <div className="w-full space-y-4">
                       <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-                        <h3 className="font-bold text-slate-800 text-sm">
+                        <h3 className="font-black text-slate-950 text-sm">
                           Channel List
                         </h3>
                       </div>
-                      <div className="w-full overflow-x-auto rounded-xl border border-slate-200/80">
+                      <div className="w-full overflow-x-auto rounded-xl border border-slate-200/85">
                         <table className="w-full min-w-[920px] text-left border-collapse">
                           <thead>
-                            <tr className="bg-slate-50 text-slate-500 uppercase border-b font-bold text-[10px]">
+                            <tr className="bg-[#f3f7f5] text-[#043629] uppercase tracking-[0.1em] border-b font-black text-[10px]">
                               <th className="p-3">User Name</th>
                               <th className="p-3">WABA Details</th>
                               <th className="p-3">Default</th>
@@ -1516,7 +1588,7 @@ export default function UserManagementPage() {
                               <tr>
                                 <td
                                   colSpan={8}
-                                  className="p-8 text-center text-slate-400"
+                                  className="p-8 text-center text-slate-400 font-semibold"
                                 >
                                   No channels found
                                 </td>
@@ -1525,31 +1597,40 @@ export default function UserManagementPage() {
                               wabaChannels.map((ch: any) => (
                                 <tr
                                   key={ch.id}
-                                  className="hover:bg-slate-50 text-slate-700 font-medium"
+                                  className="hover:bg-[#f3f7f5]/80 text-slate-700 font-medium"
                                 >
-                                  <td className="p-3 font-bold text-slate-800">
+                                  <td className="p-3 font-bold text-slate-950">
                                     {selectedUser.username || selectedUser.name}
                                   </td>
-                                  <td className="p-3 font-mono text-[11px] leading-relaxed">
+                                  <td
+                                    className="p-3 text-[11px] leading-relaxed tabular-nums"
+                                    style={MONO_FONT}
+                                  >
                                     WABA Number: {ch.wabaNumber} <br />
                                     Phone ID: {ch.phoneId} <br />
                                     Waba ID: {ch.wabaId}
                                   </td>
                                   <td className="p-3">
-                                    <span className="bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-full text-[10px] font-semibold">
+                                    <span className="bg-[#f3f7f5] border border-slate-200 px-2.5 py-1 rounded-full text-[10px] font-bold text-[#043629]">
                                       ● Set Default
                                     </span>
                                   </td>
                                   <td className="p-3 font-semibold text-slate-800">
                                     {ch.displayName || "Verified Account"}
                                   </td>
-                                  <td className="p-3 font-mono text-[11px] text-slate-500">
+                                  <td
+                                    className="p-3 text-[11px] text-slate-500 tabular-nums"
+                                    style={MONO_FONT}
+                                  >
                                     {ch.configureDate || "N/A"}
                                   </td>
                                   <td className="p-3 text-slate-500">
                                     {ch.webhookUrl || "NA"}
                                   </td>
-                                  <td className="p-3 font-bold text-slate-800">
+                                  <td
+                                    className="p-3 font-bold text-slate-800 tabular-nums"
+                                    style={MONO_FONT}
+                                  >
                                     {ch.tps || 50}
                                   </td>
                                   <td className="p-3 text-right space-x-1 whitespace-nowrap">
@@ -1565,7 +1646,7 @@ export default function UserManagementPage() {
                                         setTpsInput(ch.tps || "50");
                                         setShowConfigModal(true);
                                       }}
-                                      className="p-1.5 bg-blue-50 text-blue-600 rounded border hover:bg-blue-100 cursor-pointer"
+                                      className="p-1.5 bg-[#f3f7f5] text-[#043629] rounded-lg border border-slate-200 hover:bg-emerald-50 cursor-pointer"
                                       title="Configure"
                                     >
                                       ⚙️
@@ -1576,7 +1657,7 @@ export default function UserManagementPage() {
                                         setSelectedChannel(ch);
                                         setShowDeleteModal(true);
                                       }}
-                                      className="p-1.5 bg-rose-50 text-rose-600 rounded border hover:bg-rose-100 cursor-pointer"
+                                      className="p-1.5 bg-rose-50 text-rose-600 rounded-lg border border-rose-200 hover:bg-rose-100 cursor-pointer"
                                       title="Delete Channel"
                                     >
                                       🗑️
@@ -1587,7 +1668,7 @@ export default function UserManagementPage() {
                                         setSelectedChannel(ch);
                                         setShowRegisterApiModal(true);
                                       }}
-                                      className="p-1.5 bg-amber-50 text-amber-600 rounded border hover:bg-amber-100 font-bold cursor-pointer"
+                                      className="p-1.5 bg-amber-50 text-amber-700 rounded-lg border border-amber-200 hover:bg-amber-100 font-bold cursor-pointer"
                                       title="Register API"
                                     >
                                       🔑
@@ -1598,7 +1679,7 @@ export default function UserManagementPage() {
                                         setSelectedChannel(ch);
                                         setShowDeregisterModal(true);
                                       }}
-                                      className="p-1.5 bg-orange-50 text-orange-600 rounded border hover:bg-orange-100 font-bold cursor-pointer"
+                                      className="p-1.5 bg-orange-50 text-orange-700 rounded-lg border border-orange-200 hover:bg-orange-100 font-bold cursor-pointer"
                                       title="Deregister API"
                                     >
                                       🔌
@@ -1609,7 +1690,7 @@ export default function UserManagementPage() {
                                         setSelectedChannel(ch);
                                         setShowDetailsModal(true);
                                       }}
-                                      className="p-1.5 bg-sky-50 text-sky-600 rounded border hover:bg-sky-100 font-bold cursor-pointer"
+                                      className="p-1.5 bg-sky-50 text-sky-700 rounded-lg border border-sky-200 hover:bg-sky-100 font-bold cursor-pointer"
                                       title="Get Business Details & Display Name"
                                     >
                                       📋
@@ -1620,7 +1701,7 @@ export default function UserManagementPage() {
                                         setSelectedChannel(ch);
                                         setShowCreditLineModal(true);
                                       }}
-                                      className="p-1.5 bg-purple-50 text-purple-600 rounded border hover:bg-purple-100 font-bold cursor-pointer"
+                                      className="p-1.5 bg-purple-50 text-purple-700 rounded-lg border border-purple-200 hover:bg-purple-100 font-bold cursor-pointer"
                                       title="Credit Line API"
                                     >
                                       💳
@@ -1631,7 +1712,7 @@ export default function UserManagementPage() {
                                         setSelectedChannel(ch);
                                         setShowSettingApiModal(true);
                                       }}
-                                      className="p-1.5 bg-teal-50 text-teal-700 rounded border hover:bg-teal-100 font-bold cursor-pointer"
+                                      className="p-1.5 bg-emerald-50 text-[#043629] rounded-lg border border-emerald-200 hover:bg-emerald-100 font-bold cursor-pointer"
                                       title="Setting API"
                                     >
                                       🛠️
@@ -1645,58 +1726,82 @@ export default function UserManagementPage() {
                       </div>
 
                       {businessDetailsView && (
-                        <div className="p-4 rounded-2xl border border-sky-200 bg-sky-50/60 space-y-2">
+                        <div className="p-4 rounded-2xl border border-emerald-200 bg-[#f3f7f5] space-y-2">
                           <div className="flex items-center justify-between">
-                            <h4 className="font-bold text-slate-900 text-xs">
-                              Fetched Business & Channel Details
+                            <h4 className="font-black text-[#043629] text-xs">
+                              Fetched Business &amp; Channel Details
                             </h4>
-                            <span className="text-[10px] font-mono text-slate-500">
+                            <span
+                              className="text-[10px] text-slate-500 tabular-nums"
+                              style={MONO_FONT}
+                            >
                               {businessDetailsView.updatedAt}
                             </span>
                           </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs font-mono">
-                            <div className="bg-white p-2.5 rounded-xl border border-slate-200/80">
-                              <div className="text-[10px] text-slate-400 font-sans">
+                          <div
+                            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs"
+                            style={MONO_FONT}
+                          >
+                            <div className="bg-white p-2.5 rounded-xl border border-slate-200/85">
+                              <div
+                                className="text-[10px] text-slate-400"
+                                style={UI_FONT}
+                              >
                                 Business ID
                               </div>
                               <div className="font-bold text-slate-900 break-all">
                                 {businessDetailsView.businessId || "N/A"}
                               </div>
                             </div>
-                            <div className="bg-white p-2.5 rounded-xl border border-slate-200/80">
-                              <div className="text-[10px] text-slate-400 font-sans">
+                            <div className="bg-white p-2.5 rounded-xl border border-slate-200/85">
+                              <div
+                                className="text-[10px] text-slate-400"
+                                style={UI_FONT}
+                              >
                                 Display Name
                               </div>
                               <div className="font-bold text-slate-900 break-all">
                                 {businessDetailsView.displayName || "N/A"}
                               </div>
                             </div>
-                            <div className="bg-white p-2.5 rounded-xl border border-slate-200/80">
-                              <div className="text-[10px] text-slate-400 font-sans">
+                            <div className="bg-white p-2.5 rounded-xl border border-slate-200/85">
+                              <div
+                                className="text-[10px] text-slate-400"
+                                style={UI_FONT}
+                              >
                                 Business Name
                               </div>
                               <div className="font-bold text-slate-900 break-all">
                                 {businessDetailsView.businessName || "N/A"}
                               </div>
                             </div>
-                            <div className="bg-white p-2.5 rounded-xl border border-slate-200/80">
-                              <div className="text-[10px] text-slate-400 font-sans">
+                            <div className="bg-white p-2.5 rounded-xl border border-slate-200/85">
+                              <div
+                                className="text-[10px] text-slate-400"
+                                style={UI_FONT}
+                              >
                                 WABA ID
                               </div>
                               <div className="font-bold text-slate-900 break-all">
                                 {businessDetailsView.wabaId || "N/A"}
                               </div>
                             </div>
-                            <div className="bg-white p-2.5 rounded-xl border border-slate-200/80">
-                              <div className="text-[10px] text-slate-400 font-sans">
+                            <div className="bg-white p-2.5 rounded-xl border border-slate-200/85">
+                              <div
+                                className="text-[10px] text-slate-400"
+                                style={UI_FONT}
+                              >
                                 Phone ID
                               </div>
                               <div className="font-bold text-slate-900 break-all">
                                 {businessDetailsView.phoneId || "N/A"}
                               </div>
                             </div>
-                            <div className="bg-white p-2.5 rounded-xl border border-slate-200/80">
-                              <div className="text-[10px] text-slate-400 font-sans">
+                            <div className="bg-white p-2.5 rounded-xl border border-slate-200/85">
+                              <div
+                                className="text-[10px] text-slate-400"
+                                style={UI_FONT}
+                              >
                                 WABA Number
                               </div>
                               <div className="font-bold text-slate-900 break-all">
@@ -1713,16 +1818,19 @@ export default function UserManagementPage() {
                   <div className="space-y-4">
                     <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-2">
                       <div>
-                        <h3 className="font-bold text-slate-800 text-sm">
+                        <h3 className="font-black text-slate-950 text-sm">
                           WhatsApp Account Settings (
                           {selectedUser.username || selectedUser.name})
                         </h3>
-                        <p className="text-[11px] text-slate-400">
+                        <p className="text-[11px] text-slate-500">
                           Manage account state, modules, and default 3-account
                           quota with admin override.
                         </p>
                       </div>
-                      <span className="text-[10px] font-mono bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full border border-slate-200">
+                      <span
+                        className="text-[10px] bg-[#f3f7f5] text-[#043629] px-3 py-1 rounded-full border border-emerald-200 font-bold tabular-nums"
+                        style={MONO_FONT}
+                      >
                         Account Cap: {whatsappSettings.maxAccountsLimit} |
                         Override:{" "}
                         {whatsappSettings.allowExtraAccountsOverride
@@ -1732,184 +1840,84 @@ export default function UserManagementPage() {
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                        <div>
-                          <div className="font-semibold text-slate-700">
-                            Account Active Status
+                      {[
+                        {
+                          key: "accountActive",
+                          title: "Account Active Status",
+                          desc: "Toggle active or suspended state for this account",
+                          checked: whatsappSettings.accountActive,
+                        },
+                        {
+                          key: "whatsappApiEnabled",
+                          title: "WhatsApp API Enabled",
+                          desc: "Enable or disable WhatsApp Cloud API access",
+                          checked: whatsappSettings.whatsappApiEnabled,
+                        },
+                        {
+                          key: "chatbotEnabled",
+                          title: "Chatbot Enabled / Disabled",
+                          desc: "Allow automated flow & bot execution",
+                          checked: whatsappSettings.chatbotEnabled,
+                        },
+                        {
+                          key: "broadcastEnabled",
+                          title: "Broadcast / Campaign Access",
+                          desc: "Permit running bulk campaigns for this user",
+                          checked: whatsappSettings.broadcastEnabled,
+                        },
+                        {
+                          key: "flowsEnabled",
+                          title: "WhatsApp Flows & Interactive UI",
+                          desc: "Allow WhatsApp Flows & interactive components",
+                          checked: whatsappSettings.flowsEnabled,
+                        },
+                        {
+                          key: "liveChatEnabled",
+                          title: "Live Inbox / Agents Access",
+                          desc: "Enable live chat & agent inbox workflows",
+                          checked: whatsappSettings.liveChatEnabled,
+                        },
+                        {
+                          key: "secureReporting",
+                          title: "Secure Reporting",
+                          desc: "Restrict sensitive report exports & views",
+                          checked: whatsappSettings.secureReporting,
+                        },
+                        {
+                          key: "internationalAccount",
+                          title: "International Account",
+                          desc: "Allow messaging outside default domestic scope",
+                          checked: whatsappSettings.internationalAccount,
+                        },
+                      ].map((item) => (
+                        <div
+                          key={item.key}
+                          className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-[#f3f7f5]/70"
+                        >
+                          <div>
+                            <div className="font-bold text-[#043629]">
+                              {item.title}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              {item.desc}
+                            </div>
                           </div>
-                          <div className="text-[10px] text-slate-400">
-                            Toggle active or suspended state for this account
-                          </div>
+                          <input
+                            type="checkbox"
+                            checked={item.checked}
+                            onChange={(e) =>
+                              setWhatsappSettings({
+                                ...whatsappSettings,
+                                [item.key]: e.target.checked,
+                              })
+                            }
+                            className="h-4 w-4 accent-[#043629] cursor-pointer rounded"
+                          />
                         </div>
-                        <input
-                          type="checkbox"
-                          checked={whatsappSettings.accountActive}
-                          onChange={(e) =>
-                            setWhatsappSettings({
-                              ...whatsappSettings,
-                              accountActive: e.target.checked,
-                            })
-                          }
-                          className="toggle toggle-success cursor-pointer"
-                        />
-                      </div>
+                      ))}
 
-                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                        <div>
-                          <div className="font-semibold text-slate-700">
-                            WhatsApp API Enabled
-                          </div>
-                          <div className="text-[10px] text-slate-400">
-                            Enable or disable WhatsApp Cloud API access
-                          </div>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={whatsappSettings.whatsappApiEnabled}
-                          onChange={(e) =>
-                            setWhatsappSettings({
-                              ...whatsappSettings,
-                              whatsappApiEnabled: e.target.checked,
-                            })
-                          }
-                          className="toggle toggle-success cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                        <div>
-                          <div className="font-semibold text-slate-700">
-                            Chatbot Enabled / Disabled
-                          </div>
-                          <div className="text-[10px] text-slate-400">
-                            Allow automated flow & bot execution
-                          </div>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={whatsappSettings.chatbotEnabled}
-                          onChange={(e) =>
-                            setWhatsappSettings({
-                              ...whatsappSettings,
-                              chatbotEnabled: e.target.checked,
-                            })
-                          }
-                          className="toggle toggle-success cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                        <div>
-                          <div className="font-semibold text-slate-700">
-                            Broadcast / Campaign Access
-                          </div>
-                          <div className="text-[10px] text-slate-400">
-                            Permit running bulk campaigns for this user
-                          </div>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={whatsappSettings.broadcastEnabled}
-                          onChange={(e) =>
-                            setWhatsappSettings({
-                              ...whatsappSettings,
-                              broadcastEnabled: e.target.checked,
-                            })
-                          }
-                          className="toggle toggle-success cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                        <div>
-                          <div className="font-semibold text-slate-700">
-                            WhatsApp Flows & Interactive UI
-                          </div>
-                          <div className="text-[10px] text-slate-400">
-                            Allow WhatsApp Flows & interactive components
-                          </div>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={whatsappSettings.flowsEnabled}
-                          onChange={(e) =>
-                            setWhatsappSettings({
-                              ...whatsappSettings,
-                              flowsEnabled: e.target.checked,
-                            })
-                          }
-                          className="toggle toggle-success cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                        <div>
-                          <div className="font-semibold text-slate-700">
-                            Live Inbox / Agents Access
-                          </div>
-                          <div className="text-[10px] text-slate-400">
-                            Enable live chat & agent inbox workflows
-                          </div>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={whatsappSettings.liveChatEnabled}
-                          onChange={(e) =>
-                            setWhatsappSettings({
-                              ...whatsappSettings,
-                              liveChatEnabled: e.target.checked,
-                            })
-                          }
-                          className="toggle toggle-success cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                        <div>
-                          <div className="font-semibold text-slate-700">
-                            Secure Reporting
-                          </div>
-                          <div className="text-[10px] text-slate-400">
-                            Restrict sensitive report exports & views
-                          </div>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={whatsappSettings.secureReporting}
-                          onChange={(e) =>
-                            setWhatsappSettings({
-                              ...whatsappSettings,
-                              secureReporting: e.target.checked,
-                            })
-                          }
-                          className="toggle toggle-success cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                        <div>
-                          <div className="font-semibold text-slate-700">
-                            International Account
-                          </div>
-                          <div className="text-[10px] text-slate-400">
-                            Allow messaging outside default domestic scope
-                          </div>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={whatsappSettings.internationalAccount}
-                          onChange={(e) =>
-                            setWhatsappSettings({
-                              ...whatsappSettings,
-                              internationalAccount: e.target.checked,
-                            })
-                          }
-                          className="toggle toggle-success cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="border border-slate-200 p-4 rounded-xl bg-slate-50 space-y-1.5">
-                        <label className="block font-semibold text-slate-700">
+                      <div className="border border-slate-200 p-4 rounded-xl bg-[#f3f7f5]/70 space-y-1.5">
+                        <label className="block font-bold text-[#043629]">
                           Allowed Accounts Limit (Minimum 3)
                         </label>
                         <input
@@ -1927,20 +1935,21 @@ export default function UserManagementPage() {
                               ),
                             })
                           }
-                          className="w-full border border-slate-300 rounded-xl p-2.5 bg-white focus:outline-none focus:border-emerald-500 font-mono disabled:bg-slate-100 disabled:text-slate-400"
+                          className="w-full border border-slate-200 rounded-xl p-2.5 bg-white focus:outline-none focus:border-emerald-600 tabular-nums disabled:bg-slate-100 disabled:text-slate-400"
+                          style={MONO_FONT}
                         />
-                        <div className="text-[10px] text-slate-400">
+                        <div className="text-[10px] text-slate-500">
                           Default minimum permission is 3 accounts; Super Admin
                           can raise above 3.
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between border border-emerald-200 p-4 rounded-xl bg-emerald-50/50">
+                      <div className="flex items-center justify-between border border-emerald-200 p-4 rounded-xl bg-emerald-50/70">
                         <div>
-                          <div className="font-semibold text-slate-800">
+                          <div className="font-bold text-[#043629]">
                             Admin Override (Beyond 3 Accounts)
                           </div>
-                          <div className="text-[10px] text-slate-500">
+                          <div className="text-[10px] text-slate-600">
                             Allow adding more than 3 accounts only when Super
                             Admin permits
                           </div>
@@ -1955,7 +1964,7 @@ export default function UserManagementPage() {
                               allowExtraAccountsOverride: e.target.checked,
                             })
                           }
-                          className="toggle toggle-success cursor-pointer disabled:opacity-50"
+                          className="h-4 w-4 accent-[#043629] cursor-pointer disabled:opacity-50"
                         />
                       </div>
                     </div>
@@ -1964,7 +1973,7 @@ export default function UserManagementPage() {
                       <button
                         type="button"
                         onClick={handleSaveWhatsappSettings}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-2xs text-xs cursor-pointer"
+                        className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-6 py-2.5 rounded-xl shadow-xs text-xs cursor-pointer transition"
                       >
                         💾 Save WhatsApp Settings
                       </button>
@@ -1977,16 +1986,19 @@ export default function UserManagementPage() {
                     <div className="space-y-4">
                       <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-2">
                         <div>
-                          <h3 className="font-bold text-slate-800 text-sm">
+                          <h3 className="font-black text-slate-950 text-sm">
                             Message Management (
                             {selectedUser.username || selectedUser.name})
                           </h3>
-                          <p className="text-[11px] text-slate-400">
+                          <p className="text-[11px] text-slate-500">
                             Control outbound messaging permissions, template
                             sync, and rate caps.
                           </p>
                         </div>
-                        <span className="text-[10px] font-mono bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full border border-slate-200">
+                        <span
+                          className="text-[10px] bg-[#f3f7f5] text-[#043629] px-3 py-1 rounded-full border border-emerald-200 font-bold tabular-nums"
+                          style={MONO_FONT}
+                        >
                           Daily Cap:{" "}
                           {Number(messageSettings.dailyMessageLimit) > 0
                             ? messageSettings.dailyMessageLimit
@@ -1995,96 +2007,60 @@ export default function UserManagementPage() {
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                          <div>
-                            <div className="font-semibold text-slate-700">
-                              Outbound Messaging
+                        {[
+                          {
+                            key: "outboundMessagesEnabled",
+                            title: "Outbound Messaging",
+                            desc: "Allow campaigns & API messages for this user",
+                            checked: messageSettings.outboundMessagesEnabled,
+                          },
+                          {
+                            key: "templateSyncEnabled",
+                            title: "Template Sync & Creation",
+                            desc: "Permit syncing & managing WhatsApp templates",
+                            checked: messageSettings.templateSyncEnabled,
+                          },
+                          {
+                            key: "mediaMessagesEnabled",
+                            title: "Media & Interactive Messages",
+                            desc: "Allow images, documents, videos & button flows",
+                            checked: messageSettings.mediaMessagesEnabled,
+                          },
+                          {
+                            key: "autoOptOutEnabled",
+                            title: "Auto Opt-Out Handling",
+                            desc: "Automatically suppress opt-out / stop replies",
+                            checked: messageSettings.autoOptOutEnabled,
+                          },
+                        ].map((item) => (
+                          <div
+                            key={item.key}
+                            className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-[#f3f7f5]/70"
+                          >
+                            <div>
+                              <div className="font-bold text-[#043629]">
+                                {item.title}
+                              </div>
+                              <div className="text-[10px] text-slate-500">
+                                {item.desc}
+                              </div>
                             </div>
-                            <div className="text-[10px] text-slate-400">
-                              Allow campaigns & API messages for this user
-                            </div>
+                            <input
+                              type="checkbox"
+                              checked={item.checked}
+                              onChange={(e) =>
+                                setMessageSettings({
+                                  ...messageSettings,
+                                  [item.key]: e.target.checked,
+                                })
+                              }
+                              className="h-4 w-4 accent-[#043629] cursor-pointer"
+                            />
                           </div>
-                          <input
-                            type="checkbox"
-                            checked={messageSettings.outboundMessagesEnabled}
-                            onChange={(e) =>
-                              setMessageSettings({
-                                ...messageSettings,
-                                outboundMessagesEnabled: e.target.checked,
-                              })
-                            }
-                            className="toggle toggle-success cursor-pointer"
-                          />
-                        </div>
+                        ))}
 
-                        <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                          <div>
-                            <div className="font-semibold text-slate-700">
-                              Template Sync & Creation
-                            </div>
-                            <div className="text-[10px] text-slate-400">
-                              Permit syncing & managing WhatsApp templates
-                            </div>
-                          </div>
-                          <input
-                            type="checkbox"
-                            checked={messageSettings.templateSyncEnabled}
-                            onChange={(e) =>
-                              setMessageSettings({
-                                ...messageSettings,
-                                templateSyncEnabled: e.target.checked,
-                              })
-                            }
-                            className="toggle toggle-success cursor-pointer"
-                          />
-                        </div>
-
-                        <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                          <div>
-                            <div className="font-semibold text-slate-700">
-                              Media & Interactive Messages
-                            </div>
-                            <div className="text-[10px] text-slate-400">
-                              Allow images, documents, videos & button flows
-                            </div>
-                          </div>
-                          <input
-                            type="checkbox"
-                            checked={messageSettings.mediaMessagesEnabled}
-                            onChange={(e) =>
-                              setMessageSettings({
-                                ...messageSettings,
-                                mediaMessagesEnabled: e.target.checked,
-                              })
-                            }
-                            className="toggle toggle-success cursor-pointer"
-                          />
-                        </div>
-
-                        <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
-                          <div>
-                            <div className="font-semibold text-slate-700">
-                              Auto Opt-Out Handling
-                            </div>
-                            <div className="text-[10px] text-slate-400">
-                              Automatically suppress opt-out / stop replies
-                            </div>
-                          </div>
-                          <input
-                            type="checkbox"
-                            checked={messageSettings.autoOptOutEnabled}
-                            onChange={(e) =>
-                              setMessageSettings({
-                                ...messageSettings,
-                                autoOptOutEnabled: e.target.checked,
-                              })
-                            }
-                            className="toggle toggle-success cursor-pointer"
-                          />
-                        </div>
-
-                        <div className="border border-slate-200 p-4 rounded-xl bg-slate-50 space-y-1.5">
-                          <label className="block font-semibold text-slate-700">
+                        <div className="border border-slate-200 p-4 rounded-xl bg-[#f3f7f5]/70 space-y-1.5">
+                          <label className="block font-bold text-[#043629]">
                             Message Speed Limit (TPS)
                           </label>
                           <input
@@ -2101,12 +2077,13 @@ export default function UserManagementPage() {
                                 ),
                               })
                             }
-                            className="w-full border border-slate-300 rounded-xl p-2.5 bg-white focus:outline-none focus:border-emerald-500 font-mono"
+                            className="w-full border border-slate-200 rounded-xl p-2.5 bg-white focus:outline-none focus:border-emerald-600 tabular-nums"
+                            style={MONO_FONT}
                           />
                         </div>
 
-                        <div className="border border-slate-200 p-4 rounded-xl bg-slate-50 space-y-1.5">
-                          <label className="block font-semibold text-slate-700">
+                        <div className="border border-slate-200 p-4 rounded-xl bg-[#f3f7f5]/70 space-y-1.5">
+                          <label className="block font-bold text-[#043629]">
                             Daily Message Limit (0 = Unlimited)
                           </label>
                           <input
@@ -2122,7 +2099,8 @@ export default function UserManagementPage() {
                                 ),
                               })
                             }
-                            className="w-full border border-slate-300 rounded-xl p-2.5 bg-white focus:outline-none focus:border-emerald-500 font-mono"
+                            className="w-full border border-slate-200 rounded-xl p-2.5 bg-white focus:outline-none focus:border-emerald-600 tabular-nums"
+                            style={MONO_FONT}
                           />
                         </div>
                       </div>
@@ -2132,7 +2110,7 @@ export default function UserManagementPage() {
                           type="button"
                           disabled={savingMessageSettings}
                           onClick={handleSaveMessageManagement}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-2xs text-xs cursor-pointer disabled:opacity-50"
+                          className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-6 py-2.5 rounded-xl shadow-xs text-xs cursor-pointer disabled:opacity-50 transition"
                         >
                           {savingMessageSettings
                             ? "Saving..."
@@ -2146,28 +2124,31 @@ export default function UserManagementPage() {
                   <div className="space-y-4">
                     <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-2">
                       <div>
-                        <h3 className="font-bold text-slate-800 text-sm">
+                        <h3 className="font-black text-slate-950 text-sm">
                           BSP Configuration (
                           {selectedUser.username || selectedUser.name})
                         </h3>
-                        <p className="text-[11px] text-slate-400">
+                        <p className="text-[11px] text-slate-500">
                           Manage Tech Provider onboarding, webhook verification,
                           environment mode, and rate summary.
                         </p>
                       </div>
-                      <span className="text-[10px] font-mono bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full border border-emerald-200">
+                      <span
+                        className="text-[10px] bg-emerald-50 text-emerald-800 px-3 py-1 rounded-full border border-emerald-200 font-bold tabular-nums"
+                        style={MONO_FONT}
+                      >
                         Env: {bspSettings.bspEnvironment} | Channels:{" "}
                         {wabaChannels.length}
                       </span>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
+                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-[#f3f7f5]/70">
                         <div>
-                          <div className="font-semibold text-slate-700">
+                          <div className="font-bold text-[#043629]">
                             Embedded Signup Flow
                           </div>
-                          <div className="text-[10px] text-slate-400">
+                          <div className="text-[10px] text-slate-500">
                             Allow Meta Embedded Signup WABA onboarding
                           </div>
                         </div>
@@ -2180,17 +2161,18 @@ export default function UserManagementPage() {
                               bspEmbeddedSignupEnabled: e.target.checked,
                             })
                           }
-                          className="toggle toggle-success cursor-pointer"
+                          className="h-4 w-4 accent-[#043629] cursor-pointer"
                         />
                       </div>
 
-                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-slate-50">
+                      <div className="flex items-center justify-between border border-slate-200 p-4 rounded-xl bg-[#f3f7f5]/70">
                         <div>
-                          <div className="font-semibold text-slate-700">
+                          <div className="font-bold text-[#043629]">
                             Webhook Subscription Verified
                           </div>
-                          <div className="text-[10px] text-slate-400">
-                            Mark delivery & inbound message webhooks as active
+                          <div className="text-[10px] text-slate-500">
+                            Mark delivery &amp; inbound message webhooks as
+                            active
                           </div>
                         </div>
                         <input
@@ -2202,12 +2184,12 @@ export default function UserManagementPage() {
                               bspWebhookVerified: e.target.checked,
                             })
                           }
-                          className="toggle toggle-success cursor-pointer"
+                          className="h-4 w-4 accent-[#043629] cursor-pointer"
                         />
                       </div>
 
-                      <div className="border border-slate-200 p-4 rounded-xl bg-slate-50 space-y-1.5 md:col-span-2">
-                        <label className="block font-semibold text-slate-700">
+                      <div className="border border-slate-200 p-4 rounded-xl bg-[#f3f7f5]/70 space-y-1.5 md:col-span-2">
+                        <label className="block font-bold text-[#043629]">
                           BSP Environment Mode
                         </label>
                         <select
@@ -2221,7 +2203,7 @@ export default function UserManagementPage() {
                                   : "LIVE",
                             })
                           }
-                          className="w-full md:w-64 border border-slate-300 rounded-xl p-2.5 bg-white focus:outline-none focus:border-emerald-500 font-medium"
+                          className="w-full md:w-64 border border-slate-200 rounded-xl p-2.5 bg-white focus:outline-none focus:border-emerald-600 font-semibold"
                         >
                           <option value="LIVE">LIVE (Production Graph API)</option>
                           <option value="SANDBOX">SANDBOX (Testing Mode)</option>
@@ -2229,40 +2211,43 @@ export default function UserManagementPage() {
                       </div>
                     </div>
 
-                    <div className="border border-slate-200/80 rounded-xl p-4 bg-slate-50/60 space-y-2">
-                      <div className="text-[11px] font-bold text-slate-700">
+                    <div className="border border-slate-200/85 rounded-xl p-4 bg-[#f3f7f5]/70 space-y-2">
+                      <div className="text-[11px] font-bold text-[#043629]">
                         Active Per-Message Rates (₹ / Unit)
                       </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono text-xs">
-                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/80">
-                          <div className="text-[10px] text-slate-400 font-sans">
+                      <div
+                        className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs tabular-nums"
+                        style={MONO_FONT}
+                      >
+                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/85">
+                          <div className="text-[10px] text-slate-400" style={UI_FONT}>
                             Marketing
                           </div>
-                          <div className="font-bold text-slate-900">
+                          <div className="font-bold text-slate-950">
                             ₹{Number(selectedUser.perMsgRate ?? 0.8046).toFixed(4)}
                           </div>
                         </div>
-                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/80">
-                          <div className="text-[10px] text-slate-400 font-sans">
+                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/85">
+                          <div className="text-[10px] text-slate-400" style={UI_FONT}>
                             Utility
                           </div>
-                          <div className="font-bold text-slate-900">
+                          <div className="font-bold text-slate-950">
                             ₹{Number(selectedUser.utilityRate ?? 0.155).toFixed(4)}
                           </div>
                         </div>
-                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/80">
-                          <div className="text-[10px] text-slate-400 font-sans">
+                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/85">
+                          <div className="text-[10px] text-slate-400" style={UI_FONT}>
                             Service
                           </div>
-                          <div className="font-bold text-slate-900">
+                          <div className="font-bold text-slate-950">
                             ₹{Number(selectedUser.serviceRate ?? 0.155).toFixed(4)}
                           </div>
                         </div>
-                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/80">
-                          <div className="text-[10px] text-slate-400 font-sans">
+                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/85">
+                          <div className="text-[10px] text-slate-400" style={UI_FONT}>
                             Authentication
                           </div>
-                          <div className="font-bold text-slate-900">
+                          <div className="font-bold text-slate-950">
                             ₹{Number(selectedUser.authRate ?? 0.155).toFixed(4)}
                           </div>
                         </div>
@@ -2274,7 +2259,7 @@ export default function UserManagementPage() {
                         type="button"
                         disabled={savingBspSettings}
                         onClick={handleSaveBspSettings}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-2xs text-xs cursor-pointer disabled:opacity-50"
+                        className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-6 py-2.5 rounded-xl shadow-xs text-xs cursor-pointer disabled:opacity-50 transition"
                       >
                         {savingBspSettings
                           ? "Saving..."
@@ -2290,36 +2275,39 @@ export default function UserManagementPage() {
           {activeTab === "funds" && (
             <div className="space-y-6">
               <div className="flex flex-wrap justify-between items-center gap-3 border-b border-slate-100 pb-3">
-                <div className="flex space-x-3">
+                <div className="flex flex-wrap gap-3">
                   <button
                     type="button"
                     onClick={() => setShowFundModal(true)}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl shadow-2xs cursor-pointer"
+                    className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-4 py-2 rounded-xl shadow-xs cursor-pointer transition"
                   >
                     + Transfer Funds
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowRateModal(true)}
-                    className="border border-emerald-300 text-emerald-700 font-bold px-4 py-2 rounded-xl shadow-2xs cursor-pointer hover:bg-emerald-50"
+                    className="border border-emerald-300 text-[#043629] bg-[#f3f7f5] font-extrabold px-4 py-2 rounded-xl shadow-xs cursor-pointer hover:bg-emerald-50 transition"
                   >
                     ⚙️ Manage User Rates
                   </button>
                 </div>
-                <div className="flex flex-wrap gap-3 font-bold">
-                  <span className="bg-purple-50 text-purple-800 px-3 py-1.5 rounded-xl border border-purple-200">
+                <div
+                  className="flex flex-wrap gap-3 font-bold tabular-nums"
+                  style={MONO_FONT}
+                >
+                  <span className="bg-emerald-50 text-[#043629] px-3 py-1.5 rounded-xl border border-emerald-200">
                     Wallet Balance: ₹{walletBalance.toFixed(2)}
                   </span>
-                  <span className="bg-slate-100 text-slate-800 px-3 py-1.5 rounded-xl border border-slate-200">
+                  <span className="bg-[#f3f7f5] text-slate-800 px-3 py-1.5 rounded-xl border border-slate-200">
                     Virtual Balance: ₹{oversellBalance.toFixed(2)}
                   </span>
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+              <div className="overflow-x-auto rounded-xl border border-slate-200/85">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-slate-50 text-slate-500 uppercase border-b font-bold text-[10px]">
+                    <tr className="bg-[#f3f7f5] text-[#043629] uppercase tracking-[0.1em] border-b font-black text-[10px]">
                       <th className="p-3">USER</th>
                       <th className="p-3">FROM USER</th>
                       <th className="p-3">CREDITS</th>
@@ -2333,7 +2321,7 @@ export default function UserManagementPage() {
                       <tr>
                         <td
                           colSpan={6}
-                          className="p-8 text-center text-slate-400"
+                          className="p-8 text-center text-slate-400 font-semibold"
                         >
                           No recharge history found
                         </td>
@@ -2351,21 +2339,27 @@ export default function UserManagementPage() {
                         return (
                           <tr
                             key={tx.id}
-                            className="hover:bg-slate-50 text-slate-700 font-medium"
+                            className="hover:bg-[#f3f7f5]/80 text-slate-700 font-medium"
                           >
-                            <td className="p-3 font-bold text-slate-800">
+                            <td className="p-3 font-bold text-slate-950">
                               {formData.name || selectedUser.username}
                             </td>
                             <td className="p-3">{displayFromUser}</td>
-                            <td className="p-3 font-bold text-emerald-600">
+                            <td
+                              className="p-3 font-bold text-emerald-700 tabular-nums"
+                              style={MONO_FONT}
+                            >
                               ₹{Number(tx.amount || 0).toFixed(2)}
                             </td>
                             <td className="p-3">
-                              <span className="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded border border-emerald-200 text-[10px]">
+                              <span className="bg-emerald-50 text-emerald-800 px-2.5 py-0.5 rounded-full border border-emerald-200 text-[10px] font-bold">
                                 {tx.type}
                               </span>
                             </td>
-                            <td className="p-3 font-mono text-[11px] text-slate-500">
+                            <td
+                              className="p-3 text-[11px] text-slate-500 tabular-nums"
+                              style={MONO_FONT}
+                            >
                               {new Date(tx.createdAt).toLocaleString()}
                             </td>
                             <td className="p-3 text-slate-600">
@@ -2384,133 +2378,81 @@ export default function UserManagementPage() {
           {activeTab === "email_setting" && (
             <div className="space-y-4 max-w-2xl">
               <div className="border-b border-slate-100 pb-2">
-                <h3 className="font-bold text-slate-800 text-sm">
-                  Email & Security Settings (
+                <h3 className="font-black text-slate-950 text-sm">
+                  Email &amp; Security Settings (
                   {selectedUser.username || selectedUser.name})
                 </h3>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-slate-500">
                   Essential email notifications and login verification saved
                   directly to the user account.
                 </p>
               </div>
 
               <div className="space-y-3">
-                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-slate-50">
-                  <div>
-                    <div className="font-semibold text-slate-700">
-                      Login Notification Email
+                {[
+                  {
+                    key: "emailLoginAlert",
+                    title: "Login Notification Email",
+                    desc: "Send alert email when a new session logs in",
+                    checked: emailSettings.emailLoginAlert,
+                  },
+                  {
+                    key: "emailCreditAlert",
+                    title: "Credit / Wallet Transfer Email",
+                    desc: "Notify user when credits are added or transferred",
+                    checked: emailSettings.emailCreditAlert,
+                  },
+                  {
+                    key: "emailLowBalanceAlert",
+                    title: "Low Balance Warning Email",
+                    desc: "Alert when wallet balance drops below threshold",
+                    checked: emailSettings.emailLowBalanceAlert,
+                  },
+                  {
+                    key: "emailDailyReport",
+                    title: "Daily Delivery Summary Email",
+                    desc: "Send daily message and campaign summary report",
+                    checked: emailSettings.emailDailyReport,
+                  },
+                  {
+                    key: "loginOtpVerification",
+                    title: "Login OTP Verification",
+                    desc: "Require OTP verification during account sign-in",
+                    checked: emailSettings.loginOtpVerification,
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.key}
+                    className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-[#f3f7f5]/70"
+                  >
+                    <div>
+                      <div className="font-bold text-[#043629]">
+                        {item.title}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        {item.desc}
+                      </div>
                     </div>
-                    <div className="text-[10px] text-slate-400">
-                      Send alert email when a new session logs in
-                    </div>
+                    <input
+                      type="checkbox"
+                      checked={item.checked}
+                      onChange={(e) =>
+                        setEmailSettings({
+                          ...emailSettings,
+                          [item.key]: e.target.checked,
+                        })
+                      }
+                      className="h-4 w-4 accent-[#043629] cursor-pointer"
+                    />
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={emailSettings.emailLoginAlert}
-                    onChange={(e) =>
-                      setEmailSettings({
-                        ...emailSettings,
-                        emailLoginAlert: e.target.checked,
-                      })
-                    }
-                    className="toggle toggle-success cursor-pointer"
-                  />
-                </div>
-
-                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-slate-50">
-                  <div>
-                    <div className="font-semibold text-slate-700">
-                      Credit / Wallet Transfer Email
-                    </div>
-                    <div className="text-[10px] text-slate-400">
-                      Notify user when credits are added or transferred
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={emailSettings.emailCreditAlert}
-                    onChange={(e) =>
-                      setEmailSettings({
-                        ...emailSettings,
-                        emailCreditAlert: e.target.checked,
-                      })
-                    }
-                    className="toggle toggle-success cursor-pointer"
-                  />
-                </div>
-
-                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-slate-50">
-                  <div>
-                    <div className="font-semibold text-slate-700">
-                      Low Balance Warning Email
-                    </div>
-                    <div className="text-[10px] text-slate-400">
-                      Alert when wallet balance drops below threshold
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={emailSettings.emailLowBalanceAlert}
-                    onChange={(e) =>
-                      setEmailSettings({
-                        ...emailSettings,
-                        emailLowBalanceAlert: e.target.checked,
-                      })
-                    }
-                    className="toggle toggle-success cursor-pointer"
-                  />
-                </div>
-
-                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-slate-50">
-                  <div>
-                    <div className="font-semibold text-slate-700">
-                      Daily Delivery Summary Email
-                    </div>
-                    <div className="text-[10px] text-slate-400">
-                      Send daily message and campaign summary report
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={emailSettings.emailDailyReport}
-                    onChange={(e) =>
-                      setEmailSettings({
-                        ...emailSettings,
-                        emailDailyReport: e.target.checked,
-                      })
-                    }
-                    className="toggle toggle-success cursor-pointer"
-                  />
-                </div>
-
-                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-slate-50">
-                  <div>
-                    <div className="font-semibold text-slate-700">
-                      Login OTP Verification
-                    </div>
-                    <div className="text-[10px] text-slate-400">
-                      Require OTP verification during account sign-in
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={emailSettings.loginOtpVerification}
-                    onChange={(e) =>
-                      setEmailSettings({
-                        ...emailSettings,
-                        loginOtpVerification: e.target.checked,
-                      })
-                    }
-                    className="toggle toggle-success cursor-pointer"
-                  />
-                </div>
+                ))}
               </div>
 
               <button
                 type="button"
                 disabled={savingEmailSettings}
                 onClick={handleSaveEmailSettings}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-2xs cursor-pointer disabled:opacity-50"
+                className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-6 py-2.5 rounded-xl shadow-xs cursor-pointer disabled:opacity-50 transition"
               >
                 {savingEmailSettings ? "Saving..." : "💾 Save Email Settings"}
               </button>
@@ -2519,59 +2461,60 @@ export default function UserManagementPage() {
 
           {activeTab === "seemore" && (
             <div className="space-y-6">
-              <div className="flex space-x-4">
+              <div className="flex flex-wrap gap-4">
                 <button
                   type="button"
                   onClick={handleLoginAsUser}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2.5 rounded-xl cursor-pointer shadow-2xs flex items-center gap-1.5"
+                  className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-5 py-2.5 rounded-xl cursor-pointer shadow-xs flex items-center gap-1.5 transition"
                 >
                   🔑 Login As User
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowWhitelistModal(true)}
-                  className="border border-emerald-300 text-emerald-700 font-bold px-5 py-2.5 rounded-xl cursor-pointer hover:bg-emerald-50"
+                  className="border border-emerald-300 text-[#043629] bg-[#f3f7f5] font-extrabold px-5 py-2.5 rounded-xl cursor-pointer hover:bg-emerald-50 transition"
                 >
                   🛡️ Manage WhiteList Number
                 </button>
               </div>
 
-              <div className="border border-slate-200 rounded-2xl p-4 bg-slate-50/60 space-y-3">
+              <div className="border border-slate-200/85 rounded-2xl p-4 bg-[#f3f7f5]/70 space-y-3">
                 <div className="flex justify-between items-center">
-                  <h4 className="font-bold text-slate-700">
+                  <h4 className="font-bold text-[#043629]">
                     Whitelisted Numbers
                   </h4>
                   <button
                     type="button"
                     onClick={() => setShowWhitelistModal(true)}
-                    className="bg-emerald-600 text-white px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer"
+                    className="bg-[#043629] hover:bg-[#064e3b] text-white px-3 py-1 rounded-xl text-[11px] font-extrabold cursor-pointer transition"
                   >
                     + Add Number
                   </button>
                 </div>
 
-                <table className="w-full text-left border-collapse bg-white rounded-xl border border-slate-200">
+                <table className="w-full text-left border-collapse bg-white rounded-xl border border-slate-200 overflow-hidden">
                   <thead>
-                    <tr className="bg-slate-100 text-slate-500 uppercase border-b text-[10px]">
+                    <tr className="bg-[#f3f7f5] text-[#043629] uppercase tracking-[0.1em] border-b text-[10px] font-black">
                       <th className="p-2.5">NUMBER</th>
                       <th className="p-2.5 text-right">ACTION</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y font-mono">
+                  <tbody className="divide-y" style={MONO_FONT}>
                     {whitelistNumbers.length === 0 ? (
                       <tr>
                         <td
                           colSpan={2}
-                          className="p-4 text-center text-slate-400 font-sans"
+                          className="p-4 text-center text-slate-400"
+                          style={UI_FONT}
                         >
                           No Whitelisted numbers found
                         </td>
                       </tr>
                     ) : (
                       whitelistNumbers.map((num, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50">
-                          <td className="p-2.5">{num}</td>
-                          <td className="p-2.5 text-right font-sans">
+                        <tr key={idx} className="hover:bg-[#f3f7f5]/80">
+                          <td className="p-2.5 tabular-nums">{num}</td>
+                          <td className="p-2.5 text-right" style={UI_FONT}>
                             <button
                               type="button"
                               onClick={() =>
@@ -2579,7 +2522,7 @@ export default function UserManagementPage() {
                                   whitelistNumbers.filter((_, i) => i !== idx)
                                 )
                               }
-                              className="text-rose-600 font-bold text-[11px] cursor-pointer"
+                              className="text-rose-600 font-bold text-[11px] cursor-pointer hover:underline"
                             >
                               Delete
                             </button>
@@ -2597,10 +2540,16 @@ export default function UserManagementPage() {
 
       {/* Whitelist Number Modal */}
       {showWhitelistModal && (
-        <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div
+          className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4 text-xs"
+          style={UI_FONT}
+        >
+          <div
+            className={`${CARD_CLASS} max-w-md w-full p-6 shadow-2xl space-y-4 relative overflow-hidden`}
+          >
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-black text-slate-950">
                 Add Whitelisted Number
               </h3>
               <button
@@ -2612,7 +2561,7 @@ export default function UserManagementPage() {
               </button>
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-600">
+              <label className="text-xs font-bold text-[#043629]">
                 Mobile Number (with country code)
               </label>
               <input
@@ -2620,14 +2569,15 @@ export default function UserManagementPage() {
                 value={whitelistInput}
                 onChange={(e) => setWhitelistInput(e.target.value)}
                 placeholder="e.g. 919876543210"
-                className="w-full border border-slate-300 rounded-xl p-2.5 text-xs bg-slate-50 focus:bg-white font-mono"
+                className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 tabular-nums"
+                style={MONO_FONT}
               />
             </div>
             <div className="flex justify-end space-x-3 pt-3 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => setShowWhitelistModal(false)}
-                className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-medium cursor-pointer"
+                className="px-4 py-2 bg-[#f3f7f5] border border-slate-200 text-[#043629] rounded-xl text-xs font-extrabold cursor-pointer"
               >
                 Cancel
               </button>
@@ -2642,7 +2592,7 @@ export default function UserManagementPage() {
                   setWhitelistInput("");
                   setShowWhitelistModal(false);
                 }}
-                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+                className="px-5 py-2 bg-[#043629] hover:bg-[#064e3b] text-white rounded-xl text-xs font-extrabold cursor-pointer"
               >
                 Add Number
               </button>
@@ -2653,10 +2603,16 @@ export default function UserManagementPage() {
 
       {/* Configure Modal */}
       {canViewAllWhatsappSubTabs && showConfigModal && selectedChannel && (
-        <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 shadow-2xl space-y-4">
+        <div
+          className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4 text-xs"
+          style={UI_FONT}
+        >
+          <div
+            className={`${CARD_CLASS} max-w-lg w-full p-6 shadow-2xl space-y-4 relative overflow-hidden`}
+          >
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-black text-slate-950">
                 Configure Channel ({selectedChannel.displayName})
               </h3>
               <button
@@ -2669,7 +2625,7 @@ export default function UserManagementPage() {
             </div>
             <div className="space-y-3">
               <div>
-                <label className="text-xs font-semibold text-slate-600">
+                <label className="text-xs font-bold text-[#043629]">
                   Webhook URL
                 </label>
                 <input
@@ -2677,18 +2633,17 @@ export default function UserManagementPage() {
                   value={webhookUrlInput}
                   onChange={(e) => setWebhookUrlInput(e.target.value)}
                   placeholder="Enter Webhook URL"
-                  className="w-full border rounded-xl p-3 text-xs mt-1 bg-slate-50 focus:outline-none"
+                  className="w-full border border-slate-200 rounded-xl p-3 text-xs mt-1 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold text-slate-600">
-                  TPS
-                </label>
+                <label className="text-xs font-bold text-[#043629]">TPS</label>
                 <input
                   type="number"
                   value={tpsInput}
                   onChange={(e) => setTpsInput(e.target.value)}
-                  className="w-full border rounded-xl p-3 text-xs mt-1 bg-slate-50 focus:outline-none font-mono"
+                  className="w-full border border-slate-200 rounded-xl p-3 text-xs mt-1 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 tabular-nums"
+                  style={MONO_FONT}
                 />
               </div>
             </div>
@@ -2696,7 +2651,7 @@ export default function UserManagementPage() {
               <button
                 type="button"
                 onClick={() => setShowConfigModal(false)}
-                className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-medium cursor-pointer"
+                className="px-4 py-2 bg-[#f3f7f5] border border-slate-200 text-[#043629] rounded-xl text-xs font-extrabold cursor-pointer"
               >
                 Cancel
               </button>
@@ -2706,7 +2661,7 @@ export default function UserManagementPage() {
                   alert("Configuration saved successfully!");
                   setShowConfigModal(false);
                 }}
-                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+                className="px-5 py-2 bg-[#043629] hover:bg-[#064e3b] text-white rounded-xl text-xs font-extrabold cursor-pointer"
               >
                 Save
               </button>
@@ -2719,10 +2674,16 @@ export default function UserManagementPage() {
       {canViewAllWhatsappSubTabs &&
         showRegisterApiModal &&
         selectedChannel && (
-          <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4 text-center">
+          <div
+            className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4 text-xs"
+            style={UI_FONT}
+          >
+            <div
+              className={`${CARD_CLASS} max-w-md w-full p-6 shadow-2xl space-y-4 text-center relative overflow-hidden`}
+            >
+              <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
               <div className="text-3xl">🔑</div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-black text-slate-950">
                 Are you sure?
               </h3>
               <p className="text-xs text-slate-600">
@@ -2733,7 +2694,7 @@ export default function UserManagementPage() {
                   type="button"
                   disabled={channelActionRunning === "register"}
                   onClick={() => setShowRegisterApiModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 bg-[#f3f7f5] border border-slate-200 text-[#043629] rounded-xl text-xs font-extrabold cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -2769,7 +2730,7 @@ export default function UserManagementPage() {
                       setShowRegisterApiModal(false);
                     }
                   }}
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-2xs cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2 bg-[#043629] hover:bg-[#064e3b] text-white rounded-xl text-xs font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
                 >
                   {channelActionRunning === "register"
                     ? "Running..."
@@ -2780,19 +2741,25 @@ export default function UserManagementPage() {
           </div>
         )}
 
-      {/* Deregister API Confirmation Modal (Direct Backend API Call) */}
+      {/* Deregister API Confirmation Modal */}
       {canViewAllWhatsappSubTabs &&
         showDeregisterModal &&
         selectedChannel && (
-          <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4 text-center">
+          <div
+            className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4 text-xs"
+            style={UI_FONT}
+          >
+            <div
+              className={`${CARD_CLASS} max-w-md w-full p-6 shadow-2xl space-y-4 text-center relative overflow-hidden`}
+            >
+              <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
               <div className="text-3xl">🔌</div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-black text-slate-950">
                 Are you sure?
               </h3>
               <p className="text-xs text-slate-600">
                 Do you really want to call Deregister API against{" "}
-                <span className="font-bold text-slate-800">
+                <span className="font-bold text-slate-900">
                   {selectedChannel?.wabaNumber || selectedChannel?.phoneId}
                 </span>
                 ?
@@ -2805,7 +2772,7 @@ export default function UserManagementPage() {
                     setShowDeregisterModal(false);
                     setSelectedChannel(null);
                   }}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 bg-[#f3f7f5] border border-slate-200 text-[#043629] rounded-xl text-xs font-extrabold cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -2843,7 +2810,7 @@ export default function UserManagementPage() {
                       setSelectedChannel(null);
                     }
                   }}
-                  className="px-5 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-bold shadow-2xs cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
                 >
                   {channelActionRunning === "deregister"
                     ? "Running..."
@@ -2854,16 +2821,22 @@ export default function UserManagementPage() {
           </div>
         )}
 
-      {/* Get Business Details Confirmation Modal (Direct Backend API Call -> Shows on Page) */}
+      {/* Get Business Details Confirmation Modal */}
       {canViewAllWhatsappSubTabs && showDetailsModal && selectedChannel && (
-        <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4 text-center">
+        <div
+          className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4 text-xs"
+          style={UI_FONT}
+        >
+          <div
+            className={`${CARD_CLASS} max-w-md w-full p-6 shadow-2xl space-y-4 text-center relative overflow-hidden`}
+          >
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
             <div className="text-3xl">📋</div>
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-base font-black text-slate-950">
               Fetch Business Details?
             </h3>
             <p className="text-xs text-slate-600">
-              Call backend API to fetch Business ID, Display Name & channel
+              Call backend API to fetch Business ID, Display Name &amp; channel
               details on this page?
             </p>
             <div className="flex justify-center space-x-3 pt-3 border-t border-slate-100">
@@ -2874,7 +2847,7 @@ export default function UserManagementPage() {
                   setShowDetailsModal(false);
                   setSelectedChannel(null);
                 }}
-                className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 bg-[#f3f7f5] border border-slate-200 text-[#043629] rounded-xl text-xs font-extrabold cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -2940,7 +2913,7 @@ export default function UserManagementPage() {
                     setSelectedChannel(null);
                   }
                 }}
-                className="px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold shadow-2xs cursor-pointer disabled:opacity-50"
+                className="px-5 py-2 bg-[#043629] hover:bg-[#064e3b] text-white rounded-xl text-xs font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
               >
                 {channelActionRunning === "details"
                   ? "Running..."
@@ -2951,19 +2924,25 @@ export default function UserManagementPage() {
         </div>
       )}
 
-      {/* Credit Line Confirmation Modal (Direct Backend API Call) */}
+      {/* Credit Line Confirmation Modal */}
       {canViewAllWhatsappSubTabs &&
         showCreditLineModal &&
         selectedChannel && (
-          <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4 text-center">
+          <div
+            className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4 text-xs"
+            style={UI_FONT}
+          >
+            <div
+              className={`${CARD_CLASS} max-w-md w-full p-6 shadow-2xl space-y-4 text-center relative overflow-hidden`}
+            >
+              <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
               <div className="text-3xl">💳</div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-black text-slate-950">
                 Are you sure?
               </h3>
               <p className="text-xs text-slate-600">
                 Do you really want to run Credit Line API for{" "}
-                <span className="font-bold text-slate-800">
+                <span className="font-bold text-slate-900">
                   {selectedChannel?.wabaId || selectedChannel?.id}
                 </span>
                 ?
@@ -2976,7 +2955,7 @@ export default function UserManagementPage() {
                     setShowCreditLineModal(false);
                     setSelectedChannel(null);
                   }}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 bg-[#f3f7f5] border border-slate-200 text-[#043629] rounded-xl text-xs font-extrabold cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -3014,7 +2993,7 @@ export default function UserManagementPage() {
                       setSelectedChannel(null);
                     }
                   }}
-                  className="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-2xs cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
                 >
                   {channelActionRunning === "credit"
                     ? "Running..."
@@ -3025,19 +3004,25 @@ export default function UserManagementPage() {
           </div>
         )}
 
-      {/* Setting API Confirmation Modal (Direct Backend API Call) */}
+      {/* Setting API Confirmation Modal */}
       {canViewAllWhatsappSubTabs &&
         showSettingApiModal &&
         selectedChannel && (
-          <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4 text-center">
+          <div
+            className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4 text-xs"
+            style={UI_FONT}
+          >
+            <div
+              className={`${CARD_CLASS} max-w-md w-full p-6 shadow-2xl space-y-4 text-center relative overflow-hidden`}
+            >
+              <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
               <div className="text-3xl">🛠️</div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-black text-slate-950">
                 Are you sure?
               </h3>
               <p className="text-xs text-slate-600">
                 Do you really want to run Setting API for{" "}
-                <span className="font-bold text-slate-800">
+                <span className="font-bold text-slate-900">
                   {selectedChannel?.wabaNumber || selectedChannel?.phoneId}
                 </span>
                 ?
@@ -3050,7 +3035,7 @@ export default function UserManagementPage() {
                     setShowSettingApiModal(false);
                     setSelectedChannel(null);
                   }}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 bg-[#f3f7f5] border border-slate-200 text-[#043629] rounded-xl text-xs font-extrabold cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -3088,7 +3073,7 @@ export default function UserManagementPage() {
                       setSelectedChannel(null);
                     }
                   }}
-                  className="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-2xs cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2 bg-[#043629] hover:bg-[#064e3b] text-white rounded-xl text-xs font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
                 >
                   {channelActionRunning === "settings"
                     ? "Running..."
@@ -3101,10 +3086,16 @@ export default function UserManagementPage() {
 
       {/* Delete Channel Confirmation Modal */}
       {canViewAllWhatsappSubTabs && showDeleteModal && (
-        <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4 text-center">
+        <div
+          className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4 text-xs"
+          style={UI_FONT}
+        >
+          <div
+            className={`${CARD_CLASS} max-w-md w-full p-6 shadow-2xl space-y-4 text-center relative overflow-hidden`}
+          >
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
             <div className="text-3xl">⚠️</div>
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-base font-black text-slate-950">
               Are you sure?
             </h3>
             <p className="text-xs text-slate-600">
@@ -3118,7 +3109,7 @@ export default function UserManagementPage() {
                   setShowDeleteModal(false);
                   setSelectedChannel(null);
                 }}
-                className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 bg-[#f3f7f5] border border-slate-200 text-[#043629] rounded-xl text-xs font-extrabold cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -3168,7 +3159,7 @@ export default function UserManagementPage() {
                     setDeletingChannel(false);
                   }
                 }}
-                className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+                className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-extrabold cursor-pointer disabled:opacity-50"
               >
                 {deletingChannel ? "Deleting..." : "Yes, delete!"}
               </button>
@@ -3207,10 +3198,16 @@ export default function UserManagementPage() {
       )}
 
       {showAddUserModal && (
-        <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div
+          className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center z-50 p-4 text-xs"
+          style={UI_FONT}
+        >
+          <div
+            className={`${CARD_CLASS} max-w-md w-full p-6 shadow-2xl space-y-4 relative overflow-hidden`}
+          >
+            <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-black text-slate-950">
                 Add New User
               </h3>
               <button
@@ -3224,7 +3221,7 @@ export default function UserManagementPage() {
 
             <form onSubmit={handleCreateUserSubmit} className="space-y-3.5">
               <div>
-                <label className="text-xs font-semibold text-slate-600">
+                <label className="text-xs font-bold text-[#043629]">
                   User Name
                 </label>
                 <input
@@ -3234,13 +3231,13 @@ export default function UserManagementPage() {
                   onChange={(e) =>
                     setNewUserData({ ...newUserData, username: e.target.value })
                   }
-                  className="w-full border border-slate-300 rounded-xl p-2.5 text-xs mt-1 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs mt-1 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                   required
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-600">
+                <label className="text-xs font-bold text-[#043629]">
                   Password
                 </label>
                 <div className="relative mt-1">
@@ -3251,7 +3248,8 @@ export default function UserManagementPage() {
                     onChange={(e) =>
                       setNewUserData({ ...newUserData, password: e.target.value })
                     }
-                    className="w-full border border-slate-300 rounded-xl p-2.5 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 font-mono pr-10"
+                    className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 pr-10"
+                    style={MONO_FONT}
                     required
                   />
                   <button
@@ -3267,7 +3265,7 @@ export default function UserManagementPage() {
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-600">
+                <label className="text-xs font-bold text-[#043629]">
                   Mobile Number
                 </label>
                 <input
@@ -3277,13 +3275,14 @@ export default function UserManagementPage() {
                   onChange={(e) =>
                     setNewUserData({ ...newUserData, phone: e.target.value })
                   }
-                  className="w-full border border-slate-300 rounded-xl p-2.5 text-xs mt-1 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 font-mono"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs mt-1 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 tabular-nums"
+                  style={MONO_FONT}
                   required
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-600">
+                <label className="text-xs font-bold text-[#043629]">
                   Mail Id
                 </label>
                 <input
@@ -3293,13 +3292,13 @@ export default function UserManagementPage() {
                   onChange={(e) =>
                     setNewUserData({ ...newUserData, email: e.target.value })
                   }
-                  className="w-full border border-slate-300 rounded-xl p-2.5 text-xs mt-1 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs mt-1 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                   required
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-600">
+                <label className="text-xs font-bold text-[#043629]">
                   Account Expiry Date
                 </label>
                 <input
@@ -3311,13 +3310,14 @@ export default function UserManagementPage() {
                       expiryDate: e.target.value,
                     })
                   }
-                  className="w-full border border-slate-300 rounded-xl p-2.5 text-xs mt-1 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs mt-1 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 tabular-nums"
+                  style={MONO_FONT}
                   required
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-600">
+                <label className="text-xs font-bold text-[#043629]">
                   Account Type
                 </label>
                 <select
@@ -3325,7 +3325,7 @@ export default function UserManagementPage() {
                   onChange={(e) =>
                     setNewUserData({ ...newUserData, role: e.target.value })
                   }
-                  className="w-full border border-slate-300 rounded-xl p-2.5 text-xs mt-1 bg-slate-50 focus:outline-none focus:border-emerald-500 font-medium"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs mt-1 bg-[#f3f7f5] focus:outline-none focus:border-emerald-600 font-semibold"
                 >
                   <option value="USER">User</option>
                   <option value="RESELLER">Reseller</option>
@@ -3338,7 +3338,7 @@ export default function UserManagementPage() {
               {newUserData.role === "WHITE_LABEL_RESELLER" && (
                 <div className="space-y-3 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
                   <div>
-                    <label className="text-xs font-semibold text-emerald-900">
+                    <label className="text-xs font-bold text-[#043629]">
                       Custom Domain (A-Record)
                     </label>
                     <input
@@ -3351,11 +3351,12 @@ export default function UserManagementPage() {
                           customDomain: e.target.value,
                         })
                       }
-                      className="w-full border border-emerald-300 rounded-xl p-2 text-xs mt-1 bg-white font-mono"
+                      className="w-full border border-emerald-300 rounded-xl p-2 text-xs mt-1 bg-white"
+                      style={MONO_FONT}
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-semibold text-emerald-900">
+                    <label className="text-xs font-bold text-[#043629]">
                       Brand Name
                     </label>
                     <input
@@ -3378,14 +3379,14 @@ export default function UserManagementPage() {
                 <button
                   type="button"
                   onClick={() => setShowAddUserModal(false)}
-                  className="px-4 py-2.5 bg-slate-100 text-slate-700 rounded-xl text-xs font-medium hover:bg-slate-200 cursor-pointer"
+                  className="px-4 py-2.5 bg-[#f3f7f5] border border-slate-200 text-[#043629] rounded-xl text-xs font-extrabold hover:bg-emerald-50 cursor-pointer"
                 >
                   Close
                 </button>
                 <button
                   type="submit"
                   disabled={addUserLoading}
-                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold disabled:opacity-50 shadow-2xs cursor-pointer"
+                  className="px-5 py-2.5 bg-[#043629] hover:bg-[#064e3b] text-white rounded-xl text-xs font-extrabold disabled:opacity-50 shadow-xs cursor-pointer"
                 >
                   {addUserLoading ? "Saving..." : "Save"}
                 </button>

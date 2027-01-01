@@ -20,6 +20,22 @@ interface ChannelActionControlsProps {
   onCreditLineClick?: (channel: ChannelRowItem) => void | Promise<void>;
 }
 
+const CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
+const UI_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, -apple-system, sans-serif",
+};
+
+const MONO_FONT = {
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+};
+
+const TOP_BAR_GRADIENT = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
+
 export default function ChannelActionControls({
   channel,
   onRegisterClick,
@@ -54,7 +70,10 @@ export default function ChannelActionControls({
 
   return (
     <>
-      <div className="flex items-center justify-end gap-1.5 flex-wrap">
+      <div
+        className="flex items-center justify-end gap-1.5 flex-wrap text-xs"
+        style={UI_FONT}
+      >
         {/* Existing Register Trigger */}
         <button
           type="button"
@@ -67,7 +86,7 @@ export default function ChannelActionControls({
               `Register action ready for ${channel.displayName || channel.displayPhone || channel.id}.`
             )
           }
-          className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 transition cursor-pointer"
+          className="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-emerald-50 text-[#043629] border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 transition cursor-pointer"
           title="Register Number"
         >
           {busyAction === "register" ? "..." : "Register"}
@@ -78,7 +97,7 @@ export default function ChannelActionControls({
           type="button"
           disabled={busyAction !== null}
           onClick={() => setConfirmDeregisterOpen(true)}
-          className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 disabled:opacity-50 transition cursor-pointer"
+          className="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 disabled:opacity-50 transition cursor-pointer"
           title="Deregister Number"
         >
           {busyAction === "deregister" ? "..." : "Deregister"}
@@ -96,7 +115,7 @@ export default function ChannelActionControls({
               `Business ID: ${channel.businessId || "Pending sync"} | Display Name: ${channel.displayName || "Pending sync"}`
             )
           }
-          className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 disabled:opacity-50 transition cursor-pointer"
+          className="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-[#f3f7f5] text-[#043629] border border-slate-200 hover:bg-emerald-50 disabled:opacity-50 transition cursor-pointer"
           title="Get Business ID & Display Name"
         >
           {busyAction === "details" ? "..." : "Get Details"}
@@ -114,7 +133,7 @@ export default function ChannelActionControls({
               `Credit Line action ready for WABA ID: ${channel.wabaId || channel.id}.`
             )
           }
-          className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 disabled:opacity-50 transition cursor-pointer"
+          className="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 disabled:opacity-50 transition cursor-pointer"
           title="Credit Line"
         >
           {busyAction === "credit" ? "..." : "Credit Line"}
@@ -123,15 +142,31 @@ export default function ChannelActionControls({
 
       {/* Confirmation Modal for Deregister */}
       {confirmDeregisterOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl border border-slate-200 text-left">
-            <div className="space-y-1">
-              <h3 className="text-sm font-bold text-slate-900">
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-[1px] flex items-center justify-center p-4"
+          style={UI_FONT}
+        >
+          <div
+            className={`${CARD_CLASS} max-w-md w-full p-5 space-y-4 shadow-2xl text-left relative overflow-hidden`}
+          >
+            <div
+              className="absolute inset-x-0 top-0 h-1"
+              style={TOP_BAR_GRADIENT}
+            />
+            <div className="space-y-1 pt-0.5">
+              <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-rose-700">
+                <span className="inline-flex h-2 w-2 rounded-full bg-rose-500" />
+                <span>Channel › Deregister</span>
+              </div>
+              <h3 className="text-sm font-black text-slate-950">
                 Confirm Deregister
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Kya aap{" "}
-                <span className="font-semibold text-slate-900">
+                <span
+                  className="font-bold text-[#043629]"
+                  style={MONO_FONT}
+                >
                   {channel.displayName || channel.displayPhone || channel.id}
                 </span>{" "}
                 ko WhatsApp Cloud API se deregister karna chahte hain? Yeh sirf
@@ -143,7 +178,7 @@ export default function ChannelActionControls({
               <button
                 type="button"
                 onClick={() => setConfirmDeregisterOpen(false)}
-                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-[#f3f7f5] border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 Cancel
               </button>
@@ -158,7 +193,7 @@ export default function ChannelActionControls({
                     `Deregister confirmation recorded for ${channel.displayPhone || channel.id}.`
                   );
                 }}
-                className="px-4 py-1.5 rounded-xl text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700 cursor-pointer"
+                className="px-4 py-1.5 rounded-xl text-xs font-extrabold bg-rose-600 text-white hover:bg-rose-700 cursor-pointer"
               >
                 Yes, Deregister
               </button>
@@ -169,13 +204,29 @@ export default function ChannelActionControls({
 
       {/* Lightweight UI Preview / Status Modal */}
       {infoModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl border border-slate-200 text-left">
-            <div className="space-y-1">
-              <h3 className="text-sm font-bold text-slate-900">
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-[1px] flex items-center justify-center p-4"
+          style={UI_FONT}
+        >
+          <div
+            className={`${CARD_CLASS} max-w-md w-full p-5 space-y-4 shadow-2xl text-left relative overflow-hidden`}
+          >
+            <div
+              className="absolute inset-x-0 top-0 h-1"
+              style={TOP_BAR_GRADIENT}
+            />
+            <div className="space-y-1 pt-0.5">
+              <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-800">
+                <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                <span>Channel › Info</span>
+              </div>
+              <h3 className="text-sm font-black text-slate-950">
                 {infoModal.title}
               </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p
+                className="text-xs text-slate-600 leading-relaxed"
+                style={MONO_FONT}
+              >
                 {infoModal.message}
               </p>
             </div>
@@ -184,7 +235,7 @@ export default function ChannelActionControls({
               <button
                 type="button"
                 onClick={() => setInfoModal(null)}
-                className="px-4 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer"
+                className="px-4 py-1.5 rounded-xl text-xs font-extrabold bg-[#043629] text-white hover:bg-[#064e3b] cursor-pointer"
               >
                 Close
               </button>

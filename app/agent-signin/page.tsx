@@ -3,6 +3,22 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
+const CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
+const UI_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, -apple-system, sans-serif",
+};
+
+const MONO_FONT = {
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+};
+
+const TOP_BAR_GRADIENT = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
+
 export default function AgentSigninPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -37,48 +53,70 @@ export default function AgentSigninPage() {
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-emerald-800 via-teal-900 to-slate-900 p-4 font-sans text-xs">
-      <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-8 space-y-6 border">
-        <div>
-          <div className="text-gray-400 font-mono text-[11px] mb-1">waba-admin-panel.onrender.com/agent-signin</div>
-          <h2 className="text-2xl font-extrabold text-gray-800">Agent Sign In</h2>
-          <p className="text-gray-400 text-[11px] mt-0.5">Enter your credentials to access your live agent workspace.</p>
+    <div
+      className="min-h-screen w-full flex items-center justify-center bg-[#f3f7f5] p-4 text-xs text-slate-900"
+      style={UI_FONT}
+    >
+      <div
+        className={`${CARD_CLASS} max-w-md w-full p-8 space-y-6 relative overflow-hidden`}
+      >
+        <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+
+        <div className="pt-0.5">
+          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-800 mb-1">
+            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            <span className="tabular-nums" style={MONO_FONT}>
+              waba-admin-panel.onrender.com/agent-signin
+            </span>
+          </div>
+          <h2 className="text-2xl font-black text-slate-950 tracking-tight">
+            Agent Sign In
+          </h2>
+          <p className="text-slate-500 text-[11px] mt-0.5">
+            Enter your credentials to access your live agent workspace.
+          </p>
         </div>
 
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label className="block font-bold text-gray-700 mb-1">Username / Email</label>
+            <label className="block font-bold text-[#043629] mb-1">
+              Username / Email
+            </label>
             <input
               type="text"
               placeholder="Enter your agent name or email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full border rounded-xl p-3 bg-gray-50 focus:bg-white focus:outline-none focus:border-emerald-600 font-mono"
+              className="w-full border border-slate-200 rounded-xl p-3 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 transition"
+              style={MONO_FONT}
               required
             />
           </div>
 
           <div>
-            <label className="block font-bold text-gray-700 mb-1">Password</label>
+            <label className="block font-bold text-[#043629] mb-1">
+              Password
+            </label>
             <input
               type="password"
               placeholder="Enter your password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full border rounded-xl p-3 bg-gray-50 focus:bg-white focus:outline-none focus:border-emerald-600 font-mono"
+              className="w-full border border-slate-200 rounded-xl p-3 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 transition"
+              style={MONO_FONT}
               required
             />
           </div>
 
           <button
             type="submit"
-            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl shadow-lg transition cursor-pointer text-sm"
+            className="w-full bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold py-3 rounded-xl shadow-xs transition cursor-pointer text-sm"
           >
             Sign In as Agent
           </button>
         </form>
 
-        <div className="text-center text-gray-400 text-[11px]">
+        <div className="text-center text-slate-400 text-[11px] font-semibold">
           WABA SaaS Platform | Secure Agent Portal
         </div>
       </div>

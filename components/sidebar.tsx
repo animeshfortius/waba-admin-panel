@@ -18,6 +18,19 @@ interface SidebarBranding {
   serverIp?: string | null;
 }
 
+const UI_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, -apple-system, sans-serif",
+};
+
+const MONO_FONT = {
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+};
+
+const TOP_BAR_GRADIENT = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
+
 export default function Sidebar({
   domainIp = "",
   isReseller = false,
@@ -30,7 +43,9 @@ export default function Sidebar({
   const [userRole, setUserRole] = useState<string>("");
   const [fetchedIp, setFetchedIp] = useState<string>("");
   const [logoLoadFailed, setLogoLoadFailed] = useState(false);
-  const [chatsOpen, setChatsOpen] = useState(false);
+  const [chatsOpen, setChatsOpen] = useState(
+    pathname.startsWith("/dashboard/chat")
+  );
   const [commerceOpen, setCommerceOpen] = useState(
     pathname.startsWith("/dashboard/commerce")
   );
@@ -60,6 +75,9 @@ export default function Sidebar({
   useEffect(() => {
     if (pathname.startsWith("/dashboard/commerce")) {
       setCommerceOpen(true);
+    }
+    if (pathname.startsWith("/dashboard/chat")) {
+      setChatsOpen(true);
     }
   }, [pathname]);
 
@@ -208,7 +226,7 @@ export default function Sidebar({
   const navItemClass = (active: boolean) =>
     `flex items-center gap-3 px-3 py-2.5 rounded-xl text-[12px] uppercase tracking-[0.06em] border transition-all duration-150 ${
       active
-        ? "bg-white text-[#043629] border-white font-extrabold shadow-[0_6px_16px_rgba(0,0,0,0.22)]"
+        ? "bg-[#f3f7f5] text-[#043629] border-white font-extrabold shadow-[0_6px_16px_rgba(0,0,0,0.22)]"
         : "bg-white/[0.04] border-emerald-200/12 text-emerald-50/90 font-bold hover:bg-white/14 hover:border-emerald-200/25 hover:text-white"
     }`;
 
@@ -226,10 +244,10 @@ export default function Sidebar({
         }}
         className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[12px] uppercase tracking-[0.06em] border transition-all duration-150 cursor-pointer select-none ${
           isCommerceActive
-            ? "bg-white text-[#043629] border-white font-extrabold shadow-[0_6px_16px_rgba(0,0,0,0.22)]"
+            ? "bg-[#f3f7f5] text-[#043629] border-white font-extrabold shadow-[0_6px_16px_rgba(0,0,0,0.22)]"
             : "bg-white/[0.04] border-emerald-200/12 text-emerald-50/90 font-bold hover:bg-white/14 hover:border-emerald-200/25 hover:text-white"
         }`}
-        style={{ fontFamily: "var(--font-jakarta), system-ui, sans-serif" }}
+        style={UI_FONT}
       >
         <Link
           href="/dashboard/commerce"
@@ -291,10 +309,10 @@ export default function Sidebar({
         }}
         className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[12px] uppercase tracking-[0.06em] border transition-all duration-150 cursor-pointer select-none ${
           isChatsActive
-            ? "bg-white text-[#043629] border-white font-extrabold shadow-[0_6px_16px_rgba(0,0,0,0.22)]"
+            ? "bg-[#f3f7f5] text-[#043629] border-white font-extrabold shadow-[0_6px_16px_rgba(0,0,0,0.22)]"
             : "bg-white/[0.04] border-emerald-200/12 text-emerald-50/90 font-bold hover:bg-white/14 hover:border-emerald-200/25 hover:text-white"
         }`}
-        style={{ fontFamily: "var(--font-jakarta), system-ui, sans-serif" }}
+        style={UI_FONT}
       >
         <Link
           href="/dashboard/chat"
@@ -372,15 +390,17 @@ export default function Sidebar({
   return (
     <aside
       data-panel-sidebar="true"
-      className="w-64 shrink-0 text-emerald-50 flex flex-col justify-between border-r border-emerald-200/15 min-h-screen p-3 gap-3"
+      className="w-64 shrink-0 text-emerald-50 flex flex-col justify-between border-r border-emerald-200/15 min-h-screen p-3 gap-3 relative overflow-hidden"
       style={{
         backgroundColor: "#043629",
         backgroundImage:
           "radial-gradient(circle at 25% 0%, rgba(16, 185, 129, 0.24), transparent 55%), linear-gradient(180deg, #032d22 0%, #064e3b 58%, #043629 100%)",
-        fontFamily: "var(--font-jakarta), system-ui, sans-serif",
+        ...UI_FONT,
       }}
     >
-      <div className="space-y-3">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+
+      <div className="space-y-3 pt-0.5">
         {/* Top Brand Box */}
         <div className="p-3.5 rounded-2xl bg-[#02241b]/70 border border-emerald-200/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] space-y-2.5">
           <div className="flex items-center justify-between">
@@ -391,7 +411,7 @@ export default function Sidebar({
           </div>
 
           {effectiveLogoUrl && !isAgentMode && !logoLoadFailed && (
-            <div className="bg-white rounded-xl p-2 flex items-center justify-center shadow-xs">
+            <div className="bg-white rounded-xl p-2 flex items-center justify-center shadow-[0_6px_22px_rgba(4,54,41,0.08)] border border-slate-200/85">
               <img
                 src={effectiveLogoUrl}
                 alt={effectiveBrandName}
@@ -405,7 +425,7 @@ export default function Sidebar({
           {activeIp && !isAgentMode && (
             <div
               className="text-[11px] font-semibold text-emerald-200/90 truncate tabular-nums bg-black/20 px-2.5 py-1 rounded-lg border border-emerald-200/10"
-              style={{ fontFamily: "var(--font-mono), monospace" }}
+              style={MONO_FONT}
             >
               IP: {activeIp}
             </div>
@@ -468,7 +488,10 @@ export default function Sidebar({
             </>
           ) : (
             <>
-              <Link href="/dashboard" className={navItemClass(pathname === "/dashboard")}>
+              <Link
+                href="/dashboard"
+                className={navItemClass(pathname === "/dashboard")}
+              >
                 <span className="text-base leading-none">🏠</span>
                 <span>Dashboard</span>
               </Link>
@@ -599,7 +622,7 @@ export default function Sidebar({
             </div>
             <div
               className="text-white font-semibold truncate tabular-nums"
-              style={{ fontFamily: "var(--font-mono), monospace" }}
+              style={MONO_FONT}
             >
               {agentData.name}
             </div>

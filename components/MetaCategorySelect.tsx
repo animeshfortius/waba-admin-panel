@@ -14,6 +14,22 @@ interface Props {
   placeholder?: string;
 }
 
+const CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
+const UI_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, -apple-system, sans-serif",
+};
+
+const MONO_FONT = {
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+};
+
+const TOP_BAR_GRADIENT = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
+
 export function MetaCategorySelect({
   value,
   onChange,
@@ -57,7 +73,7 @@ export function MetaCategorySelect({
   };
 
   return (
-    <div className="space-y-1.5 min-w-[240px]">
+    <div className="space-y-2 min-w-[240px] text-xs text-slate-900" style={UI_FONT}>
       <div className="relative">
         <input
           type="text"
@@ -72,10 +88,16 @@ export function MetaCategorySelect({
             setOpenSearch(true);
           }}
           placeholder={placeholder}
-          className="w-full px-2 py-1.5 text-xs border rounded bg-white"
+          className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-[#f3f7f5] text-slate-900 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-4 focus:ring-emerald-600/15 transition"
         />
         {openSearch && matches.length > 0 && (
-          <div className="absolute z-50 mt-1 max-h-52 w-80 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+          <div
+            className={`${CARD_CLASS} absolute z-50 mt-1.5 max-h-56 w-80 overflow-y-auto py-1 shadow-xl relative overflow-x-hidden`}
+          >
+            <div
+              className="sticky top-0 inset-x-0 h-1 z-10"
+              style={TOP_BAR_GRADIENT}
+            />
             {matches.map((path) => (
               <button
                 key={path}
@@ -85,7 +107,8 @@ export function MetaCategorySelect({
                   setQuery(path);
                   setOpenSearch(false);
                 }}
-                className="block w-full px-3 py-1.5 text-left text-xs text-slate-700 hover:bg-emerald-50 cursor-pointer"
+                className="block w-full px-3.5 py-2 text-left text-[11px] font-medium text-slate-700 hover:bg-[#f3f7f5] hover:text-[#043629] cursor-pointer transition"
+                style={MONO_FONT}
               >
                 {path}
               </button>
@@ -99,10 +122,12 @@ export function MetaCategorySelect({
           key={idx}
           value={selectedParts[idx] || ""}
           onChange={(e) => handleLevelChange(idx, e.target.value)}
-          className="w-full px-2 py-1 text-[11px] border rounded bg-slate-50 text-slate-700"
+          className="w-full px-3 py-1.5 text-[11px] font-semibold border border-slate-200 rounded-xl bg-[#f3f7f5] text-[#043629] focus:bg-white focus:outline-none focus:border-emerald-600 cursor-pointer transition"
         >
           <option value="">
-            {idx === 0 ? "Select Category..." : `Select Sub-category ${idx}...`}
+            {idx === 0
+              ? "Select Category..."
+              : `Select Sub-category ${idx}...`}
           </option>
           {lvl.options.map((opt) => (
             <option key={opt} value={opt}>

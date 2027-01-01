@@ -14,6 +14,22 @@ interface UserOption {
   virtualBalance?: number | null;
 }
 
+const CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
+const UI_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, -apple-system, sans-serif",
+};
+
+const MONO_FONT = {
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+};
+
+const TOP_BAR_GRADIENT = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
+
 function isResellerRole(role?: string | null): boolean {
   const r = String(role || "").toUpperCase();
   return r === "RESELLER" || r === "WHITE_LABEL_RESELLER";
@@ -119,133 +135,170 @@ export default function TransferPage() {
 
   if (!authorized) {
     return (
-      <div className="p-6 text-xs text-slate-500">
-        Checking transfer permissions...
+      <div
+        className="min-h-screen bg-[#f3f7f5] p-4 sm:p-6 text-xs"
+        style={UI_FONT}
+      >
+        <div className={`${CARD_CLASS} p-6 text-slate-500 font-semibold`}>
+          Checking transfer permissions...
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="p-6 max-w-lg mx-auto bg-white rounded-2xl border border-slate-200/80 shadow-sm mt-8 space-y-4 text-xs">
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h1 className="text-lg font-bold text-slate-900">Transfer Balance</h1>
-        <Link
-          href="/admin/user-management"
-          className="text-slate-600 hover:text-slate-900 font-semibold"
-        >
-          ← Back
-        </Link>
-      </div>
+    <div
+      className="min-h-screen bg-[#f3f7f5] p-4 sm:p-6 text-xs text-slate-900"
+      style={UI_FONT}
+    >
+      <div
+        className={`${CARD_CLASS} max-w-xl mx-auto mt-4 sm:mt-8 overflow-hidden relative`}
+      >
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={TOP_BAR_GRADIENT}
+        />
 
-      {message && (
-        <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 font-semibold">
-          {message}
-        </div>
-      )}
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-800">
+              <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              <span>Admin Home › Wallet Transfer</span>
+            </div>
+            <h1 className="text-lg font-black text-slate-950 tracking-tight mt-0.5">
+              Transfer Balance
+            </h1>
+          </div>
 
-      <form onSubmit={handleTransfer} className="space-y-4">
-        <div>
-          <label className="block font-semibold text-slate-700 mb-1">
-            Select Account / Receiver ID
-          </label>
-          <select
-            value={targetUserId}
-            onChange={(e) => setTargetUserId(e.target.value)}
-            className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500"
+          <Link
+            href="/admin/user-management"
+            className="border border-slate-200 bg-[#f3f7f5] hover:bg-emerald-50 text-[#043629] font-extrabold px-3.5 py-2 rounded-xl transition"
           >
-            <option value="">-- Choose User / Reseller --</option>
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.username || u.name || u.email} ({u.role || "USER"}) — A: ₹
-                {Number(u.actualBalance ?? 0).toFixed(2)} | V: ₹
-                {Number(u.virtualBalance ?? 0).toFixed(2)}
-              </option>
-            ))}
-          </select>
-          <input
-            type="text"
-            value={targetUserId}
-            onChange={(e) => setTargetUserId(e.target.value)}
-            placeholder="Or paste exact Target User ID"
-            className="mt-2 w-full border border-slate-300 rounded-xl p-2 bg-white font-mono text-[11px]"
-            required
-          />
+            ← Back
+          </Link>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">
-              Action Type
-            </label>
-            <select
-              value={actionType}
-              onChange={(e) =>
-                setActionType(e.target.value === "DEBIT" ? "DEBIT" : "CREDIT")
-              }
-              className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 font-medium"
-            >
-              <option value="CREDIT">Credit (Add)</option>
-              <option value="DEBIT">Debit (Deduct)</option>
-            </select>
-          </div>
+        <div className="p-6 space-y-4">
+          {message && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-[#043629] font-bold">
+              {message}
+            </div>
+          )}
 
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">
-              Balance Type
-            </label>
-            {!selectedUser || selectedIsReseller ? (
+          <form onSubmit={handleTransfer} className="space-y-4">
+            <div>
+              <label className="block font-bold text-[#043629] mb-1">
+                Select Account / Receiver ID
+              </label>
               <select
-                value={balanceType}
-                onChange={(e) =>
-                  setBalanceType(e.target.value === "ACTUAL" ? "ACTUAL" : "VIRTUAL")
-                }
-                className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 font-medium"
+                value={targetUserId}
+                onChange={(e) => setTargetUserId(e.target.value)}
+                className="w-full border border-emerald-500/80 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none font-semibold text-slate-800"
               >
-                <option value="VIRTUAL">Virtual Balance</option>
-                <option value="ACTUAL">Actual Balance</option>
+                <option value="">-- Choose User / Reseller --</option>
+                {users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.username || u.name || u.email} ({u.role || "USER"}) — A: ₹
+                    {Number(u.actualBalance ?? 0).toFixed(2)} | V: ₹
+                    {Number(u.virtualBalance ?? 0).toFixed(2)}
+                  </option>
+                ))}
               </select>
-            ) : (
-              <div className="w-full border border-slate-200 rounded-xl p-2.5 bg-slate-100 text-slate-700 font-semibold">
-                Virtual Only (User)
+              <input
+                type="text"
+                value={targetUserId}
+                onChange={(e) => setTargetUserId(e.target.value)}
+                placeholder="Or paste exact Target User ID"
+                className="mt-2 w-full border border-slate-200 rounded-xl p-2.5 bg-white text-[11px] focus:outline-none focus:border-emerald-600"
+                style={MONO_FONT}
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-[#043629] mb-1">
+                  Action Type
+                </label>
+                <select
+                  value={actionType}
+                  onChange={(e) =>
+                    setActionType(
+                      e.target.value === "DEBIT" ? "DEBIT" : "CREDIT"
+                    )
+                  }
+                  className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-semibold text-slate-800"
+                >
+                  <option value="CREDIT">Credit (Add)</option>
+                  <option value="DEBIT">Debit (Deduct)</option>
+                </select>
               </div>
-            )}
-          </div>
-        </div>
 
-        <div>
-          <label className="block font-semibold text-slate-700 mb-1">Amount (₹)</label>
-          <input
-            type="number"
-            step="0.01"
-            min="0.01"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 font-mono"
-            required
-          />
-        </div>
+              <div>
+                <label className="block font-bold text-[#043629] mb-1">
+                  Balance Type
+                </label>
+                {!selectedUser || selectedIsReseller ? (
+                  <select
+                    value={balanceType}
+                    onChange={(e) =>
+                      setBalanceType(
+                        e.target.value === "ACTUAL" ? "ACTUAL" : "VIRTUAL"
+                      )
+                    }
+                    className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-semibold text-slate-800"
+                  >
+                    <option value="VIRTUAL">Virtual Balance</option>
+                    <option value="ACTUAL">Actual Balance</option>
+                  </select>
+                ) : (
+                  <div className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] text-[#043629] font-extrabold">
+                    Virtual Only (User)
+                  </div>
+                )}
+              </div>
+            </div>
 
-        <div>
-          <label className="block font-semibold text-slate-700 mb-1">
-            Confirm Account Password
-          </label>
-          <input
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50"
-            required
-          />
-        </div>
+            <div>
+              <label className="block font-bold text-[#043629] mb-1">
+                Amount (₹)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 tabular-nums"
+                style={MONO_FONT}
+                required
+              />
+            </div>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full bg-emerald-600 text-white p-2.5 rounded-xl font-bold hover:bg-emerald-700 transition disabled:opacity-50 cursor-pointer"
-        >
-          {loading ? "Processing..." : "Send Transfer"}
-        </button>
-      </form>
+            <div>
+              <label className="block font-bold text-[#043629] mb-1">
+                Confirm Account Password
+              </label>
+              <input
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
+                style={MONO_FONT}
+                required
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full bg-[#043629] hover:bg-[#064e3b] text-white p-2.5 rounded-xl font-extrabold transition disabled:opacity-50 cursor-pointer shadow-xs"
+            >
+              {loading ? "Processing..." : "Send Transfer"}
+            </button>
+          </form>
+        </div>
+      </div>
     </div>
   );
 }

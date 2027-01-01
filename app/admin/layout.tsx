@@ -37,6 +37,22 @@ interface CurrentUserInfo {
   whiteLabelConfig?: WhiteLabelConfigInfo | null;
 }
 
+const CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
+const UI_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, -apple-system, sans-serif",
+};
+
+const MONO_FONT = {
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+};
+
+const TOP_BAR_GRADIENT = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
+
 function formatINR(amount?: number): string {
   const num = Number(amount ?? 0);
   return `₹${num.toLocaleString("en-IN", {
@@ -291,7 +307,10 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
   const virtualDisplay = formatINR(currentUser?.virtualBalance);
 
   return (
-    <div className="flex min-h-screen bg-slate-50/90 text-xs font-sans text-slate-800">
+    <div
+      className="flex min-h-screen bg-[#f3f7f5] text-xs text-slate-900"
+      style={UI_FONT}
+    >
       <Sidebar
         domainIp={sidebarIp}
         isReseller={isReseller}
@@ -300,22 +319,31 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
       />
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 px-6 py-3 flex justify-between items-center shadow-2xs">
-          <div className="flex items-center gap-3">
-            <span className="font-bold text-slate-900 text-sm">
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/85 px-6 py-3 flex justify-between items-center shadow-[0_6px_22px_rgba(4,54,41,0.04)] relative">
+          <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+
+          <div className="flex items-center gap-3 pt-0.5">
+            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            <span className="font-black text-[#043629] text-sm tracking-tight">
               {headerCompanyName}
             </span>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-3 sm:gap-4 pt-0.5">
             <div className="flex items-center gap-2.5">
               {canViewActualBalance && (
-                <div className="bg-emerald-50/90 border border-emerald-200/80 text-emerald-800 px-3 py-1.5 rounded-xl font-bold text-[11px] shadow-2xs hidden sm:block">
+                <div
+                  className="bg-[#f3f7f5] border border-emerald-200 text-[#043629] px-3 py-1.5 rounded-xl font-bold text-[11px] shadow-2xs hidden sm:block tabular-nums"
+                  style={MONO_FONT}
+                >
                   ACTUAL: {actualDisplay}
                 </div>
               )}
 
-              <div className="bg-sky-50/90 border border-sky-200/80 text-sky-800 px-3 py-1.5 rounded-xl font-bold text-[11px] shadow-2xs hidden sm:block">
+              <div
+                className="bg-[#f3f7f5] border border-slate-200 text-[#043629] px-3 py-1.5 rounded-xl font-bold text-[11px] shadow-2xs hidden sm:block tabular-nums"
+                style={MONO_FONT}
+              >
                 VIRTUAL: {virtualDisplay}
               </div>
             </div>
@@ -333,27 +361,34 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
                     className="w-9 h-9 rounded-full object-cover border border-slate-200 shadow-2xs shrink-0"
                   />
                 ) : (
-                  <div className="w-9 h-9 bg-slate-900 text-white font-extrabold rounded-full flex items-center justify-center text-xs shadow-2xs tracking-wider shrink-0">
+                  <div className="w-9 h-9 bg-[#043629] text-white font-extrabold rounded-full flex items-center justify-center text-xs shadow-2xs tracking-wider shrink-0">
                     {initials}
                   </div>
                 )}
 
                 <div className="text-right hidden sm:block">
-                  <div className="font-bold text-slate-800 text-xs">
+                  <div className="font-black text-slate-950 text-xs">
                     {displayName}
                   </div>
-                  <div className="text-[10px] text-slate-400 capitalize">
+                  <div className="text-[10px] font-semibold text-emerald-800 capitalize">
                     {role.replace(/_/g, " ").toLowerCase()}
                   </div>
                 </div>
               </div>
 
               {dropdownOpen && (
-                <div className="absolute right-0 mt-3 w-48 bg-white border border-slate-200 rounded-xl shadow-xl py-2 z-50">
+                <div
+                  className={`${CARD_CLASS} absolute right-0 mt-3 w-52 py-2 z-50 overflow-hidden`}
+                >
+                  <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+                  <div className="px-4 py-1.5 text-[10px] font-black text-[#043629] uppercase tracking-[0.12em]">
+                    Account
+                  </div>
+
                   <Link
                     href="/Client/MyProfile/Index"
                     onClick={() => setDropdownOpen(false)}
-                    className="flex items-center gap-3 px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 transition"
+                    className="flex items-center gap-3 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-[#f3f7f5] hover:text-[#043629] transition"
                   >
                     <span>👤</span> My Profile
                   </Link>
@@ -361,12 +396,12 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
                   <Link
                     href="/change-password"
                     onClick={() => setDropdownOpen(false)}
-                    className="flex items-center gap-3 px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 transition"
+                    className="flex items-center gap-3 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-[#f3f7f5] hover:text-[#043629] transition"
                   >
                     <span>🔑</span> Change Password
                   </Link>
 
-                  <div className="border-t border-slate-100 my-1"></div>
+                  <div className="border-t border-slate-100 my-1" />
 
                   <div className="px-2">
                     <LogoutButton />

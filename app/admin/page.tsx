@@ -24,6 +24,22 @@ interface NotificationTabState {
   defaultValidityMonths: string;
 }
 
+const CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
+const UI_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, -apple-system, sans-serif",
+};
+
+const MONO_FONT = {
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+};
+
+const TOP_BAR_GRADIENT = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
+
 const MAX_LOGO_BYTES = 50 * 1024; // 50 KB
 const MAX_LOGO_WIDTH = 180;
 const MAX_LOGO_HEIGHT = 50;
@@ -61,7 +77,7 @@ function YesNoToggle({
   return (
     <div className="inline-flex items-center gap-2 select-none">
       <span
-        className={`text-[11px] font-bold ${
+        className={`text-[11px] font-extrabold ${
           !checked ? "text-rose-600" : "text-slate-400"
         }`}
       >
@@ -74,7 +90,7 @@ function YesNoToggle({
         aria-label={label}
         onClick={() => onChange(!checked)}
         className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
-          checked ? "bg-emerald-600" : "bg-rose-500"
+          checked ? "bg-[#043629]" : "bg-rose-500"
         }`}
       >
         <span
@@ -84,8 +100,8 @@ function YesNoToggle({
         />
       </button>
       <span
-        className={`text-[11px] font-bold ${
-          checked ? "text-emerald-600" : "text-slate-400"
+        className={`text-[11px] font-extrabold ${
+          checked ? "text-emerald-700" : "text-slate-400"
         }`}
       >
         Yes
@@ -681,16 +697,25 @@ export default function AdminDashboardPage() {
   ];
 
   return (
-    <div className="w-full max-w-none min-w-0 space-y-6 text-xs font-sans">
-      {/* Top Header & Breadcrumbs */}
-      <div className="flex flex-wrap justify-between items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-        <div>
-          <div className="text-[11px] font-medium text-slate-400">
-            Admin Home{" "}
-            {activeSection !== "hub" &&
-              `› ${activeSection.replace("_", " ").toUpperCase()}`}
+    <div
+      className="min-h-screen bg-[#f3f7f5] p-4 sm:p-6 w-full max-w-none min-w-0 space-y-5 text-xs text-slate-900"
+      style={UI_FONT}
+    >
+      {/* Sticky Top Header & Breadcrumbs */}
+      <header
+        className={`${CARD_CLASS} sticky top-0 z-30 flex flex-wrap justify-between items-center gap-4 px-5 py-4 bg-white/95 backdrop-blur relative overflow-hidden`}
+      >
+        <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+        <div className="pt-0.5">
+          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-800">
+            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            <span>
+              Admin Home{" "}
+              {activeSection !== "hub" &&
+                `› ${activeSection.replace("_", " ").toUpperCase()}`}
+            </span>
           </div>
-          <h1 className="text-xl font-bold text-slate-900 mt-0.5">
+          <h1 className="text-xl font-black text-slate-950 tracking-tight mt-0.5">
             {activeSection === "hub" && "Administrator Control Center"}
             {activeSection === "site_branding" &&
               (canAccessDomainAndSsl
@@ -701,12 +726,12 @@ export default function AdminDashboardPage() {
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 pt-0.5">
           {activeSection === "system_traffic" && (
             <button
               type="button"
               onClick={fetchSystemTraffic}
-              className="border border-slate-200 px-3.5 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50 shadow-2xs cursor-pointer bg-white transition"
+              className="border border-slate-200 px-3.5 py-2 rounded-xl font-extrabold text-[#043629] hover:bg-emerald-50 shadow-xs cursor-pointer bg-[#f3f7f5] transition"
             >
               {trafficLoading ? "Refreshing..." : "🔄 Refresh Live"}
             </button>
@@ -715,24 +740,27 @@ export default function AdminDashboardPage() {
             <button
               type="button"
               onClick={() => setActiveSection("hub")}
-              className="border border-slate-200 px-4 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50 shadow-2xs flex items-center gap-1.5 cursor-pointer bg-white transition"
+              className="border border-slate-200 px-4 py-2 rounded-xl font-extrabold text-[#043629] hover:bg-emerald-50 shadow-xs flex items-center gap-1.5 cursor-pointer bg-[#f3f7f5] transition"
             >
               <span>⬅</span>
               <span>Back to Admin Hub</span>
             </button>
           )}
         </div>
-      </div>
+      </header>
 
       {/* ADMIN HUB DASHBOARD */}
       {activeSection === "hub" && (
         <div className="space-y-6">
           <div className="space-y-3">
             <div className="flex items-center justify-between px-1">
-              <h2 className="font-bold text-slate-500 uppercase tracking-wider text-[11px]">
-                Administrator & White-Label Controls
+              <h2 className="font-black text-[#043629] uppercase tracking-[0.12em] text-[10px]">
+                Administrator &amp; White-Label Controls
               </h2>
-              <span className="text-[11px] text-slate-400">
+              <span
+                className="text-[11px] text-slate-500 tabular-nums"
+                style={MONO_FONT}
+              >
                 3-Tier Model: White-Label · Reseller · User
               </span>
             </div>
@@ -742,17 +770,17 @@ export default function AdminDashboardPage() {
                 <Link
                   key={card.href}
                   href={card.href}
-                  className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-md hover:border-emerald-300 cursor-pointer transition space-y-2.5 group block"
+                  className={`${CARD_CLASS} p-5 hover:border-emerald-500/80 cursor-pointer transition space-y-2.5 group block relative overflow-hidden`}
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-2xl group-hover:scale-110 transition">
                       {card.icon}
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                    <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-[#f3f7f5] text-[#043629] border border-slate-200">
                       {card.badge}
                     </span>
                   </div>
-                  <h3 className="font-bold text-slate-900 text-sm">
+                  <h3 className="font-black text-slate-950 text-sm tracking-tight">
                     {card.title}
                   </h3>
                   <p className="text-[11px] text-slate-500 leading-relaxed">
@@ -770,17 +798,17 @@ export default function AdminDashboardPage() {
                     );
                     setActiveSection("site_branding");
                   }}
-                  className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-md hover:border-emerald-300 cursor-pointer transition space-y-2.5 group"
+                  className={`${CARD_CLASS} p-5 hover:border-emerald-500/80 cursor-pointer transition space-y-2.5 group relative overflow-hidden`}
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-2xl group-hover:scale-110 transition">
                       🎨
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#043629] border border-emerald-200">
                       {canAccessDomainAndSsl ? "White-Label" : "Branding"}
                     </span>
                   </div>
-                  <h3 className="font-bold text-slate-900 text-sm">
+                  <h3 className="font-black text-slate-950 text-sm tracking-tight">
                     Site Branding
                   </h3>
                   <p className="text-[11px] text-slate-500 leading-relaxed">
@@ -794,18 +822,18 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="space-y-3 pt-1">
-            <h2 className="font-bold text-slate-500 uppercase tracking-wider text-[11px] px-1">
+            <h2 className="font-black text-[#043629] uppercase tracking-[0.12em] text-[10px] px-1">
               Monitoring Tools
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
               <div
                 onClick={() => setActiveSection("system_traffic")}
-                className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-md hover:border-slate-300 cursor-pointer transition space-y-2 group"
+                className={`${CARD_CLASS} p-5 hover:border-emerald-500/80 cursor-pointer transition space-y-2 group relative overflow-hidden`}
               >
                 <div className="text-2xl group-hover:scale-110 transition">
                   📈
                 </div>
-                <h3 className="font-bold text-slate-900 text-sm">
+                <h3 className="font-black text-slate-950 text-sm tracking-tight">
                   System Traffic
                 </h3>
                 <p className="text-[11px] text-slate-500">
@@ -819,17 +847,19 @@ export default function AdminDashboardPage() {
 
       {/* SITE BRANDING & WHITE-LABEL SECTION */}
       {activeSection === "site_branding" && canAccessSiteBranding && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-6 space-y-6">
-          <div className="flex flex-wrap border-b border-slate-200 gap-6 text-xs font-semibold text-slate-500">
+        <div className={`${CARD_CLASS} p-6 space-y-6 relative overflow-hidden`}>
+          <div className="absolute inset-x-0 top-0 h-1" style={TOP_BAR_GRADIENT} />
+
+          <div className="flex flex-wrap gap-2 bg-[#f3f7f5] p-1.5 rounded-xl border border-slate-200/80 text-xs font-bold text-slate-600">
             {brandingTabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveBrandingTab(tab.id)}
-                className={`pb-3 border-b-2 transition cursor-pointer ${
+                className={`px-4 py-2 rounded-xl transition cursor-pointer font-extrabold ${
                   activeBrandingTab === tab.id
-                    ? "border-emerald-600 text-emerald-700 font-bold"
-                    : "border-transparent hover:text-slate-800"
+                    ? "bg-[#043629] text-white shadow-xs"
+                    : "text-slate-600 hover:bg-white hover:text-[#043629]"
                 }`}
               >
                 {tab.label}
@@ -842,14 +872,17 @@ export default function AdminDashboardPage() {
               activeBrandingTab === "reseller" ||
               activeBrandingTab === "notification") &&
             isSuperAdmin && (
-              <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="bg-[#f3f7f5] border border-slate-200/85 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <div className="font-bold text-slate-800">
+                  <div className="font-black text-[#043629]">
                     Select Account (Super Admin / White-Label / Reseller)
                   </div>
                   <div className="text-[11px] text-slate-500">
                     Point custom DNS A-Record to{" "}
-                    <span className="font-mono font-bold text-slate-800">
+                    <span
+                      className="font-bold text-slate-900 tabular-nums"
+                      style={MONO_FONT}
+                    >
                       {serverIpInput}
                     </span>
                   </div>
@@ -857,7 +890,7 @@ export default function AdminDashboardPage() {
                 <select
                   value={selectedResellerId}
                   onChange={(e) => handleResellerChange(e.target.value)}
-                  className="border border-slate-300 rounded-xl px-3.5 py-2 bg-white font-semibold text-slate-800 min-w-[260px]"
+                  className="border border-emerald-500/80 rounded-xl px-3.5 py-2 bg-white font-bold text-[#043629] min-w-[260px] focus:outline-none cursor-pointer"
                 >
                   {resellers.length === 0 ? (
                     <option value="">No Account Found</option>
@@ -878,7 +911,7 @@ export default function AdminDashboardPage() {
             <div className="space-y-4 max-w-2xl">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="block font-semibold text-slate-700">
+                  <label className="block font-bold text-[#043629]">
                     Custom Domain Name
                   </label>
                   <input
@@ -886,30 +919,32 @@ export default function AdminDashboardPage() {
                     value={domainInput}
                     onChange={(e) => setDomainInput(e.target.value)}
                     placeholder="e.g. waba.clientbrand.com"
-                    className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 font-mono"
+                    className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
+                    style={MONO_FONT}
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block font-semibold text-slate-700">
+                  <label className="block font-bold text-[#043629]">
                     Target Server IP (A-Record)
                   </label>
                   <input
                     type="text"
                     value={serverIpInput}
                     onChange={(e) => setServerIpInput(e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 font-mono"
+                    className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 tabular-nums"
+                    style={MONO_FONT}
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block font-semibold text-slate-700">
+                  <label className="block font-bold text-[#043629]">
                     SSL Status
                   </label>
                   <select
                     value={sslStatusInput}
                     onChange={(e) => setSslStatusInput(e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white font-semibold"
+                    className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-semibold"
                   >
                     <option value="PENDING">
                       PENDING (DNS / Cert Provisioning)
@@ -918,15 +953,15 @@ export default function AdminDashboardPage() {
                   </select>
                 </div>
 
-                <div className="flex items-center justify-between border border-slate-200 rounded-xl p-3 bg-slate-50 mt-5 sm:mt-0">
-                  <span className="font-semibold text-slate-700">
+                <div className="flex items-center justify-between border border-slate-200 rounded-xl p-3 bg-[#f3f7f5] mt-5 sm:mt-0">
+                  <span className="font-bold text-[#043629]">
                     Domain Active
                   </span>
                   <input
                     type="checkbox"
                     checked={isActiveBranding}
                     onChange={(e) => setIsActiveBranding(e.target.checked)}
-                    className="toggle toggle-success cursor-pointer"
+                    className="h-4 w-4 accent-[#043629] cursor-pointer"
                   />
                 </div>
               </div>
@@ -935,7 +970,7 @@ export default function AdminDashboardPage() {
                 type="button"
                 disabled={savingBranding}
                 onClick={handleSaveWhiteLabelBranding}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl cursor-pointer shadow-2xs disabled:opacity-50"
+                className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-6 py-2.5 rounded-xl cursor-pointer shadow-xs disabled:opacity-50 transition"
               >
                 {savingBranding ? "Saving..." : "Save Domain & SSL Config"}
               </button>
@@ -946,7 +981,7 @@ export default function AdminDashboardPage() {
             <div className="space-y-4 max-w-2xl">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="block font-semibold text-slate-700">
+                  <label className="block font-bold text-[#043629]">
                     Brand / Company Name
                   </label>
                   <input
@@ -954,24 +989,24 @@ export default function AdminDashboardPage() {
                     value={brandNameInput}
                     onChange={(e) => setBrandNameInput(e.target.value)}
                     placeholder="Brand Name"
-                    className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white"
+                    className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block font-semibold text-slate-700">
+                  <label className="block font-bold text-[#043629]">
                     Primary Accent Color
                   </label>
                   <input
                     type="color"
                     value={primaryColorInput}
                     onChange={(e) => setPrimaryColorInput(e.target.value)}
-                    className="w-full h-10 border border-slate-300 rounded-xl p-1 bg-slate-50 cursor-pointer"
+                    className="w-full h-10 border border-slate-200 rounded-xl p-1 bg-[#f3f7f5] cursor-pointer"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block font-semibold text-slate-700">
+                  <label className="block font-bold text-[#043629]">
                     Support Email ID
                   </label>
                   <input
@@ -979,12 +1014,12 @@ export default function AdminDashboardPage() {
                     value={supportEmailInput}
                     onChange={(e) => setSupportEmailInput(e.target.value)}
                     placeholder="support@brand.com"
-                    className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white"
+                    className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block font-semibold text-slate-700">
+                  <label className="block font-bold text-[#043629]">
                     Support Phone / WhatsApp
                   </label>
                   <input
@@ -992,12 +1027,13 @@ export default function AdminDashboardPage() {
                     value={supportPhoneInput}
                     onChange={(e) => setSupportPhoneInput(e.target.value)}
                     placeholder="919876543210"
-                    className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white font-mono"
+                    className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 tabular-nums"
+                    style={MONO_FONT}
                   />
                 </div>
 
                 <div className="space-y-1.5 sm:col-span-2">
-                  <label className="block font-semibold text-slate-700">
+                  <label className="block font-bold text-[#043629]">
                     Upload Brand Logo to Server (Max 50 KB • 180px × 50px)
                   </label>
                   <input
@@ -1005,25 +1041,25 @@ export default function AdminDashboardPage() {
                     disabled={uploadingLogo}
                     accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"
                     onChange={handleLogoFileChange}
-                    className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 focus:bg-white text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer disabled:opacity-60"
+                    className="w-full border border-slate-200 rounded-xl p-2 bg-[#f3f7f5] focus:bg-white text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:font-extrabold file:bg-[#043629] file:text-white hover:file:bg-[#064e3b] cursor-pointer disabled:opacity-60"
                   />
                   <p className="text-[11px] text-slate-500">
-                    Allowed: Max <span className="font-semibold">50 KB</span> |
-                    Width up to <span className="font-semibold">180px</span> &
-                    Height up to <span className="font-semibold">50px</span>
+                    Allowed: Max <span className="font-bold">50 KB</span> |
+                    Width up to <span className="font-bold">180px</span> &amp;
+                    Height up to <span className="font-bold">50px</span>
                   </p>
                   {uploadingLogo && (
-                    <div className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 font-medium">
+                    <div className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 font-semibold">
                       Uploading logo to server...
                     </div>
                   )}
                   {logoError && (
-                    <div className="text-[11px] text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 font-medium">
+                    <div className="text-[11px] text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 font-semibold">
                       {logoError}
                     </div>
                   )}
                   {logoUrlInput && !logoError && (
-                    <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl p-2.5 mt-1">
+                    <div className="flex items-center justify-between bg-[#f3f7f5] border border-slate-200 rounded-xl p-2.5 mt-1">
                       <div className="flex items-center gap-3 min-w-0">
                         <img
                           src={logoUrlInput}
@@ -1031,14 +1067,17 @@ export default function AdminDashboardPage() {
                           style={{ maxWidth: "180px", maxHeight: "50px" }}
                           className="object-contain"
                         />
-                        <span className="text-[10px] font-mono text-slate-500 truncate">
+                        <span
+                          className="text-[10px] text-slate-500 truncate"
+                          style={MONO_FONT}
+                        >
                           {logoUrlInput}
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setLogoUrlInput("")}
-                        className="text-[11px] text-rose-600 font-semibold hover:underline cursor-pointer shrink-0 ml-2"
+                        className="text-[11px] text-rose-600 font-bold hover:underline cursor-pointer shrink-0 ml-2"
                       >
                         Remove
                       </button>
@@ -1051,7 +1090,7 @@ export default function AdminDashboardPage() {
                 type="button"
                 disabled={savingBranding || uploadingLogo}
                 onClick={handleSaveWhiteLabelBranding}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl cursor-pointer shadow-2xs disabled:opacity-50"
+                className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-6 py-2.5 rounded-xl cursor-pointer shadow-xs disabled:opacity-50 transition"
               >
                 {savingBranding ? "Saving..." : "Save Branding Info"}
               </button>
@@ -1061,14 +1100,14 @@ export default function AdminDashboardPage() {
           {activeBrandingTab === "notification" && (
             <div className="space-y-5 max-w-3xl">
               <div className="border-b border-slate-100 pb-2">
-                <h3 className="text-sm font-bold text-slate-800">
+                <h3 className="text-sm font-black text-slate-950">
                   Settings tab
                 </h3>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
-                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-slate-50">
-                  <span className="font-semibold text-slate-700">
+                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-[#f3f7f5]/70">
+                  <span className="font-bold text-[#043629]">
                     Notify Customer via Email
                   </span>
                   <YesNoToggle
@@ -1083,8 +1122,8 @@ export default function AdminDashboardPage() {
                   />
                 </div>
 
-                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-slate-50">
-                  <span className="font-semibold text-slate-700">
+                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-[#f3f7f5]/70">
+                  <span className="font-bold text-[#043629]">
                     Notify Customer via SMS
                   </span>
                   <YesNoToggle
@@ -1099,8 +1138,8 @@ export default function AdminDashboardPage() {
                   />
                 </div>
 
-                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-slate-50">
-                  <span className="font-semibold text-slate-700">
+                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-[#f3f7f5]/70">
+                  <span className="font-bold text-[#043629]">
                     Notify ME via Email
                   </span>
                   <YesNoToggle
@@ -1115,8 +1154,8 @@ export default function AdminDashboardPage() {
                   />
                 </div>
 
-                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-slate-50">
-                  <span className="font-semibold text-slate-700">
+                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-[#f3f7f5]/70">
+                  <span className="font-bold text-[#043629]">
                     Send Password via SMS
                   </span>
                   <YesNoToggle
@@ -1131,8 +1170,8 @@ export default function AdminDashboardPage() {
                   />
                 </div>
 
-                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-slate-50 md:col-span-2">
-                  <span className="font-semibold text-slate-700">
+                <div className="flex justify-between items-center border border-slate-200 p-3.5 rounded-xl bg-[#f3f7f5]/70 md:col-span-2">
+                  <span className="font-bold text-[#043629]">
                     Low Balance Alert Notification
                   </span>
                   <YesNoToggle
@@ -1148,7 +1187,7 @@ export default function AdminDashboardPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block font-semibold text-slate-700">
+                  <label className="block font-bold text-[#043629]">
                     Default Wallet Balance
                   </label>
                   <input
@@ -1163,12 +1202,13 @@ export default function AdminDashboardPage() {
                         defaultWalletBalance: e.target.value,
                       }))
                     }
-                    className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 font-mono"
+                    className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 tabular-nums"
+                    style={MONO_FONT}
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block font-semibold text-slate-700">
+                  <label className="block font-bold text-[#043629]">
                     Default Validity
                   </label>
                   <select
@@ -1179,7 +1219,7 @@ export default function AdminDashboardPage() {
                         defaultValidityMonths: e.target.value,
                       }))
                     }
-                    className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 cursor-pointer"
+                    className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-semibold cursor-pointer"
                   >
                     {VALIDITY_MONTH_OPTIONS.map((opt) => (
                       <option key={opt.label} value={opt.value}>
@@ -1194,7 +1234,7 @@ export default function AdminDashboardPage() {
                 type="button"
                 disabled={savingBranding}
                 onClick={handleSaveWhiteLabelBranding}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl cursor-pointer disabled:opacity-50"
+                className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-6 py-2.5 rounded-xl cursor-pointer disabled:opacity-50 transition"
               >
                 {savingBranding ? "Saving..." : "Save Notification Settings"}
               </button>
@@ -1209,34 +1249,36 @@ export default function AdminDashboardPage() {
                   value={smtpHost}
                   onChange={(e) => setSmtpHost(e.target.value)}
                   placeholder="SMTP Host (e.g. smtp.gmail.com)"
-                  className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                 />
                 <input
                   type="text"
                   value={smtpPort}
                   onChange={(e) => setSmtpPort(e.target.value)}
                   placeholder="SMTP Port (e.g. 587)"
-                  className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 font-mono"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 tabular-nums"
+                  style={MONO_FONT}
                 />
                 <input
                   type="text"
                   value={smtpUser}
                   onChange={(e) => setSmtpUser(e.target.value)}
                   placeholder="SMTP Username"
-                  className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                 />
                 <input
                   type="password"
                   value={smtpPass}
                   onChange={(e) => setSmtpPass(e.target.value)}
                   placeholder="SMTP Password / App Key"
-                  className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 font-mono"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
+                  style={MONO_FONT}
                 />
               </div>
               <button
                 type="button"
                 onClick={() => alert("SMTP Settings Saved!")}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl cursor-pointer"
+                className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-6 py-2.5 rounded-xl cursor-pointer transition"
               >
                 Save SMTP Settings
               </button>
@@ -1249,14 +1291,19 @@ export default function AdminDashboardPage() {
       {activeSection === "system_traffic" && (
         <div className="space-y-5">
           {/* Range & Status Bar */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 flex flex-wrap items-center justify-between gap-3">
+          <div
+            className={`${CARD_CLASS} p-4 flex flex-wrap items-center justify-between gap-3 relative overflow-hidden`}
+          >
             <div className="flex items-center gap-2">
               <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="font-bold text-slate-800">
+              <span className="font-black text-[#043629]">
                 Live Platform Telemetry (Auto-refresh every 5s)
               </span>
               {trafficUpdatedAt && (
-                <span className="text-[11px] font-mono text-slate-400">
+                <span
+                  className="text-[11px] text-slate-500 tabular-nums"
+                  style={MONO_FONT}
+                >
                   • Updated: {trafficUpdatedAt}
                 </span>
               )}
@@ -1266,7 +1313,7 @@ export default function AdminDashboardPage() {
               <select
                 value={trafficRange}
                 onChange={(e) => setTrafficRange(e.target.value)}
-                className="border border-slate-300 rounded-xl px-3 py-1.5 bg-slate-50 text-xs font-semibold text-slate-800"
+                className="border border-emerald-500/80 rounded-xl px-3 py-1.5 bg-white text-xs font-bold text-[#043629] focus:outline-none cursor-pointer"
               >
                 <option value="All">All Time</option>
                 <option value="Today">Today</option>
@@ -1276,7 +1323,7 @@ export default function AdminDashboardPage() {
               </select>
               <Link
                 href="/dashboard/reports"
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs"
+                className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-3.5 py-1.5 rounded-xl text-xs transition"
               >
                 Open Full Reports →
               </Link>
@@ -1285,47 +1332,65 @@ export default function AdminDashboardPage() {
 
           {/* Top Telemetry Cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
-            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
-              <div className="text-[10px] font-bold uppercase text-slate-400">
+            <div className={`${CARD_CLASS} p-4 relative overflow-hidden`}>
+              <div className="text-[10px] font-black uppercase tracking-[0.1em] text-slate-400">
                 Accounts / WABA
               </div>
-              <div className="text-xl font-bold text-slate-900 mt-1">
+              <div
+                className="text-xl font-black text-slate-950 mt-1 tabular-nums"
+                style={MONO_FONT}
+              >
                 {allUsersCount} / {trafficWabaAccounts.length}
               </div>
               <div className="text-[10px] text-slate-500 mt-0.5">
-                Users & Connected Channels
+                Users &amp; Connected Channels
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
-              <div className="text-[10px] font-bold uppercase text-slate-400">
+            <div className={`${CARD_CLASS} p-4 relative overflow-hidden`}>
+              <div className="text-[10px] font-black uppercase tracking-[0.1em] text-slate-400">
                 Total Traffic
               </div>
-              <div className="text-xl font-bold text-slate-900 mt-1">
+              <div
+                className="text-xl font-black text-slate-950 mt-1 tabular-nums"
+                style={MONO_FONT}
+              >
                 {trafficSummary.total}
               </div>
-              <div className="text-[10px] text-blue-600 font-semibold mt-0.5">
+              <div
+                className="text-[10px] text-sky-700 font-bold mt-0.5 tabular-nums"
+                style={MONO_FONT}
+              >
                 Sent: {trafficSummary.sent}
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
-              <div className="text-[10px] font-bold uppercase text-emerald-600">
+            <div className={`${CARD_CLASS} p-4 relative overflow-hidden`}>
+              <div className="text-[10px] font-black uppercase tracking-[0.1em] text-emerald-700">
                 Delivered Rate
               </div>
-              <div className="text-xl font-bold text-emerald-700 mt-1">
+              <div
+                className="text-xl font-black text-emerald-700 mt-1 tabular-nums"
+                style={MONO_FONT}
+              >
                 {trafficSummary.deliveryRate}%
               </div>
-              <div className="text-[10px] text-slate-500 mt-0.5">
+              <div
+                className="text-[10px] text-slate-500 mt-0.5 tabular-nums"
+                style={MONO_FONT}
+              >
                 Delivered: {trafficSummary.delivered}
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
-              <div className="text-[10px] font-bold uppercase text-indigo-600">
+            <div className={`${CARD_CLASS} p-4 relative overflow-hidden`}>
+              <div className="text-[10px] font-black uppercase tracking-[0.1em] text-indigo-700">
                 Read Receipts
               </div>
-              <div className="text-xl font-bold text-indigo-700 mt-1">
+              <div
+                className="text-xl font-black text-indigo-700 mt-1 tabular-nums"
+                style={MONO_FONT}
+              >
                 {trafficSummary.read}
               </div>
               <div className="text-[10px] text-slate-500 mt-0.5">
@@ -1333,23 +1398,32 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
-              <div className="text-[10px] font-bold uppercase text-rose-600">
+            <div className={`${CARD_CLASS} p-4 relative overflow-hidden`}>
+              <div className="text-[10px] font-black uppercase tracking-[0.1em] text-rose-700">
                 Failure Rate
               </div>
-              <div className="text-xl font-bold text-rose-700 mt-1">
+              <div
+                className="text-xl font-black text-rose-700 mt-1 tabular-nums"
+                style={MONO_FONT}
+              >
                 {trafficSummary.failureRate}%
               </div>
-              <div className="text-[10px] text-rose-600 font-semibold mt-0.5">
+              <div
+                className="text-[10px] text-rose-600 font-bold mt-0.5 tabular-nums"
+                style={MONO_FONT}
+              >
                 Failed: {trafficSummary.failed}
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
-              <div className="text-[10px] font-bold uppercase text-amber-600">
+            <div className={`${CARD_CLASS} p-4 relative overflow-hidden`}>
+              <div className="text-[10px] font-black uppercase tracking-[0.1em] text-amber-700">
                 Chat / Fallback
               </div>
-              <div className="text-xl font-bold text-slate-900 mt-1">
+              <div
+                className="text-xl font-black text-slate-950 mt-1 tabular-nums"
+                style={MONO_FONT}
+              >
                 {trafficSummary.serviceCount} / {trafficSummary.fallbackCount}
               </div>
               <div className="text-[10px] text-slate-500 mt-0.5">
@@ -1360,12 +1434,12 @@ export default function AdminDashboardPage() {
 
           {/* Channel Throughput & Recent Traffic Table */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-3">
-              <h3 className="font-bold text-sm text-slate-900">
+            <div className={`${CARD_CLASS} p-4 space-y-3 relative overflow-hidden`}>
+              <h3 className="font-black text-sm text-[#043629]">
                 Channel Throughput
               </h3>
               {channelThroughput.length === 0 ? (
-                <div className="text-slate-400 text-center py-8">
+                <div className="text-slate-400 text-center py-8 font-semibold">
                   No channel traffic recorded yet.
                 </div>
               ) : (
@@ -1376,18 +1450,24 @@ export default function AdminDashboardPage() {
                       className="py-2.5 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <div className="font-bold text-slate-800 truncate">
+                        <div className="font-bold text-slate-900 truncate">
                           {ch.channel}
                         </div>
-                        <div className="text-[10px] text-slate-400 font-mono">
+                        <div
+                          className="text-[10px] text-slate-400 tabular-nums"
+                          style={MONO_FONT}
+                        >
                           Last: {ch.lastSeen}
                         </div>
                       </div>
-                      <div className="text-right shrink-0 font-mono">
-                        <div className="font-bold text-slate-900">
+                      <div
+                        className="text-right shrink-0 tabular-nums"
+                        style={MONO_FONT}
+                      >
+                        <div className="font-bold text-slate-950">
                           {ch.total} msgs
                         </div>
-                        <div className="text-[10px] text-emerald-600">
+                        <div className="text-[10px] text-emerald-700 font-semibold">
                           Del: {ch.delivered} · Fail: {ch.failed}
                         </div>
                       </div>
@@ -1397,12 +1477,17 @@ export default function AdminDashboardPage() {
               )}
             </div>
 
-            <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-              <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="font-bold text-sm text-slate-900">
+            <div
+              className={`lg:col-span-2 ${CARD_CLASS} overflow-hidden relative`}
+            >
+              <div className="p-4 border-b border-slate-100 bg-[#f3f7f5] flex items-center justify-between">
+                <h3 className="font-black text-sm text-[#043629]">
                   Recent Live Traffic Stream
                 </h3>
-                <span className="text-[11px] font-mono text-slate-400">
+                <span
+                  className="text-[11px] text-emerald-800 font-bold tabular-nums"
+                  style={MONO_FONT}
+                >
                   Latest {Math.min(trafficRows.length, 15)} events
                 </span>
               </div>
@@ -1410,7 +1495,7 @@ export default function AdminDashboardPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-slate-50 text-slate-500 uppercase tracking-wider border-b font-bold text-[10px]">
+                    <tr className="bg-[#f3f7f5] text-[#043629] uppercase tracking-[0.1em] border-b font-black text-[10px]">
                       <th className="p-3">Time</th>
                       <th className="p-3">Source / Type</th>
                       <th className="p-3">Channel</th>
@@ -1423,7 +1508,7 @@ export default function AdminDashboardPage() {
                       <tr>
                         <td
                           colSpan={5}
-                          className="p-8 text-center text-slate-400"
+                          className="p-8 text-center text-slate-400 font-semibold"
                         >
                           {trafficLoading
                             ? "Loading live traffic..."
@@ -1434,31 +1519,43 @@ export default function AdminDashboardPage() {
                       trafficRows.slice(0, 15).map((item) => {
                         const st = String(item.status || "SENT").toUpperCase();
                         return (
-                          <tr key={item.id} className="hover:bg-slate-50">
-                            <td className="p-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                          <tr
+                            key={item.id}
+                            className="hover:bg-[#f3f7f5]/80 transition"
+                          >
+                            <td
+                              className="p-3 text-[11px] text-slate-600 whitespace-nowrap tabular-nums"
+                              style={MONO_FONT}
+                            >
                               {item.date || "N/A"}
                             </td>
-                            <td className="p-3 font-bold text-slate-800">
+                            <td className="p-3 font-bold text-slate-900">
                               {item.campaignName ||
                                 item.campaignInfo ||
                                 "Activity"}
                             </td>
-                            <td className="p-3 font-mono text-slate-700">
+                            <td
+                              className="p-3 text-slate-700"
+                              style={MONO_FONT}
+                            >
                               {item.channel || "N/A"}
                             </td>
-                            <td className="p-3 font-mono text-slate-800">
+                            <td
+                              className="p-3 text-slate-800 tabular-nums"
+                              style={MONO_FONT}
+                            >
                               {item.number || "—"}
                             </td>
                             <td className="p-3">
                               <span
-                                className={`font-bold px-2 py-0.5 rounded text-[10px] ${
+                                className={`font-extrabold px-2.5 py-0.5 rounded-full text-[10px] border ${
                                   st === "READ"
-                                    ? "bg-indigo-100 text-indigo-800"
+                                    ? "bg-indigo-50 text-indigo-800 border-indigo-200"
                                     : st === "DELIVERED"
-                                    ? "bg-emerald-100 text-emerald-800"
+                                    ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                                     : st === "FAILED"
-                                    ? "bg-rose-100 text-rose-800"
-                                    : "bg-blue-100 text-blue-800"
+                                    ? "bg-rose-50 text-rose-800 border-rose-200"
+                                    : "bg-sky-50 text-sky-800 border-sky-200"
                                 }`}
                               >
                                 {st}

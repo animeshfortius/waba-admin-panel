@@ -23,6 +23,22 @@ interface NotificationSettingsState {
   defaultValidityMonths: string;
 }
 
+const CARD_CLASS =
+  "bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(4,54,41,0.04)]";
+
+const UI_FONT = {
+  fontFamily: "var(--font-jakarta), system-ui, -apple-system, sans-serif",
+};
+
+const MONO_FONT = {
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+};
+
+const TOP_BAR_GRADIENT = {
+  background: "linear-gradient(90deg, #043629 0%, #059669 55%, #34d399 100%)",
+};
+
 const MAX_LOGO_BYTES = 50 * 1024; // 50 KB
 const MAX_LOGO_WIDTH = 180;
 const MAX_LOGO_HEIGHT = 50;
@@ -60,7 +76,7 @@ function YesNoToggle({
   return (
     <div className="inline-flex items-center gap-2 select-none">
       <span
-        className={`text-[11px] font-bold ${
+        className={`text-[11px] font-extrabold ${
           !checked ? "text-rose-600" : "text-slate-400"
         }`}
       >
@@ -73,7 +89,7 @@ function YesNoToggle({
         aria-label={label}
         onClick={() => onChange(!checked)}
         className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
-          checked ? "bg-emerald-600" : "bg-rose-500"
+          checked ? "bg-[#043629]" : "bg-rose-500"
         }`}
       >
         <span
@@ -83,8 +99,8 @@ function YesNoToggle({
         />
       </button>
       <span
-        className={`text-[11px] font-bold ${
-          checked ? "text-emerald-600" : "text-slate-400"
+        className={`text-[11px] font-extrabold ${
+          checked ? "text-emerald-700" : "text-slate-400"
         }`}
       >
         Yes
@@ -448,56 +464,100 @@ export default function SiteBrandingPage() {
 
   if (loading) {
     return (
-      <div className="w-full max-w-none min-w-0 bg-white p-8 rounded-2xl border border-slate-200/80 text-xs text-slate-500">
-        Loading branding settings...
+      <div
+        className="min-h-screen bg-[#f3f7f5] p-4 sm:p-6 text-xs"
+        style={UI_FONT}
+      >
+        <div className={`${CARD_CLASS} p-8 text-slate-500 font-semibold`}>
+          Loading branding settings...
+        </div>
       </div>
     );
   }
 
   if (!canUseBranding) {
     return (
-      <div className="w-full max-w-none min-w-0 bg-white p-8 rounded-2xl border border-slate-200/80 text-xs space-y-3">
-        <h1 className="text-base font-bold text-slate-900">Site Branding</h1>
-        <p className="text-slate-500">
-          This page is restricted to Resellers, White-Label Resellers, and Admins.
-        </p>
-        <Link
-          href="/"
-          className="inline-block bg-slate-900 text-white px-4 py-2 rounded-xl font-bold"
-        >
-          Go Back
-        </Link>
+      <div
+        className="min-h-screen bg-[#f3f7f5] p-4 sm:p-6 text-xs"
+        style={UI_FONT}
+      >
+        <div className={`${CARD_CLASS} p-8 space-y-3`}>
+          <h1 className="text-base font-black text-slate-950">Site Branding</h1>
+          <p className="text-slate-500">
+            This page is restricted to Resellers, White-Label Resellers, and
+            Admins.
+          </p>
+          <Link
+            href="/"
+            className="inline-block bg-[#043629] hover:bg-[#064e3b] text-white px-4 py-2 rounded-xl font-extrabold transition"
+          >
+            Go Back
+          </Link>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="w-full max-w-none min-w-0 space-y-6 text-xs font-sans">
-      <div className="w-full flex flex-wrap justify-between items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-        <div>
-          <div className="text-[11px] text-slate-400 font-medium">
-            Admin Home › Site Branding & White-Label Setup
+    <div
+      className="min-h-screen bg-[#f3f7f5] p-4 sm:p-6 space-y-4 w-full max-w-none min-w-0 text-xs text-slate-900"
+      style={UI_FONT}
+    >
+      {/* Sticky Top Header */}
+      <header
+        className={`${CARD_CLASS} sticky top-0 z-30 flex flex-wrap justify-between items-center gap-4 px-5 py-4 bg-white/95 backdrop-blur relative overflow-hidden`}
+      >
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={TOP_BAR_GRADIENT}
+        />
+        <div className="pt-0.5">
+          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-800">
+            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            <span>Admin Home › Site Branding &amp; White-Label Setup</span>
           </div>
-          <h1 className="text-xl font-bold text-slate-900 mt-0.5">
-            Site Branding & White-Label Setup
+          <h1 className="text-xl font-black text-slate-950 tracking-tight mt-0.5">
+            Site Branding &amp; White-Label Setup
           </h1>
         </div>
 
-        <Link
-          href="/admin"
-          className="border border-slate-200 px-4 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-50 bg-white transition"
-        >
-          ⬅ Back to Admin Hub
-        </Link>
-      </div>
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-extrabold ${
+              isActive
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : "border-rose-200 bg-rose-50 text-rose-700"
+            }`}
+            style={MONO_FONT}
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                isActive ? "bg-emerald-600" : "bg-rose-500"
+              }`}
+            />
+            {isActive ? "ACTIVE" : "INACTIVE"}
+          </span>
+          <Link
+            href="/admin"
+            className="border border-slate-200 px-4 py-2 rounded-xl font-extrabold text-[#043629] hover:bg-emerald-50 bg-[#f3f7f5] transition"
+          >
+            ⬅ Back to Admin Hub
+          </Link>
+        </div>
+      </header>
 
       <form
         onSubmit={handleSaveBranding}
-        className="w-full bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs space-y-6"
+        className={`${CARD_CLASS} w-full p-6 space-y-6 relative overflow-hidden`}
       >
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={TOP_BAR_GRADIENT}
+        />
+
         {isSuperAdmin && accounts.length > 0 && (
-          <div className="space-y-1 bg-slate-50 p-4 rounded-xl border border-slate-200/80">
-            <label className="block font-semibold text-slate-700">
+          <div className="space-y-1.5 bg-[#f3f7f5] p-4 rounded-xl border border-slate-200/85">
+            <label className="block font-bold text-[#043629]">
               Select Reseller / White-Label Account
             </label>
             <select
@@ -508,7 +568,7 @@ export default function SiteBrandingPage() {
                 const found = accounts.find((a) => a.id === id);
                 loadBrandingByUserId(id, found);
               }}
-              className="w-full border border-slate-300 rounded-xl p-2.5 bg-white font-semibold text-slate-800"
+              className="w-full border border-emerald-500/80 rounded-xl p-2.5 bg-white font-semibold text-slate-800 focus:outline-none"
             >
               {accounts.map((acc) => (
                 <option key={acc.id} value={acc.id}>
@@ -519,7 +579,8 @@ export default function SiteBrandingPage() {
           </div>
         )}
 
-        <div className="flex flex-wrap border-b border-slate-200 gap-6 font-semibold text-slate-500">
+        {/* Section Tabs */}
+        <div className="flex flex-wrap gap-2 bg-[#f3f7f5] p-1.5 rounded-xl border border-slate-200/80 font-bold text-slate-600">
           {[
             { id: "domain", label: "🌐 Domain & SSL" },
             { id: "branding", label: "🏢 Reseller Branding" },
@@ -530,10 +591,10 @@ export default function SiteBrandingPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveSection(tab.id as any)}
-              className={`pb-3 border-b-2 transition cursor-pointer ${
+              className={`px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
                 activeSection === tab.id
-                  ? "border-emerald-600 text-emerald-700 font-bold"
-                  : "border-transparent hover:text-slate-800"
+                  ? "bg-[#043629] text-white shadow-xs"
+                  : "text-slate-600 hover:bg-white hover:text-[#043629]"
               }`}
             >
               {tab.label}
@@ -545,7 +606,7 @@ export default function SiteBrandingPage() {
           <div className="w-full space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="block font-semibold text-slate-700">
+                <label className="block font-bold text-[#043629]">
                   Brand Name *
                 </label>
                 <input
@@ -553,13 +614,13 @@ export default function SiteBrandingPage() {
                   value={brandName}
                   onChange={(e) => setBrandName(e.target.value)}
                   placeholder="Enter brand name"
-                  className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
                   required
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block font-semibold text-slate-700">
+                <label className="block font-bold text-[#043629]">
                   Custom Domain
                 </label>
                 <input
@@ -567,30 +628,32 @@ export default function SiteBrandingPage() {
                   value={domain}
                   onChange={(e) => setDomain(e.target.value)}
                   placeholder="e.g. waba.clientbrand.com"
-                  className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 font-mono"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
+                  style={MONO_FONT}
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block font-semibold text-slate-700">
+                <label className="block font-bold text-[#043629]">
                   Server IP (A-Record)
                 </label>
                 <input
                   type="text"
                   value={serverIp}
                   onChange={(e) => setServerIp(e.target.value)}
-                  className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 font-mono"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 tabular-nums"
+                  style={MONO_FONT}
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block font-semibold text-slate-700">
+                <label className="block font-bold text-[#043629]">
                   SSL Status
                 </label>
                 <select
                   value={sslStatus}
                   onChange={(e) => setSslStatus(e.target.value)}
-                  className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white font-semibold"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 font-semibold"
                 >
                   <option value="PENDING">PENDING</option>
                   <option value="ACTIVE">ACTIVE</option>
@@ -598,8 +661,8 @@ export default function SiteBrandingPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between border border-slate-200 rounded-xl p-3.5 bg-slate-50">
-              <span className="font-semibold text-slate-700">
+            <div className="flex items-center justify-between border border-slate-200 rounded-xl p-3.5 bg-[#f3f7f5]">
+              <span className="font-bold text-[#043629]">
                 Branding Active
               </span>
               <YesNoToggle
@@ -614,7 +677,7 @@ export default function SiteBrandingPage() {
         {activeSection === "branding" && (
           <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label className="block font-semibold text-slate-700">
+              <label className="block font-bold text-[#043629]">
                 Upload Brand Logo to Server (Max 50 KB • 180px × 50px)
               </label>
               <input
@@ -622,15 +685,15 @@ export default function SiteBrandingPage() {
                 disabled={uploadingLogo}
                 accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"
                 onChange={handleLogoFileChange}
-                className="w-full border border-slate-300 rounded-xl p-2 bg-slate-50 focus:bg-white text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer disabled:opacity-60"
+                className="w-full border border-slate-200 rounded-xl p-2 bg-[#f3f7f5] focus:bg-white text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:font-extrabold file:bg-[#043629] file:text-white hover:file:bg-[#064e3b] cursor-pointer disabled:opacity-60"
               />
               <p className="text-[11px] text-slate-500">
                 Allowed: Max <span className="font-semibold">50 KB</span> |
-                Width up to <span className="font-semibold">180px</span> &
+                Width up to <span className="font-semibold">180px</span> &amp;
                 Height up to <span className="font-semibold">50px</span>
               </p>
               {uploadingLogo && (
-                <div className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 font-medium">
+                <div className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 font-medium">
                   Server par logo upload ho raha hai...
                 </div>
               )}
@@ -640,7 +703,7 @@ export default function SiteBrandingPage() {
                 </div>
               )}
               {logoUrl && !logoError && (
-                <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl p-2.5 mt-1">
+                <div className="flex items-center justify-between bg-[#f3f7f5] border border-slate-200 rounded-xl p-2.5 mt-1">
                   <div className="flex items-center gap-3 min-w-0">
                     <img
                       src={logoUrl}
@@ -648,14 +711,17 @@ export default function SiteBrandingPage() {
                       style={{ maxWidth: "180px", maxHeight: "50px" }}
                       className="object-contain"
                     />
-                    <span className="text-[10px] font-mono text-slate-500 truncate">
+                    <span
+                      className="text-[10px] text-slate-500 truncate"
+                      style={MONO_FONT}
+                    >
                       {logoUrl}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setLogoUrl("")}
-                    className="text-[11px] text-rose-600 font-semibold hover:underline cursor-pointer shrink-0 ml-2"
+                    className="text-[11px] text-rose-600 font-bold hover:underline cursor-pointer shrink-0 ml-2"
                   >
                     Remove
                   </button>
@@ -664,7 +730,7 @@ export default function SiteBrandingPage() {
             </div>
 
             <div className="space-y-1">
-              <label className="block font-semibold text-slate-700">
+              <label className="block font-bold text-[#043629]">
                 Favicon URL
               </label>
               <input
@@ -672,12 +738,12 @@ export default function SiteBrandingPage() {
                 value={faviconUrl}
                 onChange={(e) => setFaviconUrl(e.target.value)}
                 placeholder="https://example.com/favicon.ico"
-                className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500"
+                className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="block font-semibold text-slate-700">
+              <label className="block font-bold text-[#043629]">
                 Support Email
               </label>
               <input
@@ -685,12 +751,12 @@ export default function SiteBrandingPage() {
                 value={supportEmail}
                 onChange={(e) => setSupportEmail(e.target.value)}
                 placeholder="support@brand.com"
-                className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white"
+                className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="block font-semibold text-slate-700">
+              <label className="block font-bold text-[#043629]">
                 Support Phone
               </label>
               <input
@@ -698,19 +764,21 @@ export default function SiteBrandingPage() {
                 value={supportPhone}
                 onChange={(e) => setSupportPhone(e.target.value)}
                 placeholder="919876543210"
-                className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white font-mono"
+                className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 tabular-nums"
+                style={MONO_FONT}
               />
             </div>
 
             <div className="space-y-1">
-              <label className="block font-semibold text-slate-700">
+              <label className="block font-bold text-[#043629]">
                 Primary Color
               </label>
               <input
                 type="text"
                 value={primaryColor}
                 onChange={(e) => setPrimaryColor(e.target.value)}
-                className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white font-mono"
+                className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
+                style={MONO_FONT}
               />
             </div>
           </div>
@@ -719,7 +787,7 @@ export default function SiteBrandingPage() {
         {activeSection === "notification" && (
           <div className="w-full space-y-6">
             <div className="border-b border-slate-100 pb-2">
-              <h3 className="text-sm font-bold text-slate-800">
+              <h3 className="text-sm font-black text-slate-950 tracking-tight">
                 Settings tab
               </h3>
               <p className="text-[11px] text-slate-500 mt-0.5">
@@ -730,7 +798,7 @@ export default function SiteBrandingPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
               <div className="flex items-center justify-between py-2.5 border-b border-slate-100">
-                <span className="font-semibold text-slate-700">
+                <span className="font-bold text-slate-800">
                   Notify Customer via Email
                 </span>
                 <YesNoToggle
@@ -746,7 +814,7 @@ export default function SiteBrandingPage() {
               </div>
 
               <div className="flex items-center justify-between py-2.5 border-b border-slate-100">
-                <span className="font-semibold text-slate-700">
+                <span className="font-bold text-slate-800">
                   Notify Customer via SMS
                 </span>
                 <YesNoToggle
@@ -762,7 +830,7 @@ export default function SiteBrandingPage() {
               </div>
 
               <div className="flex items-center justify-between py-2.5 border-b border-slate-100">
-                <span className="font-semibold text-slate-700">
+                <span className="font-bold text-slate-800">
                   Notify ME via Email
                 </span>
                 <YesNoToggle
@@ -778,7 +846,7 @@ export default function SiteBrandingPage() {
               </div>
 
               <div className="flex items-center justify-between py-2.5 border-b border-slate-100">
-                <span className="font-semibold text-slate-700">
+                <span className="font-bold text-slate-800">
                   Send Password via SMS
                 </span>
                 <YesNoToggle
@@ -794,7 +862,7 @@ export default function SiteBrandingPage() {
               </div>
 
               <div className="flex items-center justify-between py-2.5 border-b border-slate-100 md:col-span-2">
-                <span className="font-semibold text-slate-700">
+                <span className="font-bold text-slate-800">
                   Low Balance Alert Notification
                 </span>
                 <YesNoToggle
@@ -810,7 +878,7 @@ export default function SiteBrandingPage() {
               </div>
 
               <div className="space-y-1.5 pt-1">
-                <label className="block font-semibold text-slate-700">
+                <label className="block font-bold text-[#043629]">
                   Default Wallet Balance
                 </label>
                 <input
@@ -825,12 +893,13 @@ export default function SiteBrandingPage() {
                       defaultWalletBalance: e.target.value,
                     }))
                   }
-                  className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 font-mono"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 tabular-nums"
+                  style={MONO_FONT}
                 />
               </div>
 
               <div className="space-y-1.5 pt-1">
-                <label className="block font-semibold text-slate-700">
+                <label className="block font-bold text-[#043629]">
                   Default Validity
                 </label>
                 <select
@@ -841,7 +910,7 @@ export default function SiteBrandingPage() {
                       defaultValidityMonths: e.target.value,
                     }))
                   }
-                  className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500 cursor-pointer"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 cursor-pointer font-semibold text-slate-800"
                 >
                   {VALIDITY_MONTH_OPTIONS.map((opt) => (
                     <option key={opt.label} value={opt.value}>
@@ -857,7 +926,7 @@ export default function SiteBrandingPage() {
         {activeSection === "smtp" && (
           <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1">
-              <label className="block font-semibold text-slate-700">
+              <label className="block font-bold text-[#043629]">
                 SMTP Host
               </label>
               <input
@@ -865,12 +934,13 @@ export default function SiteBrandingPage() {
                 value={smtpHost}
                 onChange={(e) => setSmtpHost(e.target.value)}
                 placeholder="smtp.example.com"
-                className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white font-mono"
+                className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
+                style={MONO_FONT}
               />
             </div>
 
             <div className="space-y-1">
-              <label className="block font-semibold text-slate-700">
+              <label className="block font-bold text-[#043629]">
                 SMTP Port
               </label>
               <input
@@ -878,12 +948,13 @@ export default function SiteBrandingPage() {
                 value={smtpPort}
                 onChange={(e) => setSmtpPort(e.target.value)}
                 placeholder="587"
-                className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white font-mono"
+                className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600 tabular-nums"
+                style={MONO_FONT}
               />
             </div>
 
             <div className="space-y-1">
-              <label className="block font-semibold text-slate-700">
+              <label className="block font-bold text-[#043629]">
                 SMTP Username
               </label>
               <input
@@ -891,12 +962,12 @@ export default function SiteBrandingPage() {
                 value={smtpUser}
                 onChange={(e) => setSmtpUser(e.target.value)}
                 placeholder="user@example.com"
-                className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white"
+                className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="block font-semibold text-slate-700">
+              <label className="block font-bold text-[#043629]">
                 SMTP Password
               </label>
               <input
@@ -904,12 +975,13 @@ export default function SiteBrandingPage() {
                 value={smtpPass}
                 onChange={(e) => setSmtpPass(e.target.value)}
                 placeholder="••••••••"
-                className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white font-mono"
+                className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
+                style={MONO_FONT}
               />
             </div>
 
             <div className="space-y-1 sm:col-span-2">
-              <label className="block font-semibold text-slate-700">
+              <label className="block font-bold text-[#043629]">
                 From Email
               </label>
               <input
@@ -917,7 +989,7 @@ export default function SiteBrandingPage() {
                 value={smtpFromEmail}
                 onChange={(e) => setSmtpFromEmail(e.target.value)}
                 placeholder="noreply@brand.com"
-                className="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white"
+                className="w-full border border-slate-200 rounded-xl p-2.5 bg-[#f3f7f5] focus:bg-white focus:outline-none focus:border-emerald-600"
               />
             </div>
           </div>
@@ -927,7 +999,7 @@ export default function SiteBrandingPage() {
           <button
             type="submit"
             disabled={saving || uploadingLogo}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl cursor-pointer disabled:opacity-50"
+            className="bg-[#043629] hover:bg-[#064e3b] text-white font-extrabold px-6 py-2.5 rounded-xl cursor-pointer disabled:opacity-50 transition shadow-xs"
           >
             {saving ? "Saving..." : "Save Branding"}
           </button>

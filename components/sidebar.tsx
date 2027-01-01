@@ -509,7 +509,7 @@ export default function Sidebar({
                 className={navItemClass(pathname === "/dashboard/credit-history")}
               >
                 <span className="text-base leading-none">📜</span>
-                <span>Credit History</span>
+                <span>Wallet Recharge History</span>
               </Link>
 
               <Link
@@ -584,6 +584,18 @@ export default function Sidebar({
             >
               <span className="text-base leading-none">🛡️</span>
               <span>Admin Panel</span>
+            </Link>
+
+            <Link
+              href="/dashboard/clients-wallet-history"
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-[12px] uppercase tracking-[0.06em] border transition-all ${
+                pathname === "/dashboard/clients-wallet-history"
+                  ? "bg-amber-400 text-[#042f24] border-amber-300 font-extrabold shadow-md"
+                  : "bg-amber-400/[0.06] border-amber-300/15 text-amber-100/95 font-bold hover:bg-amber-400/15 hover:text-amber-200"
+              }`}
+            >
+              <span className="text-base leading-none">💳</span>
+              <span>Clients Wallet History</span>
             </Link>
 
             <Link
